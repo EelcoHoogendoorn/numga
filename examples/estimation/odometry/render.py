@@ -11,13 +11,13 @@ import numpy as np
 from examples import instantiate
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.algebras import PGA2D
 from numga.render import Camera, Cap, drawing, quadrics, simplices
 from numga.topology import Topology
 
 # Drawings render the planar lap in PGA2D.
-core = instantiate("examples.estimation.odometry.core", PGA2D)
+core = instantiate("examples.estimation.odometry.core", PGA2D, units=True)
 mv = core.mv
 Point = PGA2D.gatype.antivector()                   # Antivector-
 origin = mv.w.dual()                                # [] Point-
@@ -29,22 +29,22 @@ dead_rgb, likely_rgb, truth_rgb, closing_rgb, start_rgb = (
     for colour in (dead_colour, likely_colour, truth_colour, closing_colour, start_colour)
 )
 # Pixels per typographic point at 100 dpi, stroke widths in points, dash-gap multiples, and marker widths in points.
-point_px = 100 / 72
+point_px = mv.scalar(100 / 72, unit=dim.pixel)
 truth_width, dead_width, likely_width, closing_width, ellipsoid_width = 3.0, 1.4, 1.0, 1.5, 0.8
 dashed_pattern = (3.7, 1.6)
 likely_mark, closing_mark, start_mark = 2.5, 5.0, 7.0
 
 
 # --- plumbing -------------------------------------------------------------------------
-def frame_limits(truth: core.Motor, dead: core.Motor) -> np.ndarray:
-    """Bounding coordinates (`[2, 2]`) enclose the true and dead-reckoned positions with a uniform margin."""
+def frame_limits(truth: core.Motor, dead: core.Motor) -> core.Scalar:
+    """Bounding coordinates (`[2, 2] Scalar+, length`) enclose the true and dead-reckoned positions with a uniform margin."""
     positions = concatenate([truth, dead]) >> origin                            # [...] Point-
-    readings = stack((mv.x, mv.y))[:, None] & positions.normalized()            # [2, ...] Scalar+
-    low = readings.min(axis=-1)                                                 # [2] Scalar+
-    high = readings.max(axis=-1)                                                # [2] Scalar+
-    spans = high - low                                                          # [2] Scalar+
-    margin = 0.15 * spans.max()                                                 # [] Scalar+
-    return stack((low - margin, high + margin), axis=-1).to_array()
+    readings = stack((mv.x, mv.y))[:, None] & positions.normalized()            # [2, ...] Scalar+, length
+    low = readings.min(axis=-1)                                                 # [2] Scalar+, length
+    high = readings.max(axis=-1)                                                # [2] Scalar+, length
+    spans = high - low                                                          # [2] Scalar+, length
+    margin = 0.15 * spans.max()                                                 # [] Scalar+, length
+    return stack((low - margin, high + margin), axis=-1)
 
 
 def path_layer(
@@ -68,7 +68,8 @@ def marker_layer(points: Point, width: float, colour: np.ndarray, camera: Camera
 
 def base_layers(truth: core.Motor, dead: core.Motor, reckoned_ellipsoids: core.Quadric, camera: Camera) -> list:
     """Forms the background layers showing the true path, dashed dead reckoning, and dead-reckoned ellipsoids."""
-    dashes = (dashed_pattern[0] * dead_width * point_px, dashed_pattern[1] * dead_width * point_px)
+    dashes = (dashed_pattern[0] * dead_width * float(point_px.to_array()),
+              dashed_pattern[1] * dead_width * float(point_px.to_array()))
     return [
         path_layer(truth >> origin, truth_width, truth_rgb, camera),
         path_layer(dead >> origin, dead_width, dead_rgb, camera, dashes, Cap.BUTT),
@@ -87,13 +88,12 @@ def estimate_layers(truth: core.Motor, poses: core.Motor, ellipsoids: core.Quadr
     ]
 
 
-def camera_panel(limits: np.ndarray) -> tuple[plt.Figure, plt.Axes, Camera]:
-    """Creates a borderless `5` by `5` inch figure, axes over `limits` (`[2, 2]`), and its `PGA2D` camera."""
+def camera_panel(limits: core.Scalar) -> tuple[plt.Figure, plt.Axes, Camera]:
+    """Creates a borderless `5` by `5` inch figure, axes over `limits` (`[2, 2] Scalar+`), and its `PGA2D` camera."""
     figure, ax = plt.subplots(figsize=(5, 5))
     ax.set_axis_off()
     figure.tight_layout()
-    ax.set(xlim=limits[0], ylim=limits[1])
-    return figure, ax, panel(ax, mv.x, mv.y, mv.w)
+    return figure, ax, panel(ax, mv.x, mv.y, mv.w, xlim=limits[0], ylim=limits[1])
 
 
 def dead_reckoning_figure(

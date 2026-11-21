@@ -19,8 +19,11 @@ from numga.topology import Topology
 ga: Algebra
 ctx: Context
 mv = ctx.multivector
+Scalar = ga.gatype.scalar()                         # Scalar+
 Motor = ga.gatype.rotor()                           # Rotor+
 Twist = ga.gatype.bivector()                        # Bivector+
+Translation = Twist.derive.degenerate               # Bivector+ (ideal)
+Rotation = Twist.derive.nondegenerate               # Bivector+ (Euclidean)
 # An intrinsic forque pairs with a twist via `twist & forque` to read the objective change the twist makes.
 Forque = ga.gatype.antibivector()                   # Antibivector-
 Point = ga.gatype.antivector()                      # Antivector-
@@ -210,10 +213,11 @@ def covariance_modes(uncertainty: Covariance) -> Twist:
     return uncertainty[..., None](forques)                                      # [..., n_twist_modes] Twist+
 
 
-def body_covariance(translation_std: float, rotation_std: float) -> Covariance:
+def body_covariance(translation_std: Scalar, rotation_std: float) -> Covariance:
     """Translation variance `translation_std**2` and rotation variance `rotation_std**2` about the body origin form an isotropic body-frame covariance (`[] Twist+ <- Forque-`)."""
-    basis_twists = mv(Twist, np.eye(n_twist_modes))                             # [n_twist_modes] Twist+
-    # A basis twist generates a rotation when its reverse norm squared is one and a translation when it is zero.
-    rotational = basis_twists.scalar_norm_squared()                             # [n_twist_modes] Scalar+
-    variances = translation_std**2 + (rotation_std**2 - translation_std**2) * rotational  # [n_twist_modes] Scalar+
-    return (basis_twists * (basis_twists & Forque) * variances).sum(axis=0)     # [] Twist+ <- Forque-
+    translations = mv(Translation, np.eye(len(Translation.output_subspace))) * translation_std  # [d] Translation+, length
+    rotations = mv(Rotation, np.eye(len(Rotation.output_subspace))) * rotation_std              # [r] Rotation+, 1
+    return (
+        (translations * (translations & Forque)).sum(axis=0)
+        + (rotations * (rotations & Forque)).sum(axis=0)
+    )                                                                                           # [] Twist+ <- Forque-

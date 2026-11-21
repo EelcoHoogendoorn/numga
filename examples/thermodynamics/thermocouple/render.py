@@ -11,7 +11,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.figure import Figure
 
-from numga import stack
+from numga import Extensor, dim, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.render.drawing import Draw
 from numga.topology import Topology
@@ -24,9 +24,9 @@ temperature_colours = LinearSegmentedColormap.from_list(
     "temperature", ((0.0, "#2f6eb5"), (0.5, "#7d8794"), (0.75, "#e2913f"), (1.0, "#c0391d"))
 )
 rest_colour = np.array(to_rgb("#dde2e8"))
-outline_colour, outline_width = np.array(to_rgb("#4b4f55")), 1.5
-contact_colour, contact_width = np.array(to_rgb("#b8860b")), 3.0
-junction_width = 1.5
+outline_colour, outline_width = np.array(to_rgb("#4b4f55")), mv.scalar(1.5, unit=dim.pixel)
+contact_colour, contact_width = np.array(to_rgb("#b8860b")), mv.scalar(3.0, unit=dim.pixel)
+junction_width = mv.scalar(1.5, unit=dim.pixel)
 level_colour, level_ink, level_width = np.array(to_rgb("#1d2228")), 0.55, 1.0
 n_levels = 12
 margin, gap = 0.08, 24
@@ -46,19 +46,22 @@ def potential_readings(potentials: core.Potential, quantity: core.Parcel) -> np.
     return (potentials.batch() & quantity).to_array()
 
 
-def hairpin_camera(vertices: core.Point, resolution: float) -> Camera:
-    """Coordinate bounds of unit-weight `vertices` (`Point-[V]`) with `margin` padding define the orthographic planar `Camera` at `resolution` pixels per unit width."""
+def hairpin_camera(vertices: core.Point, resolution: core.Scalar | float) -> Camera:
+    """Coordinate bounds of unit-weight `vertices` (`Point-[V]`) with `margin` padding define the orthographic planar `Camera` at `resolution` pixels per unit length."""
+    scale = resolution if isinstance(resolution, Extensor) else mv.scalar(float(resolution), unit=dim.pixel / dim.length)
+    scale_value = float(scale.to_array())
     coordinates = (stack((mv.x, mv.y)) & vertices.batch()[:, None]).to_array()   # [V, 2]
     lower_bound, upper_bound = coordinates.min(axis=0) - margin, coordinates.max(axis=0) + margin
+    middle = mv.scalar(((lower_bound + upper_bound) / 2 * scale_value)[:, None], unit=dim.pixel)
+    half = mv.scalar(((upper_bound - lower_bound) / 2 * scale_value)[:, None], unit=dim.pixel)
     return Camera(
-        mv.x,
-        mv.y,
-        0 * mv.x,
+        scale * mv.x,
+        scale * mv.y,
+        mv.zeros(mv.x.gatype),
         mv.w,
         0.0,
-        (lower_bound + upper_bound) / 2,
-        (upper_bound - lower_bound) / 2,
-        round((upper_bound - lower_bound)[0] * resolution),
+        middle,
+        half,
     )
 
 
@@ -160,15 +163,16 @@ def animation(
 
 
 @charts.style()
-def readings_figure(times: np.ndarray, voltage: core.Scalar, cooling: core.Scalar) -> Figure:
+def readings_figure(times: core.Scalar | np.ndarray, voltage: core.Scalar, cooling: core.Scalar) -> Figure:
     """Time-series curves compare the Seebeck foot voltage per unit heating against the Peltier junction cooling per unit current (`[...] Scalar+`)."""
+    time_values = np.asarray(times.to_array()) if isinstance(times, Extensor) else np.asarray(times)
     figure, ax = charts.subplots(*chart_size)
-    ax.plot(times, voltage.to_array(), color=voltage_colour)
-    ax.plot(times[::5], cooling.to_array()[::5], "o", color=cooling_colour)
+    ax.plot(time_values, voltage.to_array(), color=voltage_colour)
+    ax.plot(time_values[::5], cooling.to_array()[::5], "o", color=cooling_colour)
     ax.axhline(0.0, color=axis_colour, linewidth=charts.FRAME_WIDTH)
     ax.text(0.97, 0.3, "voltage per heating", color=voltage_colour, transform=ax.transAxes, ha="right")
     ax.text(0.97, 0.18, "cooling per current", color=cooling_colour, transform=ax.transAxes, ha="right")
     ax.spines[["top", "right", "bottom"]].set_visible(False)
-    ax.set(xlim=(times[0], times[-1] * 1.02), xticks=[], yticks=[0], xlabel="time")
+    ax.set(xlim=(time_values[0], time_values[-1] * 1.02), xticks=[], yticks=[0], xlabel="time")
     figure.tight_layout(pad=0.4)
     return figure

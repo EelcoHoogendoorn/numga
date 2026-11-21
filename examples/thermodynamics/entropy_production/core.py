@@ -11,16 +11,17 @@ conserves total energy and produces nonnegative entropy.
 
 from __future__ import annotations
 
-import numpy as np
-
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("a0b0")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                               # Scalar+
 State = ga.gatype.antivector()                            # Antivector-
 Potential = ga.gatype.vector()                            # Vector+
 Mobility = ga.gatype((State, Potential))                  # State- <- Potential+
+entropy_dim = dim.energy / dim.temperature
+conductance_dim = entropy_dim / dim.time
+reference_temperature = mv.scalar(1.0, unit=dim.temperature)   # [] Scalar+, temperature
 
 energy_a = mv.a & State                                   # [] Scalar+ <- State-
 energy_b = mv.b & State                                   # [] Scalar+ <- State-
@@ -32,35 +33,43 @@ unit_mobility = transfer * (Potential & transfer)         # [] State- <- Potenti
 
 
 # --- math -----------------------------------------------------------------------------
-def temperatures(state: State, capacity_a: float, capacity_b: float) -> tuple[Scalar, Scalar]:
+def temperatures(state: State, capacity_a: Scalar, capacity_b: Scalar) -> tuple[Scalar, Scalar]:
     """Absolute temperatures of the two bodies from their internal energies and heat capacities."""
     return energy_a(state) / capacity_a, energy_b(state) / capacity_b
 
 
-def entropy(state: State, capacity_a: float, capacity_b: float) -> Scalar:
-    """Total entropy of the two bodies relative to a unit reference temperature."""
-    temperature_a, temperature_b = temperatures(state, capacity_a, capacity_b)    # [...] Scalar+, Scalar+
-    return capacity_a * temperature_a.log() + capacity_b * temperature_b.log()
+def entropy(
+    state: State,
+    capacity_a: Scalar,
+    capacity_b: Scalar,
+    reference_temperature: Scalar = reference_temperature,
+) -> Scalar:
+    """Total entropy of the two bodies relative to `reference_temperature`."""
+    temperature_a, temperature_b = temperatures(state, capacity_a, capacity_b)    # [...] Scalar+, Scalar+, temperature
+    return (
+        capacity_a * (temperature_a / reference_temperature).log()
+        + capacity_b * (temperature_b / reference_temperature).log()
+    )
 
 
-def entropy_potential(state: State, capacity_a: float, capacity_b: float) -> Potential:
+def entropy_potential(state: State, capacity_a: Scalar, capacity_b: Scalar) -> Potential:
     """Thermodynamic potential that pairs with a change of state to give the entropy produced."""
-    temperature_a, temperature_b = temperatures(state, capacity_a, capacity_b)    # [...] Scalar+, Scalar+
+    temperature_a, temperature_b = temperatures(state, capacity_a, capacity_b)    # [...] Scalar+, Scalar+, temperature
     # Each body's entropy rises by the heat it receives divided by its temperature.
     return mv.a / temperature_a + mv.b / temperature_b
 
 
-def mobility(state: State, capacity_a: float, capacity_b: float, conductance: float) -> Mobility:
+def mobility(state: State, capacity_a: Scalar, capacity_b: Scalar, conductance: Scalar) -> Mobility:
     """Positive dyad mapping potentials to energy-conserving rates of state change."""
-    temperature_a, temperature_b = temperatures(state, capacity_a, capacity_b)    # [...] Scalar+, Scalar+
+    temperature_a, temperature_b = temperatures(state, capacity_a, capacity_b)    # [...] Scalar+, Scalar+, temperature
     # Scaling by both temperatures makes the heat flow proportional to the temperature difference.
     return unit_mobility * (conductance * temperature_a * temperature_b)
 
 
-def advance(state: State, capacity_a: float, capacity_b: float, conductance: float, dt: float) -> State:
+def advance(state: State, capacity_a: Scalar, capacity_b: Scalar, conductance: Scalar, dt: Scalar) -> State:
     """State after integrating the heat exchange analytically over time step `dt`."""
-    inverse_capacity = 1 / capacity_a + 1 / capacity_b
+    inverse_capacity = 1 / capacity_a + 1 / capacity_b                            # [] Scalar+, temperature/energy
     # Exponential decay of the temperature gap integrates to one mobility step with an effective conductance.
-    integrated_conductance = -np.expm1(-conductance * inverse_capacity * dt) / inverse_capacity
+    integrated_conductance = (1 - (-conductance * inverse_capacity * dt).exp()) / inverse_capacity
     integrated_mobility = mobility(state, capacity_a, capacity_b, integrated_conductance)   # [...] State- <- Potential+
     return state + integrated_mobility(entropy_potential(state, capacity_a, capacity_b))

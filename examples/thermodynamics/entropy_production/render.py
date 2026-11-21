@@ -16,7 +16,7 @@ from itertools import chain
 
 import numpy as np
 
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from examples.thermodynamics import rendering as art
 from examples.thermodynamics.entropy_production import core
 from numga.render import solids
@@ -29,7 +29,7 @@ entropy_range = (-1.6, 1.3)
 # Contour levels, sampling grid for entropy contours, and sample count along the constant-energy line.
 entropy_levels = np.linspace(-0.4, 1.6, 11)
 n_grid = 160
-grid_energies = np.linspace(0.04, 4.3, n_grid)
+grid_energies = mv.scalar(1.0, unit=dim.energy) * np.linspace(0.04, 4.3, n_grid)
 n_line_samples = 240
 tangent_half_length = 0.8
 # Pixel width of the 3D block view, logarithmic span of the colour scale, and ranges of the temperature chart.
@@ -168,25 +168,26 @@ def exchange(
     entropy_potential_of: Callable[[Extensor], Extensor],
     temperatures_of: Callable[[Extensor], Extensor],
     transfer: Extensor,
-    capacities: np.ndarray,
-    states: Iterator[tuple[Extensor, float]],
+    capacities: Extensor | np.ndarray,
+    states: Iterator[tuple[Extensor, Extensor | float]],
 ) -> Iterator[np.ndarray]:
     """Yield side-by-side frames of the two blocks and the three diagrams across the exchange."""
+    capacity_values = np.asarray(capacities.to_array()) if isinstance(capacities, Extensor) else np.asarray(capacities)
     first_frame = next(states)
     charts = Charts(entropy_of, entropy_potential_of, transfer, first_frame[0])
     state_path, entropy_path, times, temperature_steps = [], [], [], []
     for state, time in chain([first_frame], states):
         state_path.append(art.on_numpy(state))
         entropy_path.append(charts.entropy_points(state))
-        times.append(time)
+        times.append(float(time.to_array()) if isinstance(time, Extensor) else float(time))
         temperature_steps.append(art.context.include_from_algebra(temperatures_of(state)))
         n_steps = len(times)
         temperatures = stack(temperature_steps)                                                 # [n_steps, 2] Scalar+
-        equilibrium_temperature = (capacities * temperatures[0]).sum() / capacities.sum()       # [] Scalar+
+        equilibrium_temperature = (capacity_values * temperatures[0]).sum() / capacity_values.sum()   # [] Scalar+
         initial_gaps = (temperatures[0] - equilibrium_temperature).abs()                        # [2] Scalar+
         max_gap = float(initial_gaps.max().to_array())
         yield art.beside(
-            [bodies(temperatures[-1].to_array(), capacities, max_gap)]
+            [bodies(temperatures[-1].to_array(), capacity_values, max_gap)]
             + charts.pictures(state, state_path, entropy_path)
             + [charts.temperatures(np.array(times), temperatures, equilibrium_temperature)]
         )
@@ -197,9 +198,10 @@ def draw(
     entropy_potential_of: Callable[[Extensor], Extensor],
     temperatures_of: Callable[[Extensor], Extensor],
     transfer: Extensor,
-    capacities: np.ndarray,
+    capacities: Extensor | np.ndarray,
     state: Extensor,
 ):
     """Render the two blocks and the three diagrams at a single state."""
-    frames = exchange(entropy_of, entropy_potential_of, temperatures_of, transfer, capacities, iter([(state, 0.0)]))
+    zero_time = mv.scalar(0.0, unit=dim.time)
+    frames = exchange(entropy_of, entropy_potential_of, temperatures_of, transfer, capacities, iter([(state, zero_time)]))
     return art.figure(next(frames))

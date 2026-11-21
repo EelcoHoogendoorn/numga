@@ -3,7 +3,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.thermodynamics.thermocouple import core, render, scenarios
 
 mv = core.mv
@@ -13,9 +13,18 @@ n_steps = 2
 
 def test_response_symmetry_and_dissipation() -> None:
     responses = core.response(scenarios.charges, scenarios.entropies, scenarios.mobilities)   # [2] Flux- <- Drive+
-    np.testing.assert_allclose(responses.adjugate().kernel, responses.kernel, atol=1e-12)
-    drives = stack((mv.xt, mv.xs, mv.yt, mv.ys))                                              # [4] Drive+
-    assert ((drives & responses[:, None](drives)) > 0).all()
+    power_density = core.energy_dim / (dim.length**2 * dim.time)
+    asymmetry = responses.adjugate() - responses
+    electric_drives = stack((mv.xt, mv.yt)) * (dim.voltage / dim.length)                      # [2] Drive+, voltage/length
+    thermal_drives = stack((mv.xs, mv.ys)) * (dim.temperature / dim.length)                   # [2] Drive+, temperature/length
+    for drives in (electric_drives, thermal_drives):
+        dissipation = drives & responses[:, None](drives)
+        assert dissipation.unit == power_density
+        assert (dissipation > mv.scalar(0.0, unit=power_density)).all()
+        assert ((drives & asymmetry[:, None](drives)).abs() < mv.scalar(1e-12, unit=power_density)).all()
+    cross = (electric_drives & responses[:, None](thermal_drives)) - (thermal_drives & responses[:, None](electric_drives))
+    assert cross.unit == power_density
+    assert (cross.abs() < mv.scalar(1e-12, unit=power_density)).all()
 
 
 def test_seebeck_voltage_matches_peltier_cooling() -> None:
@@ -29,8 +38,10 @@ def test_seebeck_voltage_matches_peltier_cooling() -> None:
         )
     ]
     voltage, cooling = scenarios.readings(topology, second_foot, junction_vertices, states)
-    assert ((voltage - cooling).abs() < 1e-9).all()
-    assert voltage[-1] > 0
-    next(iter(render.animation(topology, vertices, metals, (first_foot, second_foot), 60, states[-1], states)))
-    plt.close(render.hairpin_figure(topology, vertices, metals, (first_foot, second_foot), 60))
-    plt.close(render.readings_figure(np.arange(n_steps), voltage, cooling))
+    assert voltage.unit == core.reading_dim and cooling.unit == core.reading_dim
+    assert ((voltage - cooling).abs() < mv.scalar(1e-9, unit=core.reading_dim)).all()
+    assert voltage[-1] > mv.scalar(0.0, unit=core.reading_dim)
+    coarse_resolution = mv.scalar(60.0, unit=dim.pixel / dim.length)
+    next(iter(render.animation(topology, vertices, metals, (first_foot, second_foot), coarse_resolution, states[-1], states)))
+    plt.close(render.hairpin_figure(topology, vertices, metals, (first_foot, second_foot), coarse_resolution))
+    plt.close(render.readings_figure(scenarios.time_step * np.arange(n_steps), voltage, cooling))

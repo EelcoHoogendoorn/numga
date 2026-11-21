@@ -13,7 +13,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
@@ -21,7 +21,7 @@ from numga.topology import Topology
 ga = Algebra("x+y+t-w0") * Algebra("s0")
 space = Algebra("x+y+")
 quantities = Algebra("t-s0")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
 Plane = ga.gatype.vector()                                                    # Vector+
@@ -32,6 +32,14 @@ Potential = Plane.derive.within(quantities)                                   # 
 Drive = ga.gatype.bivector().derive.touching(space, quantities)               # Bivector+
 Flux = ga.gatype.antibivector()                                               # Antibivector-
 Response = ga.gatype((Flux, Drive))                                           # Antibivector- <- Bivector+
+energy_dim = dim.charge * dim.voltage
+entropy_dim = energy_dim / dim.temperature
+current_dim = dim.charge / dim.time
+entropy_rate_dim = entropy_dim / dim.time
+mobility_dim = 1 / (energy_dim * dim.time)
+capacity_dim = entropy_dim / (dim.length**2 * dim.temperature)
+clamping_dim = capacity_dim / dim.time
+reading_dim = dim.temperature * dim.time / dim.charge
 origin = mv.w.dual()                                                          # [] Point-
 time = -mv.t.dual()                                                           # [] Parcel-
 entropy = mv.s.dual()                                                         # [] Parcel-
@@ -45,17 +53,17 @@ def simplex_gradients(topology: Topology, vertices: Point) -> tuple[Scalar, Forc
     sides = facing[0] & facing[1]                                             # [3] Antibivector-[F]
     # Joining each opposite side with time and entropy forms a hyperplane whose quotient by the corner join equals one
     # at that corner and zero on the opposite side; casting to Force drops the origin offset along w.
-    gradients = ((sides & time & entropy) / (sides & time & entropy & corners)).cast(Force)   # [3] Force+[F]
-    areas = (corners[0] & corners[1] & corners[2] & time & entropy).norm() / 2                # Scalar+[F]
+    gradients = ((sides & time & entropy) / (sides & time & entropy & corners)).cast(Force)   # [3] Force+[F], 1/length
+    areas = (corners[0] & corners[1] & corners[2] & time & entropy).norm() / 2                # Scalar+[F], length^2
     return areas, gradients
 
 
-def response(charges: np.ndarray, entropies: np.ndarray, mobilities: np.ndarray) -> Response:
+def response(charges: Scalar, entropies: Scalar, mobilities: Scalar) -> Response:
     """Carrier charges, entropies, and scalar mobilities sum over the trailing carrier axis into the symmetric material response (`[...] Flux- <- Drive+`)."""
-    parcels = charges * time + entropies * entropy                            # [...] Parcel-
+    parcels = charges * time + entropies * entropy                            # [...] Parcel-, charge | entropy
     # Joining a carrier velocity with its parcel forms its flux, while the adjugate maps a drive to the carrier force.
     advection = Velocity.regressive(parcels)                                  # [...] Flux- <- Velocity-
-    mobility = mv.scalar(mobilities[..., None]) * Force.dual()                # [...] Velocity- <- Force+
+    mobility = mobilities * Force.dual()                                      # [...] Velocity- <- Force+, 1/(energy*time)
     return advection(mobility(advection.adjugate())).sum(axis=-1)
 
 
@@ -63,16 +71,16 @@ def conductance(topology: Topology, areas: Scalar, gradients: Force, responses: 
     """Triangle simplex gradients pull the area-weighted material responses (`(Flux- <- Drive+)[F]`) back to the symmetric vertex conductance (`(Parcel- <- Potential+)[V <- V]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     # Wedging each corner's simplex gradient with the vertex potential forms the negated drive on every triangle.
-    gradient = (spdiag(gradients ^ Potential) * corners).sum(axis=0)          # (Drive+ <- Potential+)[F <- V]
+    gradient = (spdiag(gradients ^ Potential) * corners).sum(axis=0)          # (Drive+ <- Potential+)[F <- V], 1/length
     return gradient.adjugate()((areas * responses)(gradient))
 
 
-def storage(topology: Topology, areas: Scalar, capacities: np.ndarray) -> SparseExtensor:
-    """Lumped dual-cell areas and scalar `capacities` (`[V]`) form the diagonal vertex entropy-storage operator (`(Parcel- <- Potential+)[V <- V]`)."""
-    dual_areas = (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)   # Scalar+[V]
+def storage(topology: Topology, areas: Scalar, capacities: Scalar) -> SparseExtensor:
+    """Lumped dual-cell areas and scalar `capacities` (`Scalar+[V]`) form the diagonal vertex entropy-storage operator (`(Parcel- <- Potential+)[V <- V]`)."""
+    dual_areas = (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)   # Scalar+[V], length^2
     # Pairing a potential with unit entropy reads the temperature rise and stores proportional entropy without charge.
     unit_capacity = entropy * (Potential & entropy)                           # [] Parcel- <- Potential+
-    return spdiag(dual_areas * mv.scalar(capacities[:, None]).field() * unit_capacity)
+    return spdiag(dual_areas * capacities * unit_capacity)
 
 
 def settling_potentials(
@@ -81,7 +89,7 @@ def settling_potentials(
     storage_map: SparseExtensor,
     held_vertices: np.ndarray,
     sources: Parcel,
-    time_step: float,
+    time_step: Scalar,
     n_frames: int,
 ) -> Iterator[Potential]:
     """Yields the vertex potentials (`Potential+[V]`) across `n_frames` backward-Euler steps of `time_step` from equilibrium with `held_vertices` pinned to zero."""
@@ -89,9 +97,9 @@ def settling_potentials(
     free = topology.reading(np.setdiff1d(np.arange(V), held_vertices), 0)     # Scalar+[V_free <- V]
     step_map = free * (loss_map + storage_map / time_step) * free.adjugate()   # (Parcel- <- Potential+)[V_free <- V_free]
     # Widen sources and initial potentials to their full charge-and-entropy layouts before stepping.
-    zero_field = 0 * ((mv.t + mv.s) & sources)                                # Scalar+[V]
-    sources = sources + zero_field * (time + entropy)                         # Parcel-[V]
-    potentials = zero_field * (mv.t + mv.s)                                   # Potential+[V]
+    zeros = mv.scalar(np.zeros((V, 1))).field()                               # Scalar+[V]
+    sources = sources + zeros * (current_dim * time + entropy_rate_dim * entropy)   # Parcel-[V], charge/time | entropy/time
+    potentials = zeros * (dim.voltage * mv.t + dim.temperature * mv.s)        # Potential+[V], voltage | temperature
     for _ in range(n_frames):
         yield potentials
         potentials = free.adjugate() * step_map.solve(free * (sources + storage_map(potentials) / time_step))

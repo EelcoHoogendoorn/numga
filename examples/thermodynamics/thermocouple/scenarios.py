@@ -11,7 +11,7 @@ from collections.abc import Iterator, Sequence
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 from examples.thermodynamics.thermocouple import core
 from examples.util import shapes
@@ -19,16 +19,18 @@ from examples.util import shapes
 mv = core.mv
 
 # Carrier charges, per-metal entropies, and mobilities for conduction electrons and lattice vibrations.
-charges = np.array([-1, 0])                                                   # [2]
-entropies = np.array([[2.0, 1.0], [0.5, 1.0]])                                # [2, 2]
-mobilities = np.array([1.0, 1.0])                                             # [2]
-capacity, clamping = 1.0, 4000.0
-heating, current = 1.0, 1.0
+charges = mv.scalar(np.array([-1.0, 0.0])[:, None], unit=dim.charge)          # [2] Scalar+, charge
+entropies = mv.scalar(np.array([[2.0, 1.0], [0.5, 1.0]])[..., None], unit=core.entropy_dim)   # [2, 2] Scalar+, entropy
+mobilities = mv.scalar(np.array([1.0, 1.0])[:, None], unit=core.mobility_dim)   # [2] Scalar+, 1/(energy*time)
+capacity = mv.scalar(1.0, unit=core.capacity_dim)                             # [] Scalar+, entropy/(length^2*temperature)
+clamping = mv.scalar(4000.0, unit=core.clamping_dim)                          # [] Scalar+, entropy/(length^2*temperature*time)
+heating = mv.scalar(1.0, unit=core.entropy_rate_dim)                          # [] Scalar+, entropy/time
+current = mv.scalar(1.0, unit=core.current_dim)                               # [] Scalar+, charge/time
 n_frames = 75
 frame_duration_ms = 40
-time_step = 0.1
+time_step = mv.scalar(0.1, unit=dim.time)                                     # [] Scalar+, time
 height, leg, bridge, spacing = 2.0, 0.3, 0.3, 0.05
-resolution = 150
+resolution = mv.scalar(150.0, unit=dim.pixel / dim.length)                    # [] Scalar+, pixel/length
 
 
 # --- scenes ---------------------------------------------------------------------------
@@ -47,7 +49,7 @@ def hairpin(spacing: float) -> tuple[Topology, core.Point, np.ndarray, np.ndarra
     metals = (centres[~gap_triangles, 0] > 0).astype(int)                     # [F]
     feet = [np.flatnonzero((places[:, 1] == 0) & (side * places[:, 0] > 0)) for side in (-1, 1)]
     junction_vertices = np.flatnonzero((places[:, 1] == height) & (np.abs(places[:, 0]) <= spacing))
-    vertices = (core.origin + mv(core.Force, places).dual()).field()          # Point-[V]
+    vertices = (core.origin + mv(core.Force, places).dual() * dim.length).field()   # Point-[V], 1 | length
     return topology, vertices, metals, feet[0], feet[1], junction_vertices
 
 
@@ -61,9 +63,9 @@ def operators(
     V, E, F = topology.n_elements
     areas, gradients = core.simplex_gradients(topology, vertices)
     responses = core.response(charges, entropies, mobilities)[metals].field()   # (Flux- <- Drive+)[F]
-    clamped_mask = np.isin(np.arange(V), clamped_vertices)                      # [V]
+    clamped_mask = mv.scalar(np.isin(np.arange(V), clamped_vertices).astype(float)[:, None]).field()   # Scalar+[V]
     block_loss = core.storage(topology, areas, clamping * clamped_mask)
-    storage_map = core.storage(topology, areas, np.full(V, capacity))
+    storage_map = core.storage(topology, areas, mv.scalar(np.ones((V, 1))).field() * capacity)
     return core.conductance(topology, areas, gradients, responses) + block_loss, storage_map
 
 

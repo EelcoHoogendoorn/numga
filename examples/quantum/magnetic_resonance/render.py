@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import Extensor, dim, stack
 from numga.gatype import Orientation
 from numga.render import drawing, simplices, solids
 from numga.topology import Topology
@@ -87,15 +87,20 @@ def nutation_figure(states: Iterable[core.State], steady_states: core.State) -> 
     return figure
 
 
+def _as_array(value: Extensor | np.ndarray | float) -> np.ndarray:
+    return np.asarray(value.to_array()) if isinstance(value, Extensor) else np.asarray(value)
+
+
 @charts.style()
-def lines_figure(detunings: np.ndarray, drives: np.ndarray, steady_states: core.State) -> plt.Figure:
+def lines_figure(detunings: Extensor | np.ndarray, drives: Extensor | np.ndarray, steady_states: core.State) -> plt.Figure:
     """Plots steady-state absorption and dispersion per unit drive against `detunings` for each drive
     strength in `drives`."""
+    detuning_vals, drive_vals = _as_array(detunings), _as_array(drives)
     readings = bloch_components(steady_states)                           # [..., ..., 3]
     figure, (absorbing, dispersing) = charts.subplots(*lines_px, ncols=2, layout="constrained")
-    for index, (drive, colour) in enumerate(zip(drives, colours)):
-        absorbing.plot(detunings, -readings[:, index, 1] / drive, color=colour)
-        dispersing.plot(detunings, readings[:, index, 0] / drive, color=colour)
+    for index, (drive, colour) in enumerate(zip(drive_vals, colours)):
+        absorbing.plot(detuning_vals, -readings[:, index, 1] / drive, color=colour)
+        dispersing.plot(detuning_vals, readings[:, index, 0] / drive, color=colour)
     absorbing.set_ylabel("absorption, per unit drive")
     dispersing.set_ylabel("dispersion, per unit drive")
     absorbing.set_ylim(bottom=0)
@@ -121,14 +126,16 @@ def coil_signal(ensemble: core.State) -> np.ndarray:
 
 
 @charts.style()
-def echo_figure(states: Iterable[core.State], dt: float, delay: float, t2: float) -> plt.Figure:
+def echo_figure(states: Iterable[core.State], dt: Extensor | float, delay: Extensor | float,
+                t2: Extensor | float) -> plt.Figure:
     """Plots the ensemble's mean transverse spin signal sampled every `dt` alongside the `t2` envelope."""
+    dt_val, delay_val, t2_val = float(_as_array(dt)), float(_as_array(delay)), float(_as_array(t2))
     ensemble = stack(list(states))                                       # [..., ...] State-
-    times = np.arange(ensemble.shape[0]) * dt
+    times = np.arange(ensemble.shape[0]) * dt_val
     figure, ax = charts.subplots(*signal_px)
     ax.plot(times, coil_signal(ensemble), color="#2e86c1")
-    ax.plot(times, np.exp(-times / t2), "--", color="0.5")
-    for when, name in ((delay, "π pulse"), (2 * delay, "echo")):
+    ax.plot(times, np.exp(-times / t2_val), "--", color="0.5")
+    for when, name in ((delay_val, "π pulse"), (2 * delay_val, "echo")):
         ax.axvline(when, color="0.7", linewidth=charts.FRAME_WIDTH)
         ax.annotate(name, (when, 0.95), textcoords="offset points", xytext=(4, 0))
     ax.set(xlabel="time", ylabel="mean transverse spin", xlim=(times[0], times[-1]), ylim=(0, 1.05), xticks=[],
@@ -139,26 +146,29 @@ def echo_figure(states: Iterable[core.State], dt: float, delay: float, t2: float
 
 
 @charts.style()
-def decays_figure(times: np.ndarray, echo_states: core.State, decay_states: core.State, t2: float) -> plt.Figure:
+def decays_figure(times: Extensor | np.ndarray, echo_states: core.State, decay_states: core.State,
+                  t2: Extensor | float) -> plt.Figure:
     """Plots the refocused `echo_states` and unrefocused `decay_states` amplitudes against `times` on a
     logarithmic time axis alongside the `t2` envelope."""
-    fine_times = np.geomspace(times[0], times[-1], 200)
+    time_vals, t2_val = _as_array(times), float(_as_array(t2))
+    fine_times = np.geomspace(time_vals[0], time_vals[-1], 200)
     figure, ax = charts.subplots(*signal_px)
-    ax.semilogx(times, transverse_length(echo_states), "o-", color="#2e86c1")
-    ax.semilogx(times, transverse_length(decay_states), "o-", color="#c0392b")
-    ax.semilogx(fine_times, np.exp(-fine_times / t2), "--", color="0.5")
+    ax.semilogx(time_vals, transverse_length(echo_states), "o-", color="#2e86c1")
+    ax.semilogx(time_vals, transverse_length(decay_states), "o-", color="#c0392b")
+    ax.semilogx(fine_times, np.exp(-fine_times / t2_val), "--", color="0.5")
     ax.set(xlabel="time after the first pulse (µs)", ylabel="transverse spin", ylim=(0, 1.05), yticks=[])
     ax.spines[["top", "right"]].set_visible(False)
     figure.tight_layout()
     return figure
 
 
-def echo_frames(detunings: np.ndarray, dt: float, delay: float, t2: float, frame_stride: int,
-                states: Iterable[core.State]) -> Iterator[np.ndarray]:
+def echo_frames(detunings: Extensor | np.ndarray, dt: Extensor | float, delay: Extensor | float,
+                t2: Extensor | float, frame_stride: int, states: Iterable[core.State]) -> Iterator[np.ndarray]:
     """Yields `[rows, columns, 3]` RGB frames of the spins fanning out and refocusing from above the
     magnet axis alongside the mean transverse signal trace every `frame_stride` recorded steps."""
+    dt_val, delay_val, t2_val = float(_as_array(dt)), float(_as_array(delay)), float(_as_array(t2))
     span = np.linspace(0.0, echo_span)
-    shades = plt.get_cmap("coolwarm")(plt.Normalize()(detunings))[:, :3]   # [..., 3]
+    shades = plt.get_cmap("coolwarm")(plt.Normalize()(_as_array(detunings)))[:, :3]   # [..., 3]
     states = iter(states)
     first = next(states)
     mv = first.context.multivector
@@ -174,24 +184,25 @@ def echo_frames(detunings: np.ndarray, dt: float, delay: float, t2: float, frame
         top.set_aspect("equal")
         top.set_axis_off()
         so_far, = trace.plot([], [], color="#2e86c1")
-        trace.plot(span, np.exp(-span / t2), "--", color="0.8")
-        trace.axvline(delay, color="0.85", linewidth=charts.FRAME_WIDTH)
-        trace.annotate("π pulse", (delay, 0.95), textcoords="offset points", xytext=(4, 0))
+        trace.plot(span, np.exp(-span / t2_val), "--", color="0.8")
+        trace.axvline(delay_val, color="0.85", linewidth=charts.FRAME_WIDTH)
+        trace.annotate("π pulse", (delay_val, 0.95), textcoords="offset points", xytext=(4, 0))
         trace.set_xlim(0.0, echo_span)
         trace.set(ylim=(0, 1.05), xticks=[], yticks=[], xlabel="time", ylabel="mean transverse spin")
         trace.spines[["top", "right"]].set_visible(False)
         figure.tight_layout()
         camera = offset_panel(top, across, up)
-        rim = simplices.strokes(equator, Topology.loops([n_rim_samples]), equator_colour, charts.LINE_PX,
-                                camera)
+        line_px = mv.scalar(charts.LINE_PX, unit=dim.pixel) if first.has_units else charts.LINE_PX
+        marker_px = mv.scalar(charts.MARKER_PX / 2, unit=dim.pixel) if first.has_units else charts.MARKER_PX / 2
+        rim = simplices.strokes(equator, Topology.loops([n_rim_samples]), equator_colour, line_px, camera)
         spins = overlay(top, [rim])
         times, strength = [], []
         for index, rho in enumerate(chain((first,), states)):
-            times.append(index * dt)
+            times.append(index * dt_val)
             strength.append(coil_signal(rho))
             if index % frame_stride == 0:
                 spins.set_data(drawing.composited([
-                    rim, simplices.markers(rho.select.antibivector(), shades, charts.MARKER_PX / 2, camera)]))
+                    rim, simplices.markers(rho.select.antibivector(), shades, marker_px, camera)]))
                 so_far.set_data(times, strength)
                 yield capture(figure)
         plt.close(figure)
