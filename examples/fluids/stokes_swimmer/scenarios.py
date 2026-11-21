@@ -7,17 +7,19 @@ from collections.abc import Iterator
 
 import numpy as np
 
+from numga import dim, stack
 from examples.fluids.stokes_swimmer import core
 
 mv = core.mv
 # Swimmer geometry: half-length of the centre link, bead offsets along the centre link and each arm,
 # and the regularized blob radius.
-hinge_half_span = 0.8
-centre_offsets = np.array([-0.5, 0.0, 0.5])
-arm_offsets = np.array([0.35, 0.7, 1.05])
-bead_radius = 0.14
-# Stroke amplitude in radians, cycles, steps per cycle, the steps per frame, and the duration of a frame.
+hinge_half_span = mv.scalar(0.8, unit=dim.length)
+centre_offsets = mv.scalar(1.0, unit=dim.length) * np.array([-0.5, 0.0, 0.5])
+arm_offsets = mv.scalar(1.0, unit=dim.length) * np.array([0.35, 0.7, 1.05])
+bead_radius = mv.scalar(0.14, unit=dim.length)
+# Stroke amplitude in radians, cycles, steps per cycle, stroke frequency, the steps per frame, and frame duration.
 amplitude = 1.05
+stroke_rate = mv.scalar(1.0, unit=1 / dim.time)
 n_cycles = 3
 n_steps_per_cycle = 60
 n_steps_per_frame = 2
@@ -34,18 +36,19 @@ def strokes() -> tuple[np.ndarray, core.Point, core.Force, core.Motor, core.Poin
     in the body's frame and their forces at every step, the poses and the centres' places, and the beads and their
     forces carried into the world."""
     n_steps = n_cycles * n_steps_per_cycle
-    dt = 2 * np.pi / n_steps_per_cycle
-    phases = np.arange(n_steps) * dt                                            # [n_steps]
+    step_phase = 2 * np.pi / n_steps_per_cycle
+    dt = step_phase / stroke_rate                                               # [] Scalar+, time
+    phases = np.arange(n_steps) * step_phase                                    # [n_steps]
 
     # Swimmer 0 traces a circle in hinge space; swimmer 1 retraces an asymmetric line.
     angles = np.stack([
         np.stack([amplitude * np.cos(phases), amplitude * np.sin(phases)], axis=-1),
         np.stack([amplitude * np.cos(phases), -0.5 * amplitude * np.cos(phases)], axis=-1),
     ], axis=1)                                                                  # [n_steps, 2, 2]
-    rates = np.stack([
+    rates = stroke_rate * np.stack([
         np.stack([-amplitude * np.sin(phases), amplitude * np.cos(phases)], axis=-1),
         np.stack([-amplitude * np.sin(phases), 0.5 * amplitude * np.sin(phases)], axis=-1),
-    ], axis=1)                                                                  # [n_steps, 2, 2]
+    ], axis=1)                                                                  # [n_steps, 2, 2] Scalar+, 1/time
 
     sites, shape_velocities = core.three_link_shape(hinge_half_span, centre_offsets, arm_offsets, angles, rates)
     body_rate, forces = core.force_free_motion(sites, shape_velocities, bead_radius)   # [n_steps, 2] Twist+, Force+[n_beads]
@@ -69,7 +72,7 @@ def flows(world_sites: core.Point, world_forces: core.Force, grid: core.Point) -
 # --- plumbing -------------------------------------------------------------------------
 def sample_grid() -> core.Point:
     """The points around the swimmer at which the flow is drawn."""
-    return mv.point(np.stack(np.meshgrid(grid_x, grid_y, indexing="xy"), axis=-1))   # [n_grid_rows, n_grid_columns] Point-
+    return mv.point(np.stack(np.meshgrid(grid_x, grid_y, indexing="xy"), axis=-1), unit=dim.length)  # [n_grid_rows, n_grid_columns] Point-
 
 
 def main() -> None:
@@ -87,15 +90,18 @@ def main() -> None:
     # Every step is free of force and torque: `rigid_velocities.adjugate()(forces) == 0`.
     rigid_velocities = sites.commutator(core.Twist)                             # [n_steps, 2] Direction-[n_beads] <- Twist+
     net_forques = rigid_velocities.adjugate()(forces)                           # [n_steps, 2] Forque-
-    np.testing.assert_allclose(net_forques.kernel, 0.0, atol=1e-9)
+    probe_twists = stack((mv.xw * dim.length, mv.yw * dim.length, mv.xy))       # [3] Twist+
+    assert ((probe_twists & net_forques[..., None]).abs() < mv.scalar(1e-9, unit=dim.force * dim.length)).all()
     # Scallop theorem: after each full cycle the reciprocal flapper returns to its starting pose, while Purcell's
     # swimmer advances by the same nonzero distance each cycle.
     cycle_motors = motors[::n_steps_per_cycle]                                  # [n_cycles + 1, 2] Motor+
-    np.testing.assert_allclose((cycle_motors[1:, 1] - cycle_motors[0, 1]).kernel, 0.0, atol=1e-4)
+    flapper_start = sites[0, 1].batch()                                         # [9] Point-
+    flapper_returns = (cycle_motors[1:, 1, None] >> flapper_start) - flapper_start  # [n_cycles, 9] Direction-
+    assert (flapper_returns.antinorm() < mv.scalar(1e-4, unit=dim.length)).all()
     cycle_centres = positions[::n_steps_per_cycle, 0]                           # [n_cycles + 1] Point-
-    cycle_advances = mv.x & (cycle_centres[1:] - cycle_centres[:-1])            # [n_cycles] Scalar+
-    assert (cycle_advances.abs() > 0.04).all()
-    assert ((cycle_advances - cycle_advances[0]).abs() < 1e-3).all()
+    cycle_advances = mv.x & (cycle_centres[1:] - cycle_centres[:-1])            # [n_cycles] Scalar+, length
+    assert (cycle_advances.abs() > mv.scalar(0.04, unit=dim.length)).all()
+    assert ((cycle_advances - cycle_advances[0]).abs() < mv.scalar(1e-3, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

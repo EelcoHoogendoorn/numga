@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext, concatenate
+from numga import NumpyContext, concatenate, dim
 from numga.algebras import PGA2D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                                     # Scalar+
 Point = ga.gatype.antivector()                                                  # Antivector-
 Twist = ga.gatype.bivector()                                                    # Bivector+
 Motor = ga.gatype.rotor()                                                       # Rotor+
@@ -23,33 +24,40 @@ Direction = Force.derive.dual                                                   
 Mobility = ga.gatype((Direction, Force))                                        # Direction- <- Force+
 
 origin = mv.w.dual()                                                            # [] Point-
+viscosity_dim = dim.force * dim.time / dim.length**2
+default_viscosity = mv.scalar(1.0, unit=viscosity_dim)                          # [] Scalar+, force*time/length^2
 
 
 # --- math -----------------------------------------------------------------------------
-def stokeslet(targets: Point, sources: Point, radius: float) -> Mobility:
-    """The fluid velocity at the targets per unit force spread over a blob of the given radius at the sources."""
+def stokeslet(targets: Point, sources: Point, radius: Scalar, viscosity: Scalar = default_viscosity) -> Mobility:
+    """The fluid velocity at the targets per unit force (`length/(force*time)`) spread over a blob of `radius` (`length`) at the sources."""
     # The difference of two points of one weight is a direction; as one, the map from forces to velocities is
     # square, as its solves need.
-    separations = (targets - sources).cast(Direction)                           # [...] Direction-
+    separations = (targets - sources).cast(Direction)                           # [...] Direction-, length
     # The squared distance, the squared norm of the line joining the two points, softened by the radius: the
     # blob spreads each force over the bead's size, which keeps the flow finite where the force acts.
-    blob_squares = (targets & sources).norm_squared() + radius**2               # [...] Scalar+
+    blob_squares = (targets & sources).norm_squared() + radius**2               # [...] Scalar+, length^2
     # The fluid moves along the force, and further along the separation by the force's pairing with it;
     # both parts fall off with distance.
-    return ((blob_squares + radius**2) * Force.dual() + separations * (Force & separations)) / (blob_squares * blob_squares.square_root())
+    return (
+        ((blob_squares + radius**2) * Force.dual() + separations * (Force & separations))
+        / (viscosity * blob_squares * blob_squares.square_root())
+    )
 
 
-def mobility(sites: Point, radius: float) -> Mobility:
+def mobility(sites: Point, radius: Scalar, viscosity: Scalar = default_viscosity) -> Mobility:
     """The map from all the beads' forces to all their velocities, its blocks the Stokeslets between every pair of
     beads, formed over the beads as a batch and assembled into a map between the two fields."""
     beads = sites.batch()                                                       # [..., n_beads] Point-
-    return stokeslet(beads[..., :, None], beads[..., None, :], radius).field(0, 1)   # [...] Direction-[n_beads] <- Force+[n_beads]
+    return stokeslet(beads[..., :, None], beads[..., None, :], radius, viscosity).field(0, 1)   # [...] Direction-[n_beads] <- Force+[n_beads]
 
 
-def force_free_motion(sites: Point, shape_velocities: Direction, radius: float) -> tuple[Twist, Force]:
+def force_free_motion(
+    sites: Point, shape_velocities: Direction, radius: Scalar, viscosity: Scalar = default_viscosity
+) -> tuple[Twist, Force]:
     """The body's rate in its own frame and the beads' forces of a swimmer free of force and torque, as its beads
     change shape at the given velocities."""
-    bead_mobility = mobility(sites, radius)                                     # [...] Direction-[n_beads] <- Force+[n_beads]
+    bead_mobility = mobility(sites, radius, viscosity)                          # [...] Direction-[n_beads] <- Force+[n_beads]
     # Over `Twist`, the space of all rates, each bead's commutator with the rate is that bead's velocity.
     rigid_velocities = sites.commutator(Twist)                                  # [...] Direction-[n_beads] <- Twist+
     # The forces that carry the beads along with the body at a given rate, summed into the forque on the
@@ -58,17 +66,23 @@ def force_free_motion(sites: Point, shape_velocities: Direction, radius: float) 
     # Changing shape alone would push on the fluid too; the body moves at the rate whose forque cancels it.
     body_rate = -resistance.solve(rigid_velocities.adjugate()(bead_mobility.solve(shape_velocities)))   # [...] Twist+
     # The forces the beads push with under both motions together, balanced by construction.
-    forces = bead_mobility.solve(rigid_velocities(body_rate) + shape_velocities)   # [...] Force+[n_beads]
+    forces = bead_mobility.solve(rigid_velocities(body_rate) + shape_velocities)   # [...] Force+[n_beads], force
     return body_rate, forces
 
 
-def flow_field(sample_points: Point, bead_points: Point, bead_forces: Force, radius: float) -> Direction:
-    """The fluid velocity at the sample points: the map from the beads' forces to the flow at each sample point,
-    applied to the forces, sums the flows of all the beads."""
-    return stokeslet(sample_points[..., None], bead_points.batch(), radius).field(1)(bead_forces)   # [...] Direction-
+def flow_field(
+    sample_points: Point,
+    bead_points: Point,
+    bead_forces: Force,
+    radius: Scalar,
+    viscosity: Scalar = default_viscosity,
+) -> Direction:
+    """The fluid velocity (`length/time`) at the sample points: the map from the beads' forces to the flow at each
+    sample point, applied to the forces, sums the flows of all the beads."""
+    return stokeslet(sample_points[..., None], bead_points.batch(), radius, viscosity).field(1)(bead_forces)   # [...] Direction-
 
 
-def poses(body_rate: Twist, dt: float, start_motor: Motor) -> Motor:
+def poses(body_rate: Twist, dt: Scalar, start_motor: Motor) -> Motor:
     """The body's poses at the start and after every step, each step's motor applied in the body's own frame."""
     step_motors = (body_rate * (-dt / 2)).exp()                                 # [...] Motor+
     # Each step moves the body in its own frame, so it multiplies the pose on the right. A running product
@@ -79,14 +93,14 @@ def poses(body_rate: Twist, dt: float, start_motor: Motor) -> Motor:
 
 
 def three_link_shape(
-    hinge_half_span: float,
-    centre_offsets: np.ndarray,
-    arm_offsets: np.ndarray,
+    hinge_half_span: Scalar,
+    centre_offsets: Scalar,
+    arm_offsets: Scalar,
     angles: np.ndarray,
-    rates: np.ndarray,
+    rates: Scalar,
 ) -> tuple[Point, Direction]:
-    """The beads of a three-link swimmer at the given hinge angles, and their velocities in the body's frame as the
-    hinges turn at the given angular rates."""
+    """The beads of a three-link swimmer at the given hinge angles (`[...]`), and their velocities (`length/time`)
+    in the body's frame as the hinges turn at the given angular `rates` (`1/time`)."""
     # The beads lie along the swimmer's axis, through the origin along x, at their offsets from the origin.
     axis = mv.direction([1, 0])                                                 # [] Direction-
     centre_beads = origin + axis * centre_offsets                               # [...] Point-
@@ -106,9 +120,9 @@ def three_link_shape(
     # Each arm turns about its hinge at the hinge's rate, so a bead's velocity is its commutator with that
     # rate; the left hinge's angle counts the other way round. The centre link does not move in the body's
     # frame.
-    left_velocities = left_beads.commutator(-left_hinge * rates[..., 0, None])  # [...] Direction-
-    right_velocities = right_beads.commutator(right_hinge * rates[..., 1, None])   # [...] Direction-
-    centre_velocities = 0 * centre_sites.commutator(right_hinge)                # [...] Direction-
+    left_velocities = left_beads.commutator(-left_hinge * rates[..., 0, None])  # [...] Direction-, length/time
+    right_velocities = right_beads.commutator(right_hinge * rates[..., 1, None])   # [...] Direction-, length/time
+    centre_velocities = centre_sites.commutator(right_hinge * (0 * rates[..., :1]))  # [...] Direction-, length/time
 
     sites = concatenate([left_beads, centre_sites, right_beads], axis=-1)      # [...] Point-
     velocities = concatenate([left_velocities, centre_velocities, right_velocities], axis=-1)   # [...] Direction-

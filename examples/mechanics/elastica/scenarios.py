@@ -6,14 +6,14 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.elastica import core
 
 mv = core.mv
-length = 1.0
+length = mv.scalar(1.0, unit=dim.length)
 n_pieces = 200
-turning_compliance = np.array([1.0, 1.0, 1.4])
-shifting_compliance = np.zeros(3)
+turning_compliance = mv.scalar(1.0, unit=1 / (core.force_dim * dim.length**2)) * np.array([1.0, 1.0, 1.4])
+shifting_compliance = mv.scalar(1.0, unit=1 / core.force_dim) * np.zeros(3)
 curl_turns = [0.0, 0.25, 0.5, 0.75, 1.0, 2.0]
 n_curls = len(curl_turns)
 n_sweep_frames = 90
@@ -22,18 +22,28 @@ frame_duration_ms = 40
 tilt_angles = [80.0, 60.0, 40.0, 20.0]
 n_tilts = len(tilt_angles)
 n_helix_turns = 3
-helix_ribbon_width = 0.015
+helix_ribbon_width = mv.scalar(0.015, unit=dim.length)
 uncoil_turns = 1.5
 n_uncoil_frames = 135
-uncoil_ribbon_width = 0.035
+uncoil_ribbon_width = mv.scalar(0.035, unit=dim.length)
 
-cord_length, n_cord_coils, n_segments_per_coil, cord_pitch = 1.0, 5, 6, 10.0
-cord_turning_rigidity = np.array([1e-3, 1e-3, 7e-4])
-cord_shifting_rigidity = np.array([20.0, 20.0, 20.0])
-cord_mass, cord_spread, gravity, cord_damping = 0.05, 2.0, 9.81, 1.0
-hang_time, pull_time, handset_reach, hold_time, release_time = 0.3, 0.9, 0.6, 0.3, 0.4
-time_step, n_steps_per_frame, n_cord_frames = 1e-3, 40, 70
-n_subdivisions, cord_ribbon_width = 4, 0.025
+cord_length = mv.scalar(1.0, unit=dim.length)
+n_cord_coils, n_segments_per_coil, cord_pitch = 5, 6, 10.0
+cord_turning_rigidity = mv.scalar(1.0, unit=core.force_dim * dim.length**2) * np.array([1e-3, 1e-3, 7e-4])
+cord_shifting_rigidity = mv.scalar(1.0, unit=core.force_dim) * np.array([20.0, 20.0, 20.0])
+cord_mass = mv.scalar(0.05, unit=dim.mass / dim.length)
+cord_spread = 2.0
+gravity = mv.scalar(9.81, unit=dim.length / dim.time**2)
+cord_damping = mv.scalar(1.0, unit=1 / dim.time)
+hang_time = mv.scalar(0.3, unit=dim.time)
+pull_time = mv.scalar(0.9, unit=dim.time)
+handset_reach = mv.scalar(0.6, unit=dim.length)
+hold_time = mv.scalar(0.3, unit=dim.time)
+release_time = mv.scalar(0.4, unit=dim.time)
+time_step = mv.scalar(1e-3, unit=dim.time)
+n_steps_per_frame, n_cord_frames = 40, 70
+n_subdivisions = 4
+cord_ribbon_width = mv.scalar(0.025, unit=dim.length)
 n_gallery_pixels = 600
 
 
@@ -104,30 +114,30 @@ def cord_frames(n_frames: int, n_steps: int) -> Iterator[core.Motor]:
 def handset_reaches(
     n_frames: int,
     n_steps: int,
-    step_dt: float,
-    hang: float,
-    pull: float,
-    reach: float,
-    hold: float,
-    release: float,
-) -> np.ndarray:
-    """Cubic Hermite easing moves the handset out after `hang`, holds it at `reach`, and eases it back (`[n_frames, n_steps]`)."""
+    step_dt: core.Scalar,
+    hang: core.Scalar,
+    pull: core.Scalar,
+    reach: core.Scalar,
+    hold: core.Scalar,
+    release: core.Scalar,
+) -> core.Scalar:
+    """Cubic Hermite easing moves the handset out after `hang`, holds it at `reach`, and eases it back (`[n_frames, n_steps] Scalar+, length`)."""
     times = np.arange(n_frames * n_steps) * step_dt
-    pull_phase = np.clip((times - hang) / pull, 0, 1)
-    release_phase = np.clip((times - hang - pull - hold) / release, 0, 1)
+    pull_phase = ((times - hang) / pull).clip(0.0, 1.0)
+    release_phase = ((times - hang - pull - hold) / release).clip(0.0, 1.0)
     pull_ease = 3 * pull_phase ** 2 - 2 * pull_phase ** 3
     release_ease = 3 * release_phase ** 2 - 2 * release_phase ** 3
-    return (reach * pull_ease * (1 - release_ease)).reshape(n_frames, n_steps)                      # [n_frames, n_steps]
+    return (reach * pull_ease * (1 - release_ease)).reshape(n_frames, n_steps)                      # [n_frames, n_steps] Scalar+, length
 
 
-def ribbon_edges(frames: core.Motor, width: float) -> core.Point:
+def ribbon_edges(frames: core.Motor, width: core.Scalar) -> core.Point:
     """Each cross-section motor places the two lateral edge points of a ribbon of `width` (`[..., 2] Point-`)."""
-    offsets = mv.point([[-width / 2, 0, 0], [width / 2, 0, 0]])                                     # [2] Point-
+    offsets = core.centre + mv.x.dual() * (width * np.array([-0.5, 0.5]))                           # [2] Point-
     return frames[..., None] >> offsets                                                             # [..., 2] Point-
 
 
-def thrusts(angles: np.ndarray) -> np.ndarray:
-    """Arithmetic–geometric mean iteration evaluates the elliptic-integral critical thrust for each pin angle."""
+def thrusts(angles: np.ndarray) -> core.Scalar:
+    """Arithmetic–geometric mean iteration evaluates the elliptic-integral critical thrust (`force`) for each pin angle."""
     modulus = np.sin(angles / 2)
     mean, geometric = np.ones_like(modulus), np.sqrt(1 - modulus ** 2)
     for _ in range(8):
@@ -135,8 +145,8 @@ def thrusts(angles: np.ndarray) -> np.ndarray:
     return (np.pi / mean / length) ** 2 / turning_compliance[0]
 
 
-def chords(angles: np.ndarray) -> np.ndarray:
-    """Arithmetic–geometric mean iteration evaluates the elliptic-integral chord length between the two pins."""
+def chords(angles: np.ndarray) -> core.Scalar:
+    """Arithmetic–geometric mean iteration evaluates the elliptic-integral chord length (`length`) between the two pins."""
     modulus = np.sin(angles / 2)
     mean, geometric, weight, deficit = np.ones_like(modulus), np.sqrt(1 - modulus ** 2), 0.5, modulus ** 2 / 2
     for _ in range(8):
@@ -175,14 +185,14 @@ def main() -> None:
     # checks
     # Whole-turn couples return the curled strip's free end to the clamp, while zero couple leaves it straight.
     curl_ends = curled_rods[:, -1] >> core.centre                                                   # [n_curls] Point-
-    assert (curl_ends[0] & (core.centre + mv.z.dual() * length)).norm() < 1e-10
-    assert ((curl_ends[[4, 5]] & core.centre).norm() < 1e-10).all()
+    assert (curl_ends[0] & (core.centre + mv.z.dual() * length)).norm() < mv.scalar(1e-10, unit=dim.length)
+    assert ((curl_ends[[4, 5]] & core.centre).norm() < mv.scalar(1e-10, unit=dim.length)).all()
     # Every Euler elastica returns to the line of thrust at the elliptic-integral chord distance from the first pin.
     expected_pins = core.centre + mv.z.dual() * chords(np.radians(sweep_angles))                    # [n_sweep_frames] Point-
-    assert (((sweep_rods[:, -1] >> core.centre) & expected_pins).norm() < 1e-3).all()
+    assert (((sweep_rods[:, -1] >> core.centre) & expected_pins).norm() < mv.scalar(1e-3, unit=dim.length)).all()
     # Three full helical turns bring each wire's far end directly above the start at height L cos(tilt).
     expected_tips = core.centre + mv.z.dual() * (length * np.cos(np.radians(tilt_angles)))          # [n_tilts] Point-
-    assert (((coiled_rods[:, -1] >> core.centre) & expected_tips).norm() < 3e-3).all()
+    assert (((coiled_rods[:, -1] >> core.centre) & expected_tips).norm() < mv.scalar(3e-3, unit=dim.length)).all()
     # High shear and stretch rigidities keep relative joint shifts small compared with segment length.
     piece_length = cord_length / n_segments
     _, rest_step, _ = cord_coil(n_segments)

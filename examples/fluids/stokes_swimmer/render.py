@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.util import charts
 from numga.topology import Topology
 from numga.render import Camera, drawing, flow as ink, simplices
@@ -28,8 +28,8 @@ cross_colour, label_colour = "#cbd5e1", "0.4"
 hinge_margin, hinge_room = 0.12, 0.5
 # Half the height of the water each animated panel shows, and how far it reaches past the swimmer's track and the
 # origin either way.
-water_half_height = 1.55
-water_margin = 2.3
+water_half_height = core.mv.scalar(1.55, unit=dim.length)
+water_margin = core.mv.scalar(2.3, unit=dim.length)
 # The swimmer's sizes in points, drawn at each figure's pixels a point: its chain's width, its beads' radius and their
 # white rims, its hinges' radius and their coloured rims; the trail's width.
 chain_width, bead_radius, bead_rim, hinge_radius, hinge_rim = 2.6, 3.25, 0.6, 2.55, 1.4
@@ -108,8 +108,9 @@ def draw_summary(
     x_readings = (mv.x & positions).to_array()                                  # [..., 2]
 
     # The flow's panel spans the grid, from its first sample to its last.
-    limits = (stack((mv.x, mv.y))[:, None] & stack((grid[0, 0], grid[-1, -1]))).to_array()   # [2, 2]
-    ax_flow.set(xlim=limits[0], ylim=limits[1])
+    limits = stack((mv.x, mv.y))[:, None] & stack((grid[0, 0], grid[-1, -1]))    # [2, 2] Scalar+, length
+    numeric_limits = limits.to_array()
+    ax_flow.set(xlim=numeric_limits[0], ylim=numeric_limits[1])
     ax_flow.set_aspect("equal")
     ax_flow.set_axis_off()
 
@@ -128,8 +129,9 @@ def draw_summary(
     figure.tight_layout()
     topology = Topology.grid(*grid.shape)
     points, directions = grid.reshape(-1), flow[0].reshape(-1)
-    reference_speed = float(directions.dual().norm().max().to_array())
-    camera = panel(ax_flow, core.mv.x, core.mv.y, core.mv.w)
+    camera = panel(ax_flow, core.mv.x, core.mv.y, core.mv.w, xlim=limits[0], ylim=limits[1])
+    projected_speed = ((camera.across & directions).squared() + (camera.up & directions).squared()).square_root()
+    reference_speed = projected_speed.max()
     overlay(ax_flow, [
         ink.layer(points, topology, directions, camera, reference_speed, rgb(flow_colour)),
         _trail(positions[:, 0], summary_trail_width * charts.DPI / 72, camera),
@@ -154,21 +156,24 @@ def animate_swimmers(
     flows = iter(flows)
     first_flow = next(flows)
     directions = first_flow.reshape(first_flow.shape[0], -1)
-    reference_speed = float(np.percentile(directions.dual().norm().to_array(), 95))
     # The stretch of water the Purcell swimmer's track and the origin span along x, the margin either way.
-    x_readings = core.mv.x & positions[:, 0]                                   # [...] Scalar+
-    left_edge = float((x_readings.min() - water_margin).clip(-np.inf, -water_margin).to_array())
-    right_edge = float((x_readings.max() + water_margin).clip(water_margin, np.inf).to_array())
+    x_readings = core.mv.x & positions[:, 0]                                   # [...] Scalar+, length
+    left_edge = (x_readings.min() - water_margin).clip(core.mv.scalar(-np.inf, unit=dim.length), -water_margin)
+    right_edge = (x_readings.max() + water_margin).clip(water_margin, core.mv.scalar(np.inf, unit=dim.length))
+    xlim = stack((left_edge, right_edge))                                      # [2] Scalar+, length
+    ylim = stack((-water_half_height, water_half_height))                      # [2] Scalar+, length
     # As wide as the stretch of water each panel shows, at the height the two panels share.
     figure_height = 4.6
-    figure_width = figure_height / 2 * (right_edge - left_edge) / (2 * water_half_height)
+    figure_width = figure_height / 2 * float(((right_edge - left_edge) / (2 * water_half_height)).to_array())
     dpi = 55
     figure, axes = plt.subplots(2, 1, figsize=(figure_width, figure_height), dpi=dpi)
     figure.subplots_adjust(left=0.02, right=0.98, bottom=0.02, top=0.98, hspace=0.06)
     for ax in axes:
-        ax.set(xlim=(left_edge, right_edge), ylim=(-water_half_height, water_half_height), aspect="equal")
+        ax.set(xlim=xlim.to_array(), ylim=ylim.to_array(), aspect="equal")
         ax.set_axis_off()
-    views = [panel(ax, core.mv.x, core.mv.y, core.mv.w) for ax in axes]
+    views = [panel(ax, core.mv.x, core.mv.y, core.mv.w, xlim=xlim, ylim=ylim) for ax in axes]
+    projected_speed = ((views[0].across & directions).squared() + (views[0].up & directions).squared()).square_root()
+    reference_speed = core.mv.scalar(float(np.percentile(projected_speed.to_array(), 95)), unit=projected_speed.unit)
     textures = [overlay(ax, [np.zeros(view.shape + (4,))]) for ax, view in zip(axes, views)]
     for frame, fields in enumerate(chain((first_flow,), flows)):
         directions = fields.reshape(fields.shape[0], -1)

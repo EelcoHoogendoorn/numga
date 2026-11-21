@@ -18,12 +18,12 @@ from collections.abc import Iterator
 import jax
 import numpy as np
 
-from numga import Algebra, stack
+from numga import Algebra, dim, stack
 from numga.algebras import STA as ga
 from numga.backend.jax import JaxContext, derivative
 from numga.sparse import Sparse
 
-mv = JaxContext(ga).multivector
+mv = JaxContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Plane = ga.gatype.vector().derive.within(Algebra("x+y+"))                      # Vector+
 # Particle positions, displacements, and induced dipoles are intrinsic spatial directions in the xy-plane;
@@ -32,14 +32,19 @@ Point = Plane.derive.dual                                                      #
 Field = ga.gatype.bivector().derive.touching(Algebra("x+y+"), Algebra("t-"))   # Bivector+
 Response = ga.gatype((Field, Point))                                           # Field+ <- Point-
 
+energy_dim = dim.charge * dim.voltage
+field_dim = dim.voltage / dim.length
+dipole_dim = dim.charge * dim.length
+coulomb_constant = mv.scalar(1.0, unit=dim.voltage * dim.length / dim.charge)  # [] Scalar+, 1/(4*pi*eps_0)
+
 # Observer four-velocity at rest with the lattice, pairing to one with `mv.t`.
 time = -mv.t.dual()                                                            # Antivector-
 # Spacetime duality map taking any spatial direction to the electric field along it.
 field_along = (Point & time).dual()                                            # Field+ <- Point-
 
 
-def lattice_positions(indices: np.ndarray, spacing: float) -> Point:
-    """Integer axial coordinates (`[V, 2]`) map to reference lattice sites (`Point-[V]`) along two axes sixty degrees apart."""
+def lattice_positions(indices: np.ndarray, spacing: Scalar) -> Point:
+    """Integer axial coordinates (`[V, 2]`) map to reference lattice sites (`Point-[V], length`) along two axes sixty degrees apart."""
     # Unit displacements along the two lattice directions, which meet at sixty degrees.
     first_axis = mv.x.dual()                                                   # [] Point-
     sixth_turn = (mv.xy * (-np.pi / 6)).exp()                                  # [] Rotor+
@@ -47,18 +52,18 @@ def lattice_positions(indices: np.ndarray, spacing: float) -> Point:
     return (spacing * (axes * indices).sum(axis=-1)).field()
 
 
-def dipole_response(positions: Point, polarizability: float) -> Response:
+def dipole_response(positions: Point, polarizability: Scalar) -> Response:
     """Single-site polarizability and pairwise dipole coupling form the linear field map (`[...] (Field+ <- Point-)[V <- V]`) from dipoles to applied fields."""
-    sites = positions.batch()                                                  # [..., V] Point-
+    sites = positions.batch()                                                  # [..., V] Point-, length
     n_particles = sites.shape[-1]
-    separation = sites[..., :, None] - sites[..., None, :]                     # [..., V, V] Point-
-    squared_distance = separation.squared()                                    # [..., V, V] Scalar+
-    # Self pairs have a zero numerator, so adding one on the diagonal leaves them zero while keeping the denominator finite.
-    distance = (squared_distance + np.eye(n_particles)).square_root()          # [..., V, V] Scalar+
+    separation = sites[..., :, None] - sites[..., None, :]                     # [..., V, V] Point-, length
+    squared_distance = separation.squared()                                    # [..., V, V] Scalar+, length^2
+    # Self pairs have a zero numerator, so adding unit squared length on the diagonal keeps the denominator finite.
+    distance = (squared_distance + mv.scalar(1.0, unit=dim.length**2) * np.eye(n_particles)).square_root()  # [..., V, V] Scalar+, length
     # Three times the radial field weighted by its pairing with the dipole's worldsheet patch, minus r^2 times the field along the dipole.
-    separation_field = field_along(separation)                                 # [..., V, V] Field+
+    separation_field = field_along(separation)                                 # [..., V, V] Field+, length
     dipole_law = 3 * separation_field * (separation_field & (Point & time)) - squared_distance * field_along
-    coupling = (dipole_law / distance**5).field(0, 1)                          # [...] (Field+ <- Point-)[V <- V]
+    coupling = (coulomb_constant * dipole_law / distance**5).field(0, 1)       # [...] (Field+ <- Point-)[V <- V], field/dipole
     return field_along / polarizability - coupling
 
 
@@ -67,18 +72,18 @@ def total_energy(
     rest_positions: Point,
     bond_ends: Sparse,
     applied_field: Field,
-    polarizability: float,
-    stiffness: float,
-    tether_stiffness: float,
+    polarizability: Scalar,
+    stiffness: Scalar,
+    tether_stiffness: Scalar,
 ) -> Scalar:
-    """Harmonic springs, weak site tethers, and equilibrated dipoles sum to the total free energy (`[...] Scalar+`) at fixed applied field."""
-    rest_lengths = (bond_ends * rest_positions).antinorm()                     # Scalar+[E]
-    extension = (bond_ends * positions).antinorm() - rest_lengths              # [...] Scalar+[E]
-    bond_energy = stiffness / 2 * extension.squared().sites.sum()              # [...] Scalar+
+    """Harmonic springs, weak site tethers, and equilibrated dipoles sum to the total free energy (`[...] Scalar+, energy`) at fixed applied field."""
+    rest_lengths = (bond_ends * rest_positions).antinorm()                     # Scalar+[E], length
+    extension = (bond_ends * positions).antinorm() - rest_lengths              # [...] Scalar+[E], length
+    bond_energy = stiffness / 2 * extension.squared().sites.sum()              # [...] Scalar+, energy
     tether_energy = tether_stiffness / 2 * (positions - rest_positions).squared().sites.sum()
     # Solving for the dipoles inside the energy includes their readjustment in position derivatives.
-    dipoles = dipole_response(positions, polarizability).solve(applied_field)  # [...] Point-[V]
-    electric_energy = -(applied_field & (dipoles & time)).sites.sum() / 2      # [...] Scalar+
+    dipoles = dipole_response(positions, polarizability).solve(applied_field)  # [...] Point-[V], dipole
+    electric_energy = -(applied_field & (dipoles & time)).sites.sum() / 2      # [...] Scalar+, energy
     return bond_energy + tether_energy + electric_energy
 
 
@@ -86,9 +91,9 @@ def mechanical_equilibrium(
     rest_positions: Point,
     bond_ends: Sparse,
     applied_field: Field,
-    polarizability: float,
-    stiffness: float,
-    tether_stiffness: float,
+    polarizability: Scalar,
+    stiffness: Scalar,
+    tether_stiffness: Scalar,
     n_steps: int,
 ) -> Point:
     """Coupled Newton steps relax particle positions (`[...] Point-[V]`) from the reference lattice to electromechanical equilibrium."""
@@ -124,10 +129,10 @@ def axial_strain(positions: Point, rest_positions: Point, reference: Plane) -> S
 def turning_states(
     rest_positions: Point,
     bond_ends: Sparse,
-    field_strength: float,
-    polarizability: float,
-    stiffness: float,
-    tether_stiffness: float,
+    field_strength: Scalar,
+    polarizability: Scalar,
+    stiffness: Scalar,
+    tether_stiffness: Scalar,
     n_frames: int,
     n_steps: int,
 ) -> Iterator[tuple[Point, Point, Field]]:

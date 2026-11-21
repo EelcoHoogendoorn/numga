@@ -16,11 +16,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 from numga.algebras import STA as ga
 
 # Complex coefficients hold the in-phase and quarter-period electric field amplitudes.
-mv = NumpyContext(ga, dtype=np.complex128).multivector
+mv = NumpyContext(ga, dtype=np.complex128, units=True).multivector
 Scalar = ga.gatype.scalar()                                # Scalar+
 Cut = ga.gatype.vector().derive.within(Algebra("x+y+"))    # Vector+
 Planar = Cut.derive.dual                                   # Antivector-
@@ -39,9 +39,9 @@ polarizer = axis_field * ((Planar & time) & Field)         # [] Field+ <- (Plana
 
 
 # --- math -----------------------------------------------------------------------------
-def kirsch_stress(positions: Planar, radius: float, remote: Stress) -> Stress:
-    """Kirsch's exterior solution maps `positions` (`[...] Planar-`) outside a traction-free hole of `radius` under
-    `remote` load to the local stress (`[...] Traction- <- Cut+`)."""
+def kirsch_stress(positions: Planar, radius: Scalar, remote: Stress) -> Stress:
+    """Kirsch's exterior solution maps `positions` (`[...] Planar-, length`) outside a traction-free hole of `radius` (`length`) under
+    `remote` load (`stress`) to the local stress (`[...] Traction- <- Cut+, stress`)."""
     distance = positions.antinorm()                                               # [...] Scalar+
     radial = positions / distance                                                 # [...] Planar-
     tangent = quarter_turn >> radial                                              # [...] Planar-
@@ -72,8 +72,8 @@ def principal_stresses(stress: Stress) -> tuple[Scalar, Planar]:
     return principal, cuts.dual()                                                 # [..., 2] Scalar+, Planar-
 
 
-def retarder(stress: Stress, delay_per_stress: float) -> OpticalMap:
-    """Delaying each principal axis projection by `delay_per_stress` times its principal stress gives the stressed
+def retarder(stress: Stress, delay_per_stress: Scalar) -> OpticalMap:
+    """Delaying each principal axis projection by `delay_per_stress` (`1/stress`) times its principal stress (`stress`) gives the stressed
     plate's optical map (`[...] Field+ <- Field+`)."""
     principal, directions = principal_stresses(stress)                            # [..., 2] Scalar+, Planar-
     delays = (principal * (1j * delay_per_stress)).exp()                          # [..., 2] Scalar+

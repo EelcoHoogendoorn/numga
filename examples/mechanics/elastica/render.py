@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, drawing, meshes, simplices, solids
 from numga.render.drawing import Draw
 from numga.topology import Topology
@@ -25,6 +25,7 @@ pin_colour = np.array(to_rgb("0.2"))
 clamp_colour = np.full(3, 0.2)
 background = np.ones(3)
 margin = 0.08
+plane_margin = mv.scalar(margin, unit=dim.length)
 helix_spacing = 1.4
 helix_view = np.radians([12.0, 10.0])
 uncoil_elevation = np.radians(16.0)
@@ -37,18 +38,20 @@ n_rim_points = 4
 
 
 # --- plumbing -------------------------------------------------------------------------
-def extent(points: core.Point) -> tuple[np.ndarray, np.ndarray]:
-    """Coordinate pairings with the z and y planes bound the points in the bending plane (`[2]` low and `[2]` high)."""
+def extent(points: core.Point) -> tuple[core.Scalar, core.Scalar]:
+    """Coordinate pairings with the z and y planes bound the points in the bending plane (`[2] Scalar+, length` each)."""
     flat_points = points.reshape(-1)                                                    # [...] Point-
-    readings = (stack((mv.z, mv.y))[:, None] & flat_points) / (mv.w & flat_points)      # [2, ...] Scalar+
-    return readings.min(axis=-1).to_array(), readings.max(axis=-1).to_array()
+    readings = (stack((mv.z, mv.y))[:, None] & flat_points) / (mv.w & flat_points)      # [2, ...] Scalar+, length
+    return readings.min(axis=-1), readings.max(axis=-1)
 
 
-def frame_plane(ax: plt.Axes, low: np.ndarray, high: np.ndarray) -> Camera:
+def frame_plane(ax: plt.Axes, low: core.Scalar, high: core.Scalar) -> Camera:
     """Frames `ax` around `low` and `high` and pairs points in the bending plane against the z, y, and w planes."""
-    ax.set(xlim=(low[0] - margin, high[0] + margin), ylim=(low[1] - margin, high[1] + margin), aspect="equal")
+    xlim = stack((low[0] - plane_margin, high[0] + plane_margin))                       # [2] Scalar+, length
+    ylim = stack((low[1] - plane_margin, high[1] + plane_margin))                       # [2] Scalar+, length
+    ax.set(xlim=xlim.to_array(), ylim=ylim.to_array(), aspect="equal")
     ax.set_axis_off()
-    return panel(ax, mv.z, mv.y, mv.w)
+    return panel(ax, mv.z, mv.y, mv.w, xlim=xlim, ylim=ylim)
 
 
 def draw_curls(centres: core.Point) -> plt.Figure:
@@ -60,7 +63,7 @@ def draw_curls(centres: core.Point) -> plt.Figure:
     figure.tight_layout()
     camera = frame_plane(ax, *extent(centres))
     # The clamp spans the full vertical extent along z = 0 where the strip starts.
-    clamp = mv.point([[0, height, 0] for height in ax.get_ylim()])                      # [2] Point-
+    clamp = mv.point([[0, height, 0] for height in ax.get_ylim()], unit=dim.length)     # [2] Point-
     overlay(ax, [
         simplices.strokes(
             centres.reshape(-1), Topology.chains([n_points] * n_curls),
@@ -73,7 +76,7 @@ def draw_curls(centres: core.Point) -> plt.Figure:
 
 def rod_pictures(curve: core.Point, ax: plt.Axes, camera: Camera) -> list[np.ndarray]:
     """Renders the line of thrust, a single elastica curve, and its two end pins into overlay layers."""
-    thrust = mv.point([[0, 0, z_coord] for z_coord in ax.get_xlim()])                   # [2] Point-
+    thrust = mv.point([[0, 0, z_coord] for z_coord in ax.get_xlim()], unit=dim.length)  # [2] Point-
     return [
         simplices.strokes(thrust, Topology.chains([2]), thrust_colour, thrust_width, camera),
         simplices.strokes(curve, Topology.chains([len(curve)]), rod_colour, plane_rod_width, camera),
@@ -84,7 +87,7 @@ def rod_pictures(curve: core.Point, ax: plt.Axes, camera: Camera) -> list[np.nda
 def animate_sweep(centres: core.Point) -> Iterator[np.ndarray]:
     """Yields RGB frames of Euler's elastica (`[n_frames, n_points] Point-`) across the sweep of departure angles."""
     low, high = extent(centres)
-    aspect_height = 5.0 * (high[1] - low[1] + 2 * margin) / (high[0] - low[0] + 2 * margin)
+    aspect_height = 5.0 * float(((high[1] - low[1] + 2 * plane_margin) / (high[0] - low[0] + 2 * plane_margin)).to_array())
     figure, ax = plt.subplots(figsize=(5.0, aspect_height), dpi=60)
     figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
     camera = frame_plane(ax, low, high)

@@ -2,6 +2,7 @@
 
 import matplotlib.pyplot as plt
 
+from numga import dim
 from examples.electromagnetism.electrostriction import core, render, scenarios
 
 
@@ -19,9 +20,13 @@ def test_electrostriction_loading_and_rendering() -> None:
         n_load_samples=2,
         n_newton_steps=2,
     )
+    assert load_positions.unit == dim.length
+    assert load_dipoles.unit == core.dipole_dim
+    assert load_fields.unit == core.field_dim
     parallel_strain = core.axial_strain(load_positions, rest_positions, core.mv.x)
     transverse_strain = core.axial_strain(load_positions, rest_positions, core.mv.y)
-    assert ((load_positions[0] - rest_positions).antinorm() < 1e-6).all()
+    assert parallel_strain.unit == dim.none
+    assert ((load_positions[0] - rest_positions).antinorm() < core.mv.scalar(1e-6, unit=dim.length)).all()
     assert parallel_strain[-1] < 0
     assert transverse_strain[-1] > 0
 

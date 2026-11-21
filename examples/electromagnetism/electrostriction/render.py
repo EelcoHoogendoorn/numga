@@ -7,11 +7,11 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, drawing, simplices
 from numga.topology import Topology
 
-from examples.electromagnetism.electrostriction.core import Field, Point, Scalar, field_along
+from examples.electromagnetism.electrostriction.core import Field, Point, Scalar, field_along, mv as core_mv
 from examples.util import charts
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay
@@ -22,8 +22,9 @@ dipole_colour = np.array([0xdf, 0x64, 0x35]) / 255
 applied_colour = np.array([0xbd, 0x92, 0x24]) / 255
 transverse_colour = "#8271a6"
 label_colour = "0.4"
-margin = 0.55
-field_gap = 0.8
+margin = core_mv.scalar(0.55, unit=dim.length)
+field_gap = core_mv.scalar(0.8, unit=dim.length)
+bottom_pad = core_mv.scalar(0.35, unit=dim.length)
 # Stroke widths, dash lengths, marker radii, and arrowhead chevron lengths in pixels for a ~300 px panel.
 bond_width = 1.5
 rest_width = 1.2
@@ -34,24 +35,25 @@ dipole_width, dipole_chevron = 2.6, 10.0
 applied_width, applied_chevron = 3.5, 14.0
 
 
-def lattice_axes(rest_positions: Point) -> tuple[plt.Figure, plt.Axes, Scalar]:
-    """Bounding coordinates of the reference sites frame the lattice panel with room below for the applied-field arrow (`[2] Scalar+`)."""
+def lattice_axes(rest_positions: Point) -> tuple[plt.Figure, plt.Axes, Scalar, Scalar, Scalar]:
+    """Bounding coordinates of the reference sites frame the lattice panel with room below for the applied-field arrow (`[2] Scalar+, length`)."""
     mv = rest_positions.context.multivector
-    readings = stack((mv.x, mv.y))[:, None] & rest_positions.batch()                    # [2, ...] Scalar+
-    half_size = readings.abs().max(axis=-1) + margin                                    # [2] Scalar+
-    limits = stack((-half_size, half_size), axis=-1).to_array()                         # [2, 2]
+    readings = stack((mv.x, mv.y))[:, None] & rest_positions.batch()                    # [2, ...] Scalar+, length
+    half_size = readings.abs().max(axis=-1) + margin                                    # [2] Scalar+, length
+    xlim = stack((-half_size[0], half_size[0]))                                         # [2] Scalar+, length
+    ylim = stack((-half_size[1] - field_gap - bottom_pad, half_size[1]))                # [2] Scalar+, length
     figure, ax = plt.subplots(figsize=(3.4, 3.4), dpi=90)
     figure.subplots_adjust(0.02, 0.03, 0.98, 0.98)
-    ax.set(xlim=limits[0], ylim=(limits[1, 0] - field_gap - 0.35, limits[1, 1]), aspect="equal")
+    ax.set(xlim=xlim.to_array(), ylim=ylim.to_array(), aspect="equal")
     ax.axis("off")
-    return figure, ax, half_size
+    return figure, ax, half_size, xlim, ylim
 
 
 def rest_figure(rest_positions: Point, topology: Topology) -> plt.Figure:
     """Markers and bond strokes show the undeformed hexagonal reference lattice."""
-    figure, ax, _ = lattice_axes(rest_positions)
+    figure, ax, _, xlim, ylim = lattice_axes(rest_positions)
     mv = rest_positions.context.multivector
-    camera = offset_panel(ax, mv.x, mv.y)
+    camera = offset_panel(ax, mv.x, mv.y, xlim=xlim, ylim=ylim)
     sites = rest_positions.batch()                                                      # [...] Point-
     overlay(
         ax,
@@ -71,17 +73,17 @@ def state_layers(
     arrow_topology: Topology,
     anchor: Point,
     camera: Camera,
-    dipole_scale: float,
-    field_scale: float,
+    dipole_scale: Scalar,
+    field_scale: Scalar,
 ) -> list[np.ndarray]:
     """Bond strokes, particle markers, dipole chevrons, and the applied-field arrow compose one equilibrium layer list."""
     V, E = topology.n_elements
-    sites = positions.batch()                                                           # [V] Point-
-    dipole_arrows = dipoles.batch() * dipole_scale                                      # [V] Point-
+    sites = positions.batch()                                                           # [V] Point-, length
+    dipole_arrows = dipoles.batch() * dipole_scale                                      # [V] Point-, length
     dipole_ends = stack((sites - dipole_arrows / 2, sites + dipole_arrows / 2), axis=-1).reshape(-1)
     # Draw the applied field along the spatial direction whose spacetime dual produces it.
-    field_arrow = field_along.solve(applied_field) * field_scale                        # [] Point-
-    field_ends = stack((anchor - field_arrow / 2, anchor + field_arrow / 2))            # [2] Point-
+    field_arrow = field_along.solve(applied_field) * field_scale                        # [] Point-, length
+    field_ends = stack((anchor - field_arrow / 2, anchor + field_arrow / 2))            # [2] Point-, length
     return [
         simplices.strokes(sites, topology, bond_colour, bond_width, camera),
         simplices.markers(sites, bond_colour, particle_radius, camera),
@@ -102,14 +104,14 @@ def lattice_figure(
     positions: Point,
     dipoles: Point,
     applied_field: Field,
-    dipole_scale: float,
-    field_scale: float,
+    dipole_scale: Scalar,
+    field_scale: Scalar,
 ) -> plt.Figure:
     """True-scale deformed bonds and dipole arrows overlay the dashed grey reference lattice."""
     V, E = topology.n_elements
-    figure, ax, half_size = lattice_axes(rest_positions)
+    figure, ax, half_size, xlim, ylim = lattice_axes(rest_positions)
     mv = rest_positions.context.multivector
-    camera = offset_panel(ax, mv.x, mv.y)
+    camera = offset_panel(ax, mv.x, mv.y, xlim=xlim, ylim=ylim)
     rest_sites = rest_positions.batch()                                                 # [V] Point-
     anchor = mv.y.dual() * (-half_size[1] - field_gap / 2)                              # [] Point-
     arrow_topology = Topology.chains([2] * V)
@@ -130,15 +132,15 @@ def lattice_figure(
 def lattice_animation(
     rest_positions: Point,
     topology: Topology,
-    dipole_scale: float,
-    field_scale: float,
+    dipole_scale: Scalar,
+    field_scale: Scalar,
     states: Iterable[tuple[Point, Point, Field]],
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames of the deformed lattice and induced dipoles as the applied field turns."""
     V, E = topology.n_elements
-    figure, ax, half_size = lattice_axes(rest_positions)
+    figure, ax, half_size, xlim, ylim = lattice_axes(rest_positions)
     mv = rest_positions.context.multivector
-    camera = offset_panel(ax, mv.x, mv.y)
+    camera = offset_panel(ax, mv.x, mv.y, xlim=xlim, ylim=ylim)
     rest_sites = rest_positions.batch()                                                 # [V] Point-
     anchor = mv.y.dual() * (-half_size[1] - field_gap / 2)                              # [] Point-
     arrow_topology = Topology.chains([2] * V)
@@ -158,13 +160,14 @@ def lattice_animation(
 
 
 @charts.style()
-def loading_figure(strengths: np.ndarray, parallel_strain: Scalar, transverse_strain: Scalar) -> plt.Figure:
+def loading_figure(strengths: Scalar, parallel_strain: Scalar, transverse_strain: Scalar) -> plt.Figure:
     """Longitudinal and transverse percentage strain curves track electrostriction across increasing field strength."""
     figure, ax = charts.subplots(400, 260)
+    strength_values = np.asarray(strengths.to_array())
     parallel_percent = np.asarray(parallel_strain.to_array()) * 100
     transverse_percent = np.asarray(transverse_strain.to_array()) * 100
-    ax.plot(strengths, parallel_percent, color=bond_colour)
-    ax.plot(strengths, transverse_percent, color=transverse_colour)
+    ax.plot(strength_values, parallel_percent, color=bond_colour)
+    ax.plot(strength_values, transverse_percent, color=transverse_colour)
     # Zero-crossed axes without tick numbers, with the horizontal axis named above zero clear of the contraction curve.
     ax.spines[["top", "right"]].set_visible(False)
     ax.spines[["left", "bottom"]].set_position(("data", 0))

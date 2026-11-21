@@ -6,47 +6,49 @@ from collections.abc import Iterator
 
 import numpy as np
 
+from numga import dim
 from numga.sparse import Sparse
 from numga.topology import Topology
 
 from examples.electromagnetism.electrostriction import core
 
+mv = core.mv
 n_rings = 2
-spacing = 1.0
-polarizability = 0.035 * spacing**3
-stiffness = 1.0
+spacing = mv.scalar(1.0, unit=dim.length)
+polarizability = 0.035 * spacing**3 / core.coulomb_constant
+stiffness = mv.scalar(1.0, unit=core.energy_dim / dim.length**2)
 tether_stiffness = 0.15 * stiffness
-field_strength = 3.05
+field_strength = mv.scalar(3.05, unit=core.field_dim)
 n_newton_steps = 4
 n_load_samples = 25
 n_frames = 126
 frame_duration_ms = 40
-dipole_scale = 4.0
-field_scale = 0.65 / field_strength
+dipole_scale = mv.scalar(4.0, unit=dim.length / core.dipole_dim)
+field_scale = mv.scalar(0.65, unit=dim.length) / field_strength
 
 
 # --- math -----------------------------------------------------------------------------
-def reference_lattice(n_rings: int, spacing: float) -> tuple[Topology, core.Point]:
-    """Axial ring indices and nearest-neighbour edges define the bond topology and reference sites (`Point-[V]`) of a hexagonal patch."""
+def reference_lattice(n_rings: int, spacing: core.Scalar) -> tuple[Topology, core.Point]:
+    """Axial ring indices and nearest-neighbour edges define the bond topology and reference sites (`Point-[V], length`) of a hexagonal patch."""
     indices, bonds = hexagonal_indices(n_rings)
     topology = Topology(len(indices), bonds)
-    rest_positions = core.lattice_positions(indices, spacing)                   # Point-[V]
+    rest_positions = core.lattice_positions(indices, spacing)                   # Point-[V], length
     return topology, rest_positions
 
 
 def loading_curve(
     rest_positions: core.Point,
     bond_ends: Sparse,
-    field_strength: float,
-    polarizability: float,
-    stiffness: float,
-    tether_stiffness: float,
+    field_strength: core.Scalar,
+    polarizability: core.Scalar,
+    stiffness: core.Scalar,
+    tether_stiffness: core.Scalar,
     n_load_samples: int,
     n_newton_steps: int,
-) -> tuple[np.ndarray, core.Field, core.Point, core.Point]:
+) -> tuple[core.Scalar, core.Field, core.Point, core.Point]:
     """Increasing horizontal field strengths drive equilibrium positions and induced dipoles (`[n_load_samples] Point-[V]`) across the loading sweep."""
-    strengths = np.linspace(0, field_strength, n_load_samples)
-    load_fields = core.field_along(core.mv.x.dual()) * strengths                # [n_load_samples] Field+
+    strengths = field_strength * np.linspace(0, 1, n_load_samples)              # [n_load_samples] Scalar+, field_dim
+    load_fields = core.field_along(core.mv.x.dual()) * strengths                # [n_load_samples] Field+, field_dim
     load_positions = core.mechanical_equilibrium(
         rest_positions, bond_ends, load_fields,
         polarizability, stiffness, tether_stiffness, n_newton_steps,
@@ -116,14 +118,14 @@ def main() -> None:
     save_animation(frames, "electrostriction", frame_duration_ms)
 
     # checks
-    assert ((load_positions[0] - rest_positions).antinorm() < 1e-6).all()
+    assert ((load_positions[0] - rest_positions).antinorm() < mv.scalar(1e-6, unit=dim.length)).all()
     assert parallel_strain[-1] < 0
     assert transverse_strain[-1] > 0
     assert (parallel_strain[2] / parallel_strain[1] - 4).abs() < 0.05
     initial_shape, initial_dipoles, _ = cycle_states[0]
     opposite_shape, opposite_dipoles, _ = cycle_states[n_frames // 2]
-    assert ((opposite_shape - initial_shape).antinorm() < 1e-3).all()
-    assert ((opposite_dipoles + initial_dipoles).antinorm() < 1e-3).all()
+    assert ((opposite_shape - initial_shape).antinorm() < mv.scalar(1e-3, unit=dim.length)).all()
+    assert ((opposite_dipoles + initial_dipoles).antinorm() < mv.scalar(1e-3, unit=core.dipole_dim)).all()
 
 
 if __name__ == "__main__":

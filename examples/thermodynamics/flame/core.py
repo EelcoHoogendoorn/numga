@@ -12,16 +12,17 @@ flow across the front.
 
 The algebra joins the projective plane with three degenerate directions for volume, fuel and heat. A vertex is placed
 at unit weight on `w.dual()`, and a parcel of the mixture is modelled as a sum of quantity units, one unit of volume
-`v.dual()` plus its fuel and its heat, read off by `f & parcel` and `h & parcel`. Burning is one fixed direction among
-the quantities, `reaction = heat - fuel`, moving each parcel from fuel towards heat while leaving its volume unchanged.
-The plane `energy = h + f` reads a parcel's enthalpy, the sum of its sensible heat and the chemical heat stored in its
-fuel, and pairs with the reaction to zero, `energy & reaction == 0`, so burning converts chemical energy into sensible
-heat without creating energy. A drive `-gradient ^ potentials` wedges minus a simplex gradient with a quantity's
-direction, giving `-gradients ^ h` for heat and `-gradients ^ f` for fuel, and separate isotropic material maps take
-each drive to its flux. Diagonal drives leave out Soret and Dufour cross-diffusion between temperature and concentration
-gradients. Because reaction leaves `energy & parcels` unchanged, enthalpy varies only because fuel and heat diffuse at
-different rates, concentrating behind the bulges and depleting along the creases. Triangle areas and cell integrals
-carry intrinsic orientation, and dividing a cell outflow by the cell's area gives a local rate.
+`v.dual()` plus its fuel fraction and its sensible heat, read off by `f & parcel` and `h & parcel`. Burning is one
+fixed direction among the quantities, `reaction = adiabatic_rise * heat - fuel`, moving each parcel from fuel towards
+heat while leaving its volume unchanged. The plane `energy = h + adiabatic_rise * f` reads a parcel's enthalpy, the sum
+of its sensible heat and the chemical heat stored in its fuel, and pairs with the reaction to zero,
+`energy & reaction == 0`, so burning converts chemical energy into sensible heat without creating energy. A drive
+`-gradient ^ potentials` wedges minus a simplex gradient with a quantity's direction, giving `-gradients ^ h` for heat
+and `-gradients ^ f` for fuel, and separate isotropic material maps take each drive to its flux. Diagonal drives leave
+out Soret and Dufour cross-diffusion between temperature and concentration gradients. Because reaction leaves
+`energy & parcels` unchanged, enthalpy varies only because fuel and heat diffuse at different rates, concentrating
+behind the bulges and depleting along the creases. Triangle areas and cell integrals carry intrinsic orientation, and
+dividing a cell outflow by the cell's area gives a local rate.
 
 Lengths are measured in flame thicknesses (thermal diffusivity divided by the flat-flame speed), times in flame transit
 times across one thickness, and temperatures in units of the adiabatic temperature rise, so burning one unit of fuel
@@ -46,7 +47,7 @@ jax.config.update("jax_enable_x64", True)
 space = Algebra("x+y+w0")
 quantities = Algebra("v0f0h0")
 ga = space * quantities
-mv = JaxContext(ga).multivector
+mv = JaxContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 # Cell-integrated areas and quantities carry the intrinsic orientation of the six-way join.
 Antiscalar = ga.gatype.antipseudoscalar()                                     # Antipseudoscalar-
@@ -62,10 +63,6 @@ directions = stack((mv.x.dual(), mv.y.dual()))                                # 
 volume = mv.v.dual()                                                          # [] Antivector-
 fuel = mv.f.dual()                                                            # [] Antivector-
 heat = mv.h.dual()                                                            # [] Antivector-
-# Reaction direction among the quantities, converting one unit of fuel into one unit of heat.
-reaction = heat - fuel                                                        # [] Antivector-
-# Enthalpy plane reading the sum of sensible heat and chemical fuel energy.
-energy = mv.h + mv.f                                                          # [] Vector+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -83,34 +80,37 @@ def triangles(topology: Topology, vertices: Point) -> tuple[Antiscalar, Upright,
     return areas, gradients, (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)
 
 
-def burning(topology: Topology, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar, fuel_diffusivity: float,
-            prefactor: float, activation: float, unburnt_temperature: float, parcels: Point, dt: float, n_frames: int,
+def burning(topology: Topology, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar,
+            thermal_diffusivity: Scalar, fuel_diffusivity: Scalar, prefactor: Scalar, activation: Scalar,
+            unburnt_temperature: Scalar, adiabatic_rise: Scalar, parcels: Point, dt: Scalar, n_frames: int,
             n_stride: int) -> Iterator[tuple[Point, Scalar]]:
     """Yield the mixture's parcel field and volumetric reaction rate across frames as fuel burns along the reaction
     direction and heat and fuel diffuse across the insulated disc."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
+    # Reaction direction among the quantities, converting one unit of fuel into the adiabatic temperature rise.
+    reaction = adiabatic_rise * heat - fuel                                   # [] Antivector-, 1 | temperature
     # Corner thermal and fuel drives, minus each simplex gradient wedged with its quantity, and isotropic transport maps.
     heat_drives, fuel_drives = -gradients ^ mv.h, -gradients ^ mv.f           # [3] Bivector+[F], [3] Bivector+[F]
     heat_sweeps = directions & heat                                           # [2] Antibivector-
     fuel_sweeps = directions & fuel                                           # [2] Antibivector-
-    conductivity = (heat_sweeps * (heat_sweeps & Drive)).sum(axis=0)          # [] Antibivector- <- Bivector+
-    diffusivity = fuel_diffusivity * (fuel_sweeps * (fuel_sweeps & Drive)).sum(axis=0)   # [] Antibivector- <- Bivector+
+    conductivity = thermal_diffusivity * (heat_sweeps * (heat_sweeps & Drive)).sum(axis=0)   # [] Antibivector- <- Bivector+, length^2/time
+    diffusivity = fuel_diffusivity * (fuel_sweeps * (fuel_sweeps & Drive)).sum(axis=0)   # [] Antibivector- <- Bivector+, length^2/time
     # Cell heat and fuel outflow operators assembled by wedging the corner simplex gradients with the diffusive fluxes.
-    local = areas * (mv.h & (gradients[:, None] ^ conductivity(heat_drives[None, :])))   # [3, 3] Antipseudoscalar-[F]
-    conduction = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V]
-    local = areas * (mv.f & (gradients[:, None] ^ diffusivity(fuel_drives[None, :])))   # [3, 3] Antipseudoscalar-[F]
-    diffusion = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V]
+    local = areas * (mv.h & (gradients[:, None] ^ conductivity(heat_drives[None, :])))   # [3, 3] Antipseudoscalar-[F], length^2/time
+    conduction = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V], length^2/time
+    local = areas * (mv.f & (gradients[:, None] ^ diffusivity(fuel_drives[None, :])))   # [3, 3] Antipseudoscalar-[F], length^2/time
+    diffusion = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V], length^2/time
 
     def fuel_loss(parcels: Point) -> Scalar:
         """Fuel consumed in each parcel over one time step under Arrhenius decay at the parcel's temperature."""
-        temperature = unburnt_temperature + (mv.h & parcels)                  # Scalar+[V]
-        rates = prefactor * (-activation / temperature).exp()                 # Scalar+[V]
+        temperature = unburnt_temperature + (mv.h & parcels)                  # Scalar+[V], temperature
+        rates = prefactor * (-activation / temperature).exp()                 # Scalar+[V], 1/time
         return (mv.f & parcels) * (1 - (-dt * rates).exp())
 
     def step(parcels: Point, _) -> tuple[Point, None]:
         """Parcel field after one step of chemical reaction and explicit heat and fuel diffusion."""
-        heat_rate = -(conduction * (mv.h & parcels)) / dual_areas             # Scalar+[V]
-        fuel_rate = -(diffusion * (mv.f & parcels)) / dual_areas              # Scalar+[V]
+        heat_rate = -(conduction * (mv.h & parcels)) / dual_areas             # Scalar+[V], temperature/time
+        fuel_rate = -(diffusion * (mv.f & parcels)) / dual_areas              # Scalar+[V], 1/time
         return parcels + fuel_loss(parcels) * reaction + dt * (heat_rate * heat + fuel_rate * fuel), None
 
     @jax.jit

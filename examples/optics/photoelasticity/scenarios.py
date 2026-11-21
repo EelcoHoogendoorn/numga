@@ -6,18 +6,19 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import concatenate
+from numga import concatenate, dim
 from examples.optics.photoelasticity import core
 
+mv = core.mv
 # Hole radius and half-width of the square viewing window in mm, pixel count per side, and remote tension in MPa.
-hole_radius = 10.0
-extent = 30.0
+hole_radius = mv.scalar(10.0, unit=dim.length)
+extent = mv.scalar(30.0, unit=dim.length)
 n_pixels = 200
-far_tension = 30.0
+far_tension = mv.scalar(30.0, unit=dim.stress)
 # Plate thickness and wavelength in mm, and stress-optic coefficient in inverse MPa.
-thickness = 1.0
-wavelength = 550e-6
-stress_optic = 5.5e-5
+thickness = mv.scalar(1.0, unit=dim.length)
+wavelength = mv.scalar(550e-6, unit=dim.length)
+stress_optic = mv.scalar(5.5e-5, unit=1 / dim.stress)
 delay_per_stress = 2 * np.pi * stress_optic * thickness / wavelength
 polarizer_angles = np.deg2rad([0, 22.5])
 n_frames = 180
@@ -84,11 +85,11 @@ def main() -> None:
                    "photoelastic_loading", duration_ms, n_colors, forward_then_back=True)
 
     # checks
-    outside = positions.antinorm().real() >= hole_radius
-    symmetry_residual = ((core.mv.x & stress(core.mv.y)) - (core.mv.y & stress(core.mv.x))).real()  # [n_pixels, n_pixels] Scalar+
-    assert (symmetry_residual[outside].abs() < 1e-10).all()
+    outside = positions.antinorm().real() >= hole_radius.real()
+    symmetry_residual = ((core.mv.x & stress(core.mv.y)) - (core.mv.y & stress(core.mv.x))).real()  # [n_pixels, n_pixels] Scalar+, stress
+    assert (symmetry_residual[outside].abs() < core.mv.scalar(1e-10, unit=dim.stress).real()).all()
 
-    expected_circular = (difference.real() * (delay_per_stress / 2)).sin().squared()  # [n_pixels, n_pixels] Scalar+
+    expected_circular = (difference.real() * (delay_per_stress.real() / 2)).sin().squared()  # [n_pixels, n_pixels] Scalar+
     assert ((views[2].real()[outside] - expected_circular[outside]).abs() < 1e-10).all()
     assert (views.real()[:, outside] >= -1e-10).all() and (views.real()[:, outside] <= 1 + 1e-10).all()
     assert (views.real()[:2, outside] <= views[2].real()[outside] + 1e-10).all()
