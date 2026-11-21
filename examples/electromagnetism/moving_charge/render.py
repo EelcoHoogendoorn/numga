@@ -14,7 +14,7 @@ from matplotlib.colors import Colormap, LogNorm, Normalize, TwoSlopeNorm, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.image import AxesImage
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Topology
 from numga.wgsl import Shader, supersampled
@@ -152,12 +152,12 @@ def boost_frames(frames: Iterable[tuple[core.Antivector, core.Bivector, core.Ant
     events, field, four_current = next(states)
     n_rows, n_columns = events.shape[-2:]
     figure, (left_ax, right_ax) = side_by_side_panels(2, (n_rows, n_columns))
-    corners = coordinates(events[[0, -1], [0, -1]])                             # [2, 2]
-    left_ax.set(xlim=corners[:, 0], ylim=corners[:, 1])
-    view = offset_panel(left_ax, core.mv.x, core.mv.y)
+    corner_scalars = stack((core.mv.x, core.mv.y)) & events[[0, -1], [0, -1]][..., None]  # [2, 2] Scalar+, length
+    corners = corner_scalars.to_array()                                         # [2, 2]
+    view = offset_panel(left_ax, core.mv.x, core.mv.y, xlim=corner_scalars[:, 0], ylim=corner_scalars[:, 1])
     strength_image = pinned(left_ax, np.zeros(view.shape + (4,)), (*corners[:, 0], *corners[:, 1]))
     left_ax.set_autoscale_on(False)
-    places = events.reshape(-1)                                                 # [n_rows * n_columns] Antivector-
+    places = events.reshape(-1)                                                 # [n_rows * n_columns] Antivector-, length
     topology = Topology.grid(n_rows, n_columns)
     magnetic_image = image_panel(right_ax, events, magnetic_component(field), signed_colours, magnetic_norm)
     for _, field, four_current in chain([(events, field, four_current)], states):
@@ -175,11 +175,11 @@ def boost_frames(frames: Iterable[tuple[core.Antivector, core.Bivector, core.Ant
 waves_source = '''
 struct Sample {
     colour: vec3<f32>,
-    far_amplitude: f32,
+    far_amplitude: WaveAmplitude,
 }
-var<uniform> lab_time: f32;
-var<uniform> half_height: f32;
-var<uniform> limit: f32;
+var<uniform> lab_time: Length;
+var<uniform> half_height: Length;
+var<uniform> limit: WaveAmplitude;
 var<storage, read> palette: array<vec3<f32>>;
 
 fn palette_colour(level: f32) -> vec3<f32> {
@@ -207,41 +207,55 @@ def waves_shader(field_source: str) -> Shader:
     return Shader(
         supersampled() + field_source + waves_source,
         core.ga,
-        dict(Antivector=core.Antivector, Vector=core.Vector, Bivector=core.Bivector),
+        dict(
+            Length=core.Length,
+            Charge=core.Charge,
+            Event=core.Event,
+            Tangent=core.Tangent,
+            Bend=core.Bend,
+            Field=core.Field,
+            WaveAmplitude=core.WaveAmplitude,
+        ),
         dict(
             directions=stack((mv.x, mv.y)).dual(),
             lab_slice=mv.t,
             orbit_plane=mv.xy.dual(),
             wave_power=wave_power,
-            wave_zone=wave_zone,
+            wave_zone=mv.scalar(wave_zone, unit=dim.length),
         ),
+        units=True,
     )
 
 
-def orbit_view(half_width: float, n_pixels: int) -> Camera:
+def orbit_view(half_width: core.Scalar, n_pixels: int) -> Camera:
     """A square planar camera spans `[-half_width, half_width]` across `n_pixels` pixels."""
     mv = core.mv
-    return Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, np.zeros(2), np.array([half_width, half_width]), n_pixels)
+    scale = mv.scalar(float(n_pixels), unit=dim.pixel) / (2 * half_width)       # [] Scalar+, pixel/length
+    zero_weight = mv.zeros(core.Vector.derive.unchecked)
+    middle = mv.scalar(np.zeros((2, 1)), unit=dim.pixel)
+    half = mv.scalar(np.full((2, 1), n_pixels / 2), unit=dim.pixel)
+    return Camera(scale * mv.x, scale * mv.y, 0 * scale * mv.x, zero_weight, 1.0, middle, half, n_pixels)
 
 
 def wave_samples(
     field_source: str,
-    orbit_charge: float,
-    orbit_radius: float,
+    orbit_charge: core.Scalar,
+    orbit_radius: core.Scalar,
     orbit_speed: float,
-    lab_time: float,
+    lab_time: core.Scalar,
+    half_height: core.Scalar,
     view: Camera,
-    limit: float,
+    limit: core.Scalar,
 ) -> dict[str, np.ndarray]:
     """Evaluating `waves_shader` across `view` returns RGB `colour` (`[n_pixels, n_pixels, 3]`) and
-    far-zone amplitudes `far_amplitude` (`[n_pixels, n_pixels]`)."""
+    far-zone amplitudes `far_amplitude` (`[n_pixels, n_pixels] Scalar+, charge/length`)."""
     return waves_shader(field_source)(
         view.shape,
         orbit_charge=orbit_charge,
         orbit_radius=orbit_radius,
         orbit_speed=orbit_speed,
         lab_time=lab_time,
-        half_height=view.half[1],
+        half_height=half_height,
         limit=limit,
         palette=signed_colours(np.linspace(0, 1, n_palette_colours))[:, :3],
     )["image"]
@@ -249,20 +263,25 @@ def wave_samples(
 
 def wave_limit(
     field_source: str,
-    orbit_charge: float,
-    orbit_radius: float,
+    orbit_charge: core.Scalar,
+    orbit_radius: core.Scalar,
     orbit_speed: float,
-    lab_time: float,
+    lab_time: core.Scalar,
+    half_height: core.Scalar,
     view: Camera,
-) -> float:
-    """The far-zone amplitude percentile (`wave_percentile`) fixes one shared colour limit across a full orbit."""
-    far_amplitudes = wave_samples(field_source, orbit_charge, orbit_radius, orbit_speed, lab_time, view, 1.0)["far_amplitude"]
-    return float(np.percentile(far_amplitudes[far_amplitudes > 0], wave_percentile))
+) -> core.Scalar:
+    """The far-zone amplitude percentile (`wave_percentile`) fixes one shared colour limit (`charge/length`) across a full orbit."""
+    unit_limit = core.mv.scalar(1.0, unit=core.WaveAmplitude.unit)
+    far_amplitudes = wave_samples(
+        field_source, orbit_charge, orbit_radius, orbit_speed, lab_time, half_height, view, unit_limit
+    )["far_amplitude"]
+    values = far_amplitudes.to_array()
+    return core.mv.scalar(float(np.percentile(values[values > 0], wave_percentile)), unit=core.WaveAmplitude.unit)
 
 
 def charge_marked_frame(colours: np.ndarray, charge_position: core.Antivector, view: Camera) -> np.ndarray:
     """Compositing a dark-rimmed yellow dot at `charge_position` onto `colours` returns a `uint8` RGB frame."""
-    places = charge_position.reshape(-1)                                        # [1] Antivector-
+    places = charge_position.reshape(-1)                                        # [1] Antivector-, length
     rim_radius = (charge_size + charge_rim) / 2 * view.pixels
     dot_radius = (charge_size - charge_rim) / 2 * view.pixels
     composite = drawing.composited([
@@ -275,37 +294,38 @@ def charge_marked_frame(colours: np.ndarray, charge_position: core.Antivector, v
 
 def wave_frames(
     field_source: str,
-    orbit_charge: float,
-    orbit_radius: float,
+    orbit_charge: core.Scalar,
+    orbit_radius: core.Scalar,
     orbit_speed: float,
-    half_width: float,
+    half_width: core.Scalar,
     n_pixels: int,
-    frames: Iterable[tuple[float, core.Antivector]],
+    frames: Iterable[tuple[core.Scalar, core.Antivector]],
 ) -> Iterator[np.ndarray]:
     """Yields square `uint8` RGB frames of the circling charge's radiation pattern over one orbit."""
     view = orbit_view(half_width, n_pixels)
     states = iter(frames)
     first_state = next(states)
-    limit = wave_limit(field_source, orbit_charge, orbit_radius, orbit_speed, first_state[0], view)
+    limit = wave_limit(field_source, orbit_charge, orbit_radius, orbit_speed, first_state[0], half_width, view)
     for lab_time, charge_position in chain([first_state], states):
-        colours = wave_samples(field_source, orbit_charge, orbit_radius, orbit_speed, lab_time, view, limit)["colour"]
+        colours = wave_samples(field_source, orbit_charge, orbit_radius, orbit_speed, lab_time, half_width, view, limit)["colour"]
         yield charge_marked_frame(colours, charge_position, view)
 
 
 def radiation_figure(
     field_source: str,
-    orbit_charge: float,
-    orbit_radius: float,
+    orbit_charge: core.Scalar,
+    orbit_radius: core.Scalar,
     orbit_speeds: np.ndarray,
     charge_position: core.Antivector,
-    half_width: float,
+    half_width: core.Scalar,
     n_pixels: int,
 ) -> Figure:
     """Side-by-side panels compare the radiation pattern at lab time zero across `orbit_speeds`."""
     view = orbit_view(half_width, n_pixels)
+    zero_time = core.mv.scalar(0.0, unit=dim.length)
     figure, axes = side_by_side_panels(len(orbit_speeds), view.shape)
     for ax, orbit_speed in zip(axes, orbit_speeds):
-        limit = wave_limit(field_source, orbit_charge, orbit_radius, float(orbit_speed), 0.0, view)
-        colours = wave_samples(field_source, orbit_charge, orbit_radius, float(orbit_speed), 0.0, view, limit)["colour"]
+        limit = wave_limit(field_source, orbit_charge, orbit_radius, float(orbit_speed), zero_time, half_width, view)
+        colours = wave_samples(field_source, orbit_charge, orbit_radius, float(orbit_speed), zero_time, half_width, view, limit)["colour"]
         pinned(ax, charge_marked_frame(colours, charge_position, view), view.extent)
     return figure

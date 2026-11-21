@@ -259,16 +259,21 @@ class Context(ABC):
 
         if extensor.algebra is not self.algebra:
             raise ValueError("Extensor and Context belong to different algebras")
+        if self.is_exact:
+            if extensor.context.is_compatible_with(self):
+                return Extensor._from_prepared_kernel(self, extensor.gatype, extensor._kernel)
+            raise ValueError("cannot lower an Extensor from an incompatible Context")
+        gatype = extensor.gatype
+        if not self._units and gatype.has_units:
+            gatype = gatype.derive.unchecked
+        elif self._units and not gatype.has_units:
+            gatype = gatype.derive.dimensionless
         if extensor.context.is_compatible_with(self):
-            return Extensor._from_prepared_kernel(self, extensor.gatype, extensor._kernel)
-        if extensor.context.is_exact and not self.is_exact:
-            numeric = self.materialize(extensor._kernel)
-            gatype = extensor.gatype if self._units else extensor.gatype.derive.unchecked
-            return Extensor._from_prepared_kernel(self, gatype, numeric)
-        if not extensor.context.is_exact and not self.is_exact:
-            # Concrete array backends transfer coefficients through a host NumPy array.
-            return Extensor(self, extensor.gatype, np.asarray(extensor.kernel))
-        raise ValueError("cannot lower an Extensor from an incompatible Context")
+            return Extensor._from_prepared_kernel(self, gatype, extensor._kernel)
+        if extensor.context.is_exact:
+            return Extensor._from_prepared_kernel(self, gatype, self.materialize(extensor._kernel))
+        # Concrete array backends transfer coefficients through a host NumPy array.
+        return Extensor(self, gatype, np.asarray(extensor.kernel))
 
     def execute_bind(
         self,

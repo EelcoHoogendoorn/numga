@@ -21,7 +21,7 @@ from examples.util.animation import capture
 from examples.util.panels import fitted, labels, offset_panel, overlay, show
 
 sheet_colours = ("#2563eb", "#ea580c")
-view_limit = 2.4
+view_limit = core.mv.scalar(2.4, unit=core.wavenumber)
 latitude_stride = 4
 longitude_stride = 8
 # Project each spacetime wavevector onto its spatial tip in the rest observer's k-space.
@@ -129,22 +129,25 @@ def surface_panel(ax: Axes, picture: np.ndarray, view: solids.View) -> AxesImage
 
 def section_axes(ax: Axes) -> None:
     """Equal-aspect limits and endpoint labels frame the xz meridian section panel without tick scales."""
-    ax.text(view_limit, 0, "$k_x$", ha="right", va="bottom", color=axis_colour)
-    ax.text(0, view_limit, "$k_z$", ha="left", va="top", color=axis_colour)
-    ax.set(xlim=(-view_limit, view_limit), ylim=(-view_limit, view_limit))
+    limit = float(view_limit.to_array())
+    ax.text(limit, 0, "$k_x$", ha="right", va="bottom", color=axis_colour)
+    ax.text(0, limit, "$k_z$", ha="left", va="top", color=axis_colour)
+    ax.set(xlim=(-limit, limit), ylim=(-limit, limit))
     ax.set_aspect("equal")
     ax.set_axis_off()
 
 
 def section_camera(ax: Axes) -> Camera:
     """An offset-panel camera pairs spacetime wavevectors against the spatial x and z directions."""
-    return offset_panel(ax, core.axes[0], core.axes[2])
+    limits = stack((-view_limit, view_limit))
+    return offset_panel(ax, core.axes[0], core.axes[2], xlim=limits, ylim=limits)
 
 
 def section_strokes(sections: core.Vector, camera: Camera) -> np.ndarray:
-    """Solid inner and dashed outer meridian strokes (`[n_section_samples, 2] Vector+`) composite over faint origin crosshairs."""
-    across_unit, up_unit = (axis.dual() / read(axis, axis.dual()) for axis in (camera.across, camera.up))
-    ends = view_limit * stack((-across_unit, across_unit, -up_unit, up_unit))       # [4] Vector+
+    """Solid inner and dashed outer meridian strokes (`[n_section_samples, 2] Vector+, 1/length`) composite over faint origin crosshairs."""
+    across_pixel, up_pixel = (axis.dual() / read(axis, axis.dual()) for axis in (camera.across, camera.up))
+    across_half, up_half = camera.half[0] * across_pixel, camera.half[1] * up_pixel
+    ends = stack((-across_half, across_half, -up_half, up_half))                    # [4] Vector+, 1/length
     loop = Topology.loops([sections.shape[0]])
     return drawing.composited([
         simplices.strokes(ends, Topology.chains([2, 2]), cross_colour, charts.FRAME_PX, camera, cap=simplices.Cap.BUTT),

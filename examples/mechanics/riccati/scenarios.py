@@ -2,40 +2,41 @@
 
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.mechanics.riccati import core
 
 mv, Twist, Forque = core.mv, core.Twist, core.Forque
 
 labels = ("Lower effort penalty", "Higher effort penalty")
 n_cases = len(labels)
-effort_scales = np.array([0.05, 5.0])                                      # [n_cases]
+effort_scales = mv.scalar(1.0, unit=core.effort_scale_unit) * np.array([0.05, 5.0])  # [n_cases] Scalar+
 thruster_weights = np.array([1.0, 2.0, 3.0])                               # [3]
 # Drag resists surge and sway through the centre along with yaw turning.
-drag_weights = np.array([2.0, 3.0, 1.0])                                   # [3]
+linear_drag = mv.scalar(1.0, unit=core.linear_drag_unit) * np.array([2.0, 3.0])  # [2] Scalar+
+angular_drag = mv.scalar(1.0, unit=core.angular_drag_unit)                 # [] Scalar+
 # Rows weight bow and stern sites; columns weight forward and sideways alignment.
-tracking_weights = np.array([[4.0, 8.0], [1.0, 2.0]])                      # [2, 2]
-dt = 0.1
+tracking_weights = mv.scalar(1.0, unit=core.tracking_weight_unit) * np.array([[4.0, 8.0], [1.0, 2.0]])  # [2, 2] Scalar+
+dt = mv.scalar(0.1, unit=dim.time)
 n_steps = 72
 # Pricing deadline error steeply enforces arrival at the target pose.
 landing_weight = 1e6
 frame_duration_ms = 40
-arrow_scale = 0.04
+arrow_scale = mv.scalar(0.04, unit=dim.length / dim.force)
 
-hull = mv.point([[-0.45, -0.23], [0.28, -0.23], [0.55, 0], [0.28, 0.23], [-0.45, 0.23]])  # [5] Point-
-mounts = mv.point([[-0.3, 0.2], [-0.3, -0.2], [0.35, 0]])                  # [3] Point-
+hull = mv.point([[-0.45, -0.23], [0.28, -0.23], [0.55, 0], [0.28, 0.23], [-0.45, 0.23]], unit=dim.length)  # [5] Point-
+mounts = mv.point([[-0.3, 0.2], [-0.3, -0.2], [0.35, 0]], unit=dim.length)  # [3] Point-
 directions = mv.direction([[1, 0], [1, 0], [0, 1]])                        # [3] Point-
-tracking_points = mv.point([[0.45, 0], [-0.35, 0]])                        # [2] Point-
+tracking_points = mv.point([[0.45, 0], [-0.35, 0]], unit=dim.length)       # [2] Point-
 axes = mv.direction([[1, 0], [0, 1]])                                      # [2] Point-
-centre = mv.point([0, 0])                                                  # [] Point-
-initial_error = (mv.xw * 0.4 + mv.yw * 0.5 + mv.xy * 0.35) * np.ones(n_cases)  # [n_cases] Twist+
+centre = mv.point([0, 0], unit=dim.length)                                 # [] Point-
+initial_error = ((mv.xw * 0.4 + mv.yw * 0.5) * dim.length + mv.xy * 0.35) * np.ones(n_cases)  # [n_cases] Twist+
 
 thrusters = mounts & directions                                            # [3] Forque-
 authority = (thrusters * (Twist & thrusters) / thruster_weights).sum(axis=0)  # [] Forque- <- Twist+
 resistance = authority.inverse()                                           # [] Twist+ <- Forque-
 effort_cost = (resistance(Forque) & Forque) * effort_scales * dt           # [n_cases] Scalar+ <- (Forque-, Forque-)
 state_cost = core.tracking_cost(tracking_points, axes, tracking_weights, dt)  # [] Scalar+ <- (Twist+, Twist+)
-mobility = core.drag_mobility(centre, axes, drag_weights)                  # [] Twist+ <- Forque-
+mobility = core.drag_mobility(centre, axes, linear_drag, angular_drag)     # [] Twist+ <- Forque-
 dynamics = Twist                                                           # [] Twist+ <- Twist+
 actuation = mobility * dt                                                  # [] Twist+ <- Forque-
 
@@ -64,15 +65,15 @@ def main() -> None:
                    "riccati", frame_duration_ms)
 
     # checks
-    tracking_paid = state_cost(errors[:-1], errors[:-1]).sum(axis=0)       # [n_cases] Scalar+
-    effort_paid = effort_cost(pushes, pushes).sum(axis=0)                  # [n_cases] Scalar+
-    landing_paid = state_cost(errors[-1], errors[-1]) * landing_weight     # [n_cases] Scalar+
-    predicted_cost = values[-1](initial_error, initial_error)              # [n_cases] Scalar+
-    assert ((tracking_paid + effort_paid + landing_paid - predicted_cost).abs() < 1e-6).all()
+    tracking_paid = state_cost(errors[:-1], errors[:-1]).sum(axis=0)       # [n_cases] Scalar+, cost
+    effort_paid = effort_cost(pushes, pushes).sum(axis=0)                  # [n_cases] Scalar+, cost
+    landing_paid = state_cost(errors[-1], errors[-1]) * landing_weight     # [n_cases] Scalar+, cost
+    predicted_cost = values[-1](initial_error, initial_error)              # [n_cases] Scalar+, cost
+    assert ((tracking_paid + effort_paid + landing_paid - predicted_cost).abs() < mv.scalar(1e-6, unit=dim.cost)).all()
     forque_residual = (commands * thrusters).sum(axis=-1) - pushes         # [n_steps, n_cases] Forque-
-    assert ((resistance(forque_residual) & forque_residual).abs() < 1e-9).all()
+    assert ((resistance(forque_residual) & forque_residual).abs() < mv.scalar(1e-9, unit=dim.force**2)).all()
     landing_offsets = (poses[-1, :, None] >> tracking_points) - tracking_points  # [n_cases, 2] Point-
-    assert (landing_offsets.antinorm() < 1e-3).all()
+    assert (landing_offsets.antinorm() < mv.scalar(1e-3, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

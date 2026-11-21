@@ -99,6 +99,8 @@ class MultivectorFactory:
         self,
         gatype: GAType,
         coefficients: object = _MISSING,
+        *,
+        unit: object = None,
     ) -> Extensor:
         """Constructing a value from an `arity == 0` `GAType` wraps `coefficients` in `context` or
         produces the projected scalar unit when `coefficients` is omitted."""
@@ -111,6 +113,8 @@ class MultivectorFactory:
                 "multivector construction requires an arity-0 GAType; "
                 f"got arity {gatype.arity}"
             )
+        if unit is not None:
+            gatype = gatype.derive.unit(unit)
         if coefficients is _MISSING:
             coefficients, known_traits = _projected_unit(gatype.output_subspace)
             try:

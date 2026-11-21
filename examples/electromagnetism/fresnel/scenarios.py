@@ -11,13 +11,15 @@ from numga import stack
 from examples.electromagnetism.fresnel import core
 
 # Principal permittivities along x, y, and z and scalar reluctivities for vacuum, uniaxial, and biaxial media.
-case_permittivities = np.array([[1, 1, 1],
-                                [2.25, 2.25, 3.24],
-                                [1.44, 2.25, 3.24]])
-case_reluctivities = np.array([1, 1, 1])
+case_permittivities = core.mv.scalar(1.0, unit=core.admittance) * np.array([
+    [1, 1, 1],
+    [2.25, 2.25, 3.24],
+    [1.44, 2.25, 3.24],
+])
+case_reluctivities = core.mv.scalar(1.0, unit=core.admittance) * np.array([1, 1, 1])
 n_cases = len(case_permittivities)
-axion_coupling = 0.3
-frequency = 1.0
+axion_coupling = core.mv.scalar(0.3, unit=core.admittance)
+frequency = core.mv.scalar(1.0, unit=core.wavenumber)
 n_latitudes = 33
 n_longitudes = 2 * (n_latitudes - 1) + 1
 n_section_samples = 4 * (n_latitudes - 1)
@@ -64,13 +66,13 @@ def main() -> None:
 
     # checks
     potentials = stack((core.mv.x, core.mv.y, core.mv.z, core.mv.t))               # [4] Vector+
-    wavevectors = core.mv.t * frequency + sheets                                   # [n_cases, n_latitudes, n_longitudes, 2] Vector+
-    residuals = core.fresnel_quartic(media[:, None, None, None], core.time, core.rest_space, wavevectors)  # [n_cases, n_latitudes, n_longitudes, 2] Scalar+
-    waves = core.potential_map(media[:, None, None, None], wavevectors)            # [n_cases, n_latitudes, n_longitudes, 2] Antivector- <- Vector+
-    assert (residuals.abs() < 1e-9).all()
-    assert ((potentials & waves(wavevectors)[..., None]).abs() < 1e-11).all()
-    assert ((streamed_states[0][1] - sections[0]).norm() < 1e-6).all()
-    assert ((streamed_states[-1][1] - sections[-1]).norm() < 1e-6).all()
+    wavevectors = core.mv.t * frequency + sheets                                   # [n_cases, n_latitudes, n_longitudes, 2] Vector+, 1/length
+    residuals = core.fresnel_quartic(media[:, None, None, None], core.time, core.rest_space, wavevectors)  # [n_cases, n_latitudes, n_longitudes, 2] Scalar+, admittance^3/length^4
+    waves = core.potential_map(media[:, None, None, None], wavevectors)            # [n_cases, n_latitudes, n_longitudes, 2] Antivector- <- Vector+, admittance/length^2
+    assert (residuals.abs() < core.mv.scalar(1e-9, unit=core.admittance**3 * core.wavenumber**4)).all()
+    assert ((potentials & waves(wavevectors)[..., None]).abs() < core.mv.scalar(1e-11, unit=core.admittance * core.wavenumber**3)).all()
+    assert ((streamed_states[0][1] - sections[0]).norm() < core.mv.scalar(1e-6, unit=core.wavenumber)).all()
+    assert ((streamed_states[-1][1] - sections[-1]).norm() < core.mv.scalar(1e-6, unit=core.wavenumber)).all()
 
 
 if __name__ == "__main__":

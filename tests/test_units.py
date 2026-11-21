@@ -1510,3 +1510,24 @@ def test_all_escape_laws_commute_with_passive_rescaling():
     assert osc_vals.unit == 1 / dim.time
     assert _blade_units(osc_vecs.gatype) == {"x": dim.none, "y": dim.mass / dim.time}
     np.testing.assert_allclose(np.sort(np.abs((osc_vals * dim.time).to_array())), [2.0, 2.0])
+
+
+def test_factory_call_unit_and_unchecked_lowering():
+    """`mv(gatype, coefficients, unit=...)` attaches static units, and lowering a checked
+    extensor into an unchecked context drops its units cleanly."""
+    checked = NumpyContext(STA, units=True)
+    unchecked = NumpyContext(STA, units=False)
+    Axion = STA.gatype.antipseudoscalar()
+    coupling = checked.multivector(Axion, [0.3], unit=dim.admittance)
+    assert coupling.unit == dim.admittance
+    assert coupling.gatype.orientation is Orientation.intrinsic
+
+    lowered = unchecked.lower(coupling)
+    assert not lowered.has_units
+    assert lowered.context is unchecked
+    np.testing.assert_allclose(lowered.kernel, [0.3])
+
+    checked_f32 = NumpyContext(STA, dtype=np.float32, units=True)
+    kept = checked_f32.lower(coupling)
+    assert kept.unit == dim.admittance
+    assert kept.context.dtype == np.float32

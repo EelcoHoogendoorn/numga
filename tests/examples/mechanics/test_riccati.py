@@ -3,7 +3,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import NumpyContext, concatenate, stack
+from numga import NumpyContext, concatenate, dim, stack
 from examples.mechanics.riccati import core, scenarios
 
 
@@ -67,7 +67,7 @@ def test_riccati_matches_dense_optimization_with_general_dynamics_and_actuation(
     ))
     expected_actions, expected_values = np.stack(expected_actions), np.stack(expected_values)
     expected_value_forms = context.extensor(core.StateCost, expected_values[:, None])
-    trial_twists = core.mv.bivector(np.eye(3))
+    trial_twists = context.multivector.bivector(np.eye(3))
     value_difference = (
         values[-1][:, None, None](trial_twists, trial_twists[:, None])
         - expected_value_forms[:, None, None](trial_twists, trial_twists[:, None])
@@ -107,21 +107,29 @@ def test_docking_realizes_bellman_cost_and_thruster_work():
     running_costs = tracking_costs[:-1] + command_efforts * scenarios.effort_scales * scenarios.dt
     landing_cost = tracking_costs[-1] * scenarios.landing_weight
     predicted_cost = values[-1](errors[0], errors[0])
-    assert ((running_costs.sum(axis=0) + landing_cost - predicted_cost).abs() < 1e-8).all()
+    assert predicted_cost.unit == dim.cost
+    assert commands.unit == dim.force
+    cost_tol = core.mv.scalar(1e-8, unit=dim.cost)
+    assert ((running_costs.sum(axis=0) + landing_cost - predicted_cost).abs() < cost_tol).all()
 
     remaining_costs = values[::-1](errors[:-1], errors[:-1])
     step_decreases = remaining_costs[:-1] - remaining_costs[1:]
-    assert ((step_decreases - running_costs[:-1]).abs() < 1e-8).all()
-    assert ((remaining_costs[-1] - running_costs[-1] - landing_cost).abs() < 1e-8).all()
+    assert ((step_decreases - running_costs[:-1]).abs() < cost_tol).all()
+    assert ((remaining_costs[-1] - running_costs[-1] - landing_cost).abs() < cost_tol).all()
 
     supplied_pushes = (commands * scenarios.thrusters).sum(axis=-1)
     forque_residual = supplied_pushes - requested_pushes
-    assert ((scenarios.resistance(forque_residual) & forque_residual).abs() < 1e-9).all()
+    assert ((scenarios.resistance(forque_residual) & forque_residual).abs() < core.mv.scalar(1e-9, unit=dim.force**2)).all()
 
-    trials = core.mv.bivector([[0.2, -0.3, 0.15], [-0.1, 0.25, -0.12]])[:, None]
+    # In PGA2D the bivector basis order is `(xy, xw, yw)` with rotation angle dimensionless and translations in `length`.
+    trials = (
+        core.mv.xy * np.array([0.2, -0.1])
+        + (core.mv.xw * np.array([-0.3, 0.25]) + core.mv.yw * np.array([0.15, -0.12])) * dim.length
+    )[:, None]
     velocities = scenarios.mounts.commutator(trials)
     power = scenarios.directions.dual() | velocities.dual()
-    assert ((power - (trials & scenarios.thrusters)).abs() < 1e-10).all()
+    assert power.unit == dim.length
+    assert ((power - (trials & scenarios.thrusters)).abs() < core.mv.scalar(1e-10, unit=dim.length)).all()
 
 
 def test_single_step_renders(capsys):

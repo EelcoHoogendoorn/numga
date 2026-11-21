@@ -10,7 +10,8 @@ import pytest
 
 pytest.importorskip("wgpu")
 
-from numga import Algebra, GATypeError, NumpyContext, Orientation, stack
+from numga import Algebra, GATypeError, NumpyContext, Orientation, dim, stack
+from numga.algebras import PGA3D
 
 from numga.render.drawing import Draw, Target, drawn
 from numga.wgsl import Shader
@@ -165,3 +166,158 @@ fn main() {{
         if taken != (result is not None):
             disagreements.append((name, orientation, "given" if given else "read"))
     assert not disagreements
+
+
+def test_units_checked_shader_propagates_per_blade_units():
+    pmv = NumpyContext(PGA3D, units=True).multivector
+    Scalar = PGA3D.gatype.scalar()
+    Plane = PGA3D.gatype.vector().derive.projective(dim.length)
+    WorldPoint = PGA3D.gatype.antivector().derive.projective(dim.length)
+    Bivector = PGA3D.gatype.bivector()
+    Antibivector = PGA3D.gatype.antibivector()
+
+    Length = Scalar.derive.unit(dim.length)
+    Duration = Scalar.derive.unit(dim.time)
+    Energy = Scalar.derive.unit(dim.mass * dim.length**2 / dim.time**2)
+    Power = Scalar.derive.unit(dim.mass * dim.length**2 / dim.time**3)
+    Rate = Bivector.derive.unit(1 / dim.time).derive.projective(dim.length)
+    SpinRate = Bivector.derive.nondegenerate.derive.unit(1 / dim.time)
+    Momentum = Antibivector.derive.unit(dim.mass * dim.length / dim.time).derive.projective(dim.length)
+    Forque = Antibivector.derive.unit(dim.mass * dim.length / dim.time**2).derive.projective(dim.length)
+
+    coords = np.array([[2.0, 0.5, -0.3], [0.4, -1.2, 0.8], [3.0, 1.0, 0.2]])
+    points = pmv.point(coords, unit=dim.length)
+    masses = pmv.scalar([[1.2], [0.8], [1.5]], unit=dim.mass)
+    inertia = (points.regressive(points.commutator(Bivector)) * masses).sum(axis=0)
+    Inertia = inertia.gatype
+
+    unit_types = dict(
+        Plane=Plane, Point=WorldPoint, Length=Length, Duration=Duration,
+        Energy=Energy, Power=Power, Rate=Rate, SpinRate=SpinRate, Momentum=Momentum, Forque=Forque, Inertia=Inertia,
+    )
+    dt_val = pmv.scalar(0.25, unit=dim.time)
+    offset_val = pmv.scalar(1.5, unit=dim.length)
+
+    unit_source = """
+var<uniform> inertia: Inertia;
+var<uniform> step_dt: Duration;
+var<storage, read> points: array<Point>;
+var<storage, read> rates: array<Rate>;
+var<storage, read> spins: array<SpinRate>;
+var<storage, read> forques: array<Forque>;
+var<storage, read_write> moved: array<Point>;
+var<storage, read_write> momenta: array<Momentum>;
+var<storage, read_write> distances: array<Length>;
+var<storage, read_write> energies: array<Energy>;
+var<storage, read_write> powers: array<Power>;
+
+@compute @workgroup_size(8)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    if (i >= arrayLength(&points)) {
+        return;
+    }
+    let plane = mv.x - offset * mv.w;
+    let p = points[i];
+    let r = rates[i];
+    let m = inertia(r);
+    let d_plane = plane & p;
+    let d_origin = p.antinorm();
+    let d_clamped = select(d_origin, max(d_plane, 0.0), d_plane > 0.0);
+    let area = d_clamped ** 2;
+    moved[i] = (spins[i] * step_dt).exp() >> p;
+    momenta[i] = m;
+    distances[i] = sqrt(area);
+    energies[i] = (r & m) / 2.0;
+    powers[i] = r & forques[i];
+}
+"""
+    shader = Shader(unit_source, PGA3D, unit_types, dict(offset=offset_val), units=True)
+
+    rates = pmv(Rate, [[0.3, -0.2, 0.4, 0.5, -0.1, 0.2], [0.1, 0.4, -0.3, -0.2, 0.6, 0.1], [-0.2, 0.1, 0.5, 0.3, 0.2, -0.4]])
+    spins = pmv(SpinRate, [[0.3, -0.2, 0.4], [0.1, 0.4, -0.3], [-0.2, 0.1, 0.5]])
+    forques = pmv(Forque, [[1.0, -0.5, 0.3, 0.4, 0.2, -0.1], [-0.3, 0.8, 0.2, -0.5, 0.1, 0.6], [0.2, 0.3, -0.7, 0.1, -0.4, 0.2]])
+
+    out = shader((3,), inertia=inertia, step_dt=dt_val, points=points, rates=rates, spins=spins, forques=forques)
+
+    assert out["moved"].gatype == WorldPoint
+    assert out["momenta"].gatype == Momentum
+    assert out["distances"].gatype == Length
+    assert out["energies"].gatype == Energy
+    assert out["powers"].gatype == Power
+
+    expected_moved = (spins * dt_val).exp() >> points
+    expected_momenta = inertia(rates)
+    expected_energies = (rates & expected_momenta) / 2.0
+    expected_powers = rates & forques
+    plane = pmv.x - offset_val * pmv.w
+    d_plane = plane & points
+    d_origin = points.antinorm()
+    expected_dist = np.where(d_plane > 0, np.maximum(d_plane.to_array(), 0.0), d_origin.to_array())
+
+    np.testing.assert_allclose(out["moved"].kernel, expected_moved.kernel, atol=2e-4)
+    np.testing.assert_allclose(out["momenta"].kernel, expected_momenta.kernel, atol=2e-4)
+    np.testing.assert_allclose(out["distances"].to_array(), expected_dist, atol=2e-4)
+    np.testing.assert_allclose(out["energies"].kernel, expected_energies.kernel, atol=2e-4)
+    np.testing.assert_allclose(out["powers"].kernel, expected_powers.kernel, atol=2e-4)
+
+    # Dispatch boundary refuses wrong-unit extensors and bare numbers for dimensioned inputs.
+    with pytest.raises(GATypeError):
+        shader((3,), inertia=inertia, step_dt=offset_val, points=points, rates=rates, spins=spins, forques=forques)
+    with pytest.raises(GATypeError):
+        shader((3,), inertia=inertia, step_dt=0.25, points=points, rates=rates, spins=spins, forques=forques)
+    with pytest.raises(GATypeError):
+        shader((3,), inertia=inertia, step_dt=dt_val, points=points, rates=rates, spins=spins, forques=expected_momenta)
+
+
+def test_units_checked_shader_refuses_mismatches():
+    Scalar = PGA3D.gatype.scalar()
+    Plane = PGA3D.gatype.vector().derive.projective(dim.length)
+    WorldPoint = PGA3D.gatype.antivector().derive.projective(dim.length)
+    Bivector = PGA3D.gatype.bivector()
+    Antibivector = PGA3D.gatype.antibivector()
+
+    Length = Scalar.derive.unit(dim.length)
+    Duration = Scalar.derive.unit(dim.time)
+    Rate = Bivector.derive.unit(1 / dim.time).derive.projective(dim.length)
+    Momentum = Antibivector.derive.unit(dim.mass * dim.length / dim.time).derive.projective(dim.length)
+    Forque = Antibivector.derive.unit(dim.mass * dim.length / dim.time**2).derive.projective(dim.length)
+    unit_types = dict(
+        Plane=Plane, Point=WorldPoint, Length=Length, Duration=Duration,
+        Rate=Rate, Momentum=Momentum, Forque=Forque,
+    )
+
+    bad_bodies = [
+        "let x = length + duration;",
+        "let x = momentum + forque;",
+        "let x = (mv.x - 2.0 * mv.w) & point;",
+        "let x = rate.exp();",
+        "let x = length.exp();",
+        "let x = exp(length);",
+        "let x = pow(length, 0.5);",
+        "let x = min(length, duration);",
+        "let x = length < duration;",
+        "let x = length < 1.0;",
+        "out_length[0] = duration;",
+        "out_f32[0] = length;",
+        "out_momentum[0] = forque;",
+    ]
+    for body in bad_bodies:
+        bad_source = f"""
+var<uniform> length: Length;
+var<uniform> duration: Duration;
+var<uniform> point: Point;
+var<uniform> rate: Rate;
+var<uniform> momentum: Momentum;
+var<uniform> forque: Forque;
+var<storage, read_write> out_length: array<Length>;
+var<storage, read_write> out_f32: array<f32>;
+var<storage, read_write> out_momentum: array<Momentum>;
+
+@compute @workgroup_size(1)
+fn main() {{
+    {body}
+}}
+"""
+        with pytest.raises(SyntaxError, match="line"):
+            Shader(bad_source, PGA3D, unit_types, {}, units=True)

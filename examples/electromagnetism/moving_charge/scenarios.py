@@ -7,35 +7,36 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 
 from examples.electromagnetism.moving_charge import core
 
-charge_strength = 1.0
-core_radius = 0.08
+mv = core.mv
+charge_strength = mv.scalar(1.0, unit=dim.charge)                                # [] Scalar+, charge
+core_radius = mv.scalar(0.08, unit=dim.length)                                   # [] Scalar+, length
 top_rapidity = 2.0
 # Upright lab window at time zero across which a horizontal charge's field pancakes into a vertical band.
-half_width = 0.45
-half_height = 0.9
+half_width = mv.scalar(0.45, unit=dim.length)                                    # [] Scalar+, length
+half_height = mv.scalar(0.9, unit=dim.length)                                    # [] Scalar+, length
 n_columns = 150
 n_rows = 300
 n_frames = 136
 duration_ms = 40
 
 # Opposite-charge dipole parameters for the notebook scenarios.
-dipole_strengths = np.array([1.0, -1.0])
-dipole_offsets = np.array([0.35, -0.35])
+dipole_strengths = mv.scalar([[1.0], [-1.0]], unit=dim.charge)                   # [2] Scalar+, charge
+dipole_offsets = mv.scalar([[0.35], [-0.35]], unit=dim.length)                   # [2] Scalar+, length
 dipole_directions = np.array([1.0, -1.0])
 dipole_rapidities = np.array([0.0, 2.0])
-close_half_width = 0.25
-close_half_height = 0.5
+close_half_width = mv.scalar(0.25, unit=dim.length)                              # [] Scalar+, length
+close_half_height = mv.scalar(0.5, unit=dim.length)                              # [] Scalar+, length
 n_sweep_frames = 90
 
-orbit_charge = 1.0
-orbit_radius = 1.0
+orbit_charge = mv.scalar(1.0, unit=dim.charge)                                   # [] Scalar+, charge
+orbit_radius = mv.scalar(1.0, unit=dim.length)                                   # [] Scalar+, length
 orbit_speeds = np.array([0.5, 0.9])
 orbit_names = ("slow", "fast")
-orbit_half_width = 10.0
+orbit_half_width = mv.scalar(10.0, unit=dim.length)                              # [] Scalar+, length
 n_orbit_pixels = 300
 n_orbit_frames = 90
 n_orbit_colours = 32
@@ -50,25 +51,26 @@ def sweep_rapidities(max_rapidity: float, n_total_frames: int) -> np.ndarray:
 def boost_states() -> Iterator[tuple[core.Antivector, core.Bivector, core.Antivector]]:
     """Yields the event grid, electromagnetic field, and four-current (`[n_rows, n_columns]` each) as a
     single charge accelerates from rest to `top_rapidity` and decelerates back to rest."""
-    events = core.event_grid(half_width, half_height, n_columns, n_rows)         # [n_rows, n_columns] Antivector-
-    origin = 0 * core.time                                                       # [] Antivector-
+    events = core.event_grid(half_width, half_height, n_columns, n_rows)         # [n_rows, n_columns] Antivector-, length
+    origin = 0 * core.time * dim.length                                          # [] Antivector-, length
     for rapidity in sweep_rapidities(top_rapidity, n_frames):
         boost = (core.mv.xt * (rapidity / 2)).exp()                              # [] Rotor+
         potentials = core.potential_gradient(
-            np.array(charge_strength), core_radius, boost, origin, events
-        )                                                                        # [n_rows, n_columns] Vector+ <- Antivector-
+            charge_strength, core_radius, boost, origin, events
+        )                                                                        # [n_rows, n_columns] Vector+ <- Antivector-, charge/length^2
         fields = core.field_gradient(
-            np.array(charge_strength), core_radius, boost, origin, events
-        )                                                                        # [n_rows, n_columns] Bivector+ <- Antivector-
+            charge_strength, core_radius, boost, origin, events
+        )                                                                        # [n_rows, n_columns] Bivector+ <- Antivector-, charge/length^3
         yield events, core.field(potentials), core.four_current(fields)
 
 
-def orbit_states(orbit_speed: float) -> Iterator[tuple[float, core.Antivector]]:
-    """Yields the lab time and worldline position (`[1] Antivector-`) across `n_orbit_frames` of one turn."""
-    period = 2 * np.pi * orbit_radius / orbit_speed
-    for lab_time in period * np.arange(n_orbit_frames) / n_orbit_frames:
-        position, _, _ = core.worldline(orbit_radius, orbit_speed, core.mv.scalar([lab_time]))  # [1] Antivector-
-        yield float(lab_time), position
+def orbit_states(orbit_speed: float) -> Iterator[tuple[core.Scalar, core.Antivector]]:
+    """Yields the lab time (`[] Scalar+, length`) and worldline position (`[1] Antivector-, length`) across `n_orbit_frames` of one turn."""
+    period = 2 * np.pi * orbit_radius / orbit_speed                              # [] Scalar+, length
+    for step in range(n_orbit_frames):
+        lab_time = period * (step / n_orbit_frames)                              # [] Scalar+, length
+        position, _, _ = core.worldline(orbit_radius, orbit_speed, lab_time[None])  # [1] Antivector-, length
+        yield lab_time, position
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -129,8 +131,9 @@ def main() -> None:
     plummer_density = (
         3 * charge_strength * core_radius**2 / (4 * np.pi) / (squared_distance * squared_distance * squared_distance.square_root())
     )                                                                            # [n_rows, n_columns] Scalar+
-    plummer_current = plummer_density * (top_boost >> core.time)                 # [n_rows, n_columns] Antivector-
-    assert ((spacetime_axes & (top_current - plummer_current)[..., None]).abs() < 1e-9).all()
+    plummer_current = plummer_density * (top_boost >> core.time)                 # [n_rows, n_columns] Antivector-, charge/length^3
+    current_tol = core.mv.scalar(1e-9, unit=dim.charge / dim.length**3)
+    assert ((spacetime_axes & (top_current - plummer_current)[..., None]).abs() < current_tol).all()
 
 
 if __name__ == "__main__":

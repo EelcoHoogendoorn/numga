@@ -12,14 +12,21 @@ Together they conserve total energy and produce nonnegative entropy until the ma
 
 from __future__ import annotations
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("q0p0s0")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                               # Scalar+
 State = ga.gatype.antivector()                            # Antivector-
 Potential = ga.gatype.vector()                            # Vector+
 Map = ga.gatype((State, Potential))                       # State- <- Potential+
+
+# Extensive mechanical and thermal amounts carry dim.extent; position and temperature are intensive.
+mass_dim = dim.mass * dim.extent
+momentum_dim = mass_dim * dim.length / dim.time
+force_dim = mass_dim * dim.length / dim.time**2
+energy_dim = force_dim * dim.length
+entropy_dim = energy_dim / dim.temperature
 
 # Canonical Poisson map sending momentum slopes to position rates and position slopes to minus momentum rates.
 poisson_map = (
@@ -30,30 +37,30 @@ entropy_potential = mv.s                                  # [] Potential+
 
 
 # --- math -----------------------------------------------------------------------------
-def temperature(state: State, thermal_capacity: float, reference_temperature: float) -> Scalar:
-    """Absolute temperature of the thermal reservoir from its entropy and heat capacity."""
+def temperature(state: State, thermal_capacity: Scalar, reference_temperature: Scalar) -> Scalar:
+    """Absolute temperature (`temperature`) of the thermal reservoir from its entropy (`entropy_dim`) and heat capacity (`entropy_dim`)."""
     return reference_temperature * ((mv.s & state) / thermal_capacity).exp()
 
 
-def kinetic_energy(state: State, mass: float) -> Scalar:
-    """Kinetic energy of the oscillating mass."""
+def kinetic_energy(state: State, mass: Scalar) -> Scalar:
+    """Kinetic energy (`energy_dim`) of the oscillating mass."""
     return (mv.p & state).squared() / (2 * mass)
 
 
-def potential_energy(state: State, stiffness: float) -> Scalar:
-    """Elastic energy stored in the spring."""
+def potential_energy(state: State, stiffness: Scalar) -> Scalar:
+    """Elastic energy (`energy_dim`) stored in the spring."""
     return stiffness * (mv.q & state).squared() / 2
 
 
-def internal_energy(state: State, thermal_capacity: float, reference_temperature: float) -> Scalar:
-    """Thermal internal energy of the reservoir."""
+def internal_energy(state: State, thermal_capacity: Scalar, reference_temperature: Scalar) -> Scalar:
+    """Thermal internal energy (`energy_dim`) of the reservoir."""
     return thermal_capacity * temperature(state, thermal_capacity, reference_temperature)
 
 
 def total_energy(
-    state: State, mass: float, stiffness: float, thermal_capacity: float, reference_temperature: float
+    state: State, mass: Scalar, stiffness: Scalar, thermal_capacity: Scalar, reference_temperature: Scalar
 ) -> Scalar:
-    """Sum of kinetic, elastic and thermal internal energy."""
+    """Sum of kinetic, elastic and thermal internal energy (`energy_dim`)."""
     return (
         kinetic_energy(state, mass)
         + potential_energy(state, stiffness)
@@ -62,9 +69,9 @@ def total_energy(
 
 
 def energy_potential(
-    state: State, mass: float, stiffness: float, thermal_capacity: float, reference_temperature: float
+    state: State, mass: Scalar, stiffness: Scalar, thermal_capacity: Scalar, reference_temperature: Scalar
 ) -> Potential:
-    """Thermodynamic potential combining spring force along `q`, velocity along `p` and temperature along `s`."""
+    """Thermodynamic potential combining spring force (`force_dim`) along `q`, velocity (`length/time`) along `p` and temperature (`temperature`) along `s`."""
     return (
         mv.q * (stiffness * (mv.q & state))
         + mv.p * ((mv.p & state) / mass)
@@ -73,17 +80,17 @@ def energy_potential(
 
 
 def friction_mobility(
-    state: State, mass: float, friction: float, thermal_capacity: float, reference_temperature: float
+    state: State, mass: Scalar, friction: Scalar, thermal_capacity: Scalar, reference_temperature: Scalar
 ) -> Map:
     """Positive dyad mapping potentials along the energy-conserving step from momentum into reservoir entropy."""
-    reservoir_temperature = temperature(state, thermal_capacity, reference_temperature)    # [...] Scalar+
+    reservoir_temperature = temperature(state, thermal_capacity, reference_temperature)    # [...] Scalar+, temperature
     # Losing a unit of momentum at velocity v dissipates heat v into the reservoir, raising its entropy by v / T.
     dissipation_step = -mv.p.dual() + mv.s.dual() * ((mv.p & state) / (mass * reservoir_temperature))   # [...] State-
     return dissipation_step * (Potential & dissipation_step) * (friction * reservoir_temperature)
 
 
 def rates(
-    state: State, mass: float, stiffness: float, friction: float, thermal_capacity: float, reference_temperature: float
+    state: State, mass: Scalar, stiffness: Scalar, friction: Scalar, thermal_capacity: Scalar, reference_temperature: Scalar
 ) -> tuple[State, State]:
     """Reversible rate from the Poisson map on the energy potential and irreversible rate from friction mobility on `s`."""
     reversible = poisson_map(energy_potential(state, mass, stiffness, thermal_capacity, reference_temperature))
@@ -93,12 +100,12 @@ def rates(
 
 def advance(
     state: State,
-    mass: float,
-    stiffness: float,
-    friction: float,
-    thermal_capacity: float,
-    reference_temperature: float,
-    dt: float,
+    mass: Scalar,
+    stiffness: Scalar,
+    friction: Scalar,
+    thermal_capacity: Scalar,
+    reference_temperature: Scalar,
+    dt: Scalar,
 ) -> State:
     """State after one fourth-order Runge-Kutta step of the combined reversible and irreversible rates."""
 

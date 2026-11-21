@@ -17,7 +17,7 @@ from itertools import chain
 
 import numpy as np
 
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from examples.thermodynamics import rendering as art
 from examples.thermodynamics.generic import core
 from numga.topology import Topology
@@ -32,7 +32,8 @@ mechanical_range = (0.0, 8.6)
 # Contour levels of constant entropy and sampling grid across the position-momentum plane.
 entropy_levels = np.array([0.0, 1.0, 1.8, 2.3, 2.7, 3.0, 3.15])
 n_grid = 121
-grid_positions, grid_momenta = np.linspace(-2.6, 2.6, n_grid), np.linspace(-4.6, 4.6, n_grid)
+grid_positions = mv.scalar(1.0, unit=dim.length) * np.linspace(-2.6, 2.6, n_grid)
+grid_momenta = mv.scalar(1.0, unit=core.momentum_dim) * np.linspace(-4.6, 4.6, n_grid)
 n_coil_points, n_curve_samples = 160, 200
 # Pixel width of the 3D oscillator view and logarithmic span of the damper colour scale.
 n_apparatus_pixels = 230
@@ -86,15 +87,18 @@ class Charts:
         self.entropy = art.Levels(grid, grid_entropy, entropy_levels)
         self.levels = art.level_family(self.phase, self.entropy, "entropy", art.thin)
         # Place each contour value label at the upper-right point maximizing the normalized diagonal reading.
-        diagonal = mv.q / np.ptp(position_range) + mv.p / np.ptp(momentum_range)            # [] Potential+
+        diagonal = (
+            mv.q / mv.scalar(float(np.ptp(position_range)), unit=dim.length)
+            + mv.p / mv.scalar(float(np.ptp(momentum_range)), unit=core.momentum_dim)
+        )                                                                                   # [] Potential+
         self.level_labels = []
         for level, corner in art.furthest(self.entropy, diagonal):
-            if (mv.p & corner) < momentum_range[1] - 0.3:
+            if (mv.p & corner) < mv.scalar(momentum_range[1] - 0.3, unit=core.momentum_dim):
                 self.level_labels.append(
                     art.Label(corner, f"{level:g}", art.families["entropy"], art.tick_size, "lb", (2, 2))
                 )
         # Sample the constant-energy curve of reservoir entropy against mechanical energy across displacements at rest.
-        rest_states = mv.q.dual() * np.linspace(0, 2.0, n_curve_samples)                    # [n_curve_samples] State-
+        rest_states = mv.q.dual() * (mv.scalar(1.0, unit=dim.length) * np.linspace(0, 2.0, n_curve_samples))  # [n_curve_samples] State-
         kinetic, spring, _ = energies_of(rest_states)
         self.curve = art.chart_points(
             art.context.include_from_algebra(kinetic + spring),
@@ -138,14 +142,15 @@ class Charts:
 
 
 def damping(
-    energies_of: Callable, surface_entropy_of: Callable, frame_time: float, states: Iterable[Extensor]
+    energies_of: Callable, surface_entropy_of: Callable, frame_time: core.Scalar, states: Iterable[Extensor]
 ) -> Iterator[np.ndarray]:
     """Yield side-by-side frames of the damped oscillator and the three diagrams across `states`."""
     states = iter(states)
     first_state = next(states)
     charts = Charts(energies_of, surface_entropy_of)
     state_path, entropies, mechanical = [], [], []
-    initial_energies = stack(energies_of(first_state))                                      # [3] Scalar+
+    initial_energies = stack(energies_of(first_state))                                      # [3] Scalar+, energy_dim
+    frame_step = float(frame_time.to_array())
     for state in chain([first_state], states):
         kinetic, spring, internal = energies_of(state)
         state_path.append(art.on_numpy(state))
@@ -153,10 +158,10 @@ def damping(
         mechanical.append(art.context.include_from_algebra(kinetic + spring))
         # Blend linear and logarithmic fractions of remaining mechanical energy so late warming stays visible.
         remaining_fraction = float(
-            ((initial_energies.sum() - internal).clip(1e-300, np.inf) / (initial_energies.sum() - initial_energies[2])).to_array()
+            ((initial_energies.sum() - internal) / (initial_energies.sum() - initial_energies[2])).clip(1e-300, np.inf).to_array()
         )
         warmth = 1.0 - 0.5 * remaining_fraction - 0.5 * np.clip(np.log10(remaining_fraction) / colour_decades + 1, 0.0, 1.0)
-        times = np.arange(len(state_path)) * frame_time
+        times = np.arange(len(state_path)) * frame_step
         yield art.beside(
             [oscillator(solids.context.include_from_algebra(mv.q & state), warmth)]
             + charts.pictures(state_path, times, stack(entropies), stack(mechanical))
@@ -165,4 +170,4 @@ def damping(
 
 def draw(energies_of: Callable, surface_entropy_of: Callable, state: Extensor):
     """Render the oscillator and the three diagrams at a single state."""
-    return art.figure(next(damping(energies_of, surface_entropy_of, 0.0, iter([state]))))
+    return art.figure(next(damping(energies_of, surface_entropy_of, mv.scalar(0.0, unit=dim.time), iter([state]))))

@@ -18,12 +18,12 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA3D as ga
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
-context = NumpyContext(ga)
+context = NumpyContext(ga, units=True)
 mv = context.multivector
 
 Scalar = ga.gatype.scalar()                                                    # Scalar+
@@ -33,6 +33,7 @@ Patch = ga.gatype.antibivector()                                               #
 Even = ga.gatype.even()                                                        # Even+
 # A volume, the join of three points, is an intrinsic scalar, and its unit gives an ordinary number that orientation.
 unit_volume = mv.xyz.dual()                                                    # [] Antipseudoscalar-
+unit_radius = mv.scalar(1.0, unit=dim.length)                                  # [] Scalar+, length
 
 
 # --- math -----------------------------------------------------------------------------
@@ -74,23 +75,25 @@ def deformed_surface(topology: Topology, vertices: Point, curvature_change: Scal
     return (laplacian * Point).lstsq(topology.d[0].adjugate() * edge_weights * turned_edges)  # Point-[V]
 
 
-def dirac_spheres(topology: Topology, vertices: Point, eigenvalues: np.ndarray, n_states: int) -> tuple[Scalar, Point]:
-    """Each constant curvature shift in `eigenvalues` (`[n_eigenvalues]`) gives the `n_states` rotor
-    eigenfields of least Dirac residual energy (`[n_eigenvalues, n_states] Scalar+`) and spins the
-    surface into the corresponding Dirac spheres (`[n_eigenvalues, n_states] Point-[V]`)."""
+def dirac_spheres(topology: Topology, vertices: Point, eigenvalues: Scalar, n_states: int) -> tuple[Scalar, Point]:
+    """Each constant curvature shift in `eigenvalues` (`[n_eigenvalues] Scalar+, 1/length`) gives the
+    `n_states` rotor eigenfields of least Dirac residual energy (`[n_eigenvalues, n_states] Scalar+, 1/length^2`)
+    and spins the surface into the corresponding Dirac spheres (`[n_eigenvalues, n_states] Point-[V], length`)."""
     edge_means = topology.incidence[1, 0].mean(axis=0)                         # Scalar+[E <- V]
     face_means = topology.incidence[2, 0].mean(axis=0)                         # Scalar+[F <- V]
-    edges = topology.d[0] * vertices                                           # Point-[E]
-    sides = topology.boundary[2, 1] * edges                                    # [3] Point-[F]
-    areas = (sides[0] & sides[1]).norm() / 2                                   # Scalar+[F]
-    face_areas, vertex_areas = spdiag(areas), spdiag(face_means.adjugate() * areas)  # Scalar+[F <- F], Scalar+[V <- V]
+    edges = topology.d[0] * vertices                                           # Point-[E], length
+    sides = topology.boundary[2, 1] * edges                                    # [3] Point-[F], length
+    areas = (sides[0] & sides[1]).norm() / 2                                   # Scalar+[F], length^2
+    face_areas, vertex_areas = spdiag(areas), spdiag(face_means.adjugate() * areas)  # Scalar+[F <- F], Scalar+[V <- V], length^2
     edge_weights = spdiag(cotangent_weights(topology, sides))                  # Scalar+[E <- E]
     laplacian = topology.d[0].adjugate() * edge_weights * topology.d[0]        # Scalar+[V <- V]
 
-    shifts = eigenvalues[:, None] * unit_volume / 3                            # [..., 1] Antipseudoscalar-
-    residual = (spdiag(sides / (2 * areas) - shifts) * topology.incidence[2, 0]).sum(axis=-1)  # [...] Even-[F <- V]
-    energies, eigenfields = ((~residual * face_areas * residual) * Even).eigh(vertex_areas * Even, n_states)  # [..., n_states] Even+[V]
-    turned_edges = ((edge_means * (eigenfields << Point))(edges) + 2 * ((edge_means * eigenfields) << edges)) / 3  # [..., n_states] Point-[E]
+    shifts = eigenvalues[:, None] * unit_volume / 3                            # [..., 1] Antipseudoscalar-, 1/length
+    residual = (spdiag(sides / (2 * areas) - shifts) * topology.incidence[2, 0]).sum(axis=-1)  # [...] Even-[F <- V], 1/length
+    energies, eigenfields = ((~residual * face_areas * residual) * Even).eigh(vertex_areas * Even, n_states)  # [..., n_states] Even+[V], 1/length
+    # Vertex-area-orthonormal eigenfields carry `1/length`; scaling by root total area yields unit-RMS dimensionless rotors.
+    rotors = eigenfields * areas.sites.sum().square_root()                     # [..., n_states] Even+[V], 1
+    turned_edges = ((edge_means * (rotors << Point))(edges) + 2 * ((edge_means * rotors) << edges)) / 3  # [..., n_states] Point-[E], length
     return energies, (laplacian * Point).lstsq(topology.d[0].adjugate() * edge_weights * turned_edges)
 
 
@@ -120,11 +123,11 @@ def mean_curvature(topology: Topology, vertices: Point) -> Scalar:
     return face_means * (integrated_curvature / (2 * (face_means.adjugate() * areas)))  # Scalar+[F]
 
 
-def recentred_vertices(vertices: Point) -> Point:
-    """Centring `vertices` (`Point-[V]`) and scaling to unit mean radius fixes the translation and
-    overall scale that a spin transformation leaves free."""
-    centred = vertices - vertices.sites.mean()                                 # Point-[V]
-    return centred / centred.norm().sites.mean()                               # Point-[V]
+def recentred_vertices(vertices: Point, radius: Scalar = unit_radius) -> Point:
+    """Centring `vertices` (`Point-[V], length`) and scaling to mean `radius` (`length`) fixes the
+    translation and overall scale that a spin transformation leaves free."""
+    centred = vertices - vertices.sites.mean()                                 # Point-[V], length
+    return centred * (radius / centred.norm().sites.mean())                    # Point-[V], length
 
 
 def surface_roundness(topology: Topology, vertices: Point) -> Scalar:

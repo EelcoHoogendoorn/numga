@@ -14,11 +14,11 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext, concatenate
+from numga import NumpyContext, dim
 from numga.algebras import PGA2D
 
 ga = PGA2D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Motor = ga.gatype.rotor()                           # Rotor+
@@ -30,20 +30,27 @@ Dynamics = ga.gatype((Twist, Twist))                # Twist+ <- Twist+
 Actuation = ga.gatype((Twist, Forque))              # Twist+ <- Forque-
 Feedback = ga.gatype((Forque, Twist))               # Forque- <- Twist+
 
+tracking_weight_unit = dim.cost / (dim.length**2 * dim.time)
+effort_scale_unit = dim.cost / (dim.force**2 * dim.time)
+linear_drag_unit = dim.force * dim.time / dim.length
+angular_drag_unit = dim.force * dim.length * dim.time
+
 
 # --- math -----------------------------------------------------------------------------
-def tracking_cost(tracking_points: Point, axes: Point, tracking_weights: np.ndarray, dt: float) -> StateCost:
+def tracking_cost(tracking_points: Point, axes: Point, tracking_weights: Scalar, dt: Scalar) -> StateCost:
     """Sums weighted squared displacement readouts (`[] Scalar+ <- (Twist+, Twist+)`) over hull sites and axes."""
     tracking_lines = tracking_points[:, None] & axes[None, :]                 # [..., ...] Forque-
     readouts = Twist & tracking_lines                                         # [..., ...] Scalar+ <- Twist+
     return (readouts * readouts * tracking_weights).sum(axis=(0, 1)) * dt
 
 
-def drag_mobility(centre: Point, axes: Point, drag_weights: np.ndarray) -> Actuation:
+def drag_mobility(centre: Point, axes: Point, linear_drag: Scalar, angular_drag: Scalar) -> Actuation:
     """Inverts the translational and rotational drag dyad sum (`[] Twist+ <- Forque-`) into a planar mobility."""
-    drag_lines = concatenate([centre & axes, (axes[0] & axes[1])[None]])      # [3] Forque-
-    drag = (drag_lines * (Twist & drag_lines) * drag_weights).sum(axis=0)     # [] Forque- <- Twist+
-    return drag.inverse()
+    linear_lines = centre & axes                                              # [2] Forque-, 1 on x/y and length on w
+    yaw_line = axes[0] & axes[1]                                              # [] Forque-, 1 on w
+    linear = (linear_lines * (Twist & linear_lines) * linear_drag).sum(axis=0)  # [] Forque- <- Twist+
+    angular = yaw_line * (Twist & yaw_line) * angular_drag                    # [] Forque- <- Twist+
+    return (linear + angular).inverse()
 
 
 def riccati(value: StateCost, dynamics: Dynamics, actuation: Actuation, state_cost: StateCost,

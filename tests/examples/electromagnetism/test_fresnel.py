@@ -13,89 +13,95 @@ field_planes = stack((core.mv.xt, core.mv.yt, core.mv.zt, core.mv.yz, core.mv.zx
 
 
 def test_vacuum_quartic_and_observer_independence():
-    permittivity = np.ones(3)
-    reluctivity = np.array(1.0)
-    medium = core.dielectric(permittivity, reluctivity)                                # [] Antibivector- <- Bivector+
-    wavevectors = core.mv.vector([[2, 0.3, 0.4, -0.2], [1, 0, 0, 1], [0.8, 1.1, -0.2, 0.3]])  # [3] Vector+
+    permittivity = core.mv.scalar(1.0, unit=core.admittance) * np.ones(3)
+    reluctivity = core.mv.scalar(1.0, unit=core.admittance)
+    medium = core.dielectric(permittivity, reluctivity)                                # [] Antibivector- <- Bivector+, admittance
+    wavevectors = core.mv.vector([[2, 0.3, 0.4, -0.2], [1, 0, 0, 1], [0.8, 1.1, -0.2, 0.3]], unit=core.wavenumber)  # [3] Vector+, 1/length
     boost = (core.mv.tx * 0.23).exp()                                                  # [] Rotor+
-    expected = wavevectors.squared().squared()                                         # [3] Scalar+
+    expected = (reluctivity**3) * wavevectors.squared().squared()                      # [3] Scalar+, admittance^3/length^4
     boosted_time = boost >> core.time                                                  # [] Antivector-
     boosted_space = boost >> core.rest_space                                           # [] Trivector+
     for observer_time, observer_space in ((core.time, core.rest_space), (boosted_time, boosted_space)):
-        actual = core.fresnel_quartic(medium, observer_time, observer_space, wavevectors)  # [3] Scalar+
-        assert ((actual - expected).abs() < 1e-10).all()
-    wave = core.potential_map(medium, wavevectors)                                     # [3] Antivector- <- Vector+
-    assert ((potentials & wave(wavevectors)[..., None]).abs() < 1e-12).all()
+        actual = core.fresnel_quartic(medium, observer_time, observer_space, wavevectors)  # [3] Scalar+, admittance^3/length^4
+        assert actual.unit == core.admittance**3 * core.wavenumber**4
+        assert ((actual - expected).abs() < core.mv.scalar(1e-10, unit=core.admittance**3 * core.wavenumber**4)).all()
+    wave = core.potential_map(medium, wavevectors)                                     # [3] Antivector- <- Vector+, admittance/length^2
+    assert ((potentials & wave(wavevectors)[..., None]).abs() < core.mv.scalar(1e-12, unit=core.admittance * core.wavenumber**3)).all()
 
 
 def test_principal_wave_radii_match_transverse_material_weights():
-    permittivity = np.array([2.0, 3.0, 4.0])
-    reluctivity = np.array(0.7)
-    frequency = 1.2
-    medium = core.dielectric(permittivity, reluctivity)                                # [] Antibivector- <- Bivector+
+    permittivity = core.mv.scalar(1.0, unit=core.admittance) * np.array([2.0, 3.0, 4.0])
+    reluctivity = core.mv.scalar(0.7, unit=core.admittance)
+    frequency = core.mv.scalar(1.2, unit=core.wavenumber)
+    medium = core.dielectric(permittivity, reluctivity)                                # [] Antibivector- <- Bivector+, admittance
     principal_wavefronts = stack((core.mv.x, core.mv.y, core.mv.z))                    # [3] Vector+
-    sheets = core.radial_sheets(medium, principal_wavefronts, frequency)               # [3, 2] Vector+
-    radii_squared = sheets.squared()                                                   # [3, 2] Scalar+
-    expected = core.mv.scalar((frequency**2 * np.array([[3, 4], [2, 4], [2, 3]]) / reluctivity)[..., None])  # [3, 2] Scalar+
-    assert ((radii_squared - expected).abs() < 1e-10).all()
+    sheets = core.radial_sheets(medium, principal_wavefronts, frequency)               # [3, 2] Vector+, 1/length
+    assert sheets.unit == core.wavenumber
+    radii_squared = sheets.squared()                                                   # [3, 2] Scalar+, 1/length^2
+    expected = (frequency**2) * (core.mv.scalar(1.0, unit=core.admittance) * np.array([[3, 4], [2, 4], [2, 3]])) / reluctivity  # [3, 2] Scalar+, 1/length^2
+    assert ((radii_squared - expected).abs() < core.mv.scalar(1e-10, unit=core.wavenumber**2)).all()
 
 
 def test_both_sheets_support_maxwell_fields_and_transform_with_the_medium():
-    permittivity = np.array([[1.0, 1.0, 1.0], [2.25, 2.25, 3.24], [1.44, 2.25, 3.24]])
+    permittivity = core.mv.scalar(1.0, unit=core.admittance) * np.array([[1.0, 1.0, 1.0], [2.25, 2.25, 3.24], [1.44, 2.25, 3.24]])
     n_materials = len(permittivity)
-    reluctivity = np.ones(n_materials)
-    frequency = 1.0
+    reluctivity = core.mv.scalar(1.0, unit=core.admittance) * np.ones(n_materials)
+    frequency = core.mv.scalar(1.0, unit=core.wavenumber)
     n_latitudes, n_longitudes = 5, 9
-    media = core.dielectric(permittivity, reluctivity)[:, None, None, None]            # [n_materials, 1, 1, 1] Antibivector- <- Bivector+
+    media = core.dielectric(permittivity, reluctivity)[:, None, None, None]            # [n_materials, 1, 1, 1] Antibivector- <- Bivector+, admittance
     wavefronts = core.sphere(n_latitudes, n_longitudes)                                # [n_latitudes, n_longitudes] Vector+
-    sheets = core.radial_sheets(media[..., 0], wavefronts, frequency)                  # [n_materials, n_latitudes, n_longitudes, 2] Vector+
-    wavevectors = core.mv.t * frequency + sheets                                       # [n_materials, n_latitudes, n_longitudes, 2] Vector+
-    wave = core.potential_map(media, wavevectors)                                      # [n_materials, n_latitudes, n_longitudes, 2] Antivector- <- Vector+
+    sheets = core.radial_sheets(media[..., 0], wavefronts, frequency)                  # [n_materials, n_latitudes, n_longitudes, 2] Vector+, 1/length
+    wavevectors = core.mv.t * frequency + sheets                                       # [n_materials, n_latitudes, n_longitudes, 2] Vector+, 1/length
+    wave = core.potential_map(media, wavevectors)                                      # [n_materials, n_latitudes, n_longitudes, 2] Antivector- <- Vector+, admittance/length^2
     singular_left, singular_values, null_potentials = wave.svd()
-    fields = wavevectors[..., None] ^ null_potentials[..., -2:]                        # [n_materials, n_latitudes, n_longitudes, 2, 2] Bivector+
-    source = wavevectors[..., None] ^ media[..., None](fields)                         # [n_materials, n_latitudes, n_longitudes, 2, 2] Antivector-
-    residual = core.fresnel_quartic(media, core.time, core.rest_space, wavevectors)    # [n_materials, n_latitudes, n_longitudes, 2] Scalar+
-    volumes = wave.outermorphism(core.Trivector)                                       # [n_materials, n_latitudes, n_longitudes, 2] Vector- <- Trivector+
+    assert singular_values.unit == core.admittance * core.wavenumber**2
+    fields = wavevectors[..., None] ^ null_potentials[..., -2:]                        # [n_materials, n_latitudes, n_longitudes, 2, 2] Bivector+, 1/length
+    source = wavevectors[..., None] ^ media[..., None](fields)                         # [n_materials, n_latitudes, n_longitudes, 2, 2] Antivector-, admittance/length^2
+    residual = core.fresnel_quartic(media, core.time, core.rest_space, wavevectors)    # [n_materials, n_latitudes, n_longitudes, 2] Scalar+, admittance^3/length^4
+    volumes = wave.outermorphism(core.Trivector)                                       # [n_materials, n_latitudes, n_longitudes, 2] Vector- <- Trivector+, admittance^3/length^6
 
     rotor = (core.mv.tx * 0.19 + core.mv.yz * 0.13).exp()                              # [] Rotor+
-    lorentz_media = rotor >> media(rotor << core.Bivector)                             # [n_materials, 1, 1, 1] Antibivector- <- Bivector+
-    lorentz_wavevectors = rotor >> wavevectors                                         # [n_materials, n_latitudes, n_longitudes, 2] Vector+
+    lorentz_media = rotor >> media(rotor << core.Bivector)                             # [n_materials, 1, 1, 1] Antibivector- <- Bivector+, admittance
+    lorentz_wavevectors = rotor >> wavevectors                                         # [n_materials, n_latitudes, n_longitudes, 2] Vector+, 1/length
     lorentz_time = rotor >> core.time                                                  # [] Antivector-
     lorentz_space = rotor >> core.rest_space                                           # [] Trivector+
-    lorentz_residual = core.fresnel_quartic(lorentz_media, lorentz_time, lorentz_space, lorentz_wavevectors)  # [n_materials, n_latitudes, n_longitudes, 2] Scalar+
+    lorentz_residual = core.fresnel_quartic(lorentz_media, lorentz_time, lorentz_space, lorentz_wavevectors)  # [n_materials, n_latitudes, n_longitudes, 2] Scalar+, admittance^3/length^4
 
-    assert (residual.abs() < 1e-9).all()
-    assert ((volumes_basis[:, None] & volumes[..., None, None](volumes_basis[None, :])).abs() < 1e-9).all()
+    quartic_tol = core.mv.scalar(1e-9, unit=core.admittance**3 * core.wavenumber**4)
+    assert (residual.abs() < quartic_tol).all()
+    assert ((volumes_basis[:, None] & volumes[..., None, None](volumes_basis[None, :])).abs() < core.mv.scalar(1e-9, unit=core.admittance**3 * core.wavenumber**6)).all()
     # Repeated radial roots lose half the significant digits to the square root.
-    assert ((potentials & source[..., None]).abs() < 1e-5).all()
-    assert ((lorentz_residual - residual).abs() < 1e-9).all()
-    field_strength = (fields[..., None] & field_planes.dual()).squared().sum(axis=(-2, -1))  # [n_materials, n_latitudes, n_longitudes, 2] Scalar+
-    assert (field_strength > 0.1).all()
+    assert ((potentials & source[..., None]).abs() < core.mv.scalar(1e-5, unit=core.admittance * core.wavenumber**2)).all()
+    assert ((lorentz_residual - residual).abs() < quartic_tol).all()
+    field_strength = (fields[..., None] & field_planes.dual()).squared().sum(axis=(-2, -1))  # [n_materials, n_latitudes, n_longitudes, 2] Scalar+, 1/length^2
+    assert (field_strength > core.mv.scalar(0.1, unit=core.wavenumber**2)).all()
 
 
 def test_the_axion_part_leaves_light_alone_and_reverses_in_a_mirror():
-    permittivity = np.array([1.44, 2.25, 3.24])
-    medium = core.dielectric(permittivity, np.array(1.0))                              # [] Antibivector- <- Bivector+
-    axion = core.mv(core.AxionCoupling, [0.3]) * core.Bivector                         # [] Antibivector- <- Bivector+
+    permittivity = core.mv.scalar(1.0, unit=core.admittance) * np.array([1.44, 2.25, 3.24])
+    medium = core.dielectric(permittivity, core.mv.scalar(1.0, unit=core.admittance))  # [] Antibivector- <- Bivector+, admittance
+    axion = core.mv(core.AxionCoupling, [0.3], unit=core.admittance) * core.Bivector   # [] Antibivector- <- Bivector+, admittance
+    frequency = core.mv.scalar(1.0, unit=core.wavenumber)
     principal_wavefronts = stack((core.mv.x, core.mv.y, core.mv.z))                    # [3] Vector+
-    wavevectors = core.mv.t + core.radial_sheets(medium, principal_wavefronts, 1.0)    # [3, 2] Vector+
+    wavevectors = core.mv.t * frequency + core.radial_sheets(medium, principal_wavefronts, frequency)  # [3, 2] Vector+, 1/length
     mirror = core.mv.x                                                                 # [] Vector+
 
-    axion_waves = core.potential_map(axion, wavevectors)                               # [3, 2] Antivector- <- Vector+
-    assert ((potentials[:, None] & axion_waves[..., None, None](potentials[None, :])).abs() < 1e-12).all()
-    coupled_quartic = core.fresnel_quartic(medium + axion, core.time, core.rest_space, wavevectors)  # [3, 2] Scalar+
-    assert (coupled_quartic.abs() < 1e-9).all()
-    reflected_axion = mirror >> axion(mirror << core.Bivector)                         # [] Antibivector- <- Bivector+
-    assert ((field_planes[:, None] & (reflected_axion + axion)(field_planes[None, :])).abs() < 1e-12).all()
+    axion_waves = core.potential_map(axion, wavevectors)                               # [3, 2] Antivector- <- Vector+, admittance/length^2
+    assert ((potentials[:, None] & axion_waves[..., None, None](potentials[None, :])).abs() < core.mv.scalar(1e-12, unit=core.admittance * core.wavenumber**2)).all()
+    coupled_quartic = core.fresnel_quartic(medium + axion, core.time, core.rest_space, wavevectors)  # [3, 2] Scalar+, admittance^3/length^4
+    assert (coupled_quartic.abs() < core.mv.scalar(1e-9, unit=core.admittance**3 * core.wavenumber**4)).all()
+    reflected_axion = mirror >> axion(mirror << core.Bivector)                         # [] Antibivector- <- Bivector+, admittance
+    assert ((field_planes[:, None] & (reflected_axion + axion)(field_planes[None, :])).abs() < core.mv.scalar(1e-12, unit=core.admittance)).all()
 
 
 def test_comparison_figure_and_single_frame_animation():
-    permittivity = np.array([[1.0, 1.0, 1.0], [1.44, 2.25, 3.24]])
+    permittivity = core.mv.scalar(1.0, unit=core.admittance) * np.array([[1.0, 1.0, 1.0], [1.44, 2.25, 3.24]])
     n_materials = len(permittivity)
-    media = core.dielectric(permittivity, np.ones(n_materials))                        # [n_materials] Antibivector- <- Bivector+
+    media = core.dielectric(permittivity, core.mv.scalar(1.0, unit=core.admittance) * np.ones(n_materials))  # [n_materials] Antibivector- <- Bivector+, admittance
+    frequency = core.mv.scalar(1.0, unit=core.wavenumber)
     n_latitudes, n_longitudes, n_section_samples = 4, 7, 8
-    sheets = core.radial_sheets(media[:, None, None], core.sphere(n_latitudes, n_longitudes), 1.0)  # [n_materials, n_latitudes, n_longitudes, 2] Vector+
-    sections = core.radial_sheets(media[:, None], core.circle(n_section_samples), 1.0)  # [n_materials, n_section_samples, 2] Vector+
+    sheets = core.radial_sheets(media[:, None, None], core.sphere(n_latitudes, n_longitudes), frequency)  # [n_materials, n_latitudes, n_longitudes, 2] Vector+, 1/length
+    sections = core.radial_sheets(media[:, None], core.circle(n_section_samples), frequency)  # [n_materials, n_section_samples, 2] Vector+, 1/length
     figure = render.comparison_figure(sheets, sections)
     plt.close(figure)
     frames = list(render.sheet_animation([(sheets[-1], sections[-1])]))
