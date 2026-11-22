@@ -19,11 +19,11 @@ Scalar = ga.gatype.scalar()                                # Scalar+
 Pivot = ga.gatype.bivector()                               # Bivector+
 
 circulation_dim = dim.length ** 2 / dim.time
-sphere_radius = mv.scalar(1.0, unit=dim.length)            # [] Scalar+, length
+sphere_radius = mv.scalar(1.0, unit=dim.length)            # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
-def flow(vortices: Pivot, core_radius: Scalar, radius: Scalar = sphere_radius) -> Pivot:
+def flow(vortices: Pivot, core_radius: Scalar) -> Pivot:
     """The flow of the other vortices at each vortex: their bivectors, each weighted by one over two pi times the squared chord distance from its join with the place, softened by the core radius."""
     n_vortices = vortices.shape[-1]
     units = vortices.normalized()                          # [..., n_vortices] Pivot+
@@ -31,28 +31,26 @@ def flow(vortices: Pivot, core_radius: Scalar, radius: Scalar = sphere_radius) -
     # the same from either point of an antipodal pair.
     squared_sines = (units[..., :, None] & units[..., None, :]).norm_squared()   # [..., n_vortices, n_vortices] Scalar+
     # No vortex is moved by its own flow.
-    rates = (1 - np.eye(n_vortices)) / (2 * np.pi * (radius.squared() * squared_sines + core_radius.squared()))
-    return (vortices[..., None, :] * rates).sum(axis=-1)   # [..., n_vortices] Pivot+, 1/time
+    rates = (1 - np.eye(n_vortices)) / (2 * np.pi * (sphere_radius.squared() * squared_sines + core_radius.squared()))
+    return (vortices[..., None, :] * rates).sum(axis=-1)   # [..., n_vortices] Pivot+
 
 
-def midpoint_step(vortices: Pivot, core_radius: Scalar, dt: Scalar, n_sweeps: int,
-                  radius: Scalar = sphere_radius) -> Pivot:
+def midpoint_step(vortices: Pivot, core_radius: Scalar, dt: Scalar, n_sweeps: int) -> Pivot:
     """The vortices one step later, each turned by the rotor of the flow of the others at the middle of its step, the middles found by fixed-point sweeps."""
-    successors = vortices                                  # [..., n_vortices] Pivot+, length^2/time
+    successors = vortices                                  # [..., n_vortices] Pivot+
     for _ in range(n_sweeps):
-        rotors = (flow((vortices + successors) / 2, core_radius, radius) * (-dt / 2)).exp()   # [...] Rotor+
-        successors = rotors >> vortices                    # [...] Pivot+, length^2/time
+        rotors = (flow((vortices + successors) / 2, core_radius) * (-dt / 2)).exp()   # [...] Rotor+
+        successors = rotors >> vortices                    # [...] Pivot+
     return successors
 
 
-def pair_step(vortices: Pivot, partners: np.ndarray, core_radius: Scalar, dt: Scalar,
-              radius: Scalar = sphere_radius) -> Pivot:
+def pair_step(vortices: Pivot, partners: np.ndarray, core_radius: Scalar, dt: Scalar) -> Pivot:
     """The vortices one step later by the exact rotors of pairs, through the rounds of partners for half the step and back for the other half. A vortex that is its own partner sits the round out, the turn about itself leaving it in place."""
     for partner in np.concatenate([partners, partners[::-1]]):
-        others = vortices[..., partner]                    # [...] Pivot+, length^2/time
-        rates = 1 / (2 * np.pi * (radius.squared() * (vortices.normalized() & others.normalized()).norm_squared()
+        others = vortices[..., partner]                    # [...] Pivot+
+        rates = 1 / (2 * np.pi * (sphere_radius.squared() * (vortices.normalized() & others.normalized()).norm_squared()
                                   + core_radius.squared()))
         # Two vortices alone keep the angle between them and turn rigidly about their sum, weighted by the rate.
         rotors = ((vortices + others) * rates * (-dt / 4)).exp()   # [...] Rotor+
-        vortices = rotors >> vortices                      # [...] Pivot+, length^2/time
+        vortices = rotors >> vortices                      # [...] Pivot+
     return vortices

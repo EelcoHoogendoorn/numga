@@ -9,15 +9,15 @@ import numpy as np
 from numga import dim
 from examples.quantum.hubbard_dimer import core
 
-hopping = core.mv.scalar(1.0, unit=dim.energy)                             # [] Scalar+, energy
+hopping = core.mv.scalar(1.0, unit=dim.energy)                             # [] Scalar+
 names = ("Delocalized", "Crossover", "Localized spins")
 repulsion_ratios = np.array([0, 4, 20])
-repulsions = hopping * repulsion_ratios                                    # [3] Scalar+, energy
+repulsions = hopping * repulsion_ratios                                    # [regimes] Scalar+
 n_samples = 241
-sweep = hopping * np.linspace(0.0, repulsion_ratios[-1], n_samples)        # [n_samples] Scalar+, energy
+sweep = hopping * np.linspace(0.0, repulsion_ratios[-1], n_samples)        # [n_samples] Scalar+
 # Strong-repulsion asymptote of the singlet-triplet gap, omitting the singularity at zero repulsion.
-strong_repulsion = sweep[1:]                                               # [n_samples - 1] Scalar+, energy
-perturbative = 4 * hopping.squared() / strong_repulsion                    # [n_samples - 1] Scalar+, energy
+strong_repulsion = sweep[1:]                                               # [n_samples - 1] Scalar+
+perturbative = 4 * hopping.squared() / strong_repulsion                    # [n_samples - 1] Scalar+
 n_steps = 1200
 n_cycles = 1
 phase = np.linspace(0.0, n_cycles * 2 * np.pi, n_steps + 1)
@@ -28,7 +28,7 @@ frame_duration_ms = 40
 field_ratios = np.array([0, 1, 5])
 # Site energy offsets swept up to twice the strongest repulsion.
 n_asymmetries = 401
-asymmetries = repulsions[-1] * np.linspace(0.0, 2.0, n_asymmetries)        # [n_asymmetries] Scalar+, energy
+asymmetries = repulsions[-1] * np.linspace(0.0, 2.0, n_asymmetries)        # [n_asymmetries] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------

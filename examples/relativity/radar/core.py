@@ -21,16 +21,16 @@ Scalar = ga.gatype.scalar()                                # Scalar+
 EventMap = ga.gatype((Event, Event))                       # Event- <- Event-
 
 # Light speed converts between clock time readings and spatial light-distance coordinates on the spacetime diagram.
-light_speed = mv.scalar(1.0, unit=dim.length / dim.time)   # [] Scalar+, length/time
+light_speed = mv.scalar(1.0, unit=dim.length / dim.time)   # [] Scalar+
 # The signed blade complement gives an origin with homogeneous weight mv.w & origin == 1.
-origin = mv.w.dual()                                       # Event-
+origin = mv.w.dual()                                       # [] Event-
 # Weight-zero events are ideal points: spatial and temporal directions.
-across = mv.x.dual()                                       # Event-
-time = -mv.t.dual()                                        # Event-
+across = mv.x.dual()                                       # [] Event-
+time = -mv.t.dual()                                        # [] Event-
 # Joining these directions to the origin gives light rays whose line squares are zero.
 # Every ideal point itself squares to zero, including across and time.
-outgoing = time + across                                   # Event-
-incoming = time - across                                   # Event-
+outgoing = time + across                                   # [] Event-
+incoming = time - across                                   # [] Event-
 
 
 # --- math -----------------------------------------------------------------------------
@@ -49,35 +49,32 @@ def echo_maps(receiver: Plane, reflector: Plane, outward: Event, inward: Event,
 
 
 def radar_assignment(emitted: Event, received: Event, clock: Plane, reference: Event,
-                     tangent: Event, spatial: Event,
-                     light_speed: Scalar = light_speed) -> tuple[Event, Event, Scalar, Scalar]:
+                     tangent: Event, spatial: Event) -> tuple[Event, Event, Scalar, Scalar]:
     """Einstein's midpoint convention assigns each reflection its event, simultaneous clock event, radar time, and radar range (`[...] Event-, Event-, Scalar+, Scalar+`)."""
-    radar_time = (clock & (received + emitted)) / (2 * light_speed)  # [...] Scalar+, time
-    radar_range = (clock & (received - emitted)) / 2                 # [...] Scalar+, length
+    radar_time = (clock & (received + emitted)) / (2 * light_speed)  # [...] Scalar+
+    radar_range = (clock & (received - emitted)) / 2                 # [...] Scalar+
     simultaneous = reference + tangent * (light_speed * radar_time)  # [...] Event-
     located = simultaneous + spatial * radar_range                   # [...] Event-
     return located, simultaneous, radar_time, radar_range
 
 
-def reflector_motion(emitted: Event, received: Event, clock: Plane,
-                     light_speed: Scalar = light_speed) -> tuple[Scalar, Scalar, Scalar]:
+def reflector_motion(emitted: Event, received: Event, clock: Plane) -> tuple[Scalar, Scalar, Scalar]:
     """Two or more echoes on an inertial clock determine the echo stretch, relative velocity, and range at clock zero (`[] Scalar+, Scalar+, Scalar+`)."""
     # An inertial reflector makes the arrival time an affine function of emission time.
     stretch = (clock & (received[-1] - received[0])) / (clock & (emitted[-1] - emitted[0]))  # [] Scalar+
     # Radar range changes with the difference of the two intervals; radar time with their sum.
-    velocity = light_speed * ((stretch - 1) / (stretch + 1))         # [] Scalar+, length/time
-    first_time = (clock & (received[0] + emitted[0])) / (2 * light_speed)  # [] Scalar+, time
-    first_range = (clock & (received[0] - emitted[0])) / 2           # [] Scalar+, length
-    initial_range = first_range - velocity * first_time              # [] Scalar+, length
+    velocity = light_speed * ((stretch - 1) / (stretch + 1))         # [] Scalar+
+    first_time = (clock & (received[0] + emitted[0])) / (2 * light_speed)  # [] Scalar+
+    first_range = (clock & (received[0] - emitted[0])) / 2           # [] Scalar+
+    initial_range = first_range - velocity * first_time              # [] Scalar+
     return stretch, velocity, initial_range
 
 
 def boosted_frames(worldlines: Event, emitted: Event, reflected: Event, received: Event,
                    final_rapidity: float, spatial_shift: Scalar, time_shift: Scalar,
-                   n_frames: int,
-                   light_speed: Scalar = light_speed) -> Iterator[tuple[Event, Event, Event, Event, Event, Event, Scalar, Scalar, Plane]]:
+                   n_frames: int) -> Iterator[tuple[Event, Event, Event, Event, Event, Event, Scalar, Scalar, Plane]]:
     """Yields the worldlines, pulse events, radar reconstruction, and clock plane across `n_frames` Poincare transformations."""
-    midpoint_distance = (mv.t & (emitted[0] + received[-1])) / 2          # [] Scalar+, length
+    midpoint_distance = (mv.t & (emitted[0] + received[-1])) / 2          # [] Scalar+
     centre = (-mv.tw * (midpoint_distance / 2)).exp()                     # [] Motor+
     phases = np.linspace(0, 2 * np.pi, n_frames, endpoint=False)
     fractions = (1 - np.cos(phases)) / 2                                  # [n_frames]
@@ -91,9 +88,9 @@ def boosted_frames(worldlines: Event, emitted: Event, reflected: Event, received
         clock = motor >> mv.t                                             # [] Plane+
         sent, returned = motor >> emitted, motor >> received              # [...] Event-, Event-
         hit = motor >> reflected                                          # [...] Event-
-        moved_worldlines = motor >> worldlines                            # [2, 2] Event-
+        moved_worldlines = motor >> worldlines                            # [worldlines, endpoints] Event-
         moved_origin = motor >> origin                                    # [] Event-
         moved_time, moved_across = motor >> time, motor >> across         # [] Event-, Event-
         located, simultaneous, radar_time, radar_range = radar_assignment(
-            sent, returned, clock, moved_origin, moved_time, moved_across, light_speed)
+            sent, returned, clock, moved_origin, moved_time, moved_across)
         yield moved_worldlines, sent, hit, returned, located, simultaneous, radar_time, radar_range, clock

@@ -6,20 +6,22 @@ from collections.abc import Callable, Iterable, Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.relativity.gravitational_lensing import core
 
 # Two equal half-mass lenses separated by 1.1 Einstein angles along the x axis, producing a six-cusped caustic.
 n_masses = 2
-positions = core.mv.x.dual() * np.array([-0.55, 0.55])                         # [n_masses] Point-
-masses = np.array([0.5, 0.5])                                                  # [n_masses]
+angle_unit = core.mv.scalar(1.0, unit=dim.angle)                               # [] Scalar+
+positions = core.mv.x.dual() * (np.array([-0.55, 0.55]) * angle_unit)          # [n_masses] Point-
+masses = np.array([0.5, 0.5]) * angle_unit.squared()                           # [n_masses] Scalar+
 # Sky sampling half-width and pixel count per side used to trace the critical curve and caustic.
-sky_half_width = 1.9
+sky_half_width = 1.9 * angle_unit                                              # [] Scalar+
 n_pixels = 480
 # Source path crossing the caustic 0.12 Einstein angles above the binary axis, still index, width, and frame duration.
 n_steps = 145
-path = (core.mv.x * np.linspace(-0.6, 0.6, n_steps) + core.mv.y * 0.12).dual()   # [n_steps] Point-
+path = (core.mv.x * (np.linspace(-0.6, 0.6, n_steps) * angle_unit) + core.mv.y * (0.12 * angle_unit)).dual()   # [n_steps] Point-
 shown_step = 47
-source_width = 0.035
+source_width = 0.035 * angle_unit                                              # [] Scalar+
 frame_duration_ms = 40
 
 

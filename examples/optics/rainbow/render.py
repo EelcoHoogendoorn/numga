@@ -135,18 +135,21 @@ def sky_figure(
 def sweep_animation(
     bundle: tuple[core.Direction, core.Direction, core.Direction],
     offsets: core.Direction,
+    radius: core.Scalar,
     sight_cosines: core.Scalar,
     wavelengths: np.ndarray,
     states: Iterable[tuple[core.Direction, core.Direction, core.Direction, core.Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames sweeping one ray across the raindrop alongside its primary and secondary
     viewing-angle curves."""
+    ray_span = ray_length * radius                                            # [] Scalar+
+
     def ray_polylines(
         entered: core.Direction, vertices: core.Direction, exits: core.Direction,
     ) -> list[core.Direction]:
         """Polylines from incoming sunlight through `order` internal bounces and out past the drop."""
-        sunward = entered - sunlight * ray_length                             # [...] Direction-
-        ahead = vertices + exits * ray_length                                 # [..., ...] Direction-
+        sunward = entered - sunlight * ray_span                               # [...] Direction-
+        ahead = vertices + exits * ray_span                                   # [..., ...] Direction-
         return [
             concatenate([stack([sunward, entered]), vertices[:order + 1], ahead[order][None]])
             for order in (1, 2)
@@ -160,7 +163,7 @@ def sweep_animation(
         return ends, Topology(2 * n_rays, edges)
 
     bundle_rays = ray_polylines(*bundle)
-    heights = (mv.y & offsets).to_array()
+    heights = ((mv.y & offsets) / radius).to_array()
     raw_colours = spectral_colours(wavelengths)
     curves = viewing_degrees(sight_cosines)
     colours = raw_colours / raw_colours.max(axis=-1, keepdims=True)
@@ -173,14 +176,16 @@ def sweep_animation(
         try:
             drop = figure.add_axes((0, 0, 0.5, 1))
             drop.set_facecolor(background)
-            drop.set_xlim(-ray_length, ray_length)
-            drop.set_ylim(-ray_length * 0.9, ray_length * 0.9)
             drop.set_aspect("equal")
             drop.set_axis_off()
-            camera = offset_panel(drop, mv.x, mv.y)
+            camera = offset_panel(
+                drop, mv.x, mv.y,
+                xlim=ray_span * np.array([-1.0, 1.0]),
+                ylim=ray_span * np.array([-0.9, 0.9]),
+            )
             disk, coordinates = shapes.disk(1.0, 1, drop_sectors)
             V, E, F = disk.n_elements
-            places = mv(core.Plane, coordinates).dual()                       # [V] Direction-
+            places = mv(core.Plane, coordinates).dual() * radius              # [V] Direction-
             still = [contours.picture(places, disk, np.zeros(V), to_rgb(drop_colour), camera)]
             # Blending the static bundle into the background leaves palette slots free for spectral curves.
             still += [
@@ -220,7 +225,7 @@ def sweep_animation(
                     simplices.strokes(path, Topology.chains([len(path)]), to_rgb(colour), light_width, camera)
                     for path, colour in lights
                 ]))
-                swept_height = float((mv.y & entered).to_array())
+                swept_height = float(((mv.y & entered) / radius).to_array())
                 marks = viewing_degrees(state_cosines)
                 for order, marker in enumerate(markers):
                     marker.set_data([swept_height], [marks[order + 1]])

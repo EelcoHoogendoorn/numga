@@ -14,7 +14,7 @@ from numga.algebras import STA as ga
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 # Spatial planes within spacetime span x, y, and z.
 space = Algebra("x+y+z+")
 Scalar = ga.gatype.scalar()                         # Scalar+
@@ -24,8 +24,8 @@ Field = ga.gatype.bivector()                        # Bivector+
 Magnetic = Field.derive.within(space)               # Bivector+
 Rate = Field.derive.within(space)                   # Bivector+
 # Rest-frame observer 4-velocity and rest-frame conduction 4-current readout.
-time = -mv.t.dual()                                 # Antivector-
-electric_current = -(Field & time).dual()           # Point- <- Field+
+time = -mv.t.dual()                                 # [] Antivector-
+electric_current = -(Field & time).dual()           # [] Point- <- Field+
 
 
 def whitney_operators(topology: Topology, vertices: Point) -> tuple[Scalar, SparseExtensor, SparseExtensor]:
@@ -106,8 +106,8 @@ def flow_advection(volumes: Scalar, curl: SparseExtensor, mode_velocities: Point
 
 def dynamo_states(volumes: Scalar, whitney: SparseExtensor, curl: SparseExtensor,
                   decay_rates: Scalar, mode_velocities: Point, mode_vorticities: Rate,
-                  conductivity: Scalar, viscosity: float, pull: float, target_amplitudes: Scalar,
-                  potential: Scalar, dt: float, n_steps: int) -> Iterator[tuple[Scalar, Scalar]]:
+                  conductivity: Scalar, viscosity: Scalar, pull: Scalar, target_amplitudes: Scalar,
+                  potential: Scalar, dt: Scalar, n_steps: int) -> Iterator[tuple[Scalar, Scalar]]:
     """Yields flow mode amplitudes (`[n_modes] Scalar+`) and edge potentials (`Scalar+[E]`) across coupled Crank–Nicolson and Adams–Bashforth steps."""
     conduction = (volumes * conductivity) * electric_current                            # (Point- <- Field+)[T]
     electric = (Plane ^ mv.t)(whitney)                                                  # (Field+ <- Scalar+)[T <- E]

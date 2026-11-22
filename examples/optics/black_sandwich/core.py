@@ -7,16 +7,17 @@ from __future__ import annotations
 
 from itertools import accumulate
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 
 # Spacetime `x+y+z+t-`, space positive and time negative.
 ga = Algebra("x+y+z+t-")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Electric fields are extrinsic bivectors; component axes are intrinsic antivectors.
 Field = ga.gatype.bivector()                                                   # Bivector+
 Direction = ga.gatype.antivector()                                             # Antivector-
 OpticalMap = ga.gatype((Field, Field))                                         # Field+ <- Field+
+field_dim = dim.voltage / dim.length
 
 # Unit timelike direction of the apparatus rest frame, pairing to +1 with the time 1-form; `-` compensates `t^2 = -1`.
 time = -mv.t.dual()                                                            # [] Direction-

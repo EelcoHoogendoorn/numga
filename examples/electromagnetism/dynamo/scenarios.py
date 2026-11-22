@@ -6,7 +6,7 @@ from collections.abc import Iterable, Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.electromagnetism.dynamo import core
 from examples.util import shapes
 
@@ -14,13 +14,16 @@ mv = core.mv
 # Spherical shell resolution and inner-core, outer-core, and mantle radii in outer-core units.
 n_levels = 2
 n_shells = 6
-mantle_radius = 1.5
-inner_radius = 0.25
+core_radius = mv.scalar(1.0, unit=dim.length)                                   # [] Scalar+
+mantle_radius = mv.scalar(1.5, unit=dim.length)                                 # [] Scalar+
+inner_radius = mv.scalar(0.25, unit=dim.length)                                 # [] Scalar+
+peak_speed = mv.scalar(1.0, unit=dim.length / dim.time)                         # [] Scalar+
 mantle_conductance = 1e-2
 # Magnetic Reynolds number, seed field, time-step schedule, and GIF palette sizes.
 reynolds = 160.0
-seed_field = mv.xy * 1e-2 + mv.yz * 3e-3                                       # Magnetic+
-dt = 0.05
+core_conductivity = reynolds / (core_radius * peak_speed)                       # [] Scalar+
+seed_field = (mv.xy * 1e-2 + mv.yz * 3e-3) * peak_speed                         # [] Magnetic+
+dt = mv.scalar(0.05, unit=dim.time)                                             # [] Scalar+
 n_steps = 2400
 n_skipped_steps = 1200
 stride = 10
@@ -31,23 +34,23 @@ n_lines_colours = 32
 n_scalar_modes = 80
 n_modes = 60
 shown_modes = np.array([0, 3, 8, 40])
-viscosity = 0.01
-pull = 1.0
+viscosity = mv.scalar(0.01, unit=dim.length**2 / dim.time)                      # [] Scalar+
+pull = mv.scalar(1.0, unit=1 / dim.time)                                        # [] Scalar+
 
 
 # --- plumbing -------------------------------------------------------------------------
 def ball_complex(n_levels: int, n_shells: int) -> tuple[core.Topology, core.Point]:
     """Subdivided icosahedral shells scaled to `mantle_radius` form the tetrahedral ball topology and spatial vertices (`Point-[V]`)."""
     topology, coordinates = shapes.ball(n_levels, n_shells)
-    return topology, mv(core.Plane, mantle_radius * coordinates).dual().field()
+    return topology, (mantle_radius * mv(core.Plane, coordinates).dual()).field()
 
 
 def outer_core(topology: core.Topology, vertices: core.Point) -> tuple[core.Topology, core.Point, core.Sparse]:
-    """Tetrahedra between `inner_radius` and unit radius form the fluid outer-core subcomplex, its vertices (`Point-[V_fluid]`), and its tetrahedral embedding."""
+    """Tetrahedra between `inner_radius` and `core_radius` form the fluid outer-core subcomplex, its vertices (`Point-[V_fluid]`), and its tetrahedral embedding."""
     V, E, F, T = topology.n_elements
     centres = topology.incidence[3, 0].mean(axis=0) * vertices                  # Point-[T]
     radii = centres.antinorm()                                                  # Scalar+[T]
-    fluid_mask = (radii > inner_radius) & (radii < 1)                           # [T]
+    fluid_mask = (radii > inner_radius) & (radii < core_radius)                 # [T]
     simplices = topology.elements[3][fluid_mask]                                # [..., 4]
     first, last = simplices.min(), simplices.max()
     fluid_vertices = topology.reading(np.arange(first, last + 1), 0) * vertices # Point-[V_fluid]
@@ -56,14 +59,14 @@ def outer_core(topology: core.Topology, vertices: core.Point) -> tuple[core.Topo
 
 
 # --- math -----------------------------------------------------------------------------
-def spheromak_flow(points: core.Point, degree: int, root: float) -> core.Point:
-    """Chandrasekhar–Kendall Beltrami mode of `degree` and Bessel `root` about the z axis evaluates tangent velocities (`[...] Point-`) in the unit ball."""
+def spheromak_flow(points: core.Point, degree: int, wavenumber: core.Scalar) -> core.Point:
+    """Chandrasekhar–Kendall Beltrami mode of `degree` and radial `wavenumber` about the z axis evaluates tangent velocities (`[...] Point-`) in the core ball."""
     radii = points.antinorm()                                                   # [...] Scalar+
     cosines = (mv.z & points) / radii                                           # [...] Scalar+
-    phases = (mv.xy * (root * radii)).exp()                                     # [...] Rotor+
+    radial_phases = wavenumber * radii                                          # [...] Scalar+
+    phases = (mv.xy * radial_phases).exp()                                      # [...] Rotor+
     sines = phases.scalar_product(~mv.xy)                                       # [...] Scalar+
-    cosine_phases = phases.scalar_product(mv.scalar([1]))                       # [...] Scalar+
-    radial_phases = root * radii                                                # [...] Scalar+
+    cosine_phases = phases.cast(core.Scalar)                                    # [...] Scalar+
     bessels = (
         sines / radial_phases,
         sines / (radial_phases * radial_phases) - cosine_phases / radial_phases,
@@ -78,21 +81,21 @@ def spheromak_flow(points: core.Point, degree: int, root: float) -> core.Point:
         radial_directions * (degree * (degree + 1) * bessel * legendre / radii)
         + (radial_directions * cosines - north_axis) * (meridian_slope * radial_slope / radii)
     )                                                                           # [...] Point-
-    toroidal = points.commutator(mv.xy) * (-root * bessel * meridian_slope / radii)  # [...] Point-
+    toroidal = points.commutator(mv.xy) * (-wavenumber * bessel * meridian_slope / radii)  # [...] Point-
     return poloidal + toroidal
 
 
 def helical_flow(topology: core.Topology, vertices: core.Point) -> core.Point:
-    """Orthogonal degree-1 and degree-2 spheromaks inside the unit core combine at unit peak speed (`Point-[T]`)."""
-    first_root, second_root = 4.493409457909064, 5.763459196894550
-    axis_rotor = (mv.zx * (np.pi / 4)).exp()                                    # Rotor+
+    """Orthogonal degree-1 and degree-2 spheromaks inside the outer core combine at `peak_speed` (`Point-[T]`)."""
+    first_root, second_root = 4.493409457909064 / core_radius, 5.763459196894550 / core_radius
+    axis_rotor = (mv.zx * (np.pi / 4)).exp()                                    # [] Rotor+
     centres = topology.incidence[3, 0].mean(axis=0) * vertices                  # Point-[T]
     turned_centres = ~axis_rotor >> centres                                     # Point-[T]
     tilted_mode = axis_rotor >> spheromak_flow(turned_centres, 2, second_root)  # Point-[T]
     core_flow = spheromak_flow(centres, 1, first_root) + tilted_mode            # Point-[T]
-    core_mask = mv.scalar((centres.antinorm() < 1)[:, None]).field()            # Scalar+[T]
+    core_mask = mv.scalar((centres.antinorm() < core_radius)[:, None]).field()  # Scalar+[T]
     masked_flow = core_flow * core_mask                                         # Point-[T]
-    return masked_flow / masked_flow.antinorm().batch().max()
+    return peak_speed * (masked_flow / masked_flow.antinorm().batch().max())
 
 
 def seed_potential(topology: core.Topology, vertices: core.Point, field: core.Magnetic) -> core.Scalar:
@@ -126,7 +129,7 @@ def main() -> None:
     target_momentum = volumes * helical_flow(topology, vertices).dual()         # Plane+[T]
     target_amplitudes = (target_momentum & mode_velocities).sites.sum()         # [n_modes] Scalar+
     radii = centres.antinorm()                                                  # Scalar+[T]
-    conductivity = mv.scalar(np.where(radii < 1, reynolds, reynolds * mantle_conductance)[:, None]).field()  # Scalar+[T]
+    conductivity = (np.where(radii < core_radius, 1.0, mantle_conductance) * core_conductivity).field()  # Scalar+[T]
     initial_potential = seed_potential(topology, vertices, seed_field)          # Scalar+[E]
     states = core.dynamo_states(
         volumes, whitney, curl, decay_rates, mode_velocities, mode_vorticities,
@@ -144,7 +147,7 @@ def main() -> None:
     amplitudes, potentials = map(stack, zip(*islice(energy_stream, 0, None, stride)))  # [n_energy_frames, n_modes] Scalar+, [n_energy_frames] Scalar+[E]
     kinetic_energy = (amplitudes * amplitudes).sum(axis=-1) / 2                 # [n_energy_frames] Scalar+
     magnetic_energy = (potentials & stiffness(potentials)).sites.sum() / 2      # [n_energy_frames] Scalar+
-    times = np.arange(0, n_steps + 1, stride) * dt                              # [n_energy_frames]
+    times = np.arange(0, n_steps + 1, stride) * dt                              # [n_energy_frames] Scalar+
     save_figure(render.energies_figure(times, kinetic_energy, magnetic_energy), "dynamo_energies")
 
     # checks
@@ -179,7 +182,7 @@ def pinned() -> None:
     target_momentum = volumes * helical_flow(topology, vertices).dual()         # Plane+[T]
     target_amplitudes = (target_momentum & mode_velocities).sites.sum()         # [n_modes] Scalar+
     radii = centres.antinorm()                                                  # Scalar+[T]
-    conductivity = mv.scalar(np.where(radii < 1, reynolds, reynolds * mantle_conductance)[:, None]).field()  # Scalar+[T]
+    conductivity = (np.where(radii < core_radius, 1.0, mantle_conductance) * core_conductivity).field()  # Scalar+[T]
     initial_potential = seed_potential(topology, vertices, seed_field)          # Scalar+[E]
     states = core.dynamo_states(
         volumes, whitney, curl, decay_rates, mode_velocities, mode_vorticities,

@@ -16,7 +16,7 @@ from numga.sparse import spdiag
 from examples.fluids.dec_stokes.numerical import stokes_solution
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Bivector = ga.gatype.bivector()                                              # Bivector+
 Point = ga.gatype.antivector()                                               # Antivector-
@@ -72,7 +72,7 @@ class Operators:
         self.curl = self.inverse_star0(self.d0_vorticity.adjugate()(self.star1))  # (Bivector+ <- Scalar+)[V <- E]
 
 
-def stokes_flow(operators: Operators, viscosity: float, prescribed_flux: Scalar,
+def stokes_flow(operators: Operators, viscosity: Scalar, prescribed_flux: Scalar,
                 fixed_edges: np.ndarray, boundary_circulation: Patch
                 ) -> tuple[Scalar, Scalar, Bivector, Point]:
     """The steady flux, pressure, vorticity and face velocity under prescribed boundary fluxes and boundary circulation.

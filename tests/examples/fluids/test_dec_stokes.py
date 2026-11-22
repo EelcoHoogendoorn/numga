@@ -3,13 +3,14 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import dim
 from examples.fluids.dec_stokes import core, render, scenarios
 
 
 def flow(topology, vertices, inlet, outlet):
     operators = core.Operators(topology, vertices)
     prescribed = scenarios.boundary_flux(topology, vertices, inlet, outlet)
-    boundary_circulation = operators.dual_patches * 0
+    boundary_circulation = operators.dual_patches * core.mv.scalar(0.0, unit=1 / dim.time)
     result = core.stokes_flow(operators, scenarios.viscosity, prescribed, topology.exterior[1], boundary_circulation)
     return operators, prescribed, result
 
@@ -19,9 +20,9 @@ def test_incidence_is_topological_and_hodges_supply_geometry_and_duality():
     V, E, F = topology.n_elements
     operators = core.Operators(topology, vertices)
     for derivative in (operators.d0, operators.d1):
-        assert derivative.gatype == core.ga.gatype((core.Scalar, core.Scalar))
+        assert derivative.gatype == core.ga.gatype((core.Scalar, core.Scalar)).derive.unit(dim.none)
         np.testing.assert_array_equal(np.unique(derivative.cells.kernel), [-1, 1])
-    assert operators.d0_vorticity.gatype == core.ga.gatype((core.Bivector, core.Bivector))
+    assert operators.d0_vorticity.gatype == core.ga.gatype((core.Bivector, core.Bivector)).derive.unit(dim.none)
     assert not np.any(operators.d1(operators.d0).cells.kernel)
 
     # Scaling and stretching geometry leave every oriented boundary sum unchanged.
@@ -53,9 +54,13 @@ def test_incidence_is_topological_and_hodges_supply_geometry_and_duality():
     np.testing.assert_allclose(operators.star1(operators.d0(potential)).kernel,
                                circulation.kernel, atol=1e-11)
 
-    for hodge in (operators.star0, operators.star1, operators.star2):
-        assert hodge.gatype == core.ga.gatype((core.Patch, core.Scalar))
-    assert operators.curl.gatype == core.ga.gatype((core.Bivector, core.Scalar))
+    for hodge, expected_unit in (
+        (operators.star0, dim.length**2),
+        (operators.star1, dim.none),
+        (operators.star2, dim.length**-2),
+    ):
+        assert hodge.gatype == core.ga.gatype((core.Patch, core.Scalar)).derive.unit(expected_unit)
+    assert operators.curl.gatype == core.ga.gatype((core.Bivector, core.Scalar)).derive.unit(dim.length**-2)
 
     vertex_values = core.mv.scalar(np.cos(np.arange(V))[:, None]).field()
     vertex_vorticity = (core.mv.xy * np.cos(np.arange(V))).field()
@@ -88,12 +93,16 @@ def test_straight_channel_converges_to_poiseuille_velocity_pressure_and_vorticit
     errors = []
     for n_divisions in (8, 16):
         topology, vertices, inlet, outlet, _ = scenarios.plain_channel(n_divisions)
-        operators, _, (_, pressure, vorticity, velocity) = flow(topology, vertices, inlet, outlet)
+        operators, _, (flux, pressure, vorticity, velocity) = flow(topology, vertices, inlet, outlet)
+        assert flux.gatype.unit == dim.length**2 / dim.time
+        assert pressure.gatype.unit == dim.mass / (dim.length * dim.time**2)
+        assert vorticity.gatype.unit == dim.time**-1
+        assert velocity.gatype.unit == dim.length / dim.time
         ordinate = core.mv.y & operators.face_centres
-        exact_velocity = core.mv.x.dual() * 1.5 * (1 - 4 * ordinate.squared() / scenarios.height**2)
-        exact_pressure = -12 * scenarios.viscosity * (core.mv.x & operators.circumcentres) / scenarios.height**2
+        exact_velocity = core.mv.x.dual() * (1.5 * scenarios.mean_speed) * (1 - 4 * ordinate.squared() / scenarios.height.squared())
+        exact_pressure = -12 * scenarios.viscosity * scenarios.mean_speed * (core.mv.x & operators.circumcentres) / scenarios.height.squared()
         exact_pressure -= (exact_pressure * operators.areas).sites.sum() / operators.areas.sites.sum()
-        exact_vorticity = core.mv.xy * (12 * (core.mv.y & vertices) / scenarios.height**2)
+        exact_vorticity = core.mv.xy * (12 * scenarios.mean_speed * (core.mv.y & vertices) / scenarios.height.squared())
 
         velocity_error = (((velocity - exact_velocity).norm_squared() * operators.areas).sites.sum()
                           / operators.areas.sites.sum()).square_root()
@@ -124,12 +133,13 @@ def test_obstacle_flow_balances_every_face_and_preserves_boundary_flux():
     outgoing = boundary * flux
     on_inlet = topology.reading(inlet, 1)
     on_outlet = topology.reading(outlet, 1)
-    np.testing.assert_allclose((on_inlet * outgoing).sites.sum().to_array(), -scenarios.height, atol=1e-11)
-    np.testing.assert_allclose((on_outlet * outgoing).sites.sum().to_array(), scenarios.height, atol=1e-11)
+    throughflow = (scenarios.height * scenarios.mean_speed).to_array()
+    np.testing.assert_allclose((on_inlet * outgoing).sites.sum().to_array(), -throughflow, atol=1e-11)
+    np.testing.assert_allclose((on_outlet * outgoing).sites.sum().to_array(), throughflow, atol=1e-11)
 
     abscissa = (core.mv.x & operators.face_centres).to_array()
     pressure_values = pressure.to_array()
-    assert pressure_values[abscissa < 0.5].mean() > pressure_values[abscissa > scenarios.length - 0.5].mean()
+    assert pressure_values[abscissa < 0.5].mean() > pressure_values[abscissa > float(scenarios.length.to_array()) - 0.5].mean()
     assert (vorticity.norm_squared() * operators.dual_areas).sites.sum().to_array() > 0
     assert np.isfinite(velocity.kernel).all()
 

@@ -55,19 +55,20 @@ def unshared_corners(topology: core.Topology, vertices: core.Point) -> tuple[cor
     return corners, corner_topology
 
 
-def channel_panels(topology: core.Topology, vertices: core.Point, n_rows: int) -> tuple[plt.Figure, list[plt.Axes]]:
+def channel_panels(topology: core.Topology, vertices: core.Point, n_rows: int
+                   ) -> tuple[plt.Figure, list[plt.Axes], core.Scalar]:
     """Equal-aspect channel panels framing the channel."""
     readings = axes[:, None] & vertices.batch()                               # [2, V] Scalar+
     low, high = readings.min(axis=-1), readings.max(axis=-1)                  # [2] Scalar+, [2] Scalar+
     margin = 0.025 * (high[1] - low[1])                                       # [] Scalar+
-    limits = stack((low - margin, high + margin), axis=-1).to_array()         # [2, 2]
+    limits = stack((low - margin, high + margin), axis=-1)                    # [2, 2] Scalar+
     figure, panels = plt.subplots(n_rows, 1, figsize=(figure_width, figure_height * n_rows),
                                   dpi=dpi, squeeze=False)
     figure.subplots_adjust(left=0.015, right=0.985, bottom=0.025, top=0.975, hspace=0.07)
     for ax in panels[:, 0]:
-        ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+        ax.set(aspect="equal")
         ax.set_axis_off()
-    return figure, list(panels[:, 0])
+    return figure, list(panels[:, 0]), limits
 
 
 def walls(topology: core.Topology, vertices: core.Point, camera: Camera) -> np.ndarray:
@@ -77,8 +78,8 @@ def walls(topology: core.Topology, vertices: core.Point, camera: Camera) -> np.n
 
 def draw_triangulation(topology: core.Topology, vertices: core.Point) -> plt.Figure:
     """The channel and its obstacle, with the triangles resolving their boundaries."""
-    figure, panels = channel_panels(topology, vertices, 1)
-    camera = offset_panel(panels[0], mv.x, mv.y)
+    figure, panels, limits = channel_panels(topology, vertices, 1)
+    camera = offset_panel(panels[0], mv.x, mv.y, xlim=limits[0], ylim=limits[1])
     overlay(panels[0], [simplices.strokes(vertices.batch(), topology, rgb(edge_colour), edge_width, camera),
                                   walls(topology, vertices, camera)])
     return figure
@@ -123,10 +124,10 @@ def draw_complex(topology: core.Topology, vertices: core.Point, circumcentres: c
     figure.subplots_adjust(0.02, 0.02, 0.98, 0.98)
     # The panel about the vertex, the radius either way.
     middle = axes & centre                                                     # [2] Scalar+
-    limits = stack((middle - radius, middle + radius), axis=-1).to_array()    # [2, 2]
-    ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+    limits = stack((middle - radius, middle + radius), axis=-1)               # [2, 2] Scalar+
+    ax.set(aspect="equal")
     ax.set_axis_off()
-    camera = offset_panel(ax, mv.x, mv.y)
+    camera = offset_panel(ax, mv.x, mv.y, xlim=limits[0], ylim=limits[1])
     n_visible = visible_edges.shape[0]
     # The visible primal and dual edges, each a chain of two points, its tail and its head.
     pairs = core.Topology.chains([2] * n_visible)
@@ -184,7 +185,7 @@ def draw_complex(topology: core.Topology, vertices: core.Point, circumcentres: c
 def draw_fields(topology: core.Topology, vertices: core.Point, pressure: core.Scalar, vorticity: core.Bivector,
                 streamfunction: core.Scalar) -> plt.Figure:
     """Pressure above and signed vorticity below, with the same flow paths on both."""
-    figure, panels = channel_panels(topology, vertices, 2)
+    figure, panels, limits = channel_panels(topology, vertices, 2)
     values = np.asarray(pressure.batch().to_array())                          # [F]
     rotation = np.asarray((mv.xy.dual() & vorticity).batch().to_array())      # [V]
     potential = np.asarray(streamfunction.batch().to_array())                 # [V]
@@ -198,7 +199,7 @@ def draw_fields(topology: core.Topology, vertices: core.Point, pressure: core.Sc
     corner_potential = np.asarray((topology.incidence[2, 0] * streamfunction).batch().to_array()).reshape(-1)  # [3 * F]
     pressure_colours_at = np.tile(pressure_colours(Normalize(values.min(), values.max())(values))[:, :3], (3, 1))
     places = vertices.batch()                                                 # [V] Point-
-    cameras = [offset_panel(ax, mv.x, mv.y) for ax in panels]
+    cameras = [offset_panel(ax, mv.x, mv.y, xlim=limits[0], ylim=limits[1]) for ax in panels]
     overlay(panels[0], [contours.picture(face_places, corner_topology, corner_potential, pressure_colours_at, cameras[0],
                                                    levels=paths),
                                   walls(topology, vertices, cameras[0])])
@@ -211,15 +212,16 @@ def draw_fields(topology: core.Topology, vertices: core.Point, pressure: core.Sc
 
 def draw_flow(topology: core.Topology, vertices: core.Point, pressure: core.Scalar, velocity: core.Point) -> plt.Figure:
     """The steady flow as streaks along its velocity, constant on each face, over the pressure."""
-    figure, panels = channel_panels(topology, vertices, 1)
-    camera = offset_panel(panels[0], mv.x, mv.y)
+    figure, panels, limits = channel_panels(topology, vertices, 1)
+    camera = offset_panel(panels[0], mv.x, mv.y, xlim=limits[0], ylim=limits[1])
     values = pressure.batch().to_array()                                      # [F]
     # The pressure and the velocity, constant on each face, at each face's own corners alike.
     face_places, corner_topology = unshared_corners(topology, vertices)
     shades = np.tile(pressure_colours(Normalize(values.min(), values.max())(values))[:, :3], (3, 1))
     face_velocity = velocity.batch()                                           # [F] Point-
     corner_velocity = concatenate((face_velocity, face_velocity, face_velocity))  # [3 * F] Point-
-    reference_speed = float(face_velocity.norm().max().to_array())
+    reference_speed = ((camera.across & face_velocity).squared()
+                       + (camera.up & face_velocity).squared()).square_root().max()  # [] Scalar+
     overlay(panels[0], [contours.picture(face_places, corner_topology, np.zeros(len(shades)), shades, camera),
                                   flow.layer(face_places, corner_topology, corner_velocity, camera, reference_speed,
                                              rgb(flow_colour)),

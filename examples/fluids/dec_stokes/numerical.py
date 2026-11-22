@@ -6,6 +6,7 @@ import numpy as np
 from scipy.sparse import bmat, coo_matrix
 from scipy.sparse.linalg import splu
 
+from numga import GATypeError
 from numga.extensor import Extensor
 from numga.sparse import SparseExtensor
 
@@ -30,6 +31,16 @@ def stokes_solution(stiffness: SparseExtensor, divergence: SparseExtensor,
     target = np.asarray(balance.kernel)[..., 0]
     rhs = np.concatenate((loads, -target[..., 1:]), axis=-1)
     solution = splu(system).solve(rhs.reshape(-1, system.shape[0]).T).T.reshape(rhs.shape)
-    flux = context.multivector.scalar(solution[..., :stiffness.shape[1], None]).field()
+    if context.units:
+        flux_unit = force.gatype.unit / stiffness.cells.unit
+        expected_balance_unit = divergence.cells.unit * flux_unit
+        if balance.gatype.unit != expected_balance_unit:
+            raise GATypeError(
+                f"balance unit {balance.gatype.unit} does not match divergence * flux unit {expected_balance_unit}"
+            )
+        pressure_unit = force.gatype.unit / divergence.cells.unit
+    else:
+        flux_unit, pressure_unit = None, None
+    flux = context.multivector.scalar(solution[..., :stiffness.shape[1], None], unit=flux_unit).field()
     pressure = np.concatenate((np.zeros(solution.shape[:-1] + (1,)), solution[..., stiffness.shape[1]:]), axis=-1)
-    return flux, context.multivector.scalar(pressure[..., None]).field()
+    return flux, context.multivector.scalar(pressure[..., None], unit=pressure_unit).field()

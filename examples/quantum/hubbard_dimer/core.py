@@ -31,7 +31,7 @@ Pair = ga.gatype.bivector()                                     # Bivector+
 Complement = ga.gatype.antivector()                             # Antivector-
 Hopping = ga.gatype((Orbital, Orbital))
 Hamiltonian = ga.gatype((Pair, Pair))
-hbar = mv.scalar(1.0, unit=dim.energy * dim.time)               # [] Scalar+, energy*time
+hbar = mv.scalar(1.0, unit=dim.energy * dim.time)               # [] Scalar+
 
 # Orbitals within each site are ordered spin up then spin down.
 left = stack([mv.a, mv.b])                                      # [2] Vector+

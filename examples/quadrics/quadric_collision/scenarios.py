@@ -29,7 +29,7 @@ n_frames = 85
 slide_offsets = length_unit * np.linspace(0.8, -0.6, n_frames)
 frame_duration_ms = 40
 # Four shares fixing the cubic determinant, and dense shares for plotting the determinant curve.
-cubic_samples = [[0], [1], [2], [-1]]
+cubic_samples = np.array([0, 1, 2, -1])
 n_shares = 500
 
 
@@ -62,8 +62,7 @@ def posed_pair() -> tuple[Quadric, Quadric, Scalar, Scalar, Plane, Point]:
     poses = shifts * touch_motor                                               # [n_poses] Motor+
     placed_second = poses >> second_ellipsoid(poses << Plane)                  # [n_poses] Point- <- Plane+
 
-    sample_shares = mv.scalar(cubic_samples)[:, None]                          # [4, 1] Scalar+
-    peak_shares, peak_dets = cubic_peak(quadric_blend(first_ellipsoid, placed_second, sample_shares).dual().det())   # [n_poses] Scalar+, Scalar+
+    peak_shares, peak_dets = cubic_peak(quadric_blend(first_ellipsoid, placed_second, cubic_samples[:, None]).dual().det())   # [n_poses] Scalar+, Scalar+
 
     # At contact (`pose_offsets[1] == 0`), the singular peak blend's null plane is the shared tangent.
     contact_plane = null_plane(quadric_blend(first_ellipsoid, placed_second[1], peak_shares[1]), first_semi[0])
@@ -71,19 +70,18 @@ def posed_pair() -> tuple[Quadric, Quadric, Scalar, Scalar, Plane, Point]:
     return first_ellipsoid, placed_second, peak_shares, peak_dets, contact_plane, contact_point
 
 
-def slide_setup(offsets: Scalar) -> tuple[Quadric, Plane, Scalar, Iterator[tuple[Quadric, Plane, Plane, Polarity, Scalar, Scalar, Scalar]]]:
-    """Pairs the stationary first ellipsoid, its outward tangent, and the share axis (`[n_shares] Scalar+`) with a generator yielding the sliding second ellipsoid and its blend diagnostics at each offset."""
+def slide_setup(offsets: Scalar) -> tuple[Quadric, Plane, np.ndarray, Iterator[tuple[Quadric, Plane, Plane, Polarity, Scalar, Scalar, Scalar]]]:
+    """Pairs the stationary first ellipsoid, its outward tangent, and the share axis (`[n_shares]`) with a generator yielding the sliding second ellipsoid and its blend diagnostics at each offset."""
     first_ellipsoid, second_ellipsoid, normal, touch_motor = touching_pair()
     first_tangent = tangent_plane(first_ellipsoid, normal)                     # [] Plane+
-    shares = mv.scalar(np.linspace(0.001, 0.999, n_shares)[:, None])           # [n_shares] Scalar+
-    sample_shares = mv.scalar(cubic_samples)                                   # [4] Scalar+
+    shares = np.linspace(0.001, 0.999, n_shares)                               # [n_shares]
 
     def states() -> Iterator[tuple[Quadric, Plane, Plane, Polarity, Scalar, Scalar, Scalar]]:
         for offset in offsets:
             shift = ((infinity ^ (normal * offset)) * -0.5).exp()              # [] Motor+
             pose = shift * touch_motor                                         # [] Motor+
             placed_second = pose >> second_ellipsoid(pose << Plane)            # [] Point- <- Plane+
-            peak_share, peak_det = cubic_peak(quadric_blend(first_ellipsoid, placed_second, sample_shares).dual().det())   # [] Scalar+, Scalar+
+            peak_share, peak_det = cubic_peak(quadric_blend(first_ellipsoid, placed_second, cubic_samples).dual().det())   # [] Scalar+, Scalar+
             second_tangent = tangent_plane(placed_second, -normal)             # [] Plane+
             midplane = ((first_tangent - second_tangent) * 0.5).normalized()   # [] Plane+
             yield (

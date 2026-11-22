@@ -6,10 +6,11 @@ from collections.abc import Callable, Iterable, Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.optics.rainbow import core
 
 forward, up = core.forward, core.up                                           # [] Direction-, Direction-
+drop_radius = core.mv.scalar(1.0, unit=dim.length)                            # [] Scalar+
 # Cauchy dispersion model across the visible spectrum in nanometres, and yellow index for the drop sweep.
 n_colours = 31
 wavelengths = np.linspace(400, 700, n_colours)
@@ -57,20 +58,21 @@ def main() -> None:
     from examples.optics.rainbow import render
     from examples.util.animation import save_figure
 
-    offsets = up * ((np.arange(n_rays) + 0.5) / n_rays)                       # [n_rays] Direction-
-    sight_cosines, flux = core.sky_bows(offsets, indices, n_reflections)      # [n_reflections, n_colours, n_rays] Scalar+, Scalar+
+    offsets = up * (drop_radius * ((np.arange(n_rays) + 0.5) / n_rays))       # [n_rays] Direction-
+    sight_cosines, flux = core.sky_bows(offsets, drop_radius, indices, n_reflections)   # [n_reflections, n_colours, n_rays] Scalar+, Scalar+
     sky = render.sky_figure(sight_cosines, flux, wavelengths, sun_elevation, sun_width)
     save_figure(sky, "rainbow_sky")
     plt.close(sky)
 
-    sweep_offsets = up * ((np.arange(n_frames) + 0.5) / n_frames)             # [n_frames] Direction-
-    bundle_offsets = up * ((np.arange(n_bundle) + 0.5) / n_bundle)            # [n_bundle] Direction-
-    bundle = core.ray_bundle(bundle_offsets, drawn_index, n_reflections)
+    sweep_offsets = up * (drop_radius * ((np.arange(n_frames) + 0.5) / n_frames))   # [n_frames] Direction-
+    bundle_offsets = up * (drop_radius * ((np.arange(n_bundle) + 0.5) / n_bundle))  # [n_bundle] Direction-
+    bundle = core.ray_bundle(bundle_offsets, drop_radius, drawn_index, n_reflections)
     swept_states = save_states(
-        core.swept_ray_states(sweep_offsets, drawn_index, n_reflections),
+        core.swept_ray_states(sweep_offsets, drop_radius, drawn_index, n_reflections),
         render.sweep_animation,
         bundle,
         offsets,
+        drop_radius,
         sight_cosines,
         wavelengths,
         name="rainbow_sweep",
@@ -87,7 +89,7 @@ def main() -> None:
     assert (sight_cosines[0].min(axis=-1) + np.cos(deflection[0])).abs().max() < 1e-6
     assert (sight_cosines[1].max(axis=-1) + np.cos(deflection[1])).abs().max() < 1e-6
     # Every exited ray has unit spatial length, and secondary flux stays below primary flux at every offset.
-    exits = stack([state[2] for state in swept_states])                       # [n_frames, 3] Direction-
+    exits = stack([state[2] for state in swept_states])                       # [n_frames, orders] Direction-
     assert (exits.antinorm() - 1).abs().max() < 1e-6
     assert (flux[1] < flux[0]).all()
 

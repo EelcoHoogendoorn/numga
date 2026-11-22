@@ -25,20 +25,21 @@ face_span = (-1.5, 1.5)
 dot_px = 2
 
 
-def maximum_reach(directions: core.Direction) -> float:
+def maximum_reach(directions: core.Direction) -> core.Scalar:
     """Largest absolute x or y coordinate across `directions`, read by pairing with the first two cube planes."""
-    return float((core.axes[:2, None] & directions.reshape(-1)).abs().max().to_array())
+    return (core.axes[:2, None] & directions.reshape(-1)).abs().max()
 
 
-def cross_labels(ax: plt.Axes, limit: float, x_label: str, y_label: str) -> None:
+def cross_labels(ax: plt.Axes, limit: core.Scalar, x_label: str, y_label: str) -> None:
     """Configures a square axisless panel of half-width `limit` with crystal-direction labels at the cross ends."""
-    ax.text(limit, 0, x_label, ha="right", va="top", color=label_colour)
-    ax.text(0, limit, f" {y_label}", ha="left", va="top", color=label_colour)
-    ax.set(xlim=(-limit, limit), ylim=(-limit, limit), aspect="equal")
+    span = float(limit.to_array())
+    ax.text(span, 0, x_label, ha="right", va="top", color=label_colour)
+    ax.text(0, span, f" {y_label}", ha="left", va="top", color=label_colour)
+    ax.set(xlim=(-span, span), ylim=(-span, span), aspect="equal")
     ax.set_axis_off()
 
 
-def cross_image(limit: float, camera: Camera) -> np.ndarray:
+def cross_image(limit: core.Scalar, camera: Camera) -> np.ndarray:
     """Renders a faint reference cross of half-width `limit` through the origin."""
     x_plane, y_plane, z_plane = core.axes                           # Plane+, Plane+, Plane+
     ends = limit * stack((-x_plane.dual(), x_plane.dual(), -y_plane.dual(), y_plane.dual()))   # [4] Direction-
@@ -86,7 +87,8 @@ def wave_fronts_figure(velocities: core.Direction, names: list[str]) -> plt.Figu
     ]
     figure.legend(handles=handles, loc="outside lower center", ncol=n_modes, frameon=False)
     for ax, velocity, limit in zip(np.atleast_1d(row), velocities, limits):
-        camera = offset_panel(ax, core.mv.x, core.mv.y)
+        bounds = stack((-limit, limit))
+        camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=bounds, ylim=bounds)
         overlay(
             ax,
             [cross_image(limit, camera)]

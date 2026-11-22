@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import concatenate
+from numga import concatenate, dim
 from numga.sparse import Sparse
 from numga.topology import Topology, reverse_orientation
-from examples.electromagnetism.beltrami_fields.core import Point, mv, time
+from examples.electromagnetism.beltrami_fields.core import Point, Scalar, mv, time
 
 
-def solid_torus(major_radius: float, minor_radius: float, n_major: int, n_minor: int) -> tuple[Topology, Point]:
+def solid_torus(major_radius: Scalar, minor_radius: Scalar, n_major: int, n_minor: int) -> tuple[Topology, Point]:
     """Sweeping a triangulated disc around the vertical axis builds a reflection-symmetric tetrahedral torus (`Point-[V]`)."""
     major_angles = np.linspace(0.0, 2 * np.pi, n_major, endpoint=False)         # [n_major]
     minor_angles = np.linspace(0.0, 2 * np.pi, n_minor, endpoint=False)         # [n_minor]
@@ -34,8 +34,8 @@ def solid_torus(major_radius: float, minor_radius: float, n_major: int, n_minor:
     V, E, F, T = topology.n_elements
     raw_tets = topology.elements[3]                                             # [T, 4]
     # Swapping the last two corners where the triple join with `time` is negative orients every tetrahedron positively.
-    raw_edges = topology.oriented[3, 1] * (topology.d[0] * vertices)            # [6] Point-[T]
-    negative_volume = ((raw_edges[0] & raw_edges[1] & raw_edges[2]) & time) < 0
+    raw_edges = topology.oriented[3, 1] * (topology.d[0] * vertices)            # [local_edges] Point-[T]
+    negative_volume = ((raw_edges[0] & raw_edges[1] & raw_edges[2]) & time) < mv.scalar(0.0, unit=dim.length ** 3)
     tets = raw_tets.copy()
     tets[negative_volume, 2], tets[negative_volume, 3] = raw_tets[negative_volume, 3], raw_tets[negative_volume, 2]
     return Topology(V, tets), vertices

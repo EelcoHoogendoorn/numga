@@ -32,20 +32,22 @@ def pulse_exchange() -> tuple[Event, Event, Event, Event]:
     """Transmitter and reflector worldline segments (`[2, 2] Event-`) pair with the emitted, reflected, and received events (`[n_pulses] Event-`)."""
     # xt squares to +1 and generates boosts; atanh(v/c) is the reflector's rapidity.
     # xw squares to zero and generates the spatial translation, applied after the boost.
-    beta = velocity / light_speed
-    rapidity = ((1 + beta) / (1 - beta)).log() / 2
-    placement = (mv.xw * (distance / 2)).exp() * (mv.xt * (rapidity / 2)).exp()              # [] Motor+
+    beta = velocity / light_speed                                                            # [] Scalar+
+    rapidity = ((1 + beta) / (1 - beta)).log() / 2                                           # [] Scalar+
+    boost = (mv.xt * (rapidity / 2)).exp()                                                   # [] Motor+
+    shift = (mv.xw * (distance / 2)).exp()                                                   # [] Motor+
+    placement = shift * boost                                                                # [] Motor+
     target = placement >> mv.x                                                               # [] Plane+
     emitted = origin + time * (light_speed * (np.arange(n_pulses) * pulse_spacing))          # [n_pulses] Event-
     reflection, echo = echo_maps(mv.x, target, outgoing, incoming, origin)
     reflected, received = reflection(emitted), echo(emitted)                                 # [n_pulses] Event-, Event-
 
-    finish = (mv.t & received[-1]) + light_speed * end_margin                                # [] Scalar+, length
+    finish = (mv.t & received[-1]) + light_speed * end_margin                                # [] Scalar+
     target_end = target ^ (mv.t - mv.w * finish)                                             # [] Event-
     target_end = target_end / (mv.w & target_end)                                            # [] Event-
     target_start = placement >> origin                                                       # [] Event-
     worldlines = stack((stack((origin, origin + time * finish)),
-                        stack((target_start, target_end))))                                  # [2, 2] Event-
+                        stack((target_start, target_end))))                                  # [worldlines, endpoints] Event-
     return worldlines, emitted, reflected, received
 
 

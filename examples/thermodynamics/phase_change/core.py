@@ -17,109 +17,127 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("l0g0")
-mv = NumpyContext(ga, np.float64).multivector
+mv = NumpyContext(ga, np.float64, units=True).multivector
 Scalar = ga.gatype.scalar()                                # Scalar+
 State = ga.gatype.antivector()                             # Antivector-
 Jacobian = ga.gatype((State, State))                       # State- <- State-
+
+entropy_dim = dim.energy / dim.temperature
+pressure_dim = dim.energy / dim.volume
+attraction_dim = dim.energy * dim.volume
 
 liquid_volume = mv.l & State                               # [] Scalar+ <- State-
 vapour_volume = mv.g & State                               # [] Scalar+ <- State-
 
 
 # --- math -----------------------------------------------------------------------------
-def pressure(volume: Scalar, temperature: np.ndarray | float, attraction: float, exclusion: float) -> Scalar:
+def pressure(volume: Scalar, temperature: Scalar, attraction: Scalar, exclusion: Scalar,
+             gas_constant: Scalar) -> Scalar:
     """The van der Waals equation of state balances thermal pressure in the free volume against molecular attraction."""
-    return temperature / (volume - exclusion) - attraction / volume.squared()
+    return gas_constant * temperature / (volume - exclusion) - attraction / volume.squared()
 
 
-def pressure_slope(volume: Scalar, temperature: np.ndarray | float, attraction: float, exclusion: float) -> Scalar:
+def pressure_slope(volume: Scalar, temperature: Scalar, attraction: Scalar, exclusion: Scalar,
+                   gas_constant: Scalar) -> Scalar:
     """At fixed temperature, pressure changes with volume from free-volume compression and molecular attraction."""
-    return -temperature / (volume - exclusion).squared() + 2 * attraction / volume ** 3
+    return -gas_constant * temperature / (volume - exclusion).squared() + 2 * attraction / volume ** 3
 
 
-def helmholtz_energy(volume: Scalar, temperature: np.ndarray | float, capacity: float, attraction: float,
-                     exclusion: float) -> Scalar:
+def helmholtz_energy(volume: Scalar, temperature: Scalar, capacity: Scalar, attraction: Scalar,
+                     exclusion: Scalar, gas_constant: Scalar) -> Scalar:
     """The Helmholtz free energy has minus the pressure as its slope with respect to volume at fixed temperature."""
-    return (-capacity * temperature * np.log(temperature) - temperature * (volume - exclusion).log()
+    # Reference the free-energy logarithms to the fluid's own critical volume and temperature.
+    critical_volume = 3 * exclusion
+    critical_temperature = 8 * attraction / (27 * gas_constant * exclusion)
+    return (-capacity * temperature * (temperature / critical_temperature).log()
+            - gas_constant * temperature * ((volume - exclusion) / critical_volume).log()
             - attraction / volume)
 
 
-def chemical_potential(volume: Scalar, temperature: np.ndarray | float, capacity: float, attraction: float,
-                       exclusion: float) -> Scalar:
+def chemical_potential(volume: Scalar, temperature: Scalar, capacity: Scalar, attraction: Scalar,
+                       exclusion: Scalar, gas_constant: Scalar) -> Scalar:
     """The chemical potential adds pressure-volume work to the Helmholtz free energy, giving the free-energy tangent's
     intercept at zero volume."""
-    return (helmholtz_energy(volume, temperature, capacity, attraction, exclusion)
-            + pressure(volume, temperature, attraction, exclusion) * volume)
+    return (helmholtz_energy(volume, temperature, capacity, attraction, exclusion, gas_constant)
+            + pressure(volume, temperature, attraction, exclusion, gas_constant) * volume)
 
 
-def enthalpy(volume: Scalar, temperature: np.ndarray | float, capacity: float, attraction: float,
-             exclusion: float) -> Scalar:
+def enthalpy(volume: Scalar, temperature: Scalar, capacity: Scalar, attraction: Scalar,
+             exclusion: Scalar, gas_constant: Scalar) -> Scalar:
     """The enthalpy adds pressure-volume work to the internal energy, so its change at fixed pressure equals the heat
     absorbed."""
     return (capacity * temperature - attraction / volume
-            + pressure(volume, temperature, attraction, exclusion) * volume)
+            + pressure(volume, temperature, attraction, exclusion, gas_constant) * volume)
 
 
-def isobar_temperature(volume: Scalar, isobar_pressure: Scalar, attraction: float, exclusion: float) -> Scalar:
+def isobar_temperature(volume: Scalar, isobar_pressure: Scalar, attraction: Scalar, exclusion: Scalar,
+                       gas_constant: Scalar) -> Scalar:
     """Along an isobar of fixed pressure, the equation of state gives the temperature at each volume."""
-    return (isobar_pressure + attraction / volume.squared()) * (volume - exclusion)
+    return (isobar_pressure + attraction / volume.squared()) * (volume - exclusion) / gas_constant
 
 
-def volume_at(temperature: np.ndarray | float, isobar_pressure: Scalar, guess: Scalar, attraction: float,
-              exclusion: float, n_steps: int) -> Scalar:
+def volume_at(temperature: Scalar, isobar_pressure: Scalar, guess: Scalar, attraction: Scalar,
+              exclusion: Scalar, gas_constant: Scalar, n_steps: int) -> Scalar:
     """At fixed pressure, each temperature corresponds to a volume on the liquid or vapour branch of the isobar."""
     volume = guess
     for _ in range(n_steps):
-        gap = isobar_temperature(volume, isobar_pressure, attraction, exclusion) - temperature
-        slope = isobar_pressure - attraction * (volume - 2 * exclusion) / volume ** 3
+        gap = isobar_temperature(volume, isobar_pressure, attraction, exclusion, gas_constant) - temperature
+        slope = (isobar_pressure - attraction * (volume - 2 * exclusion) / volume ** 3) / gas_constant
         volume = volume - gap / slope                                                    # [...] Scalar+
     return volume
 
 
-def mismatch(state: State, temperature: np.ndarray | float, capacity: float, attraction: float,
-             exclusion: float) -> State:
+def mismatch(state: State, temperature: Scalar, capacity: Scalar, attraction: Scalar,
+             exclusion: Scalar, gas_constant: Scalar) -> State:
     """Two trial volumes fail to coexist by their pressure difference along the liquid direction and their
     chemical-potential difference along the vapour direction."""
     liquid, vapour = liquid_volume(state), vapour_volume(state)
-    pressure_gap = (pressure(liquid, temperature, attraction, exclusion)
-                    - pressure(vapour, temperature, attraction, exclusion))
-    chemical_gap = (chemical_potential(liquid, temperature, capacity, attraction, exclusion)
-                    - chemical_potential(vapour, temperature, capacity, attraction, exclusion))
+    pressure_gap = (pressure(liquid, temperature, attraction, exclusion, gas_constant)
+                    - pressure(vapour, temperature, attraction, exclusion, gas_constant))
+    chemical_gap = (chemical_potential(liquid, temperature, capacity, attraction, exclusion, gas_constant)
+                    - chemical_potential(vapour, temperature, capacity, attraction, exclusion, gas_constant))
     return mv.l.dual() * pressure_gap + mv.g.dual() * chemical_gap
 
 
-def mismatch_jacobian(state: State, temperature: np.ndarray | float, attraction: float,
-                      exclusion: float) -> Jacobian:
+def mismatch_jacobian(state: State, temperature: Scalar, attraction: Scalar,
+                      exclusion: Scalar, gas_constant: Scalar) -> Jacobian:
     """By the Gibbs-Duhem relation a phase's isothermal chemical-potential slope is volume times its pressure slope,
     forming a two-dyad map from volume variations to pressure and chemical-potential changes."""
     liquid, vapour = liquid_volume(state), vapour_volume(state)
-    liquid_step = (mv.l.dual() + liquid * mv.g.dual()) * pressure_slope(liquid, temperature, attraction, exclusion)
-    vapour_step = (mv.l.dual() + vapour * mv.g.dual()) * pressure_slope(vapour, temperature, attraction, exclusion)
+    liquid_step = ((mv.l.dual() + liquid * mv.g.dual())
+                   * pressure_slope(liquid, temperature, attraction, exclusion, gas_constant))
+    vapour_step = ((mv.l.dual() + vapour * mv.g.dual())
+                   * pressure_slope(vapour, temperature, attraction, exclusion, gas_constant))
     return liquid_step * liquid_volume - vapour_step * vapour_volume                     # [...] State- <- State-
 
 
-def coexistence(temperature: np.ndarray | float, capacity: float, attraction: float, exclusion: float,
-                n_steps: int) -> State:
+def coexistence(temperature: Scalar, capacity: Scalar, attraction: Scalar, exclusion: Scalar,
+                gas_constant: Scalar, n_steps: int) -> State:
     """Liquid and vapour coexist at each temperature at the two volumes where both pressure and chemical potential
     match."""
     # Below the critical point the coexisting volumes part with the square root of the temperature drop,
     # starting the liquid branch below the critical volume and the vapour branch above it.
-    departure = np.sqrt(1 - temperature)
-    state = mv.l.dual() / (1 + 2 * departure) + mv.g.dual() / (1 - departure) ** 3       # [...] State-
+    critical_volume = 3 * exclusion
+    critical_temperature = 8 * attraction / (27 * gas_constant * exclusion)
+    departure = (1 - temperature / critical_temperature).square_root()
+    state = critical_volume * (mv.l.dual() / (1 + 2 * departure)
+                               + mv.g.dual() / (1 - departure) ** 3)                     # [...] State-
     for _ in range(n_steps):
-        jacobian = mismatch_jacobian(state, temperature, attraction, exclusion)          # [...] State- <- State-
-        state = state - jacobian.solve(mismatch(state, temperature, capacity, attraction, exclusion))
+        jacobian = mismatch_jacobian(state, temperature, attraction, exclusion, gas_constant)
+        state = state - jacobian.solve(mismatch(state, temperature, capacity, attraction, exclusion, gas_constant))
     return state
 
 
-def mixture(state: State, vapour_fraction: float, temperature: float, capacity: float, attraction: float,
-            exclusion: float) -> tuple[Scalar, Scalar, Scalar]:
+def mixture(state: State, vapour_fraction: float, temperature: Scalar, capacity: Scalar, attraction: Scalar,
+            exclusion: Scalar, gas_constant: Scalar) -> tuple[Scalar, Scalar, Scalar]:
     """A two-phase mixture shares volume and enthalpy linearly between liquid and vapour by the vapour fraction."""
     liquid, vapour = liquid_volume(state), vapour_volume(state)
     volume = (1 - vapour_fraction) * liquid + vapour_fraction * vapour
-    mixture_enthalpy = ((1 - vapour_fraction) * enthalpy(liquid, temperature, capacity, attraction, exclusion)
-                        + vapour_fraction * enthalpy(vapour, temperature, capacity, attraction, exclusion))
+    mixture_enthalpy = ((1 - vapour_fraction) * enthalpy(liquid, temperature, capacity, attraction, exclusion,
+                                                         gas_constant)
+                        + vapour_fraction * enthalpy(vapour, temperature, capacity, attraction, exclusion,
+                                                     gas_constant))
     return volume, mixture_enthalpy, (1 - vapour_fraction) * liquid

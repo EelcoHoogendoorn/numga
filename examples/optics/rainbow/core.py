@@ -11,11 +11,11 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 
 # Planar spacetime `x+y+t-` through the drop's cross-section, space positive and time negative.
 ga = Algebra("x+y+t-")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Wavevector = ga.gatype.vector()                                               # Vector+
 Plane = Wavevector.derive.within(Algebra("x+y+"))                             # Vector+
@@ -24,10 +24,11 @@ Event = ga.gatype.antivector()                                                # 
 Direction = Plane.derive.dual                                                 # Antivector-
 Rotor = ga.gatype.rotor()                                                     # Rotor+
 
-# Drop rest-frame time direction pairing to +1 with unit-frequency sunlight, and spatial axes.
+# Drop rest-frame time direction, unit spatial axes, reference wavenumber, and incident sunlight wavevector.
 time = -mv.t.dual()                                                           # [] Event-
 forward, up = mv.x.dual(), mv.y.dual()                                        # [] Direction-, Direction-
-sunlight_wave = mv.x - mv.t                                                   # [] Wavevector+
+wavenumber = mv.scalar(1.0, unit=1 / dim.length)                              # [] Scalar+
+sunlight_wave = wavenumber * (mv.x - mv.t)                                    # [] Wavevector+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -41,10 +42,10 @@ def refracted_wavevector(wavevector: Wavevector, face: Plane, index: np.ndarray)
     return tangential + face * normal_wavenumber                              # [...] Wavevector+
 
 
-def entry_point(sunlight: Direction, offsets: Direction) -> Direction:
+def entry_point(sunlight: Direction, offsets: Direction, radius: Scalar) -> Direction:
     """Rays travelling along unit `sunlight` (`[] Direction-`) at transverse `offsets` (`[...] Direction-`)
-    meet the sunlit hemisphere of the unit drop at `entry_point` (`[...] Direction-`)."""
-    return offsets - sunlight * (1 - offsets.antinorm().squared()).square_root()   # [...] Direction-
+    meet the sunlit hemisphere of a drop of `radius` at `entry_point` (`[...] Direction-`)."""
+    return offsets - sunlight * (radius.squared() - offsets.antinorm().squared()).square_root()   # [...] Direction-
 
 
 def bounce_rotor(vertex: Direction, wavevector: Wavevector) -> Rotor:
@@ -52,9 +53,10 @@ def bounce_rotor(vertex: Direction, wavevector: Wavevector) -> Rotor:
     defines the drop-centre rotor (`[...] Rotor+`) stepping each internal bounce to the next."""
     spatial = wavevector.cast(Plane)                                          # [...] Plane+
     chord_plane = spatial / spatial.norm()                                    # [...] Plane+
-    # `chord_plane >> vertex` reverses the chordwise component and keeps the perpendicular offset from the centre.
-    next_vertex = chord_plane >> vertex                                       # [...] Direction-
-    return (next_vertex * vertex).square_root()                               # [...] Rotor+
+    # `chord_plane >> rim` reverses the chordwise component and keeps the perpendicular offset from the centre.
+    rim = vertex / vertex.antinorm()                                          # [...] Direction-
+    next_rim = chord_plane >> rim                                             # [...] Direction-
+    return (next_rim * rim).square_root()                                     # [...] Rotor+
 
 
 def fresnel_reflectances(
@@ -72,12 +74,12 @@ def fresnel_reflectances(
 
 
 def drop_paths(
-    offsets: Direction, index: np.ndarray, n_reflections: int,
+    offsets: Direction, radius: Scalar, index: np.ndarray, n_reflections: int,
 ) -> Iterator[tuple[Direction, Direction, Scalar]]:
     """Yields `(vertex, exit_direction, transmittance)` (`[...] Direction-`, `[...] Direction-`, `[...] Scalar+`)
-    for zero up to `n_reflections` internal reflections of unit-frequency sunlight at impact `offsets`."""
-    vertex = entry_point(forward, offsets)                                    # [...] Direction-
-    inward_face = (-vertex).dual_inverse()                                    # [...] Plane+
+    for zero up to `n_reflections` internal reflections of sunlight entering a drop of `radius` at `offsets`."""
+    vertex = entry_point(forward, offsets, radius)                            # [...] Direction-
+    inward_face = (-vertex / radius).dual_inverse()                           # [...] Plane+
     inside_wave = refracted_wavevector(sunlight_wave, inward_face, index)     # [...] Wavevector+
     # Equal chord angles around the circle let a single rotor step every internal bounce and wavevector.
     turn = bounce_rotor(vertex, inside_wave)                                  # [...] Rotor+
@@ -86,8 +88,9 @@ def drop_paths(
     passed_along = (1 - reflectance_along).squared()                          # [...] Scalar+
     for _ in range(n_reflections + 1):
         vertex = turn >> vertex                                               # [...] Direction-
-        exit_wave = refracted_wavevector(inside_wave, vertex.dual_inverse(), np.array(1.0))   # [...] Wavevector+
-        exit_direction = exit_wave.cast(Plane).dual()                         # [...] Direction-
+        exit_wave = refracted_wavevector(inside_wave, (vertex / radius).dual_inverse(), np.array(1.0))   # [...] Wavevector+
+        exit_spatial = exit_wave.cast(Plane)                                  # [...] Plane+
+        exit_direction = (exit_spatial / exit_spatial.norm()).dual()          # [...] Direction-
         yield vertex, exit_direction, (passed_across + passed_along) / 2
         inside_wave = turn >> inside_wave                                     # [...] Wavevector+
         passed_across = passed_across * reflectance_across                    # [...] Scalar+
@@ -95,11 +98,11 @@ def drop_paths(
 
 
 def sky_bows(
-    offsets: Direction, indices: np.ndarray, n_reflections: int,
+    offsets: Direction, radius: Scalar, indices: np.ndarray, n_reflections: int,
 ) -> tuple[Scalar, Scalar]:
     """Tracing `offsets` (`[n_rays] Direction-`) across `indices` (`[n_colours, 1]`) for `1 .. n_reflections`
     internal reflections gives the antisolar viewing cosines and ring-weighted fluxes (`[n_reflections, n_colours, n_rays] Scalar+` each)."""
-    _, *bows = drop_paths(offsets, indices, n_reflections)
+    _, *bows = drop_paths(offsets, radius, indices, n_reflections)
     # Looking back against `exit_direction` measures the angle from the antisolar direction `forward`.
     sight_cosines = stack([-(mv.x & exit_direction) for _, exit_direction, _ in bows])   # [..., ...] Scalar+
     ring_sizes = offsets.antinorm()                                           # [...] Scalar+
@@ -107,20 +110,20 @@ def sky_bows(
 
 
 def ray_bundle(
-    offsets: Direction, index: np.ndarray, n_reflections: int,
+    offsets: Direction, radius: Scalar, index: np.ndarray, n_reflections: int,
 ) -> tuple[Direction, Direction, Direction]:
     """Entry points, bounce vertices, and exit directions (`[...] Direction-`, `[n_reflections + 1, ...] Direction-`,
     `[n_reflections + 1, ...] Direction-`) form the ray fan across `offsets`."""
-    vertices, exits, _ = zip(*drop_paths(offsets, index, n_reflections))
-    return entry_point(forward, offsets), stack(list(vertices)), stack(list(exits))
+    vertices, exits, _ = zip(*drop_paths(offsets, radius, index, n_reflections))
+    return entry_point(forward, offsets, radius), stack(list(vertices)), stack(list(exits))
 
 
 def swept_ray_states(
-    offsets: Direction, index: np.ndarray, n_reflections: int,
+    offsets: Direction, radius: Scalar, index: np.ndarray, n_reflections: int,
 ) -> Iterator[tuple[Direction, Direction, Direction, Scalar]]:
     """Yields `(entry, vertices, exits, sight_cosines)` (`[] Direction-`, `[n_reflections + 1] Direction-`,
     `[n_reflections + 1] Direction-`, `[n_reflections + 1] Scalar+`) as a single ray steps across `offsets`."""
     for offset in offsets:
-        entered, vertices, exits = ray_bundle(offset, index, n_reflections)
+        entered, vertices, exits = ray_bundle(offset, radius, index, n_reflections)
         yield entered, vertices, exits, -(mv.x & exits)
 

@@ -8,12 +8,14 @@ from examples.mechanics.foucault import core, render, scenarios
 def test_daily_swing_precession_and_parallel_holonomy_agree():
     _, north, east = core.compass(scenarios.latitudes)                        # [n_latitudes] Point-, Point-, Point-
     floors = east.commutator(north)                                           # [n_latitudes] Bivector+
-    expected = (floors * (-np.pi * np.sin(scenarios.latitudes))).exp() >> north  # [n_latitudes] Point-
-    full_day = np.full(scenarios.n_latitudes, 2 * np.pi)
+    expected_turn = (floors * (-np.pi * np.sin(scenarios.latitudes))).exp()   # [n_latitudes] Rotor+
+    expected = expected_turn >> north                                         # [n_latitudes] Point-
+    full_day = core.sidereal_day * np.ones(scenarios.n_latitudes)
     day_ends = core.swing_direction(scenarios.latitudes, full_day)            # [n_latitudes] Point-
     assert ((day_ends - expected).antinorm() < 1e-10).all()
 
-    early = core.swing_direction(scenarios.latitudes, np.full(scenarios.n_latitudes, 1e-3))  # [n_latitudes] Point-
+    early_time = core.sidereal_day * np.full(scenarios.n_latitudes, 1e-3 / (2 * np.pi))
+    early = core.swing_direction(scenarios.latitudes, early_time)             # [n_latitudes] Point-
     assert (-(early | east)[1:] > 0).all()
 
     holonomy = core.parallel_holonomy(scenarios.latitudes, scenarios.n_steps)  # [n_latitudes] Rotor+

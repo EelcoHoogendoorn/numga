@@ -61,22 +61,22 @@ def event_markers(events: Event, colour: np.ndarray, radius: float, camera: Came
             simplices.markers(events, colour, radius, camera)]
 
 
-def axis_endpoints(window: Window, camera: Camera, mv: MultivectorFactory) -> tuple[Event, Event]:
-    """Start and end events (`[2] Event-`) span the spatial and temporal coordinate axes inside `camera`."""
+def axis_endpoints(camera: Camera, mv: MultivectorFactory) -> tuple[Event, Event]:
+    """Start and end events (`[axes] Event-`) span the spatial and temporal coordinate axes inside `camera`."""
     length = mv.scalar(1.0, unit=dim.length)
-    scale = camera.across & mv.x.dual()                                       # [] Scalar+, pixel/length
+    scale = camera.across & mv.x.dual()                                       # [] Scalar+
     left, right, bottom, top = (mv.scalar(value, unit=dim.pixel) / scale for value in camera.extent)
     margin = 0.2 * length
     # The origin, of unit weight, and the ideal events along space and along time.
-    origin, across, time = mv.w.dual(), mv.x.dual(), -mv.t.dual()             # Event-, Event-, Event-
-    starts = stack((origin + across * (left + margin), origin + time * (bottom + margin)))   # [2] Event-
-    ends = stack((origin + across * (right - margin), origin + time * (top - margin)))       # [2] Event-
+    origin, across, time = mv.w.dual(), mv.x.dual(), -mv.t.dual()             # [] Event-, Event-, Event-
+    starts = stack((origin + across * (left + margin), origin + time * (bottom + margin)))   # [axes] Event-
+    ends = stack((origin + across * (right - margin), origin + time * (top - margin)))       # [axes] Event-
     return starts, ends
 
 
 def labelled_diagram(window: Window, camera: Camera, layers: list[np.ndarray], labels: list, mv: MultivectorFactory) -> np.ndarray:
     """Composites the spacetime geometry over white and draws text labels beside their events."""
-    starts, ends = axis_endpoints(window, camera, mv)
+    starts, ends = axis_endpoints(camera, mv)
     axes = polyline_strokes(stack((starts, ends), axis=1), 1, faint_colour, 1, solid_dash, camera)
     picture = drawing.composited([axes] + layers)
     seen = white_colour * (1 - picture[..., 3:]) + picture[..., :3] * picture[..., 3:]

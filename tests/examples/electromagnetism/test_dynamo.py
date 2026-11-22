@@ -5,10 +5,8 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.electromagnetism.dynamo import core, render, scenarios
-
-mv = core.mv
 
 
 def test_dynamo_steps_and_renders() -> None:
@@ -16,16 +14,18 @@ def test_dynamo_steps_and_renders() -> None:
     topology, vertices = scenarios.ball_complex(n_levels=1, n_shells=3)
     centres = topology.incidence[3, 0].mean(axis=0) * vertices                  # Point-[T]
     volumes, whitney, curl = core.whitney_operators(topology, vertices)
+    assert volumes.gatype.unit == dim.length**3
     stiffness = core.magnetic_stiffness(volumes, curl)                          # (Antiscalar- <- Scalar+)[E <- E]
     fluid_topology, fluid_vertices, embedding = scenarios.outer_core(topology, vertices)
     decay_rates, mode_velocities, mode_vorticities = core.flow_modes(
         fluid_topology, fluid_vertices, embedding, n_scalar_modes, n_modes
     )
+    assert decay_rates.gatype.unit == dim.length**-2
     target_momentum = volumes * scenarios.helical_flow(topology, vertices).dual()  # Plane+[T]
     target_amplitudes = (target_momentum & mode_velocities).sites.sum()         # [n_modes] Scalar+
     radii = centres.antinorm()                                                  # Scalar+[T]
-    conductivity = mv.scalar(
-        np.where(radii < 1, scenarios.reynolds, scenarios.reynolds * scenarios.mantle_conductance)[:, None]
+    conductivity = (
+        np.where(radii < scenarios.core_radius, 1.0, scenarios.mantle_conductance) * scenarios.core_conductivity
     ).field()                                                                   # Scalar+[T]
     initial_potential = scenarios.seed_potential(topology, vertices, scenarios.seed_field)  # Scalar+[E]
     states = list(
@@ -38,6 +38,8 @@ def test_dynamo_steps_and_renders() -> None:
     amplitudes, potentials = map(stack, zip(*states))                           # [n_steps + 1, n_modes] Scalar+, [n_steps + 1] Scalar+[E]
     kinetic_energy = (amplitudes * amplitudes).sum(axis=-1) / 2                 # [n_steps + 1] Scalar+
     magnetic_energy = (potentials & stiffness(potentials)).sites.sum() / 2      # [n_steps + 1] Scalar+
+    assert kinetic_energy.gatype.unit == dim.length**5 / dim.time**2
+    assert magnetic_energy.gatype.unit == kinetic_energy.gatype.unit
 
     final_velocity = (amplitudes[-1] * mode_velocities).sum(axis=0)             # Point-[T]
     volume_energy = (volumes * (final_velocity.dual() & final_velocity)).sites.sum() / 2  # Scalar+

@@ -13,7 +13,7 @@ import numpy as np
 from matplotlib import cm
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.fluids.jeffery import core
 from examples.util import charts
 from numga.topology import Topology
@@ -109,10 +109,11 @@ def animate_tumbling(stretches: core.Stretch, heights: core.Point, velocities: c
     panel_motors = solids.translator(panel_offsets)                                     # [n_bodies] Motor+
     panel_bodies = solids.placed(octant_solids(stretches, orientations), panel_motors[:, None, None])
     colours = np.tile(octant_colours, (n_bodies, 1))
-    # Ambient shear velocity arrows centred at each sampled height behind every body.
+    # Ambient shear velocity arrows centred at each sampled height behind every body, scaled by one unit time.
+    arrow_span = velocities * core.mv.scalar(1.0, unit=dim.time)
     arrow_starts, arrow_ends = (
         panel_motors[:, None] >> (solids.origin + (scene_turn >> solids.context.include_from_algebra(offsets)))
-        for offsets in (heights - velocities / 2, heights + velocities / 2)
+        for offsets in (heights - arrow_span / 2, heights + arrow_span / 2)
     )                                                                                   # [n_bodies, ...] Point-, Point-
     n_arrows = int(np.prod(arrow_starts.shape))
     flow = simplices.tubes(stack((arrow_starts, arrow_ends), axis=-1).reshape(-1),

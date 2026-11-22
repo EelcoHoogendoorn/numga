@@ -26,8 +26,8 @@ Forque = ga.gatype.antibivector()                                            # A
 Motor = ga.gatype.rotor()                                                    # Rotor+
 Quadric = ga.gatype((Plane, Point))                                          # Plane+ <- Point-
 Inertia = ga.gatype((Forque, Rate))                                          # Forque- <- Rate+
-WorldMotor = Motor.derive.projective(dim.length)                             # Rotor+, 1 | length
-WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)     # Bivector+, 1/time | length/time
+WorldMotor = Motor.derive.projective(dim.length)                             # Rotor+
+WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)     # Bivector+
 origin = mv.point([0.0, 0.0, 0.0], unit=dim.length)                          # [] Point-
 up = mv.z.dual()                                                             # [] Point-
 axes = stack((mv.x, mv.y, mv.z))                                             # [3] Plane+

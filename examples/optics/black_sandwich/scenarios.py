@@ -8,7 +8,7 @@ import numpy as np
 
 from numga import stack
 from examples.optics.black_sandwich.core import (
-    Direction, Field, OpticalMap, field_along, mv, polarizer, stack_stage_fields, time,
+    Direction, Field, OpticalMap, field_along, field_dim, mv, polarizer, stack_stage_fields, time,
 )
 
 # Frame duration in milliseconds, swing frame count, and gallery rendering DPI.
@@ -16,9 +16,10 @@ frame_duration_ms = 40
 n_frames = 108
 gallery_dpi = 720 / 9.2
 
-# Crossed entrance (`x`) and exit (`y`) polarizer axes.
+# Crossed entrance (`x`) and exit (`y`) polarizer axes, and incident electric-field amplitude.
 input_axis = mv.x.dual()                                                       # [] Direction-
 output_axis = mv.y.dual()                                                      # [] Direction-
+field_amplitude = mv.scalar(1.0, unit=field_dim)                               # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -29,7 +30,7 @@ def plate_swing_states(n_half_frames: int) -> Iterator[tuple[Field, Direction, O
     plate_angles = (1 - np.cos(cycle)) * np.pi / 4
     entrance = polarizer(input_axis, input_axis)                               # [] Field+ <- Field+
     exit_polarizer = polarizer(output_axis, output_axis)                       # [] Field+ <- Field+
-    incident_field = field_along(input_axis)                                   # [] Field+
+    incident_field = field_amplitude * field_along(input_axis)                 # [] Field+
 
     for plate_angle in plate_angles:
         plate_rotor = (mv.xy * (-plate_angle / 2)).exp()                       # [] Rotor+
@@ -46,7 +47,7 @@ def main() -> None:
     from examples.util.animation import save_animation
     from examples.optics.black_sandwich import render
 
-    recorded: list[tuple[Field, Direction, OpticalMap]] = []
+    recorded = []
 
     def recording() -> Iterator[tuple[Field, Direction, OpticalMap]]:
         for state in plate_swing_states(n_frames // 2 + 1):
@@ -62,9 +63,9 @@ def main() -> None:
     sandwiches = stack([state[2] for state in recorded])                       # [n_half_frames] Field+ <- Field+
     basis_fields = stack((mv.xy, mv.xz, mv.yz, mv.xt, mv.yt, mv.zt))           # [6] Field+
     transmitted = fields[:, 3] & (output_axis & time)                          # [n_half_frames] Scalar+
-    assert ((transmitted.max() - 1).abs() < 1e-12).all()
+    assert ((transmitted.max() - field_amplitude).abs() < 1e-12 * field_amplitude).all()
     assert ((sandwiches(sandwiches)(basis_fields[:, None])[..., None] & basis_fields.dual()).abs() < 1e-12).all()
-    assert ((fields[:, 4:, None] & basis_fields.dual()).abs() < 1e-12).all()
+    assert ((fields[:, 4:, None] & basis_fields.dual()).abs() < 1e-12 * field_amplitude).all()
 
 
 def pinned() -> None:

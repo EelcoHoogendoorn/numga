@@ -10,13 +10,13 @@ from examples.mechanics.hollow_top import core
 
 # Outer shell at the origin, offset tilted cavity breaking through its top, stem, and spherical tip.
 metre = core.mv.scalar(1.0, unit=dim.length)                                 # [] Scalar+
-shell_semiaxes = metre * np.array([1.05, 0.95, 1.01])                        # [3] Scalar+
+shell_semiaxes = metre * np.array([1.05, 0.95, 1.01])                        # [axes] Scalar+
 cavity_centre = core.mv.point([-0.05, -0.04, 0.47], unit=dim.length)         # [] Point-
-cavity_semiaxes = metre * np.array([0.72, 0.65, 0.59])                       # [3] Scalar+
+cavity_semiaxes = metre * np.array([0.72, 0.65, 0.59])                       # [axes] Scalar+
 cavity_angle = 0.16
 cavity_tilt = 0.07
 stem_centre = core.mv.point([0, 0, 0.21], unit=dim.length)                   # [] Point-
-stem_semiaxes = metre * np.array([0.18, 0.18, 1.02])                         # [3] Scalar+
+stem_semiaxes = metre * np.array([0.18, 0.18, 1.02])                         # [axes] Scalar+
 tip_centre = core.mv.point([0, 0, 1.23], unit=dim.length)                    # [] Point-
 tip_radius = 0.20 * metre                                                    # [] Scalar+
 density = core.mv.scalar(1.0, unit=dim.mass / dim.length**3)                 # [] Scalar+
@@ -24,27 +24,30 @@ sample_spacing = 0.025
 sample_lower = np.array([-1.125, -1.125, -1.125])
 sample_upper = np.array([1.125, 1.125, 1.525])
 
-cavity_turn = (core.mv.yz * (-cavity_tilt / 2)).exp() * (core.mv.xy * (-cavity_angle / 2)).exp()  # [] Motor+
-cavity_axes = cavity_turn >> core.axes                                       # [3] Plane+
+cavity_yaw = (core.mv.xy * (-cavity_angle / 2)).exp()                        # [] Motor+
+cavity_pitch = (core.mv.yz * (-cavity_tilt / 2)).exp()                       # [] Motor+
+cavity_turn = cavity_pitch * cavity_yaw                                      # [] Motor+
+cavity_axes = cavity_turn >> core.axes                                       # [axes] Plane+
 shell = core.ellipsoid(core.origin, core.axes, shell_semiaxes)               # [] Plane+ <- Point-
 cavity = core.ellipsoid(cavity_centre, cavity_axes, cavity_semiaxes)         # [] Plane+ <- Point-
 stem = core.ellipsoid(stem_centre, core.axes, stem_semiaxes)                 # [] Plane+ <- Point-
 tip = core.ellipsoid(tip_centre, core.axes, tip_radius * np.ones(3))         # [] Plane+ <- Point-
-parts = stack((shell, cavity, stem, tip))                                    # [4] Plane+ <- Point-
-contacts = stack((shell, tip))                                               # [2] Plane+ <- Point-
+parts = stack((shell, cavity, stem, tip))                                    # [parts] Plane+ <- Point-
+contacts = stack((shell, tip))                                               # [contacts] Plane+ <- Point-
 
 spin_speed = core.mv.scalar(13.0, unit=1 / dim.time)                         # [] Scalar+
-spins = spin_speed * np.array([-1, 1])                                       # [2] Scalar+
+spins = spin_speed * np.array([-1, 1])                                       # [launches] Scalar+
 lean = 0.1
 gravity = core.mv.scalar(1.0, unit=dim.length / dim.time**2)                 # [] Scalar+
 dynamic_friction = 0.35
 static_friction = 1.2 * dynamic_friction
+# Substep, 0.16 s per recorded state over an 80 s run, and the 12 s flip window starting at 53 s.
 step = core.mv.scalar(0.004, unit=dim.time)                                  # [] Scalar+
 n_steps_per_frame = 40
-frame_interval = step * n_steps_per_frame                                    # [] Scalar+ (0.16 s)
-n_states = 501                                                               # 80.0 s run
-first_frame = 331                                                            # 53.0 s flip window start
-n_frames = 75                                                                # 12.0 s flip window
+frame_interval = step * n_steps_per_frame                                    # [] Scalar+
+n_states = 501
+first_frame = 331
+n_frames = 75
 frame_duration_ms = 40
 
 

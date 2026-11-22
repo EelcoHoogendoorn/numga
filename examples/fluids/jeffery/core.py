@@ -18,7 +18,8 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                # Scalar+
 # Offsets and velocities are antivectors with intrinsic orientation.
 Point = ga.gatype.antivector()                             # Antivector-
 Rate = ga.gatype.bivector()                                # Bivector+
@@ -33,11 +34,11 @@ Shape = ga.gatype((Point, Plane))                          # Point- <- Plane+
 Gradient = ga.gatype((Point, Point))                       # Point- <- Point-
 
 # Coordinate planes across the flow, across the gradient, and parallel to the shear plane.
-axes = mv.basis()                                          # [3] Plane+
+axes = mv.basis()                                          # [axes] Plane+
 
 
 # --- math -----------------------------------------------------------------------------
-def body_stretches(semi_axes: np.ndarray) -> Stretch:
+def body_stretches(semi_axes: Scalar) -> Stretch:
     """Linear stretches carrying the unit sphere onto ellipsoids with the given principal semi-axes."""
     # Scale each offset along each coordinate axis by its height above that axis's plane.
     return (axes.dual() * semi_axes * (axes & Point)).sum(axis=-1)   # [...] Point- <- Point-
@@ -67,13 +68,15 @@ def body_shapes(stretches: Stretch, rotors: Rotor) -> Shape:
     return turned_stretch(unit_sphere(turned_stretch.adjugate()))   # [...] Point- <- Plane+
 
 
-def midpoint_step(rotors: Rotor, stretches: Stretch, gradient: Gradient, dt: float) -> Rotor:
+def midpoint_step(rotors: Rotor, stretches: Stretch, gradient: Gradient, dt: Scalar) -> Rotor:
     """Orientation rotors advanced across a timestep `dt` by the midpoint Jeffery spin."""
-    halfway_rotors = (jeffery_spin(body_shapes(stretches, rotors), gradient) * (-dt / 4)).exp() * rotors   # [...] Rotor+
-    return (jeffery_spin(body_shapes(stretches, halfway_rotors), gradient) * (-dt / 2)).exp() * rotors     # [...] Rotor+
+    half_turn = (jeffery_spin(body_shapes(stretches, rotors), gradient) * (-dt / 4)).exp()   # [...] Rotor+
+    halfway_rotors = half_turn * rotors                                                       # [...] Rotor+
+    full_turn = (jeffery_spin(body_shapes(stretches, halfway_rotors), gradient) * (-dt / 2)).exp()   # [...] Rotor+
+    return full_turn * rotors
 
 
-def rotor_trajectory(rotors: Rotor, stretches: Stretch, gradient: Gradient, dt: float, n_steps: int) -> Iterator[Rotor]:
+def rotor_trajectory(rotors: Rotor, stretches: Stretch, gradient: Gradient, dt: Scalar, n_steps: int) -> Iterator[Rotor]:
     """Yield the initial orientation rotors followed by `n_steps` midpoint-integrated steps."""
     yield rotors
     for _ in range(n_steps):

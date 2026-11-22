@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import Extensor, concatenate, stack
+from numga import Extensor, concatenate, dim, stack
 from examples.util.animation import capture
 from numga.topology import Topology
 from numga.render import drawing, simplices
@@ -16,6 +16,7 @@ from examples.util.panels import offset_panel, overlay
 from examples.optics.black_sandwich import core
 
 mv = core.mv
+pixel = mv.scalar(1.0, unit=dim.pixel)
 background_colour = "#fbfaf7"
 beam_colour, outline_colour, polarizer_colour, plate_colour, faint_colour = (
     to_rgb(colour) for colour in ("#2b8cbe", "#8a949c", "#35434d", "#db663d", "#d9dcda"))
@@ -59,27 +60,30 @@ class Diagram:
         self.field_camera = offset_panel(ax, *self.swept_planes)
         polarizer_axes = stack((input_axis, output_axis, input_axis, output_axis))  # [4] Direction-
         polarizers = glyph_strokes(self.components[[0, 2, 3, 5]], polarizer_axes * (0.8 * component_radius))
-        radius, field_ring = component_radius / self.camera.pixel, field_radius / self.camera.pixel
+        pixels_per_unit = self.camera.across.norm()
+        radius, field_ring = component_radius * pixels_per_unit, field_radius * pixels_per_unit
         self.under = [simplices.strokes(self.boundaries, Topology.chains([len(self.boundaries)]), faint_colour,
                                         axis_width * self.points, self.camera, cap=simplices.Cap.BUTT)]
         self.over = [
             simplices.markers(self.components, outline_colour, radius, self.camera),
-            simplices.markers(self.components, to_rgb(background_colour), radius - outline_width * self.points,
+            simplices.markers(self.components, to_rgb(background_colour), radius - outline_width * self.points * pixel,
                               self.camera),
             simplices.strokes(*polarizers, polarizer_colour, glyph_width * self.points, self.camera),
             simplices.markers(self.field_places, faint_colour, field_ring, self.field_camera),
-            simplices.markers(self.field_places, to_rgb(background_colour), field_ring - circle_width * self.points,
-                              self.field_camera)]
+            simplices.markers(self.field_places, to_rgb(background_colour),
+                              field_ring - circle_width * self.points * pixel, self.field_camera)]
         self.image = overlay(ax, self.under + self.over)
 
     def picture(self, stage_fields: core.Field, plate_axis: core.Direction) -> np.ndarray:
         """Composited RGBA layer for the `[7] Field+` `stage_fields` and fast `plate_axis`."""
         readings = stage_fields[..., None] & self.swept_planes                 # [7, 2] Scalar+
-        strengths = np.clip((readings * readings).sum(axis=-1).to_array(), 0, 1)
+        amplitude = (readings[0] * readings[0]).sum().square_root()            # [] Scalar+
+        relative = readings / amplitude                                        # [7, 2] Scalar+
+        strengths = np.clip((relative * relative).sum(axis=-1).to_array(), 0, 1)
         beam = [simplices.strokes(self.boundaries[stage:stage + 2], Topology.chains([2]), beam_colour,
                                   beam_width * self.points, self.camera, cap=simplices.Cap.BUTT, opacity=strength)
                 for stage, strength in enumerate(strengths)]
-        field_glyphs = glyph_strokes(self.field_places, stage_fields * 0.34)
+        field_glyphs = glyph_strokes(self.field_places, (stage_fields / amplitude) * 0.34)
         plates = glyph_strokes(self.components[[1, 4]], stack((plate_axis, plate_axis)) * (0.8 * component_radius))
         return drawing.composited(self.under + beam + self.over + [
             simplices.strokes(*plates, plate_colour, glyph_width * self.points, self.camera),

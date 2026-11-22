@@ -21,7 +21,7 @@ frame_duration_ms = 40
 def paris_day(n_frames: int) -> tuple[core.Point, core.Point, core.Point, Iterator[tuple[core.Rotor, core.Point]]]:
     """Pairs the local `(vertical, north, east)` (`[] Point-`) at the Panthéon in Paris with the `n_frames + 1` daily state stream."""
     vertical, north, east = core.compass(np.asarray(latitudes[paris]))        # [] Point-, Point-, Point-
-    return vertical, north, east, core.day_states(float(latitudes[paris]), n_frames)
+    return vertical, north, east, core.day_states(float(latitudes[paris]), core.sidereal_day, n_frames)
 
 
 def main() -> None:
@@ -41,14 +41,15 @@ def main() -> None:
     # checks
     _, north, east = core.compass(latitudes)                                  # [n_latitudes] Point-, Point-, Point-
     floor = east.commutator(north)                                            # [n_latitudes] Bivector+
-    expected = (floor * (-np.pi * np.sin(latitudes))).exp() >> north          # [n_latitudes] Point-
-    full_day = np.full(n_latitudes, 2 * np.pi)                                # [n_latitudes]
+    expected_turn = (floor * (-np.pi * np.sin(latitudes))).exp()              # [n_latitudes] Rotor+
+    expected = expected_turn >> north                                         # [n_latitudes] Point-
+    full_day = core.sidereal_day * np.ones(n_latitudes)                       # [n_latitudes] Scalar+
     day_ends = core.swing_direction(latitudes, full_day)                      # [n_latitudes] Point-
     assert ((day_ends - expected).antinorm() < 1e-10).all()
     transported = core.parallel_holonomy(latitudes, n_steps) >> north         # [n_latitudes] Point-
     assert ((transported - expected).antinorm() < 1e-4).all()
-    final_earth, final_swing = recorded[-1]                                   # [] Rotor+, [] Point-
-    assert (final_earth >> north_paris - north_paris).antinorm() < 1e-10
+    final_earth, final_swing = recorded[-1]                                   # [] Rotor+, Point-
+    assert ((final_earth >> north_paris) - north_paris).antinorm() < 1e-10
     assert (final_swing - expected[paris]).antinorm() < 1e-10
 
 

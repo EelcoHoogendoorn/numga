@@ -5,7 +5,7 @@ A dual ellipsoid maps planes to points: a plane is tangent where `plane & dual(p
 
 from __future__ import annotations
 
-from numga import NumpyContext, dim
+from numga import NumpyContext
 from numga.algebras import PGA2D
 
 ga = PGA2D

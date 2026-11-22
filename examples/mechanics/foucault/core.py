@@ -21,21 +21,20 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
-Scalar = ga.gatype.scalar()
-Plane = ga.gatype.vector()
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                                   # Scalar+
 # Spatial directions carry intrinsic antivector orientation.
-Point = ga.gatype.antivector()
-Bivector = ga.gatype.bivector()
-Rotor = ga.gatype.rotor()
+Point = ga.gatype.antivector()                                                # Antivector-
+Bivector = ga.gatype.bivector()                                               # Bivector+
+Rotor = ga.gatype.rotor()                                                     # Rotor+
 
-# Coordinate planes: x and y meet along the rotation axis, x passes through the prime meridian, and z is the equator.
-x, y, z = mv.basis()                                                          # [] Plane+, Plane+, Plane+
-# Equatorial plane in which the earth turns.
+# Equatorial plane and angular speed of one sidereal rotation.
 equator = mv.xy                                                               # [] Bivector+
+sidereal_day = mv.scalar(1.0, unit=dim.time)                                  # [] Scalar+
+earth_rate = 2 * np.pi / sidereal_day                                         # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -44,9 +43,9 @@ def compass(latitudes: np.ndarray) -> tuple[Point, Point, Point]:
     # Tilt the prime-meridian plane normal toward the north pole by the latitude, and a quarter turn further for north.
     up_turn = (mv.xz * (-latitudes / 2)).exp()                                # [...] Rotor+
     north_turn = (mv.xz * (-(latitudes + np.pi / 2) / 2)).exp()               # [...] Rotor+
-    vertical = up_turn >> x.dual()                                            # [...] Point-
-    north = north_turn >> x.dual()                                            # [...] Point-
-    return vertical, north, y.dual() * np.ones_like(latitudes)                # [...] Point-, Point-, Point-
+    vertical = up_turn >> mv.x.dual()                                         # [...] Point-
+    north = north_turn >> mv.x.dual()                                         # [...] Point-
+    return vertical, north, mv.y.dual() * np.ones_like(latitudes)             # [...] Point-, Point-, Point-
 
 
 def floor_share(floors: Bivector) -> Scalar:
@@ -54,12 +53,12 @@ def floor_share(floors: Bivector) -> Scalar:
     return (equator | floors) / floors.squared()                              # [...] Scalar+
 
 
-def swing_direction(latitudes: np.ndarray, earth_turns: np.ndarray) -> Point:
-    """Starting along north, each pendulum swing (`[...] Point-`) turns backward within its floor by `floor_share` of `earth_turns`."""
+def swing_direction(latitudes: np.ndarray, elapsed: Scalar) -> Point:
+    """Starting along north, each pendulum swing (`[...] Point-`) turns backward within its floor over `elapsed`."""
     _, north, east = compass(latitudes)                                       # [...] Point-, Point-, Point-
     # Orthogonal directions anticommute, so their commutator spans the oriented horizontal floor plane.
     floor = east.commutator(north)                                            # [...] Bivector+
-    swing_turn = (floor * floor_share(floor) * (earth_turns / 2)).exp()       # [...] Rotor+
+    swing_turn = (floor * (floor_share(floor) * earth_rate * elapsed / 2)).exp()  # [...] Rotor+
     return swing_turn >> north                                                # [...] Point-
 
 
@@ -67,9 +66,9 @@ def parallel_holonomy(latitudes: np.ndarray, n_steps: int) -> Rotor:
     """Minimal rotors between `n_steps` successive verticals around each latitude circle compose into the parallel-transport holonomy (`[...] Rotor+`)."""
     vertical, _, _ = compass(latitudes)                                       # [...] Point-, Point-, Point-
     # Carry the site's vertical through one full rotation of the earth in n_steps equal increments.
-    day = (equator * (-np.pi * np.arange(n_steps + 1)[:, None] / n_steps)).exp()  # [n_steps + 1, ...] Rotor+
-    sites = day >> vertical                                                   # [n_steps + 1, ...] Point-
-    steps = (1 + sites[1:] * ~sites[:-1]).normalized()                        # [n_steps, ...] Rotor+
+    day = (equator * (-np.pi * np.arange(n_steps + 1)[:, None] / n_steps)).exp()  # [steps, ...] Rotor+
+    sites = day >> vertical                                                   # [steps, ...] Point-
+    steps = (1 + sites[1:] * ~sites[:-1]).normalized()                        # [intervals, ...] Rotor+
     return steps.cumprod(axis=0)[-1]                                          # [...] Rotor+
 
 
@@ -78,13 +77,13 @@ def turn_angle(rotors: Rotor, floors: Bivector) -> Scalar:
     return 2 * (rotors.log() | floors)                                        # [...] Scalar+
 
 
-def day_states(latitude: float, n_frames: int) -> Iterator[tuple[Rotor, Point]]:
-    """Yields `(earth, swing)` (`[] Rotor+`, `[] Point-`) across `n_frames` equal intervals of one sidereal day at `latitude`."""
+def day_states(latitude: float, duration: Scalar, n_frames: int) -> Iterator[tuple[Rotor, Point]]:
+    """Yields `(earth, swing)` (`[] Rotor+`, `[] Point-`) across `n_frames` equal intervals of `duration` at `latitude`."""
     _, north, east = compass(np.asarray(latitude))                            # [] Point-, Point-, Point-
     floor = east.commutator(north)                                            # [] Bivector+
     share = floor_share(floor)                                                # [] Scalar+
     for index in range(n_frames + 1):
-        angle = 2 * np.pi * index / n_frames
+        angle = earth_rate * duration * (index / n_frames)                    # [] Scalar+
         earth = (equator * (-angle / 2)).exp()                                # [] Rotor+
-        swing_turn = (floor * share * (angle / 2)).exp()                      # [] Rotor+
+        swing_turn = (floor * (share * angle / 2)).exp()                      # [] Rotor+
         yield earth, swing_turn >> north

@@ -80,7 +80,7 @@ def point_markers(points: Point, colour: str, radius: float, camera: Camera) -> 
 def collision_animation(
     first_ellipsoid: Quadric,
     first_tangent: Plane,
-    shares: Scalar,
+    shares: np.ndarray,
     states: Iterable[tuple[Quadric, Plane, Plane, Polarity, Scalar, Scalar, Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields frames showing the sliding ellipsoid, both outward tangents, their midplane, the peak blend conic, and the determinant curve."""
@@ -108,7 +108,7 @@ def collision_animation(
         ax_pair.set(xlim=xlim, ylim=ylim, aspect="equal")
         ax_pair.set_axis_off()
 
-        curve, = ax_det.plot(shares.to_array(), determinants)
+        curve, = ax_det.plot(shares, determinants)
         peak_marker = ax_det.scatter([], [], zorder=6)
         ax_det.axhline(0.0, color="black", linestyle="--", linewidth=charts.FRAME_WIDTH, alpha=0.8)
         ax_det.set(xlim=(0.0, 1.0), ylim=(det_mid - half_height, det_mid + half_height), xticks=[], yticks=[])

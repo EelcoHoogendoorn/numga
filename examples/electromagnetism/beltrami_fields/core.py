@@ -14,7 +14,7 @@ from numga.algebras import STA as ga
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 Plane = ga.gatype.vector()                                  # Vector+
@@ -34,16 +34,16 @@ time = -mv.t.dual()                                         # [] Point-
 
 def simplex_volumes(topology: Topology, vertices: Point) -> Volume:
     """The three edges from each tetrahedron's first corner span six times its signed volume (`Volume-[T]`)."""
-    edges = topology.oriented[3, 1] * (topology.d[0] * vertices)                # [6] Point-[T]
+    edges = topology.oriented[3, 1] * (topology.d[0] * vertices)                # [local_edges] Point-[T]
     return (edges[0] & edges[1] & edges[2]) / 6                                 # Volume-[T]
 
 
 def simplex_gradients(topology: Topology, vertices: Point, volumes: Volume) -> SpatialPlane:
-    """Sweeping each outward face patch along `time` gives the four corner simplex gradients (`[4] Plane+[T]`)."""
-    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                # [3] Point-[F]
-    face_patches = topology.boundary[3, 2] * ((sides[0] & sides[1]) / 2)        # [4] Patch-[T]
+    """Sweeping each outward face patch along `time` gives the four corner simplex gradients (`[corners] Plane+[T]`)."""
+    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                # [sides] Point-[F]
+    face_patches = topology.boundary[3, 2] * ((sides[0] & sides[1]) / 2)        # [corners] Patch-[T]
     prisms = volumes & time                                                     # Antiscalar-[T]
-    return (face_patches & time) / (3 * prisms)                                 # [4] Plane+[T]
+    return (face_patches & time) / (3 * prisms)                                 # [corners] Plane+[T]
 
 
 def whitney_1form(topology: Topology, gradients: SpatialPlane) -> OneForm:
@@ -51,7 +51,7 @@ def whitney_1form(topology: Topology, gradients: SpatialPlane) -> OneForm:
     # At each tetrahedron centroid the four corner weights equal 1/4, reducing the edge 1-form
     # to one quarter of the difference of its endpoints' simplex gradients.
     tails, heads = topology.corners[3, 1]
-    centroid_1forms = (gradients[heads] - gradients[tails]) / 4                 # [6] Plane+[T]
+    centroid_1forms = (gradients[heads] - gradients[tails]) / 4                 # [local_edges] Plane+[T]
     return (spdiag(centroid_1forms * Scalar) * topology.oriented[3, 1]).sum(axis=0)  # (Plane+ <- Scalar+)[T <- E]
 
 
@@ -60,7 +60,7 @@ def whitney_curl(topology: Topology, gradients: SpatialPlane) -> Curl:
     # Each edge's Whitney curl is twice the wedge of its endpoints' simplex gradients, assembled
     # with the relative edge orientations `topology.oriented[3, 1]`.
     tails, heads = topology.corners[3, 1]
-    curls = 2 * (gradients[tails] ^ gradients[heads])                           # [6] Field+[T]
+    curls = 2 * (gradients[tails] ^ gradients[heads])                           # [local_edges] Field+[T]
     return (spdiag(curls * Scalar) * topology.oriented[3, 1]).sum(axis=0)       # (Field+ <- Scalar+)[T <- E]
 
 
@@ -82,13 +82,14 @@ def relaxation_states(
     eigenvalues: Scalar,
     modes: Scalar,
     curl: Curl,
-    times: np.ndarray,
+    diffusivity: Scalar,
+    times: Scalar,
 ) -> Iterator[tuple[Scalar, Field]]:
     """Yields modal amplitudes and reconstructed magnetic fields (`[...] Scalar+`, `Field+[T]`) under helicity-preserving decay."""
     initial_helicity = (initial_amplitudes.squared() / eigenvalues).sum(axis=0)  # [] Scalar+
     for decay_time in times:
         # Finer modes decay faster; the shared scale fixes the linkage of the whole field.
-        raw_amplitudes = initial_amplitudes * (-eigenvalues.squared() * decay_time).exp()  # [...] Scalar+
+        raw_amplitudes = initial_amplitudes * (-diffusivity * eigenvalues.squared() * decay_time).exp()  # [...] Scalar+
         raw_helicity = (raw_amplitudes.squared() / eigenvalues).sum(axis=0)                # [] Scalar+
         amplitudes = raw_amplitudes * (initial_helicity / raw_helicity).square_root()      # [...] Scalar+
         cochain = (amplitudes * modes).sum(axis=0)                                         # Scalar+[E]

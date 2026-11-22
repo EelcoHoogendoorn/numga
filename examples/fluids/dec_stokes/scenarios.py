@@ -4,23 +4,24 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext, concatenate, stack
-from numga.algebras import VGA2D as ga
-from examples.fluids.dec_stokes import render
+from numga import concatenate, dim, stack
+from examples.fluids.dec_stokes import core, render
 from examples.fluids.dec_stokes.core import Operators, stokes_flow
 from examples.util import shapes
 from examples.util.animation import save_figure
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
-Scalar = ga.gatype.scalar()                                                  # Scalar+
-Point = ga.gatype.antivector()                                               # Antivector-
+mv = core.mv
+Scalar = core.Scalar                                                         # Scalar+
+Point = core.Point                                                           # Antivector-
 
-length, height = 6.0, 2.0
-obstacle_centre = (2.5, 0.2)
-obstacle_radius = 0.45
+length = mv.scalar(6.0, unit=dim.length)                                     # [] Scalar+
+height = mv.scalar(2.0, unit=dim.length)                                     # [] Scalar+
+obstacle_centre = (mv.x.dual() * 2.5 + mv.y.dual() * 0.2) * mv.scalar(1.0, unit=dim.length)  # [] Point-
+obstacle_radius = mv.scalar(0.45, unit=dim.length)                           # [] Scalar+
 n_divisions = 18
-viscosity, mean_speed = 1.0, 1.0
+viscosity = mv.scalar(1.0, unit=dim.mass / (dim.length * dim.time))          # [] Scalar+
+mean_speed = mv.scalar(1.0, unit=dim.length / dim.time)                      # [] Scalar+
 triangulation_seed = 8294
 
 
@@ -28,9 +29,9 @@ triangulation_seed = 8294
 def channel_vertices(n_divisions: int) -> tuple[Point, Point, np.ndarray, np.ndarray]:
     """The rectangular boundary and a slightly perturbed triangular lattice inside it."""
     spacing = height / n_divisions
-    n_length = int(np.ceil(length / spacing))
-    abscissae = np.linspace(0, length, n_length + 1)
-    ordinates = np.linspace(-height / 2, height / 2, n_divisions + 1)
+    n_length = int(np.ceil((length / spacing).to_array()))
+    abscissae = np.linspace(0, 1, n_length + 1) * length
+    ordinates = np.linspace(-0.5, 0.5, n_divisions + 1) * height
     horizontal, vertical = mv.x.dual(), mv.y.dual()
     boundary = concatenate((horizontal * abscissae - vertical * height / 2,
                             horizontal * abscissae + vertical * height / 2,
@@ -44,15 +45,17 @@ def channel_vertices(n_divisions: int) -> tuple[Point, Point, np.ndarray, np.nda
 
     # A gap beside the straight walls keeps each boundary edge's circumcentric dual inside.
     wall_spacing, jitter = 0.85, 0.08
-    rows = np.arange(wall_spacing * spacing, height - 0.7 * spacing, np.sqrt(3) * spacing / 2)
-    columns = np.arange(wall_spacing * spacing, length - 0.7 * spacing, spacing)
-    abscissae, ordinates = np.meshgrid(columns, rows)
-    abscissae += (np.arange(len(rows)) % 2)[:, None] * spacing / 2
+    length_in_spacings = float((length / spacing).to_array())
+    rows = np.arange(wall_spacing, n_divisions - 0.7, np.sqrt(3) / 2)
+    columns = np.arange(wall_spacing, length_in_spacings - 0.7, 1.0)
+    column_grid, row_grid = np.meshgrid(columns, rows)
+    column_grid += (np.arange(len(rows)) % 2)[:, None] / 2
     generator = np.random.default_rng(triangulation_seed)
-    abscissae += generator.uniform(-jitter, jitter, abscissae.shape) * spacing
-    ordinates += generator.uniform(-jitter, jitter, ordinates.shape) * spacing
-    inside_mask = abscissae < length - 0.7 * spacing
-    interior = horizontal * abscissae[inside_mask] + vertical * (ordinates[inside_mask] - height / 2)
+    column_grid += generator.uniform(-jitter, jitter, column_grid.shape)
+    row_grid += generator.uniform(-jitter, jitter, row_grid.shape)
+    inside_mask = column_grid < length_in_spacings - 0.7
+    interior = (horizontal * (column_grid[inside_mask] * spacing)
+                + vertical * (row_grid[inside_mask] * spacing - height / 2))
     return boundary, interior, inlet, outlet
 
 
@@ -76,15 +79,16 @@ def channel(n_divisions: int) -> tuple[Topology, Point, np.ndarray, np.ndarray, 
     """The Delaunay triangulation of the channel around the circular obstacle, with its boundary edges."""
     boundary, interior, inlet, outlet = channel_vertices(n_divisions)
     spacing = height / n_divisions
-    centre = mv.x.dual() * obstacle_centre[0] + mv.y.dual() * obstacle_centre[1]
-    n_obstacle = int(np.ceil(2 * np.pi * obstacle_radius / spacing))
+    n_obstacle = int(np.ceil((2 * np.pi * obstacle_radius / spacing).to_array()))
     angles = np.arange(n_obstacle) * (2 * np.pi / n_obstacle)
-    obstacle = centre + ((mv.xy * (-angles / 2)).exp() >> mv.x.dual()) * obstacle_radius
+    obstacle_rotors = (mv.xy * (-angles / 2)).exp()
+    obstacle = obstacle_centre + (obstacle_rotors >> mv.x.dual()) * obstacle_radius
     # The surrounding ring leaves each obstacle chord's diameter circle empty, so Delaunay
     # triangulation includes every obstacle segment. A varying radius avoids cocircular vertices.
     ring_radii = obstacle_radius + spacing * (0.85 + 0.06 * np.sin(3 * angles + 0.3))
-    ring = centre + ((mv.xy * (-(angles + np.pi / n_obstacle) / 2)).exp() >> mv.x.dual()) * ring_radii
-    interior = interior[(interior - centre).norm() > obstacle_radius + 1.55 * spacing]
+    ring_rotors = (mv.xy * (-(angles + np.pi / n_obstacle) / 2)).exp()
+    ring = obstacle_centre + (ring_rotors >> mv.x.dual()) * ring_radii
+    interior = interior[(interior - obstacle_centre).norm() > obstacle_radius + 1.55 * spacing]
     hole = np.arange(len(boundary), len(boundary) + n_obstacle)
     vertices = concatenate((boundary, obstacle, ring, interior)).field()
     return triangulation(vertices, hole, inlet, outlet)
@@ -101,7 +105,7 @@ def boundary_flux(topology: Topology, vertices: Point, inlet: np.ndarray, outlet
     """The parabolic flux through the inlet and outlet edges, zero on every other edge."""
     # The integral of the parabolic profile between each edge's ends gives the edge flux.
     ordinate = mv.y & vertices                                               # Scalar+[V]
-    streamfunction = 1.5 * mean_speed * (ordinate - 4 * ordinate.squared() * ordinate / (3 * height**2))  # Scalar+[V]
+    streamfunction = 1.5 * mean_speed * (ordinate - 4 * ordinate.squared() * ordinate / (3 * height.squared()))  # Scalar+[V]
     ends = topology.reading(np.concatenate((inlet, outlet)), 1)              # Scalar+[E_ends <- E]
     return ends.adjugate() * (ends * (topology.d[0] * streamfunction))       # Scalar+[E]
 
@@ -112,7 +116,7 @@ def main() -> None:
 
     # The inlet and outlet carry the same parabolic flow; the solid walls carry no normal flow.
     prescribed_flux = boundary_flux(topology, vertices, inlet, outlet)       # Scalar+[E]
-    boundary_circulation = operators.dual_patches * 0                        # Patch-[V]
+    boundary_circulation = operators.dual_patches * mv.scalar(0.0, unit=1 / dim.time)  # Patch-[V]
     flux, pressure, vorticity, velocity = stokes_flow(operators, viscosity, prescribed_flux,
                                                       topology.exterior[1], boundary_circulation)
     streamfunction = (topology.d[0] * Scalar).lstsq(flux)                    # Scalar+[V]
@@ -124,8 +128,9 @@ def main() -> None:
 
     # checks
     # Every triangle passes on what it receives, and no fluid crosses the walls.
-    assert (operators.d1(flux).abs() < 1e-9).all()
-    assert ((topology.reading(walls, 1) * flux).abs() < 1e-9).all()
+    flux_scale = mean_speed * height
+    assert (operators.d1(flux).abs() < 1e-9 * flux_scale).all()
+    assert ((topology.reading(walls, 1) * flux).abs() < 1e-9 * flux_scale).all()
     # Viscous dissipation, summed over the dual cells, is positive.
     assert (vorticity.norm_squared() * operators.dual_areas).sites.sum() > 0
 

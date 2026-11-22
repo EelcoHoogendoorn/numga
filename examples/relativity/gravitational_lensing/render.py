@@ -9,7 +9,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, PowerNorm, to_rgb
 from matplotlib.image import AxesImage
 
-from numga import stack
+from numga import dim, stack
 from numga.render import simplices
 from numga.topology import Topology
 from examples.relativity.gravitational_lensing import core
@@ -25,7 +25,7 @@ brightness_cmap = LinearSegmentedColormap.from_list(
     "starlight", ["#090d13", "#413043", "#966042", "#eab772", "#fff2ca"], N=256,
 )
 # Half-width of both angular panels in Einstein radii, panel side length, margin in inches, and still/animation DPIs.
-panel_half_width = 1.4
+panel_half_width = core.mv.scalar(1.4, unit=dim.angle)
 panel_inches = 4.3
 margin_inches = 0.1
 still_dpi = 60
@@ -38,7 +38,7 @@ side_ends = np.roll(side_starts, -1, axis=0)
 def panel_directions(ax: plt.Axes, mv) -> core.Point:
     """Places sky directions (`[n_panel_pixels, n_panel_pixels] Point-`) at the centres of the display pixels inside `ax`, top row first."""
     n_panel_pixels = min(room(ax))
-    angles = (np.arange(n_panel_pixels) + 0.5) * (2 * panel_half_width / n_panel_pixels) - panel_half_width
+    angles = ((np.arange(n_panel_pixels) + 0.5) * (2 / n_panel_pixels) - 1) * panel_half_width
     return (mv.x * angles[None, :] + mv.y * angles[::-1, None]).dual()         # [n_panel_pixels, n_panel_pixels] Point-
 
 
@@ -87,20 +87,20 @@ def lensing_layout(
     )
     shown_directions = panel_directions(sky_ax, directions.context.multivector)   # [..., ...] Point-
     norm = PowerNorm(gamma=0.65, vmin=0, vmax=1)
-    bounds = (-panel_half_width, panel_half_width, -panel_half_width, panel_half_width)
+    half = float(panel_half_width.to_array())
+    bounds = (-half, half, -half, half)
     images = []
     for ax, light in zip((source_ax, sky_ax), exposure):
         image = pinned(ax, light(shown_directions).to_array(), bounds)
         image.set(cmap=brightness_cmap, norm=norm)
         images.append(image)
-    for ax in (source_ax, sky_ax):
-        ax.set(xlim=(-panel_half_width, panel_half_width), ylim=(-panel_half_width, panel_half_width))
     # Map the critical curve's sky segments forward through the lens to draw the caustic on the source panel.
     segment_ends = stack(critical_curve(directions, area), axis=-1).reshape(-1)   # [...] Point-
     n_segments = segment_ends.shape[0] // 2
     chains = Topology.chains([2] * n_segments)
-    sky_camera = offset_panel(sky_ax, core.mv.x, core.mv.y)
-    source_camera = offset_panel(source_ax, core.mv.x, core.mv.y)
+    panel_limits = stack((-panel_half_width, panel_half_width))
+    sky_camera = offset_panel(sky_ax, core.mv.x, core.mv.y, xlim=panel_limits, ylim=panel_limits)
+    source_camera = offset_panel(source_ax, core.mv.x, core.mv.y, xlim=panel_limits, ylim=panel_limits)
     overlay(
         sky_ax,
         [

@@ -23,5 +23,9 @@ def coexact_helicity_eigh(stiffness: Form, helicity: Form) -> tuple[Scalar, Scal
     inverse_values, vectors = eigh(reduced_helicity)
     chiral = np.abs(inverse_values) > 1e-8 * float(np.abs(inverse_values).max())
     mode_table = np.swapaxes(orthonormal_basis @ vectors[:, chiral], 0, 1)
-    free_modes = mv.scalar(mode_table[..., None]).field()                       # [...] Scalar+[E_free]
-    return mv.scalar(inverse_values[chiral, None]), free_modes, n_null
+    # Eigenvectors are unit-energy-normed under `stiffness`, and inverse eigenvalues carry `helicity / stiffness`.
+    stiffness_unit = stiffness.cells.unit
+    mode_unit = stiffness_unit.root(2).inverse()
+    inverse_unit = helicity.cells.unit / stiffness_unit
+    free_modes = mv.scalar(mode_table[..., None], unit=mode_unit).field()        # [modes] Scalar+[E_free]
+    return mv.scalar(inverse_values[chiral, None], unit=inverse_unit), free_modes, n_null

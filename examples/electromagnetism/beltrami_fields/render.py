@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.render import meshes, simplices, solids
 from numga.topology import Topology
 from examples.electromagnetism.beltrami_fields import core
@@ -32,14 +32,15 @@ torus_elevation, torus_azimuth = np.radians(28), np.radians(36)
 top_elevation, top_azimuth = np.radians(82), np.radians(36)
 vertical_axis = core.mv.z.dual()                                                # [] Point-
 
-tube_major, tube_minor = 1.0, 0.33
-seed_shares = np.array([0.24, 0.52, 0.78])                                      # [3]
-seed_counts = np.array([3, 4, 5])                                               # [3]
+length_unit = core.mv.scalar(1.0, unit=dim.length)                              # [] Scalar+
+tube_major, tube_minor = 1.0 * length_unit, 0.33 * length_unit                  # [] Scalar+, Scalar+
+seed_shares = np.array([0.24, 0.52, 0.78])                                      # [shells]
+seed_counts = np.array([3, 4, 5])                                               # [shells]
 n_lines = int(seed_counts.sum())
-seed_angles_around_tube = np.array([0.20, 1.10, 2.15])                          # [3]
-seed_angles_around_axis = np.array([0.0, np.pi / 4, np.pi / 5])                 # [3]
-n_trace_steps, trace_step, trace_stride = 170, 0.018, 2
-smoothing_turn, smoothing_reach = 0.58, 0.20
+seed_angles_around_tube = np.array([0.20, 1.10, 2.15])                          # [shells]
+seed_angles_around_axis = np.array([0.0, np.pi / 4, np.pi / 5])                 # [shells]
+n_trace_steps, trace_step, trace_stride = 170, 0.018 * length_unit, 2
+smoothing_turn, smoothing_reach = 0.58, 0.20 * length_unit
 speed_floor, wall_pull = 0.14, 0.08
 line_width, taper_share = 4.6, 0.15
 
