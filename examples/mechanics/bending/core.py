@@ -34,32 +34,32 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, concatenate
+from numga import Algebra, NumpyContext, concatenate, dim
 from numga.algebras import PGA3D as ga
 from examples.mechanics.simplex import barycentric_samples, simplex_inertia_weights
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
-Scalar = ga.gatype.scalar()
-Point = ga.gatype.antivector()
-Twist = ga.gatype.bivector()
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                 # Scalar+
+Point = ga.gatype.antivector()                              # Point-
+Twist = ga.gatype.bivector()                                # Twist+
 # Lines of force: loads, and the resultant of everything a section exerts.
-Forque = ga.gatype.antibivector()
-Motor = ga.gatype.rotor()
-Plane = ga.gatype.vector()
+Forque = ga.gatype.antibivector()                           # Forque-
+Motor = ga.gatype.rotor()                                   # Motor+
+Plane = ga.gatype.vector()                                  # Plane+
 # Lines in the section's plane.
-Strain = Twist.derive.touching(Algebra("z+"))
+Strain = Twist.derive.touching(Algebra("z+"))               # Strain+
 # Lines in the section's plane as joins of its points, such as the line through a wall's ends.
-WallLine = Strain.derive.flipped_orientation
+WallLine = Strain.derive.flipped_orientation                # WallLine-
 # Lines along the beam, and couples across it.
-Resultant = Strain.derive.dual
+Resultant = Strain.derive.dual                              # Resultant-
 # Fibre pulls weighted by signed swept-area warping, and their couples across the beam.
-Warped = Resultant.derive.flipped_orientation
-Couples = Warped.derive.touching(Algebra("w0"))
+Warped = Resultant.derive.flipped_orientation               # Warped+
+Couples = Warped.derive.touching(Algebra("w0"))             # Couples+
 # Shifts of a pole across the beam: points at infinity in the section's plane.
-Shift = Plane.derive.within(Algebra("x+y+")).derive.dual
+Shift = Plane.derive.within(Algebra("x+y+")).derive.dual    # Shift-
 # Transverse planes across and up the section, for placing points in `z = 0`.
-SectionPlane = Plane.derive.within(Algebra("x+y+"))
+SectionPlane = Plane.derive.within(Algebra("x+y+"))         # SectionPlane+
 # A bending strain to the resultant of the fibres' pulls.
 Bending = ga.gatype((Resultant, Strain))                    # Resultant- <- Strain+
 # Any strain to the forque of everything the section exerts.
@@ -90,7 +90,7 @@ def centroid(walls: Point, thickness: Scalar) -> Point:
     return ((tail + head) * (wall_lengths * thickness / 2)).sites.sum().normalized()
 
 
-def bending_stiffness(walls: Point, thickness: Scalar, modulus: float) -> Bending:
+def bending_stiffness(walls: Point, thickness: Scalar, modulus: Scalar) -> Bending:
     """Summing fibre tension dyads over the exact wall quadrature points gives the section's bending
     stiffness (`[] Resultant- <- Strain+`)."""
     fibres = beam_direction & wall_samples(walls, thickness)                # [2] Resultant-[E]
@@ -125,7 +125,7 @@ def shear_centre(topology: Topology, nodes: Point, thickness: Scalar) -> Point:
     return centre - couples_per_shift.solve(centroid_couples)               # [] Point-
 
 
-def torsional_stiffness(walls: Point, thickness: Scalar, shear_modulus: float) -> Scalar:
+def torsional_stiffness(walls: Point, thickness: Scalar, shear_modulus: Scalar) -> Scalar:
     """Open walls resist Saint-Venant torsion by `shear_modulus` times one third of each wall's length
     times the cube of its thickness (`[] Scalar+`)."""
     tail, head = walls                                                      # Point-[E], Point-[E]
@@ -133,8 +133,8 @@ def torsional_stiffness(walls: Point, thickness: Scalar, shear_modulus: float) -
     return shear_modulus * (wall_lengths * thickness**3 / 3).sites.sum()    # [] Scalar+
 
 
-def section_stiffness(topology: Topology, nodes: Point, thickness: Scalar, modulus: float,
-                      shear_modulus: float) -> Stiffness:
+def section_stiffness(topology: Topology, nodes: Point, thickness: Scalar, modulus: Scalar,
+                      shear_modulus: Scalar) -> Stiffness:
     """Fibre tension, Saint-Venant torsion, and wall shear through the shear centre sum as line dyads
     into the full section stiffness (`[] Forque- <- Twist+`)."""
     walls = topology.incidence[1, 0] * nodes                                # [2] Point-[E]
@@ -150,14 +150,14 @@ def section_stiffness(topology: Topology, nodes: Point, thickness: Scalar, modul
     return axial_and_bending + torsion + shear                              # [] Forque- <- Twist+
 
 
-def station_loads(loads: Forque, stations: np.ndarray) -> Forque:
-    """Translating tip `loads` back by `stations` (`[n_pieces]`) expresses the internal load in each
-    station's cross-section plane (`[..., n_pieces] Forque-`)."""
+def station_loads(loads: Forque, stations: Scalar) -> Forque:
+    """Translating tip `loads` back by `stations` (`[n_pieces] Scalar+`) expresses the internal load in
+    each station's cross-section plane (`[..., n_pieces] Forque-`)."""
     shifts = (shift_along_beam * (stations / 2)).exp()                      # [n_pieces] Motor+
     return shifts << loads[..., None]                                       # [..., n_pieces] Forque-
 
 
-def section_frames(strains: Twist, step: float) -> Motor:
+def section_frames(strains: Twist, step: Scalar) -> Motor:
     """Exponentiating each piece twist (`[..., n_pieces] Twist+`) over `step` and multiplying rightwards
     from the clamp builds the cross-section frames (`[..., n_pieces + 1] Motor+`)."""
     piece_motors = ((shift_along_beam + strains) * (step / 2)).exp()        # [..., n_pieces] Motor+
@@ -167,7 +167,7 @@ def section_frames(strains: Twist, step: float) -> Motor:
     return concatenate([clamp, piece_motors.reverse().cumprod(axis=-1).reverse()], axis=-1)  # [..., n_pieces + 1] Motor+
 
 
-def axial_stress(strains: Twist, modulus: float, points: Point) -> Scalar:
+def axial_stress(strains: Twist, modulus: Scalar, points: Point) -> Scalar:
     """Pairing `strains` with the axial fibres through `points` and scaling by `modulus` gives the axial
     normal stress (`[...] Scalar+`)."""
     return modulus * (strains & (beam_direction & points))                  # [...] Scalar+
@@ -179,20 +179,20 @@ def polar_strains(rigidity: Bending, points: Point) -> Strain:
     return rigidity.solve(beam_direction & points)                          # [...] Strain+
 
 
-def tip_points(points: Point, length: float) -> Point:
+def tip_points(points: Point, length: Scalar) -> Point:
     """Translating clamp-plane `points` by `length` along `shift_along_beam` places them on the unbent
     tip section (`[...] Point-`)."""
     shift = (shift_along_beam * (length / 2)).exp()                         # [] Motor+
     return shift >> points                                                  # [...] Point-
 
 
-def cantilever(topology: Topology, nodes: Point, thickness: Scalar, loads: Forque, length: float,
-               modulus: float, shear_modulus: float, n_pieces: int) -> tuple[Twist, Motor, Strain, Scalar]:
+def cantilever(topology: Topology, nodes: Point, thickness: Scalar, loads: Forque, length: Scalar,
+               modulus: Scalar, shear_modulus: Scalar, n_pieces: int) -> tuple[Twist, Motor, Strain, Scalar]:
     """Solving the section stiffness along `n_pieces` stations of a cantilever of `length` under tip
     `loads` gives the piece strains (`[..., n_pieces] Twist+`), section frames (`[..., n_pieces + 1] Motor+`),
     two principal bending axes (`[2] Strain+`), and clamp wall-end stresses (`[..., 2] Scalar+[E]`)."""
-    step = length / n_pieces
-    stations = (np.arange(n_pieces) + 0.5) * step                           # [n_pieces]
+    step = length / n_pieces                                                # [] Scalar+
+    stations = (np.arange(n_pieces) + 0.5) * step                           # [n_pieces] Scalar+
     walls = topology.incidence[1, 0] * nodes                                # [2] Point-[E]
     rigidity = bending_stiffness(walls, thickness, modulus)                 # [] Resultant- <- Strain+
     stiffness = section_stiffness(topology, nodes, thickness, modulus, shear_modulus)  # [] Forque- <- Twist+
@@ -207,7 +207,7 @@ def cantilever(topology: Topology, nodes: Point, thickness: Scalar, loads: Forqu
 
 
 def axial_pushes(topology: Topology, nodes: Point, thickness: Scalar, points: Point,
-                 modulus: float, push: float) -> tuple[Strain, Scalar, Strain]:
+                 modulus: Scalar, push: Scalar) -> tuple[Strain, Scalar, Strain]:
     """Compressive axial `push` loads through `points` produce bending strains (`[...] Strain+`), wall-end
     stresses (`[..., 2] Scalar+[E]`), and the node polar lines (`[V] Strain+`) whose envelope bounds the kern."""
     walls = topology.incidence[1, 0] * nodes                                # [2] Point-[E]
@@ -218,7 +218,7 @@ def axial_pushes(topology: Topology, nodes: Point, thickness: Scalar, points: Po
 
 
 def turning_states(topology: Topology, nodes: Point, thickness: Scalar, centre: Point,
-                   down_load: Point, length: float, modulus: float, shear_modulus: float,
+                   down_load: Point, length: Scalar, modulus: Scalar, shear_modulus: Scalar,
                    n_pieces: int, n_frames: int
                    ) -> Iterator[tuple[Point, Point, Twist, Motor, Strain, Scalar]]:
     """Yields `(load_point, load_direction, strains, frames, principal_axes, clamp_stresses)` across
@@ -235,7 +235,7 @@ def turning_states(topology: Topology, nodes: Point, thickness: Scalar, centre: 
 
 
 def crossing_states(topology: Topology, nodes: Point, thickness: Scalar, start: Point, end: Point,
-                    down_load: Point, length: float, modulus: float, shear_modulus: float,
+                    down_load: Point, length: Scalar, modulus: Scalar, shear_modulus: Scalar,
                     n_pieces: int, n_frames: int
                     ) -> Iterator[tuple[Point, Point, Twist, Motor, Strain, Scalar]]:
     """Yields `(load_point, load_direction, strains, frames, principal_axes, clamp_stresses)` across
@@ -253,4 +253,4 @@ def crossing_states(topology: Topology, nodes: Point, thickness: Scalar, start: 
 def section_point(coordinates: np.ndarray) -> Point:
     """Two-dimensional `(x, y)` `coordinates` (`[..., 2]`) embed into unit-weight points (`[...] Point-`)
     in the clamp plane `z = 0`."""
-    return (mv(SectionPlane, coordinates) + mv.w).dual()                    # [...] Point-
+    return (mv(SectionPlane, coordinates, unit=dim.length) + mv.w).dual()   # [...] Point-

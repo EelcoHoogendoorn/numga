@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 import numpy as np
-from numga import Algebra, Extensor, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+y+z+t-w0")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                   # Scalar+
 Upright = ga.gatype.vector().derive.within(Algebra("x+y+"))   # Vector+
 Point = ga.gatype.antivector()                                # Antivector-
@@ -27,15 +27,22 @@ magnetic_planes = stack((mv.xz.dual(), mv.yz.dual()))         # [2] Excitation-
 magnetic_response = (magnetic_planes * (Field & magnetic_planes)).sum(axis=0)  # Excitation- <- Field+
 conduction = axis * (Field & sweep)                           # Current- <- Field+
 
+permeability_dim = dim.voltage * dim.time / (dim.current * dim.length)
+conductivity_dim = dim.current / (dim.voltage * dim.length)
+potential_dim = dim.voltage * dim.time / dim.length
+current_density_dim = dim.current / dim.length**2
+remanence_dim = dim.current / dim.length
+power_density_dim = dim.voltage * dim.current / dim.length
 
-def triangle_areas(topology: Topology, vertices: Point) -> Extensor:
+
+def triangle_areas(topology: Topology, vertices: Point) -> Scalar:
     """Signed corner joins with `sweep` measure each triangle's cross-sectional area (`Scalar+[F]`)."""
     triangle_vertices = topology.incidence[2, 0] * vertices       # [3] Point-[F]
     double_areas = triangle_vertices[0] & triangle_vertices[1] & triangle_vertices[2] & sweep  # Antiscalar-[F]
     return double_areas.norm() / 2                                # Scalar+[F]
 
 
-def simplex_gradients(topology: Topology, vertices: Point) -> Extensor:
+def simplex_gradients(topology: Topology, vertices: Point) -> Upright:
     """Opposite edge joins determine the three corner simplex gradients on each triangle (`[3] Upright+[F]`)."""
     triangle_vertices = topology.incidence[2, 0] * vertices       # [3] Point-[F]
     facing = topology.off[2, 0] * vertices                        # [3, 2] Point-[F]
@@ -56,7 +63,7 @@ def magnetic_stiffness(topology: Topology, areas: Scalar, gradients: Upright,
 
 
 def remanent_source(topology: Topology, areas: Scalar, gradients: Upright,
-                    remanence: Excitation) -> Extensor:
+                    remanence: Excitation) -> Scalar:
     """Permanent magnetization supplies an integrated bound-current load at each vertex (`Scalar+[V]`)."""
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]
     field_gradients = gradients ^ mv.z                            # [3] Field+[F]
@@ -66,7 +73,7 @@ def remanent_source(topology: Topology, areas: Scalar, gradients: Upright,
 
 def evolution(stiffness: SparseExtensor, source: Scalar, dual_areas: Scalar,
               conductivity: Scalar, extension: Sparse, coil_load: Scalar,
-              drive: np.ndarray, step: float) -> Iterator[tuple[Extensor, Extensor]]:
+              drive: Scalar, step: Scalar) -> Iterator[tuple[Scalar, Current]]:
     """Yields `(potential, current)` fields (`Scalar+[V]`, `Current-[V]`) across a coil pulse."""
     conductance_mass = dual_areas * conductivity                  # Scalar+[V]
     bound_current = axis * (source / dual_areas)                  # Current-[V]
@@ -98,7 +105,7 @@ def evolution(stiffness: SparseExtensor, source: Scalar, dual_areas: Scalar,
 
 
 def joule_heating(potentials: Scalar, dual_areas: Scalar, conductivity: Scalar,
-                  step: float) -> Extensor:
+                  step: Scalar) -> Scalar:
     """Resistive power integrates `electric & (induced_currents & time)` across the conductor (`[...] Scalar+`)."""
     conductance_mass = dual_areas * conductivity                  # Scalar+[V]
     rates = (potentials[1:] - potentials[:-1]) / step             # [...] Scalar+[V]

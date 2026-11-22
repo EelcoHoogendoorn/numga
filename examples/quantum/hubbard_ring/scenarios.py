@@ -5,16 +5,16 @@ from __future__ import annotations
 import numpy as np
 
 from examples.quantum.hubbard_ring import core
-from numga import stack
+from numga import dim, stack
 
-hopping_strength = 1.0
+hopping_strength = core.mv.scalar([1.0], unit=dim.energy)           # [] Scalar+
 n_samples = 157
 n_spin_levels = 16
-repulsion_sweep = hopping_strength * np.linspace(1.0, 40.0, n_samples)
+repulsion_sweep = hopping_strength * np.linspace(1.0, 40.0, n_samples)  # [n_samples] Scalar+
 heisenberg_levels = np.array([1.0, 2.0, 3.0])
 
 n_cases = 3
-repulsions = hopping_strength * np.array([4.0, 8.0, 20.0])
+repulsions = hopping_strength * np.array([4.0, 8.0, 20.0])          # [n_cases] Scalar+
 n_frames = 189
 exchange_phases = np.linspace(0.0, 2 * np.pi, n_frames)
 frame_duration_ms = 40

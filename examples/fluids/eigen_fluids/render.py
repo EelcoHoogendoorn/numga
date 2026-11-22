@@ -110,12 +110,13 @@ def draw_modes(topology: core.Topology, vertices: core.Point, modes: core.Scalar
 
 
 @charts.style()
-def draw_conservation(times: np.ndarray, inviscid_energy: core.Scalar, viscous_energy: core.Scalar,
+def draw_conservation(times: core.Scalar, inviscid_energy: core.Scalar, viscous_energy: core.Scalar,
                       inviscid_enstrophy: core.Scalar, viscous_enstrophy: core.Scalar,
                       initial_vorticity: core.Scalar, inviscid_vorticity: core.Scalar,
                       viscous_vorticity: core.Scalar) -> Figure:
     """Two panels show normalized kinetic energy and enstrophy over time beside the cumulative modal enstrophy
     spectrum."""
+    time_values = times.to_array()
     energy_inv = inviscid_energy.to_array()
     energy_vis = viscous_energy.to_array()
     enstrophy_inv = inviscid_enstrophy.to_array()
@@ -126,11 +127,11 @@ def draw_conservation(times: np.ndarray, inviscid_energy: core.Scalar, viscous_e
     mode_indices = np.arange(1, len(initial_modes) + 1)
 
     figure, (history, spectrum) = charts.subplots(600, 250, ncols=2, layout="constrained")
-    history.plot(times, energy_inv / energy_inv[0], color=ink_colour)
-    history.plot(times, enstrophy_inv / enstrophy_inv[0], color=ink_colour, linestyle="--")
-    history.plot(times, energy_vis / energy_inv[0], color=energy_colour)
-    history.plot(times, enstrophy_vis / enstrophy_inv[0], color=enstrophy_colour)
-    history.set(xlim=(times[0], times[-1]), ylim=(0, 1.08), xticks=[0, times[-1]], yticks=[0, 1],
+    history.plot(time_values, energy_inv / energy_inv[0], color=ink_colour)
+    history.plot(time_values, enstrophy_inv / enstrophy_inv[0], color=ink_colour, linestyle="--")
+    history.plot(time_values, energy_vis / energy_inv[0], color=energy_colour)
+    history.plot(time_values, enstrophy_vis / enstrophy_inv[0], color=enstrophy_colour)
+    history.set(xlim=(time_values[0], time_values[-1]), ylim=(0, 1.08), xticks=[0, time_values[-1]], yticks=[0, 1],
                 xlabel="time", ylabel=r"relative $E(t),\, Z(t)$")
     plain_axes(history)
 

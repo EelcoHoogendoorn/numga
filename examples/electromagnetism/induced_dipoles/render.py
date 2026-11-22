@@ -5,7 +5,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 from numga.render import simplices
 from examples.util.panels import offset_panel, overlay
@@ -31,18 +31,19 @@ def clusters(positions, dipoles, reference_dipole) -> plt.Figure:
     mv = positions.context.multivector
     n_cases, n_atoms = positions.shape
     # Every dipole to the scale that draws the isolated atom's at the arrow's length.
-    scale = arrow_length / reference_dipole.antinorm()                          # [] Scalar+
+    scale = mv.scalar(arrow_length, unit=dim.length) / reference_dipole.antinorm()  # [] Scalar+
     arrows = dipoles.batch() * scale                                            # [n_cases, n_atoms] Dipole-
     reference_arrow = reference_dipole * scale                                  # [] Dipole-
     # Each arrow is a chain of two points, its tail and its tip, about its atom, with a chevron at its tip.
     shafts = Topology.chains([2] * n_atoms)
-    half_width = float(((stack((mv.x, mv.y)) & positions[..., None]).abs().max() + margin).to_array())
+    half_width = (stack((mv.x, mv.y)) & positions[..., None]).abs().max() + mv.scalar(margin, unit=dim.length)  # [] Scalar+
+    bounds = stack((-half_width, half_width))                                   # [2] Scalar+
     figure, axes = plt.subplots(1, n_cases, figsize=(panel_size * n_cases, panel_size), dpi=figure_dpi)
     figure.subplots_adjust(0, 0, 1, 1, wspace=0.02)
     for ax, site, arrow in zip(axes, positions, arrows):
-        ax.set(xlim=(-half_width, half_width), ylim=(-half_width, half_width), aspect="equal")
+        ax.set_aspect("equal")
         ax.axis("off")
-        camera = offset_panel(ax, mv.x, mv.y)
+        camera = offset_panel(ax, mv.x, mv.y, xlim=bounds, ylim=bounds)
         isolated_ends = stack((site - reference_arrow / 2, site + reference_arrow / 2), axis=-1).reshape(-1)
         dipole_ends = stack((site - arrow / 2, site + arrow / 2), axis=-1).reshape(-1)
         overlay(ax, [

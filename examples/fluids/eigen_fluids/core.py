@@ -13,14 +13,14 @@ from collections.abc import Iterable, Iterator
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA3D as ga
 from numga.sparse import spdiag
 from examples import MODEL_DIR
 from examples.util import shapes
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 # Streamfunction simplex gradients on triangles are extrinsic planes orthogonal to the gradient direction.
 Plane = ga.gatype.vector()                          # Vector+
@@ -30,10 +30,11 @@ Point = ga.gatype.antivector()                      # Antivector-
 Patch = ga.gatype.antibivector()                    # Antibivector-
 # Vertex-integrated surface densities carry the intrinsic orientation of the pseudoscalar dual.
 Antiscalar = ga.gatype.antiscalar()                 # Antiscalar-
-GradientMap = ga.gatype((Plane, Scalar))
-Mass = ga.gatype((Antiscalar, Scalar))
-Superposition = ga.gatype((Scalar, Scalar))
-Bracket = ga.gatype((Scalar, Scalar, Scalar))
+GradientMap = ga.gatype((Plane, Scalar))            # Plane+ <- Scalar+
+Mass = ga.gatype((Antiscalar, Scalar))              # Antiscalar- <- Scalar+
+Superposition = ga.gatype((Scalar, Scalar))         # Scalar+ <- Scalar+
+Bracket = ga.gatype((Scalar, Scalar, Scalar))       # Scalar+ <- (Scalar+, Scalar+)
+viscosity_dim = dim.length**2 / dim.time
 
 # Path to the Stanford bunny model and the quarter turn standing its y axis upright along z.
 bunny_path = MODEL_DIR / "bunny.obj"
@@ -58,7 +59,7 @@ def structure_constants(topology: Topology, patches: Patch, gradient: GradientMa
     return (integral(jacobians).batch() * Scalar * Scalar).field(0, 1, 2)        # (Scalar+ <- (Scalar+, Scalar+))[n_modes <- (n_modes, n_modes)]
 
 
-def vorticity_rate(vorticity: Scalar, structure: Bracket, eigenvalues: Scalar, viscosity: float) -> Scalar:
+def vorticity_rate(vorticity: Scalar, structure: Bracket, eigenvalues: Scalar, viscosity: Scalar) -> Scalar:
     """The modal vorticity amplitudes change at the rate given by the Lie–Poisson advection bracket minus viscous
     decay."""
     stream = vorticity / eigenvalues                                             # Scalar+[n_modes]
@@ -66,8 +67,8 @@ def vorticity_rate(vorticity: Scalar, structure: Bracket, eigenvalues: Scalar, v
     return advection - viscosity * eigenvalues * vorticity                       # Scalar+[n_modes]
 
 
-def advect(initial: Scalar, structure: Bracket, eigenvalues: Scalar, viscosity: float,
-           dt: float, n_steps: int) -> Iterator[Scalar]:
+def advect(initial: Scalar, structure: Bracket, eigenvalues: Scalar, viscosity: Scalar,
+           dt: Scalar, n_steps: int) -> Iterator[Scalar]:
     """Successive modal vorticity amplitudes advance through classical fourth-order Runge–Kutta steps."""
     vorticity = initial                                                          # Scalar+[n_modes]
     yield vorticity
@@ -91,13 +92,15 @@ def reconstruct(states: Iterable[Scalar], superposition: Superposition, eigenval
 
 
 def shear_layers(vertices: Point, dual_areas: Scalar, latitude: float, width: float,
-                 strength: float, wave_amplitude: float) -> Scalar:
-    """Opposing zonal vorticity bands on the unit sphere carry a smooth meridional ripple at zero net circulation."""
-    heights = mv.z & vertices                                                    # Scalar+[V]
+                 strength: Scalar, wave_amplitude: float) -> Scalar:
+    """Opposing zonal vorticity bands on a sphere carry a smooth meridional ripple at zero net circulation."""
+    directions = vertices / vertices.norm()                                      # Point-[V]
+    heights = mv.z & directions                                                  # Scalar+[V]
     n_meridians = 3
     angles = np.pi * np.arange(n_meridians) / n_meridians
-    meridians = (mv.xy * (-angles / 2)).exp() >> mv.x                            # [n_meridians] Plane+
-    first, second, third = meridians & vertices                                  # Scalar+[V], Scalar+[V], Scalar+[V]
+    rotors = (mv.xy * (-angles / 2)).exp()                                       # [n_meridians] Rotor+
+    meridians = rotors >> mv.x                                                   # [n_meridians] Plane+
+    first, second, third = meridians & directions                                # Scalar+[V], Scalar+[V], Scalar+[V]
     # Multiplying three meridian plane readings makes the azimuthal ripple vanish smoothly at both poles.
     shift = -4 * wave_amplitude * first * second * third                         # Scalar+[V]
     north = (heights - np.sin(latitude) - shift) / width                         # Scalar+[V]
@@ -107,9 +110,9 @@ def shear_layers(vertices: Point, dual_areas: Scalar, latitude: float, width: fl
 
 
 # --- plumbing -------------------------------------------------------------------------
-def bunny(size: float) -> tuple[Topology, Point]:
+def bunny(size: Scalar) -> tuple[Topology, Point]:
     """The triangulated Stanford bunny stands upright along z, centred on its bounding box and scaled to longest side
     `size`."""
-    topology, coordinates = shapes.surface(bunny_path, size)
-    vertices = mv.vector(coordinates).dual().field()                             # Point-[V]
+    topology, coordinates = shapes.surface(bunny_path, float(size.to_array()))
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()            # Point-[V]
     return topology, upright >> vertices

@@ -55,19 +55,17 @@ def iterates(chains: Extensor, residual: Extensor, catenary: Extensor, pins: Ext
         [point_coordinates(polylines), point_coordinates(catenary)],
         axis=-1,
     )                                                                           # [2, n_iterates * n_points + n_samples] Scalar+
-    low_bounds = extent_coords.min(axis=-1).to_array()                          # [2]
-    high_bounds = extent_coords.max(axis=-1).to_array()                         # [2]
-    padding = frame_margin * (high_bounds - low_bounds)                         # [2]
-    shape_panel.set(
-        xlim=(low_bounds[0] - padding[0], high_bounds[0] + padding[0]),
-        ylim=(low_bounds[1] - padding[1], high_bounds[1] + padding[1]),
-        aspect="equal",
-    )
+    low_bounds = extent_coords.min(axis=-1)                                     # [2] Scalar+
+    high_bounds = extent_coords.max(axis=-1)                                    # [2] Scalar+
+    padding = frame_margin * (high_bounds - low_bounds)                         # [2] Scalar+
+    xlim = stack((low_bounds[0] - padding[0], high_bounds[0] + padding[0]))     # [2] Scalar+
+    ylim = stack((low_bounds[1] - padding[1], high_bounds[1] + padding[1]))     # [2] Scalar+
+    shape_panel.set_aspect("equal")
     shape_panel.axis("off")
     figure.tight_layout()
 
     mv = chains.context.multivector
-    camera = offset_panel(shape_panel, mv.x, mv.y)
+    camera = offset_panel(shape_panel, mv.x, mv.y, xlim=xlim, ylim=ylim)
     shades = early_shade + np.linspace(0, 1, n_iterates)[:-1, None] * (late_shade - early_shade)    # [n_iterates - 1, 3]
     overlay(
         shape_panel,

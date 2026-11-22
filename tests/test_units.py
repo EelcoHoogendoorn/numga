@@ -1542,3 +1542,57 @@ def test_factory_call_unit_and_unchecked_lowering():
     kept = checked_f32.lower(coupling)
     assert kept.unit == dim.admittance
     assert kept.context.dtype == np.float32
+
+
+def test_lstsq_decoupled_heterogeneous_rhs_and_refusals():
+    """Unweighted `lstsq` allows heterogeneous right-hand sides when a uniform map or form
+    decouples into blade-independent components (dense or sparse), and rejects coupled
+    cross-unit right-hand sides or heterogeneous operators."""
+    from numga.topology import Topology
+
+    mv = NumpyContext(PGA3D, units=True).multivector
+    Plane = PGA3D.gatype.vector()
+    SectionPlane = Plane.derive.within(Algebra("x+y+"))
+    Twist = PGA3D.gatype.bivector()
+    WallLine = Twist.derive.touching(Algebra("z+")).derive.flipped_orientation
+
+    # Sparse decoupled operator `d[0] * WallLine` (uniform unit 1) on heterogeneous `WallLine-`
+    # (`yz, xz: length`, `wz: length^2`) integrates wall segments per blade with passive invariance.
+    coords = np.array([[-0.6, -0.46], [0.0, -0.46], [0.0, 0.46], [0.6, 0.46]])
+    topo = Topology(len(coords), np.array([[0, 1], [1, 2], [2, 3]]))
+    nodes = (mv(SectionPlane, coords, unit=dim.length) + mv.w).dual().field()
+    tail, head = topo.incidence[1, 0] * nodes
+    rhs = tail & head
+    paths = (topo.d[0] * WallLine).lstsq(rhs)
+    assert _blade_units(paths.gatype) == {"yz": dim.length, "xz": dim.length, "wz": dim.length**2}
+    np.testing.assert_allclose(((topo.d[0] * WallLine)(paths) - rhs).kernel, 0.0, atol=1e-13)
+
+    # Dense uniform diagonal map and diagonal form allow decoupled heterogeneous RHS; passive law holds.
+    scales = {"length": 3.5, "mass": 2.1, "time": 1.7}
+    vmv = NumpyContext(VGA3D, units=True).multivector
+    V = VGA3D.gatype.vector()
+    diag_map = (vmv.x * (vmv.x | V) * 2.0 + vmv.y * (vmv.y | V) * 3.0) / dim.time
+    hetero_v = 4.0 * vmv.x * dim.length + 6.0 * vmv.y * dim.mass
+    _assert_passive_law(lambda a, b: a.lstsq(b), (diag_map, hetero_v), scales)
+    assert _blade_units(diag_map.lstsq(hetero_v).gatype) == {
+        "x": dim.length * dim.time,
+        "y": dim.mass * dim.time,
+    }
+    diag_form = V | diag_map(V)
+    _assert_passive_law(lambda f, b: f.lstsq(b), (diag_form, V | hetero_v), scales)
+    assert _blade_units(diag_form.lstsq(V | hetero_v).gatype) == {
+        "x": dim.length * dim.time,
+        "y": dim.mass * dim.time,
+    }
+
+    # Coupling `x` and `y` in the operator rejects a heterogeneous RHS across those blades.
+    coupled_map = diag_map + vmv.x * (vmv.y | V) / dim.time
+    with pytest.raises(GATypeError, match="dimensionally inconsistent"):
+        coupled_map.lstsq(hetero_v)
+    with pytest.raises(GATypeError, match="dimensionally inconsistent"):
+        (V | coupled_map(V)).lstsq(V | hetero_v)
+
+    # A heterogeneous operator is still refused by unweighted 2-arg `lstsq`.
+    hetero_map = vmv.x * (vmv.x | V) * dim.length + vmv.y * (vmv.y | V) * dim.mass
+    with pytest.raises(GATypeError, match="uniform"):
+        hetero_map.lstsq(vmv.x * dim.length)

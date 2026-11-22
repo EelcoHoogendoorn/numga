@@ -32,7 +32,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.sparse import Sparse, SparseExtensor, spdiag
 
 from numga.topology import Topology
@@ -42,7 +42,7 @@ plane = Algebra("x+y+")
 space = Algebra("x+y+w0")
 quantities = Algebra("v0m0s0")
 ga = space * quantities
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
 # Planes in the spatial sector that read horizontal and vertical offsets without w.
@@ -59,6 +59,7 @@ readings = stack((mv.x, mv.y))                                                # 
 volume = mv.v.dual()                                                          # [] Antivector-
 mass = mv.m.dual()                                                            # [] Antivector-
 entropy = mv.s.dual()                                                         # [] Antivector-
+energy_dim = dim.mass * dim.length**2 / dim.time**2
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -84,7 +85,8 @@ class Forms(NamedTuple):
     conduction: SparseExtensor                                                # Scalar+[V <- V]
 
 
-def forms(closed: Topology, opened: Topology, vertices: Point, density: float, viscosity: float) -> Forms:
+def forms(closed: Topology, opened: Topology, vertices: Point, density: Scalar,
+          viscosity: Scalar, diffusivity: Scalar) -> Forms:
     """Operators assembled once from the opened strip's triangle geometry onto the closed strip's vertices: corner
     flows, stream-function velocity, cell outflow, and the kinetic, viscous and conductive forms."""
     corners_open = opened.incidence[2, 0] * vertices                          # [3] Antivector-[F]
@@ -116,7 +118,7 @@ def forms(closed: Topology, opened: Topology, vertices: Point, density: float, v
     viscous = viscosity * ~vorticity * spdiag(dual_areas) * vorticity         # Scalar+[V <- V]
     # Thermal drives at the corners, minus each simplex gradient wedged with entropy, and isotropic entropy conductivity.
     drives = -gradients ^ mv.s                                                # [3] Bivector+[F]
-    conductivity = ((directions & entropy) * (Drive & (directions & entropy))).sum(axis=0)   # [] Antibivector- <- Bivector+
+    conductivity = diffusivity * ((directions & entropy) * (Drive & (directions & entropy))).sum(axis=0)   # [] Antibivector- <- Bivector+
     # Conductive entropy outflow: corner gradients wedged with the conductive flux and gathered onto the vertices.
     local = areas * (mv.s & (gradients[:, None] ^ conductivity(drives[None, :])))   # [3, 3] Scalar+[F]
     conduction = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Scalar+[V <- V]
@@ -134,8 +136,8 @@ class Budget(NamedTuple):
     produced: Scalar
 
 
-def convecting(liquid: Forms, interior: Sparse, places: Point, density: float, expansion: float,
-               gravity: np.ndarray, reference_temperature: float, heat_capacity: float, temperature: Scalar, dt: float,
+def convecting(liquid: Forms, interior: Sparse, places: Point, density: Scalar, expansion: Scalar,
+               gravity: Scalar, reference_temperature: Scalar, heat_capacity: Scalar, temperature: Scalar, dt: Scalar,
                n_steps: int, n_stride: int) -> Iterator[tuple[Scalar, Scalar, Budget]]:
     """Stream function and temperature with the energy budget at regular intervals, starting
     from rest at the given vertex places, zero stream function on the walls, and fixed wall
@@ -150,9 +152,11 @@ def convecting(liquid: Forms, interior: Sparse, places: Point, density: float, e
     # Gravitational potential energy change per unit warmth at each vertex, from thermal expansion of its mass.
     lift = pull & (places & (entropy - expansion * mass))                     # [...] Scalar+[V]
     # Initial rest state, initial midpoint temperature, and zeroed cumulative budget totals.
-    stream = 0 * temperature                                                  # [...] Scalar+[V]
+    stream = 0 * (temperature / reference_temperature) * (liquid.dual_areas / dt)   # [...] Scalar+[V]
     middle_temperature = temperature                                          # [...] Scalar+[V]
-    dissipated = conducted = produced = 0 * temperature.sites.sum()           # [...] Scalar+
+    zero_energy = 0 * (liquid.dual_areas * (pull & (places & (volume + (density - expansion * temperature) * mass)))).sites.sum()   # [...] Scalar+
+    dissipated = conducted = zero_energy                                      # [...] Scalar+
+    produced = zero_energy / reference_temperature                            # [...] Scalar+
     for step in range(n_steps + 1):
         if step % n_stride == 0:
             # Kinetic energy of the flow, and gravitational potential energy of the vertex parcels.

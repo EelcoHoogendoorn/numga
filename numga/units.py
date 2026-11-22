@@ -1084,7 +1084,12 @@ def solve_unit(operator: GAType, rhs: GAType, *_extra: GAType) -> UnitGrid:
     return UnitGrid.from_entries(sol_shape, sol_entries)
 
 
-def lstsq_unit(operator: GAType, rhs: GAType) -> Unit:
+def lstsq_unit(operator: GAType, rhs: GAType) -> UnitGrid | Unit:
+    """Unweighted least squares allows heterogeneous right-hand sides on uniform maps or forms whose
+    connected blade components decouple, falling back to uniform ratio for nullary or tensor systems."""
+    if operator.arity == 1 or operator.form.is_system(rhs):
+        _require_uniform(operator, "lstsq")
+        return solve_unit(operator, rhs)
     return _require_uniform(rhs, "lstsq") / _require_uniform(operator, "lstsq")
 
 

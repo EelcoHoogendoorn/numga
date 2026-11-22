@@ -16,7 +16,7 @@ from numga.algebras import PGA2D
 
 
 ga = PGA2D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 
 Scalar = ga.gatype.scalar()                          # Scalar+
 Point = ga.gatype.antivector()                       # Antivector-
@@ -34,16 +34,16 @@ def quadrature_points(corners: Point) -> Point:
     return centre + offsets / np.sqrt(3)
 
 
-def body_inertia(mass_points: Point, masses: np.ndarray) -> Inertia:
-    """Momentum lines across `mass_points` (`[...] Point-`) weighted by `masses` sum into the rigid-body inertia (`[] Forque- <- Twist+`)."""
+def body_inertia(mass_points: Point, masses: Scalar) -> Inertia:
+    """Momentum lines across `mass_points` (`[...] Point-`) weighted by `masses` (`[...] Scalar+`) sum into the rigid-body inertia (`[] Forque- <- Twist+`)."""
     # Joining each mass-weighted point with its commutator velocity builds its momentum map without a reference point.
     velocities = mass_points.commutator(Twist)                                   # [...] Point- <- Twist+
     point_momenta = (masses * mass_points).regressive(velocities)                # [...] Forque- <- Twist+
     return point_momenta.sum(axis=0)
 
 
-def spring_stiffness(anchors: Point, attachments: Point, spring_constants: np.ndarray) -> Stiffness:
-    """Hookean dyads of springs joining `anchors` to `attachments` (`[...] Point-`) with `spring_constants` sum into the stiffness map (`[] Forque- <- Twist+`)."""
+def spring_stiffness(anchors: Point, attachments: Point, spring_constants: Scalar) -> Stiffness:
+    """Hookean dyads of springs joining `anchors` to `attachments` (`[...] Point-`) with `spring_constants` (`[...] Scalar+`) sum into the stiffness map (`[] Forque- <- Twist+`)."""
     # Pairing a twist with each unit spring line reads its first-order extension, and multiplying back pulls along the same line.
     lines = (anchors & attachments).normalized()                                 # [...] Forque-
     extensions = Twist & lines                                                   # [...] Scalar+ <- Twist+

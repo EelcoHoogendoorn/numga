@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.relativity.ligo import core
 
 # Detector names, latitudes and longitudes in degrees, and arm azimuths in degrees clockwise from north.
@@ -18,9 +18,10 @@ n_detectors = len(detector_names)
 # Sky grid counts: latitudes from south pole to north pole and longitudes once around.
 n_sky_samples = 61
 
-# Polarization sweep counts, free-mass ring resolution, exaggerated ring strain, and frame duration.
+# Polarization sweep counts, free-mass ring resolution, ring radius, exaggerated ring strain, and frame duration.
 n_frames = 96
 n_masses = 24
+ring_radius = core.mv.scalar(1.0, unit=dim.length)                                      # [] Scalar+
 strain_scale = 0.3
 frame_duration_ms = 40
 
@@ -51,11 +52,11 @@ def sky_patterns(arms: core.Point, sky_frames: core.Rotor) -> tuple[core.Scalar,
 
 
 def horizontal_ring(site: core.Rotor, n_ring_masses: int) -> core.Point:
-    """Equally spaced unit displacements (`[n_ring_masses] Point-`) form a horizontal test-mass ring at `site`."""
+    """Equally spaced displacements (`[n_ring_masses] Point-`) at `ring_radius` form a horizontal test-mass ring at `site`."""
     east, north = site >> core.mv.y, site >> core.mv.z                                  # [] Plane+, Plane+
     turns = np.linspace(0, 2 * np.pi, n_ring_masses, endpoint=False)
     ring_rotors = ((east ^ north) * (-turns / 2)).exp()                                 # [n_ring_masses] Rotor+
-    return ring_rotors >> east.dual()                                                   # [n_ring_masses] Point-
+    return ring_radius * (ring_rotors >> east.dual())                                   # [n_ring_masses] Point-
 
 
 def main() -> None:
@@ -87,7 +88,7 @@ def main() -> None:
 
     angles = np.linspace(0, np.pi, n_frames, endpoint=False)
     rest_ring = horizontal_ring(sites[0], n_masses)                                     # [n_masses] Point-
-    kept_responses: list[core.Scalar] = []
+    kept_responses = []
 
     def recorded_states() -> Iterator[tuple[core.Scalar, core.Point]]:
         for state in core.polarization_states(sites[0], arms[0], sky_frames, angles, rest_ring, strain_scale):

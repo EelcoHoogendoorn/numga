@@ -19,7 +19,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 
 ga = Algebra("a+b+c+d+e+f+g+h+")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                         # Scalar+
 Orbital = ga.gatype.vector()                                        # Vector+
 State = ga.gatype.k_vector(4)                                       # 4-vector+
@@ -48,32 +48,32 @@ orbital_numbers = lifted_map(orbitals * (orbitals | Orbital))       # [4, 2] Sta
 double_occupancy = orbital_numbers[:, 0](orbital_numbers[:, 1]).sum(axis=0)   # [] State+ <- State+
 
 
-def exchange_rate(hopping_strength: float, repulsions: np.ndarray) -> np.ndarray:
-    """Virtual neighbour hops at strong on-site `repulsions` (`[...]`) couple adjacent spins at rate
-    `4 * hopping_strength**2 / repulsions` (`[...]`)."""
-    return 4 * hopping_strength**2 / repulsions
+def exchange_rate(hopping_strength: Scalar, repulsions: Scalar) -> Scalar:
+    """Virtual neighbour hops at strong on-site `repulsions` (`[...] Scalar+`) couple adjacent spins at energy
+    `4 * hopping_strength.squared() / repulsions` (`[...] Scalar+`)."""
+    return 4 * hopping_strength.squared() / repulsions
 
 
-def spin_excitations(hopping_strength: float, repulsions: np.ndarray, n_spin_levels: int) -> Scalar:
-    """Diagonalizing the Hubbard ring across `repulsions` (`[...]`) gives the lowest `n_spin_levels`
+def spin_excitations(hopping_strength: Scalar, repulsions: Scalar, n_spin_levels: int) -> Scalar:
+    """Diagonalizing the Hubbard ring across `repulsions` (`[...] Scalar+`) gives the lowest `n_spin_levels`
     excitation energies in units of the spin exchange (`[..., n_spin_levels] Scalar+`)."""
     hamiltonians = -hopping_strength * ring_hopping + repulsions * double_occupancy   # [...] State+ <- State+
-    energies = hamiltonians.eigvalsh()                                                # [..., 70] Scalar+
-    exchange = exchange_rate(hopping_strength, repulsions)                            # [...]
+    energies = hamiltonians.eigvalsh()                                                # [...] Scalar+
+    exchange = exchange_rate(hopping_strength, repulsions)                            # [...] Scalar+
     return (energies[..., :n_spin_levels] - energies[..., :1]) / exchange[..., None]  # [..., n_spin_levels] Scalar+
 
 
-def spin_walk(hopping_strength: float, repulsions: np.ndarray, initial_state: State,
+def spin_walk(hopping_strength: Scalar, repulsions: Scalar, initial_state: State,
               exchange_phases: np.ndarray) -> Iterator[Scalar]:
     """Yields the electron occupation of every site and spin orbital (`[..., 4, 2] Scalar+`) across
     `exchange_phases` (`[n_frames]`) as a flipped spin walks around the ring."""
     hamiltonians = -hopping_strength * ring_hopping + repulsions * double_occupancy   # [...] State+ <- State+
-    energies, modes = hamiltonians.eigh()                                             # [..., 70] Scalar+, State+
-    shares = modes * modes.reverse().scalar_product(initial_state)                    # [..., 70] State+
-    exchange = exchange_rate(hopping_strength, repulsions)                            # [...]
+    energies, modes = hamiltonians.eigh()                                             # [...] Scalar+, State+
+    shares = modes * modes.reverse().scalar_product(initial_state)                    # [...] State+
+    exchange = exchange_rate(hopping_strength, repulsions)                            # [...] Scalar+
     for phase in exchange_phases:
         # Each eigenstate rotates at its own energy, splitting the evolved state into real cosine and sine parts.
-        angles = energies * (phase / exchange)[..., None]                             # [..., 70] Scalar+
+        angles = energies * (phase / exchange)[..., None]                             # [...] Scalar+
         cosine_part = (shares * angles.cos()).sum(axis=-1)[..., None, None]           # [..., 1, 1] State+
         sine_part = (shares * angles.sin()).sum(axis=-1)[..., None, None]             # [..., 1, 1] State+
         yield (cosine_part.reverse().scalar_product(orbital_numbers(cosine_part))

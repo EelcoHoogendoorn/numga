@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 
 import numpy as np
-from numga import stack
+from numga import dim, stack
 
 from examples.mechanics.bending import core
 from examples.mechanics.bending.mesh import section_names, section_walls
@@ -17,18 +17,18 @@ mv = core.mv
 # Upward direction in the cross-section plane.
 up_direction = mv.y.dual()                                                  # [] Point-
 # Material moduli, cantilever geometry, tip-load magnitude, and animation timing.
-modulus = 1.0
+modulus = mv.scalar(1.0, unit=dim.force / dim.length**2)                    # [] Scalar+
 poisson_ratio = 0.3
-shear_modulus = modulus / (2 * (1 + poisson_ratio))
-beam_length = 10.0
+shear_modulus = modulus / (2 * (1 + poisson_ratio))                         # [] Scalar+
+beam_length = mv.scalar(10.0, unit=dim.length)                              # [] Scalar+
 n_pieces = 40
-tip_load = 1e-5
+tip_load = mv.scalar(1e-5, unit=dim.force)                                  # [] Scalar+
 n_frames = 72
 frame_duration_ms = 40
 # Start and end coordinates `(x, y)` of the slotted tube's translating tip load.
 across_endpoints = [[0.4, 0.0], [-1.15, 0.0]]
 # Eccentric axial push magnitude and `(x, y)` points inside and outside every section's kern.
-axial_push = 1e-3
+axial_push = mv.scalar(1e-3, unit=dim.force)                                # [] Scalar+
 push_coordinates = [[0.03, 0.04], [0.1, 0.3]]
 gallery_dpi = 64
 
@@ -59,13 +59,13 @@ def main() -> None:
     pushes = [core.axial_pushes(*section, push_points, modulus, axial_push) for section in sections]
 
     z_index = section_names.index("Z-section")
-    turned_history: list = []
+    turned_history = []
     turning = core.turning_states(*sections[z_index], centres[z_index], down_load,
                                   beam_length, modulus, shear_modulus, n_pieces, n_frames)
 
     tube_index = section_names.index("slotted tube")
     start_point, end_point = core.section_point(np.array(across_endpoints))  # [] Point-, [] Point-
-    crossed_history: list = []
+    crossed_history = []
     crossing = core.crossing_states(*sections[tube_index], start_point, end_point, down_load,
                                     beam_length, modulus, shear_modulus, n_pieces, n_frames)
 
@@ -85,7 +85,7 @@ def main() -> None:
     rest_centres = stack(centres)                                           # [4] Point-
     sideways = (mv.x & displaced_centres) / (mv.w & displaced_centres) - (mv.x & rest_centres) / (mv.w & rest_centres)  # [4] Scalar+
     falls = (mv.y & displaced_centres) / (mv.w & displaced_centres) - (mv.y & rest_centres) / (mv.w & rest_centres)  # [4] Scalar+
-    assert (falls < 0).all() and bool(sideways[0].abs() < 1e-12)
+    assert (falls < 0).all() and bool(sideways[0].abs() < mv.scalar(1e-12, unit=dim.length))
     assert bool(sideways[1:3].abs().min() > 0.5 * falls[1:3].abs().max())
 
     # Translating the downward load across the slotted tube reverses the twist across the shear centre.

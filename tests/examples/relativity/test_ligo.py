@@ -5,6 +5,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import dim
 from examples.relativity.ligo import core, render, scenarios
 
 
@@ -49,7 +50,9 @@ def test_ligo_figures_and_frame_render():
         )
     )
     rest_ring = scenarios.horizontal_ring(sites[0], 8)
-    states = core.polarization_states(sites[0], arms[0], sky_frames, np.zeros(1), rest_ring, scenarios.strain_scale)
+    assert rest_ring.unit == dim.length
+    states = list(core.polarization_states(sites[0], arms[0], sky_frames, np.zeros(1), rest_ring, scenarios.strain_scale))
+    assert states[0][0].unit is dim.none and states[0][1].unit == dim.length
     frames = list(
         render.polarization_animation(
             directions,

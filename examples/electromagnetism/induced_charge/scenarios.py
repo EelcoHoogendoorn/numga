@@ -3,24 +3,28 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 import numpy as np
-from numga import stack, where
+from numga import dim, stack, where
 from examples.electromagnetism.induced_charge import core
 from numga.topology import Topology
 
 mv = core.mv
+length_unit = mv.scalar(1.0, unit=dim.length)
+charge_unit = mv.scalar(1.0, unit=dim.charge)
 n_across, n_frames = 129, 100
-half_width, permittivity, field_strength = 1., 1., .8
-conductivities = np.array([3., 3.])
-body_charges = np.array([-1., 1.])
+half_width = 1.0 * length_unit                                      # [] Scalar+
+permittivity = mv.scalar(1.0, unit=core.permittivity_dim)           # [] Scalar+
+field_strength = mv.scalar(0.8, unit=core.field_dim)                # [] Scalar+
+conductivities = np.array([3.0, 3.0]) * mv.scalar(1.0, unit=core.conductivity_dim)  # [2] Scalar+
+body_charges = np.array([-1.0, 1.0]) * charge_unit                  # [2] Scalar+
 n_interface = 6
-interface_width = n_interface * half_width / (n_across - 1)
-frame_step, n_substeps = .08, 2
-turn_start, turn_end, turn_angle = .25, .65, np.pi
-ring_centre = core.origin - .40 * mv.x.dual() + .08 * mv.y.dual()   # Point-
-ring_outer, ring_inner = .36, .22
-rod_centre = core.origin + .48 * mv.x.dual() - .08 * mv.y.dual()    # Point-
-rod_turn = (mv.xy * (-np.pi / 12)).exp()                            # Rotor+
-rod_lengths = np.array([.16, .48])
+interface_width = n_interface * half_width / (n_across - 1)         # [] Scalar+
+frame_step, n_substeps = mv.scalar(0.08, unit=dim.time), 2
+turn_start, turn_end, turn_angle = 0.25, 0.65, np.pi
+ring_centre = core.origin - 0.40 * length_unit * mv.x.dual() + 0.08 * length_unit * mv.y.dual()  # [] Point-
+ring_outer, ring_inner = 0.36 * length_unit, 0.22 * length_unit
+rod_centre = core.origin + 0.48 * length_unit * mv.x.dual() - 0.08 * length_unit * mv.y.dual()   # [] Point-
+rod_turn = (mv.xy * (-np.pi / 12)).exp()                            # [] Rotor+
+rod_lengths = np.array([0.16, 0.48]) * length_unit                  # [2] Scalar+
 frame_duration_ms = 40
 n_gallery_pixels, n_gallery_colours = 256, 24
 
@@ -28,7 +32,7 @@ n_gallery_pixels, n_gallery_colours = 256, 24
 def conductor_scene(n_across: int, n_frames: int) -> tuple[Topology, core.Point, core.Scalar, core.Scalar, core.Scalar]:
     """Two isolated conductors with smoothed boundary transitions sit inside an outer boundary whose applied field turns across `n_frames` frames."""
     topology = Topology.grid(n_across, n_across)
-    stations = np.linspace(-half_width, half_width, n_across)       # [n_across]
+    stations = np.linspace(-1.0, 1.0, n_across) * half_width        # [n_across] Scalar+
     vertices = (core.origin + stations[None, :] * mv.x.dual()
                 + stations[:, None] * mv.y.dual()).reshape(-1).field()  # Point-[V]
     ring_radius = (vertices - ring_centre).antinorm()               # Scalar+[V]
@@ -81,7 +85,7 @@ def main() -> None:
                                              rod_lengths, interface_width), "rod_corner_charge_density")
 
     # checks
-    assert ((net_charge - body_charges).abs() < .01).all()
+    assert ((net_charge - body_charges).abs() < 0.01 * charge_unit).all()
     assert (negative_charge[-1] > negative_charge[0]).all()
 
 

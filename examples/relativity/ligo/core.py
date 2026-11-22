@@ -15,7 +15,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                # Scalar+
 # Spatial displacements and sky directions lie orthogonal to `mv.t` as intrinsic 4-vectors.
 Point = ga.gatype.antivector()                             # Antivector-

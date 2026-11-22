@@ -9,6 +9,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, PowerNorm
 from matplotlib.figure import Figure
 
+from numga import dim
 from examples.util.animation import capture
 from examples.util.panels import pinned
 from examples.quantum.kitaev_wire import core
@@ -32,9 +33,9 @@ def plain_axes(axis: plt.Axes) -> None:
     axis.tick_params(color="0.8")
 
 
-def topological_depth(chemical: np.ndarray, hopping: float) -> np.ndarray:
+def topological_depth(chemical: core.Scalar, hopping: core.Scalar) -> np.ndarray:
     """Each site's topological depth runs from zero at threshold `2 * hopping` to one at the lowest chemical potential."""
-    return np.clip((2 * hopping - chemical) / (2 * hopping - chemical.min()), 0, 1)
+    return ((2 * hopping - chemical) / (2 * hopping - chemical.min())).clip(0, 1).to_array()
 
 
 def weight_image(axis: plt.Axes, weights: np.ndarray, extent: tuple[float, float, float, float], gamma: float):
@@ -48,12 +49,12 @@ def weight_image(axis: plt.Axes, weights: np.ndarray, extent: tuple[float, float
 
 
 @charts.style()
-def formation_figure(chemical_potentials: np.ndarray, energies: core.Scalar,
-                     density: core.Scalar, hopping: float) -> Figure:
+def formation_figure(chemical_potentials: core.Scalar, energies: core.Scalar,
+                     density: core.Scalar, hopping: core.Scalar) -> Figure:
     """Excitation energies beside spatial mode weights across a chemical-potential sweep."""
-    values = energies.to_array() / hopping
+    values = (energies / hopping).to_array()
     weights = density.to_array()
-    ratios = chemical_potentials / hopping
+    ratios = (chemical_potentials / hopping).to_array()
     # The spectrum beside the mode weights, a pixel a site and a sample, tall enough for their samples.
     figure, (spectrum, modes) = charts.subplots(560, 280, ncols=2, width_ratios=[2.4, 1], layout="constrained")
     # Each excitation has two real quadratures with the same frequency.
@@ -73,14 +74,13 @@ def formation_figure(chemical_potentials: np.ndarray, energies: core.Scalar,
 
 def transport_animation(
     progress: np.ndarray, potentials: core.Scalar,
-    target: core.Majorana, hopping: float, states: Iterable[tuple[core.Majorana, core.Scalar]],
+    target: core.Majorana, hopping: core.Scalar, states: Iterable[tuple[core.Majorana, core.Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields frames comparing slow and fast Majorana transport against the instantaneous boundary mode and bulk leakage."""
     expected = target.scalar_norm_squared().to_array()
-    chemical = potentials.to_array()
     sites = np.arange(expected.shape[-1])
-    regime = topological_depth(chemical, hopping)
-    leakages: list[np.ndarray] = []
+    regime = topological_depth(potentials, hopping)
+    leakages = []
 
     with charts.style():
         # Three strips stacked, each with its two labels: the two speeds' modes along the wire, and the bulk weight.
@@ -128,10 +128,10 @@ def transport_animation(
 
 @charts.style()
 def transport_figure(progress: np.ndarray, history: core.Majorana, potentials: core.Scalar,
-                     hopping: float) -> Figure:
+                     hopping: core.Scalar) -> Figure:
     """Space-time mode weights along the wire for slow and fast gate motion, with the topological threshold dashed."""
     weights = history.scalar_norm_squared().to_array()
-    chemical = potentials.to_array()
+    ratios = (potentials / hopping).to_array()
     sites = np.arange(weights.shape[-1])
     # Two images side by side, a pixel a site and a frame, and room for their labels.
     figure, axes = charts.subplots(260, 290, ncols=weights.shape[1], layout="constrained")
@@ -140,31 +140,32 @@ def transport_figure(progress: np.ndarray, history: core.Majorana, potentials: c
     extent = (sites[0] - 0.5, sites[-1] + 0.5, progress[0] - half_row, progress[-1] + half_row)
     for case, axis in enumerate(axes):
         weight_image(axis, weights[::-1, case], extent, 0.5)
-        axis.contour(sites, progress, chemical, levels=[2 * hopping], colors="white",
+        axis.contour(sites, progress, ratios, levels=[2.0], colors="white",
                      linewidths=charts.FRAME_WIDTH, linestyles="--", alpha=0.7)
         axis.set(xticks=[], yticks=[], xlabel="site")
     axes[0].set_ylabel("fraction of gate motion")
     return figure
 
 
-def overlap_animation(separations: np.ndarray, splitting: core.Scalar, potentials: core.Scalar,
-                      modes: core.Majorana, hopping: float) -> Iterator[np.ndarray]:
+def overlap_animation(separations: core.Scalar, splitting: core.Scalar, potentials: core.Scalar,
+                      modes: core.Majorana, hopping: core.Scalar) -> Iterator[np.ndarray]:
     """Yields frames showing the two end modes at each gate separation beside the lowest excitation energy."""
-    energies = splitting.to_array() / hopping
+    distances = (separations / dim.length).to_array()
+    energies = (splitting / hopping).to_array()
     weights = modes.scalar_norm_squared().to_array()
-    regime = topological_depth(potentials.to_array(), hopping)
+    regime = topological_depth(potentials, hopping)
     sites = np.arange(weights.shape[-1])
     top = weights.max() * 1.1
     with charts.style():
         # Three quarters of the column: the energy's decades beside the two modes.
         figure, (spectrum, profile) = charts.subplots(600, 270, ncols=2, width_ratios=[1, 1.1], layout="constrained")
-        spectrum.semilogy(separations, energies, color=ink_colour)
+        spectrum.semilogy(distances, energies, color=ink_colour)
         # The separation of the moment, a dot twice the usual size on a white rim, to stand out on its curve.
         marker = spectrum.scatter([], [], color=ink_colour, edgecolors="white", s=charts.points(2 * charts.MARKER_PX) ** 2,
                                   linewidths=charts.FRAME_WIDTH, zorder=3)
         # The ends of the separations swept; the energy's decades show the exponential.
         spectrum.set(xlabel="gate separation (sites)", ylabel=r"lowest excitation, $E/t$",
-                     xticks=[separations.min(), separations.max()])
+                     xticks=[distances.min(), distances.max()])
         plain_axes(spectrum)
         # A two-row pcolormesh shaded between its vertices fills the panel with the gate profile.
         shading = profile.pcolormesh(sites, [0, top], np.broadcast_to(regime[0], (2, len(sites))),
@@ -173,15 +174,15 @@ def overlap_animation(separations: np.ndarray, splitting: core.Scalar, potential
                  for density, colour in zip(weights[0], (slow_colour, fast_colour))]
         fills = [profile.fill_between(sites, density, color=colour, alpha=0.35, linewidth=0)
                  for density, colour in zip(weights[0], (slow_colour, fast_colour))]
-        profile.set(xlim=(sites[-1] - separations.max() - 20, sites[-1]), ylim=(0, top),
+        profile.set(xlim=(sites[-1] - distances.max() - 20, sites[-1]), ylim=(0, top),
                     xlabel="site", ylabel="mode weight", xticks=[], yticks=[])
         plain_axes(profile)
         # Lay the figure out once; only the marker, the gate, and the modes change between frames.
         figure.canvas.draw()
         figure.set_layout_engine("none")
 
-        for frame, separation in enumerate(separations):
-            marker.set_offsets([[separation, energies[frame]]])
+        for frame, distance in enumerate(distances):
+            marker.set_offsets([[distance, energies[frame]]])
             shading.set_array(np.broadcast_to(regime[frame], (2, len(sites))))
             for end, colour in enumerate((slow_colour, fast_colour)):
                 lines[end].set_ydata(weights[frame, end])

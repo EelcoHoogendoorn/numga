@@ -11,7 +11,7 @@ from matplotlib.axes import Axes
 from matplotlib.colors import to_rgb
 from matplotlib.image import AxesImage
 
-from numga import stack
+from numga import dim, stack
 
 from examples.fluids.vortices import core
 from numga.wgsl import Shader, supersampled
@@ -46,7 +46,7 @@ background = np.ones(3)
 # --- plumbing -------------------------------------------------------------------------
 def positions(points: core.Point) -> np.ndarray:
     """Horizontal and vertical coordinates of each point read by pairing with the coordinate lines."""
-    return (stack((core.mv.x, core.mv.y)) & points[..., None]).to_array()
+    return ((stack((core.mv.x, core.mv.y)) & points[..., None]) / dim.length).to_array()
 
 
 def extent(points: core.Point) -> tuple[float, float, float, float]:
@@ -58,13 +58,12 @@ def extent(points: core.Point) -> tuple[float, float, float, float]:
 
 def colour_image(
     values: np.ndarray,
-    scale: float,
     positive: np.ndarray,
     negative: np.ndarray,
     n_samples_per_side: int,
 ) -> np.ndarray:
-    """Supersampled RGB image shading signed grid values from white toward `positive` or `negative`."""
-    depth = 1 - np.exp(-np.abs(values) / scale)
+    """Supersampled RGB image shading normalized signed grid values from white toward `positive` or `negative`."""
+    depth = 1 - np.exp(-np.abs(values))
     samples = calm + depth[..., None] * (np.where(values[..., None] > 0, positive, negative) - calm)
     n_rows, n_columns = values.shape[0] // n_samples_per_side, values.shape[1] // n_samples_per_side
     blocks = samples.reshape(n_rows, n_samples_per_side, n_columns, n_samples_per_side, 3)
@@ -75,13 +74,12 @@ def field(
     ax: Axes,
     points: core.Point,
     values: np.ndarray,
-    scale: float,
     positive: np.ndarray,
     negative: np.ndarray,
     n_samples_per_side: int,
 ) -> AxesImage:
     """Axes image displaying a supersampled scalar field pixel-for-pixel on the sample grid."""
-    return pinned(ax, colour_image(values, scale, positive, negative, n_samples_per_side), extent(points))
+    return pinned(ax, colour_image(values, positive, negative, n_samples_per_side), extent(points))
 
 
 def side_by_side(points: core.Point, n_samples_per_side: int) -> plt.Figure:
@@ -92,9 +90,9 @@ def side_by_side(points: core.Point, n_samples_per_side: int) -> plt.Figure:
     return result
 
 
-def vorticity(derivative: core.Even) -> np.ndarray:
+def vorticity(derivative: core.Even) -> core.Scalar:
     """Signed vorticity read from the bivector part of the flow derivative."""
-    return (core.mv.xy.dual() & derivative).to_array()
+    return core.mv.xy.dual() & derivative
 
 
 def panels(
@@ -102,15 +100,15 @@ def panels(
     points: core.Point,
     derivative: core.Even,
     swirl: core.Scalar,
-    vorticity_scale: float,
-    swirl_scale: float,
+    vorticity_scale: core.Scalar,
+    swirl_scale: core.Scalar,
     n_samples_per_side: int,
 ) -> list[AxesImage]:
     """Vorticity and swirl panels drawn side by side on `figure`."""
     left, right = figure.subplots(1, 2)
     return [
-        field(left, points, vorticity(derivative), vorticity_scale, turning, counter, n_samples_per_side),
-        field(right, points, swirl.to_array(), swirl_scale, swirling, strained, n_samples_per_side),
+        field(left, points, (vorticity(derivative) / vorticity_scale).to_array(), turning, counter, n_samples_per_side),
+        field(right, points, (swirl / swirl_scale).to_array(), swirling, strained, n_samples_per_side),
     ]
 
 
@@ -118,8 +116,8 @@ def figure(
     points: core.Point,
     derivative: core.Even,
     swirl: core.Scalar,
-    vorticity_scale: float,
-    swirl_scale: float,
+    vorticity_scale: core.Scalar,
+    swirl_scale: core.Scalar,
     n_samples_per_side: int,
 ) -> plt.Figure:
     """Side-by-side vorticity and swirl figure over the sample grid."""
@@ -210,12 +208,12 @@ def shader() -> Shader:
 def vorticity_image(
     centres: core.Point,
     circulations: core.Circulation,
-    core_radius: float,
+    core_radius: core.Scalar,
     copies: core.Point,
     middle: core.Point,
-    half_height: float,
+    half_height: core.Scalar,
     shape: tuple[int, int],
-    scale: float,
+    scale: core.Scalar,
 ) -> np.ndarray:
     """Floating-point RGB image of the vorticity field on a window centred on `middle`."""
     return shader()(
@@ -223,10 +221,10 @@ def vorticity_image(
         centres=centres,
         circulations=circulations,
         copies=copies,
-        core_squared=core_radius**2,
+        core_squared=float((core_radius / dim.length).to_array())**2,
         middle=middle,
-        half_height=half_height,
-        scale=scale,
+        half_height=float((half_height / dim.length).to_array()),
+        scale=float((scale * dim.time).to_array()),
     )["image"]
 
 
@@ -237,11 +235,11 @@ def byte_image(image: np.ndarray) -> np.ndarray:
 
 def animate(
     circulations: core.Circulation,
-    core_radius: float,
+    core_radius: core.Scalar,
     copies: core.Point,
-    half_height: float,
+    half_height: core.Scalar,
     shape: tuple[int, int],
-    scale: float,
+    scale: core.Scalar,
     frames: Iterable[core.Point],
 ) -> Iterator[np.ndarray]:
     """Yield comoving vorticity frames centred on the mean vortex position."""
@@ -253,29 +251,24 @@ def animate(
 
 def window(
     circulations: core.Circulation,
-    core_radius: float,
+    core_radius: core.Scalar,
     copies: core.Point,
     middle: core.Point,
-    half_height: float,
+    half_height: core.Scalar,
     shape: tuple[int, int],
-    scale: float,
+    scale: core.Scalar,
     frames: Iterable[core.Point],
 ) -> Iterator[np.ndarray]:
     """Yield fixed-window vorticity frames overlaid with each vortex's path trail."""
+    mv = core.mv
     n_rows, n_columns = shape
-    x_line, y_line = core.mv.x, core.mv.y
-    middle_readings = np.array([(x_line & middle).to_array(), (y_line & middle).to_array()])
-    camera = Camera(
-        x_line,
-        y_line,
-        0 * x_line,
-        0 * x_line,
-        1.0,
-        middle_readings,
-        np.array([half_height * n_columns / n_rows, half_height]),
-        n_columns,
-    )
-    history: list[core.Point] = []
+    half_width = half_height * (n_columns / n_rows)                             # [] Scalar+
+    px_per_length = mv.scalar(n_columns / 2, unit=dim.pixel) / half_width       # [] Scalar+
+    x_line, y_line = px_per_length * mv.x, px_per_length * mv.y                 # [] Vector+, Vector+
+    middle_px = stack((x_line & middle, y_line & middle))                       # [2] Scalar+
+    half_px = px_per_length * stack((half_width, half_height))                  # [2] Scalar+
+    camera = Camera(x_line, y_line, 0 * x_line, mv.zeros(mv.x.gatype.derive.unchecked), 1.0, middle_px, half_px)
+    history = []
     for centres in frames:
         history.append(centres)
         n_points = len(history) + 1

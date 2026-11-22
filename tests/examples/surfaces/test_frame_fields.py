@@ -5,7 +5,7 @@ import sys
 
 import matplotlib.pyplot as plt
 
-from numga import stack
+from numga import dim, stack
 from numga.sparse import spdiag
 from examples.util import shapes
 from examples.surfaces.frame_fields import core, render, scenarios
@@ -21,7 +21,9 @@ def test_frame_fields_math_does_not_import_plotting():
 
 
 def test_harmonic_rotor_frames_and_projected_relaxation():
-    topology, vertices, boundary_indices, prescribed_rotors, initial_rotors = scenarios.saddle_surface(1.0, 4, 0.28)
+    topology, vertices, boundary_indices, prescribed_rotors, initial_rotors = scenarios.saddle_surface(
+        scenarios.disk_radius, 4, scenarios.saddle_height,
+    )
     V, E, F = topology.n_elements
     rotor_d0, rotor_laplacian, edge_weights, areas, sides = core.rotor_laplacian_operators(topology, vertices)
 
@@ -31,14 +33,18 @@ def test_harmonic_rotor_frames_and_projected_relaxation():
     gradient = (spdiag(gradients) * topology.incidence[2, 0]).sum(axis=0) * core.Scalar
     whitney_stiffness = gradient.adjugate()((areas * core.Plane.dual())(gradient))
     scalar_laplacian = topology.d[0].adjugate() * (spdiag(edge_weights * core.Scalar.dual()) * topology.d[0])
-    test_scalar = (core.mv.x & vertices).squared() - 0.4 * (core.mv.z & vertices)  # Scalar+[V]
+    test_scalar = (
+        ((core.mv.x & vertices) / scenarios.disk_radius).squared()
+        - 0.4 * ((core.mv.z & vertices) / scenarios.disk_radius)
+    )                                                                        # Scalar+[V]
     assert ((whitney_stiffness(test_scalar) - scalar_laplacian(test_scalar)).scalar_norm_squared() < 1e-24).all()
 
     harmonic_chords, harmonic_rotors = core.harmonic_rotor_frames(
         topology, vertices, boundary_indices, prescribed_rotors,
     )
     assert harmonic_chords.batch().shape == (scenarios.n_cases, V)
-    assert harmonic_rotors.batch().gatype == core.Rotor
+    assert harmonic_rotors.batch().gatype.derive.unchecked == core.Rotor
+    assert harmonic_rotors.unit == dim.none
 
     # Harmonic chords satisfy the interior Laplace equation while normalized rotors preserve boundary frames.
     free_inclusion = topology.reading(topology.interior[0], 0).adjugate() * core.Rotor
@@ -61,9 +67,9 @@ def test_the_scenes_run_and_draw():
     plt.close(render.darboux_figure(corners, points, fine_topology, fine_vertices,
                                     fine_chords.scalar_norm_squared().field(), corner_rotors, unit_rotors,
                                     whitney_rates))
-    topology, coordinates = shapes.triangular_disk(scenarios.disk_radius, 2)
-    vertices = scenarios.mv(scenarios.Upright, coordinates).dual().field()   # Point-[V]
-    _, directors, _, _, _, _ = core.skyrmion_winding(topology, vertices, scenarios.skyrmion_twist)
+    topology, unit_coordinates = shapes.triangular_disk(1.0, 2)
+    vertices = scenarios.mv(scenarios.Upright, unit_coordinates).dual().field() * scenarios.disk_radius  # Point-[V]
+    _, directors, _, _, _, _ = core.skyrmion_winding(topology, vertices, scenarios.skyrmion_twist_rate)
     plt.close(render.skyrmion_figure(topology, vertices, directors))
     topology, vertices, boundary_indices, prescribed_rotors, initial_rotors = scenarios.saddle_surface(
         scenarios.disk_radius, 2, scenarios.saddle_height)

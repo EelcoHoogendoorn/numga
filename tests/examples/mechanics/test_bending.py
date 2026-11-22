@@ -5,7 +5,7 @@ and principal bending directions, kern reciprocity, and single-piece rendering."
 from __future__ import annotations
 
 import numpy as np
-from numga import stack
+from numga import dim, stack
 
 from examples.mechanics.bending import core, render, scenarios
 from examples.mechanics.bending.mesh import (
@@ -21,18 +21,18 @@ from examples.mechanics.bending.mesh import (
 )
 
 
-def closed_form_second_moments() -> np.ndarray:
-    """Closed-form midline second moments of area (`[3, 2, 2]`) describe the I-section, turned
-    I-section, and Z-section."""
+def closed_form_second_moments() -> core.Scalar:
+    """Closed-form midline second moments of area (`[3, 2] Scalar+`) about `(x, y)` describe the
+    I-section, turned I-section, and Z-section."""
     flange_area = flange_width * wall_thickness
     across = 2 * wall_thickness * flange_width**3 / 12
     up = 2 * flange_area * (web_height / 2)**2 + wall_thickness * web_height**3 / 12
-    aligned = np.diag([across, up])
     angle = np.deg2rad(section_turns[1])
-    rotation = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
-    product = 2 * flange_area * (flange_width / 2) * (web_height / 2)
-    z_section = np.array([[across + 2 * flange_area * (flange_width / 2)**2, product], [product, up]])
-    return np.stack([aligned, rotation @ aligned @ rotation.T, z_section])
+    cos_sq, sin_sq = np.cos(angle)**2, np.sin(angle)**2
+    turned_across = cos_sq * across + sin_sq * up
+    turned_up = sin_sq * across + cos_sq * up
+    z_across = across + 2 * flange_area * (flange_width / 2)**2
+    return stack([stack([up, across]), stack([turned_up, turned_across]), stack([up, z_across])])
 
 
 def test_stiffness_holds_the_area_and_the_second_moments():
@@ -41,13 +41,15 @@ def test_stiffness_holds_the_area_and_the_second_moments():
         walls = topology.incidence[1, 0] * nodes
         rigidity = core.bending_stiffness(walls, thickness, scenarios.modulus)
         axial_energy = core.shift_along_beam & rigidity(core.shift_along_beam)
-        assert (axial_energy - scenarios.modulus * area).abs() < 1e-12 * area
+        assert axial_energy.unit == dim.force
+        assert (axial_energy - scenarios.modulus * area).abs() < 1e-12 * scenarios.modulus * area
         square = stack([core.mv.y, core.mv.x])                              # [2] Plane+
         centre = core.centroid(walls, thickness)                            # [] Point-
         turns = (square - (square & centre) * core.mv.w) ^ core.section_plane  # [2] Strain+
         energies = turns & rigidity(turns)                                  # [2] Scalar+
-        expected = scenarios.modulus * np.array([spread[1, 1], spread[0, 0]])
-        assert ((energies - expected).abs() < 1e-12 * np.abs(expected)).all()
+        expected = scenarios.modulus * spread                               # [2] Scalar+
+        assert energies.unit == dim.force * dim.length**2
+        assert ((energies - expected).abs() < 1e-12 * expected.abs()).all()
 
 
 def test_slotted_tube_matches_a_thin_circular_arc():
@@ -70,45 +72,49 @@ def test_slotted_tube_matches_a_thin_circular_arc():
     turns = (square - (square & centre) * core.mv.w) ^ core.section_plane   # [2] Strain+
     # Polygonal approximation tolerances match the discretized circular arc.
     total_area = ((tail & head).norm() * thickness).sites.sum()
+    assert total_area.unit == dim.length**2
     assert (total_area - area).abs() < 1e-2 * area
-    np.testing.assert_allclose(render.section_coordinates(centre), [centre_x, 0.0], rtol=1e-2, atol=1e-12)
-    expected = scenarios.modulus * np.array([up, across])
+    np.testing.assert_allclose(render.section_coordinates(centre), [float(centre_x.to_array()), 0.0], rtol=1e-2, atol=1e-12)
+    expected = scenarios.modulus * stack([up, across])
     assert (((turns & rigidity(turns)) - expected).abs() < 1e-2 * expected).all()
-    np.testing.assert_allclose(render.section_coordinates(shear), [shear_x, 0.0], rtol=1e-2, atol=1e-12)
+    np.testing.assert_allclose(render.section_coordinates(shear), [float(shear_x.to_array()), 0.0], rtol=1e-2, atol=1e-12)
 
 
 def test_warping_from_the_shear_centre_is_invisible_to_bending():
     for topology, nodes, thickness in section_walls():
         shear = core.shear_centre(topology, nodes, thickness)
         couples = core.warping(topology, nodes, thickness, shear).cast(core.Couples)
-        assert couples.dual().norm() < 1e-12
+        assert couples.dual().norm() < core.mv.scalar(1e-12, unit=dim.length**5)
     for topology, nodes, thickness in section_walls()[:-1]:
         # Mirror or half-turn symmetry places the shear centre on the centroid.
         shear = core.shear_centre(topology, nodes, thickness)
         centre = core.centroid(topology.incidence[1, 0] * nodes, thickness)
-        assert (shear & centre).norm() < 1e-12
+        assert (shear & centre).norm() < core.mv.scalar(1e-12, unit=dim.length)
 
 
 def test_torque_twists_about_the_shear_centre():
-    torque = 1e-5
+    torque = core.mv.scalar(1e-5, unit=dim.force * dim.length)
     for topology, nodes, thickness in section_walls():
         walls = topology.incidence[1, 0] * nodes
         shear = core.shear_centre(topology, nodes, thickness)
         torsion_constant = core.torsional_stiffness(walls, thickness, scenarios.shear_modulus)
+        assert torsion_constant.unit == dim.force * dim.length**2
         _, frames, _, _ = core.cantilever(
             topology, nodes, thickness, torque * core.couple_about_beam,
             scenarios.beam_length, scenarios.modulus, scenarios.shear_modulus, 2)
         angle = torque * scenarios.beam_length / torsion_constant
+        assert angle.unit is dim.none
         expected_turn = (core.mv.xy * (-angle / 2)).exp()
         assert ((expected_turn >> core.mv.x.dual()) - (frames[-1] >> core.mv.x.dual())).dual().norm() < 1e-12 * angle
         np.testing.assert_allclose(render.section_coordinates(frames[-1] >> shear),
                                    render.section_coordinates(shear), atol=1e-12)
         # Loading through the shear centre bends the cantilever without twisting it about the beam.
         down_load = scenarios.tip_load * -scenarios.up_direction
-        strains, _, _, _ = core.cantilever(
+        strains, _, _, stresses = core.cantilever(
             topology, nodes, thickness, core.tip_points(shear, scenarios.beam_length) & down_load,
             scenarios.beam_length, scenarios.modulus, scenarios.shear_modulus, 2)
-        assert ((strains & core.shift_along_beam).abs() < 1e-12).all()
+        assert stresses.unit == dim.force / dim.length**2
+        assert ((strains & core.shift_along_beam).abs() < core.mv.scalar(1e-12, unit=1 / dim.length)).all()
 
 
 def test_neutral_axes_and_principal_bending_directions():
@@ -119,7 +125,7 @@ def test_neutral_axes_and_principal_bending_directions():
             topology, nodes, thickness, core.tip_points(centre, scenarios.beam_length) & down_load,
             scenarios.beam_length, scenarios.modulus, scenarios.shear_modulus, 2)
         assert (centre & strains[0].cast(core.Strain)).norm() < 1e-12
-        assert ((centre & principal).norm() < 1e-12).all()
+        assert ((centre & principal).norm() < core.mv.scalar(1e-12, unit=1 / dim.force.root(2))).all()
 
 
 def test_kern_and_reciprocity():
@@ -128,13 +134,14 @@ def test_kern_and_reciprocity():
         walls = topology.incidence[1, 0] * nodes
         rigidity = core.bending_stiffness(walls, thickness, scenarios.modulus)
         centre = core.centroid(walls, thickness)
-        assert core.polar_strains(rigidity, centre).norm() < 1e-12
+        assert core.polar_strains(rigidity, centre).norm() < core.mv.scalar(1e-12, unit=1 / (dim.force * dim.length))
         _, stresses, polars = core.axial_pushes(
             topology, nodes, thickness, push_points, scenarios.modulus, scenarios.axial_push)
+        assert stresses.unit == dim.force / dim.length**2
         assert (stresses[0] < 0).all() and (stresses[1] > 0).any()
         direct = core.polar_strains(rigidity, push_points[:, None]) & (core.beam_direction & nodes.batch())
         exchanged = polars & (core.beam_direction & push_points[:, None])
-        assert ((exchanged - direct).abs() < 1e-12).all()
+        assert ((exchanged - direct).abs() < core.mv.scalar(1e-12, unit=1 / dim.force)).all()
         corners = render.kern_polygon(polars, centre)
         corner_stretches = (core.polar_strains(rigidity, corners[:, None])
                             & (core.beam_direction & nodes.batch())).to_array().min(axis=-1)

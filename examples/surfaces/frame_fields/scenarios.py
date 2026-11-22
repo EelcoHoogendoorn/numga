@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.algebras import VGA3D as ga
 from examples.util import shapes
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                                  # Scalar+
 Rotor = ga.gatype.rotor()                                                    # Rotor+
 Point = ga.gatype.antivector()                                               # Antivector-
 Upright = ga.gatype.vector().derive.within(Algebra("x+y+"))                  # Vector+
@@ -18,12 +19,12 @@ n_triangle_subdivisions = 6
 n_fine_levels = 4
 n_skyrmion_divisions = 12
 n_saddle_divisions = 6
-disk_radius = 1.0
-skyrmion_twist = np.pi
-saddle_height = 0.28
-boundary_tilt_rates = np.array([0.35, 0.85, -0.75])                          # [3]
-n_cases = len(boundary_tilt_rates)
-boundary_twist_rates = np.array([0.0, 1.15, -1.15])                          # [3]
+disk_radius = mv.scalar([1.0], unit=dim.length)                              # [] Scalar+
+skyrmion_twist_rate = np.pi / disk_radius                                    # [] Scalar+
+saddle_height = mv.scalar([0.28], unit=dim.length)                           # [] Scalar+
+boundary_tilt_rates = mv.scalar(np.array([0.35, 0.85, -0.75])[:, None], unit=1 / dim.length)  # [n_cases] Scalar+
+n_cases = boundary_tilt_rates.shape[0]
+boundary_twist_rates = mv.scalar(np.array([0.0, 1.15, -1.15])[:, None], unit=1 / dim.length)  # [n_cases] Scalar+
 relaxation_step_size = 0.08
 n_relaxation_steps = 45
 frame_duration_ms = 40
@@ -43,26 +44,28 @@ def triangle_samples(corners: Point, n_subdivisions: int) -> Point:
 def single_triangle(n_subdivisions: int, n_levels: int) -> tuple[Point, Point, Topology, Point, Rotor]:
     """Tilted 3D triangle corners (`[3] Point-`), interior sample lattice (`[...] Point-`), subdivided surface topology and vertices (`Point-[V_fine]`), and three corner rotors (`[3] Rotor+`)."""
     corner_coordinates = np.array([[0.0, 0.0, 0.05], [1.15, 0.14, -0.12], [0.36, 0.98, 0.24]])  # [3, 3]
-    corners = mv.vector(corner_coordinates).dual()                           # [3] Point-
+    corners = mv.vector(corner_coordinates, unit=dim.length).dual()          # [3] Point-
     corner_rotors = stack((
         (mv.xy * (-0.35 / 2) + mv.yz * (0.25 / 2)).exp(),
         (mv.yz * (-1.25 / 2) + mv.zx * (0.55 / 2)).exp(),
         (mv.zx * (-1.35 / 2) - mv.xy * (0.65 / 2)).exp(),
     ))                                                                       # [3] Rotor+
     fine_topology, fine_coordinates = shapes.midpoint_split(Topology(3, [[0, 1, 2]]), corner_coordinates, n_levels)
-    fine_vertices = mv.vector(fine_coordinates).dual().field()               # Point-[V_fine]
+    fine_vertices = mv.vector(fine_coordinates, unit=dim.length).dual().field()  # Point-[V_fine]
     return corners, triangle_samples(corners, n_subdivisions), fine_topology, fine_vertices, corner_rotors
 
 
 def saddle_surface(
-    radius: float, n_divisions: int, arch_height: float,
+    radius: Scalar, n_divisions: int, arch_height: Scalar,
 ) -> tuple[Topology, Point, np.ndarray, Rotor, Rotor]:
     """Curved 3D saddle topology and vertices (`Point-[V]`), boundary vertex indices, three boundary rotor prescriptions (`[n_cases] Rotor+[V]`), and a twisted initial rotor field (`Rotor+[V]`)."""
-    topology, flat_coordinates = shapes.triangular_disk(radius, n_divisions)
-    flat_vertices = mv(Upright, flat_coordinates).dual().field()             # Point-[V]
+    topology, unit_coordinates = shapes.triangular_disk(1.0, n_divisions)
+    flat_unit = mv(Upright, unit_coordinates).dual().field()                 # Point-[V]
+    flat_vertices = flat_unit * radius                                       # Point-[V]
     vertical = mv.z.dual()                                                   # [] Point-
+    x_unit, y_unit = mv.x & flat_unit, mv.y & flat_unit                      # Scalar+[V], Scalar+[V]
     x_coord, y_coord = mv.x & flat_vertices, mv.y & flat_vertices            # Scalar+[V], Scalar+[V]
-    vertices = flat_vertices + arch_height * (x_coord.squared() - y_coord.squared()) * vertical  # Point-[V]
+    vertices = flat_vertices + arch_height * (x_unit.squared() - y_unit.squared()) * vertical  # Point-[V]
     boundary_indices = topology.exterior[0]
 
     prescribed_rotors = (
@@ -70,12 +73,12 @@ def saddle_surface(
         + (boundary_twist_rates / 2) * (x_coord * mv.yz + y_coord * mv.zx)
     ).exp()                                                                  # [n_cases] Rotor+[V]
 
-    envelope = 1 - flat_vertices.norm_squared()                              # Scalar+[V]
+    envelope = 1 - flat_unit.norm_squared()                                  # Scalar+[V]
     interior_twist = (
         envelope * (
-            1.65 * flat_vertices.commutator(vertical)
-            + (1.55 * x_coord - 1.25 * y_coord) * mv.xy
-            + 2.25 * x_coord * y_coord * (mv.yz - mv.zx)
+            1.65 * flat_unit.commutator(vertical)
+            + (1.55 * x_unit - 1.25 * y_unit) * mv.xy
+            + 2.25 * x_unit * y_unit * (mv.yz - mv.zx)
         )
     ).exp()                                                                  # Rotor+[V]
     initial_rotors = interior_twist * prescribed_rotors.batch()[1].field()   # Rotor+[V]
@@ -107,10 +110,10 @@ def main() -> None:
     )
 
     # 2. Planar disk wrapping the sphere of directors once.
-    skyrmion_topology, skyrmion_coordinates = shapes.triangular_disk(disk_radius, n_skyrmion_divisions)
-    skyrmion_vertices = mv(Upright, skyrmion_coordinates).dual().field()     # Point-[V]
+    skyrmion_topology, skyrmion_unit_coordinates = shapes.triangular_disk(1.0, n_skyrmion_divisions)
+    skyrmion_vertices = mv(Upright, skyrmion_unit_coordinates).dual().field() * disk_radius  # Point-[V]
     _, directors, scalar_parts, bivector_norms, _, solid_angles = skyrmion_winding(
-        skyrmion_topology, skyrmion_vertices, skyrmion_twist,
+        skyrmion_topology, skyrmion_vertices, skyrmion_twist_rate,
     )
     save_figure(
         render.skyrmion_figure(skyrmion_topology, skyrmion_vertices, directors),
@@ -153,7 +156,7 @@ def main() -> None:
     sides = (triangle.boundary[2, 1] * (triangle.d[0] * corners.field())).batch()[:, 0]  # [3] Point-
     patch = (sides[0] & sides[1]) / 2                                        # [] Patch-
     radial_whitney = (((points[:, None] - corners) | patch.inverse()) / 2) * triangle.orientation[1]  # [..., 3] Plane+
-    assert ((whitney_forms - radial_whitney).scalar_norm_squared() < 1e-24).all()
+    assert ((whitney_forms - radial_whitney).scalar_norm_squared() < mv.scalar([1e-24], unit=1 / dim.length**2)).all()
 
     skyrmion_charge = solid_angles.sites.sum() / (4 * np.pi)                 # [] Scalar+
     assert bool((skyrmion_charge - 1).abs() < 1.5e-2)

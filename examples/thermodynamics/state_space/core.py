@@ -15,35 +15,44 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 
 ga = Algebra("s0v0")
-mv = NumpyContext(ga, np.float64).multivector
+mv = NumpyContext(ga, np.float64, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 State = ga.gatype.antivector()                                                # Antivector-
 Potential = ga.gatype.vector()                                                # Vector+
 
+entropy_dim = dim.energy / dim.temperature
+pressure_dim = dim.energy / dim.volume
+gas_constant = mv.scalar(1.0, unit=entropy_dim)                               # [] Scalar+
+reference_temperature = mv.scalar(1.0, unit=dim.temperature)                  # [] Scalar+
+reference_volume = mv.scalar(1.0, unit=dim.volume)                            # [] Scalar+
+reference_pressure = gas_constant * reference_temperature / reference_volume  # [] Scalar+
+
 
 # --- math -----------------------------------------------------------------------------
-def energy(state: State, thermal_capacity: float) -> Scalar:
+def energy(state: State, thermal_capacity: Scalar) -> Scalar:
     """Internal energy of an ideal gas with a constant heat capacity at fixed volume."""
     entropies = mv.s & state                                                  # [...] Scalar+
     volumes = mv.v & state                                                    # [...] Scalar+
-    return thermal_capacity * ((entropies - volumes.log()) / thermal_capacity).exp()
+    return thermal_capacity * reference_temperature * (
+        (entropies - gas_constant * (volumes / reference_volume).log()) / thermal_capacity
+    ).exp()
 
 
-def response(state: State, thermal_capacity: float) -> tuple[Scalar, Scalar, Potential, Potential]:
+def response(state: State, thermal_capacity: Scalar) -> tuple[Scalar, Scalar, Potential, Potential]:
     """Temperature, pressure, and the potential slopes pairing with a step in state to give their changes."""
     volumes = mv.v & state                                                    # [...] Scalar+
     temperatures = energy(state, thermal_capacity) / thermal_capacity         # [...] Scalar+
-    pressures = temperatures / volumes                                        # [...] Scalar+
-    temperature_slope = (temperatures / thermal_capacity) * (mv.s - mv.v / volumes)                # [...] Potential+
+    pressures = gas_constant * temperatures / volumes                         # [...] Scalar+
+    temperature_slope = (temperatures / thermal_capacity) * (mv.s - gas_constant * mv.v / volumes)  # [...] Potential+
     pressure_slope = ((pressures / thermal_capacity) * mv.s
-                      - (pressures * (1 + 1 / thermal_capacity) / volumes) * mv.v)                 # [...] Potential+
+                      - (pressures * (1 + gas_constant / thermal_capacity) / volumes) * mv.v)       # [...] Potential+
     return temperatures, pressures, temperature_slope, pressure_slope
 
 
-def heating_direction(state: State, constraint: Potential, thermal_capacity: float) -> tuple[State, Scalar]:
+def heating_direction(state: State, constraint: Potential, thermal_capacity: Scalar) -> tuple[State, Scalar]:
     """Change of state per unit rise in temperature along `constraint & step == 0`, and the heat capacity along it."""
     temperatures, _, temperature_slope, _ = response(state, thermal_capacity)
     # Dividing the constraint covector by the intrinsic scalar `(temperature_slope ^ constraint).dual()` gives the
@@ -52,14 +61,14 @@ def heating_direction(state: State, constraint: Potential, thermal_capacity: flo
     return direction, temperatures * (mv.s & direction)
 
 
-def constraints(states: State, thermal_capacity: float) -> Potential:
+def constraints(states: State, thermal_capacity: Scalar) -> Potential:
     """Covectors paired to zero along each cylinder's path, fixing volume on the latched cylinder and pressure on the
     loaded one."""
     _, _, _, pressure_slope = response(states, thermal_capacity)
-    return stack((mv.v, pressure_slope[1]))                                   # [2] Potential+
+    return stack(((reference_pressure / reference_volume) * mv.v, pressure_slope[1]))  # [2] Potential+
 
 
-def heating_step(states: State, heat: float, thermal_capacity: float) -> State:
+def heating_step(states: State, heat: Scalar, thermal_capacity: Scalar) -> State:
     """Cylinder states after adding a slice of heat along their constrained heating directions by the midpoint rule."""
     direction, capacity = heating_direction(states, constraints(states, thermal_capacity), thermal_capacity)
     halfway = states + direction * (heat / capacity / 2)                      # [2] State-

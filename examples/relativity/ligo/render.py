@@ -9,7 +9,7 @@ from matplotlib import colormaps, patheffects
 from matplotlib.colors import Normalize, to_rgb
 from matplotlib.projections.geo import MollweideAxes
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, contours, planar, simplices
 from numga.topology import Topology
 from examples.relativity.ligo import core
@@ -26,9 +26,10 @@ site_colour, label_colour, ring_colour, rest_colour, arm_colour = (
     "#cbd5e1",
     "#f97316",
 )
-arm_reach = 1.25
+ring_radius = core.mv.scalar(1.0, unit=dim.length)
+arm_reach = core.mv.scalar(1.25, unit=dim.length)
 n_rest_samples = 199
-ring_limit = 1.5
+ring_limit = core.mv.scalar(1.5, unit=dim.length)
 map_px, row_px, network_px = 760, 140, (600, 160)
 site_radius, arm_width = charts.MARKER_PX, 2 * charts.LINE_PX
 
@@ -109,7 +110,6 @@ def sky_map(
 ) -> None:
     """Renders one Mollweide sky field (`[n_latitudes, n_longitudes]`) on `ax` with graticule, rim, and labelled site markers."""
     n_latitudes, n_longitudes = directions.shape
-    n_sites = zeniths.shape[0]
     sky = planar.mv.point(mollweide_places(longitude_latitude(directions))).reshape(-1)   # [n_latitudes * n_longitudes] Point-
     flat_values = values.to_array().reshape(-1)
     colours = colormaps[cmap](Normalize(low, high)(flat_values))[:, :3]
@@ -198,15 +198,16 @@ def network_figure(
 def overhead_ring_panel(ax: plt.Axes, site: core.Rotor, arms: core.Point, ring: core.Point) -> None:
     """Renders the horizontal test-mass ring at rest and under tidal strain alongside the two interferometer arms."""
     mv = core.mv
-    ax.set(xlim=(-ring_limit, ring_limit), ylim=(-ring_limit, ring_limit), aspect="equal")
+    bounds = stack((-ring_limit, ring_limit))                                           # [2] Scalar+
+    ax.set_aspect("equal")
     ax.set_axis_off()
-    camera = offset_panel(ax, site >> mv.y, site >> mv.z)
+    camera = offset_panel(ax, site >> mv.y, site >> mv.z, xlim=bounds, ylim=bounds)
     angles = np.linspace(0, 2 * np.pi, n_rest_samples, endpoint=False)
     turns = (mv.yz * (-angles / 2)).exp()                                               # [n_rest_samples] Rotor+
     local_rest = turns >> mv.y.dual()                                                   # [n_rest_samples] Point-
-    rest = site >> local_rest                                                           # [n_rest_samples] Point-
+    rest = ring_radius * (site >> local_rest)                                           # [n_rest_samples] Point-
     n_arms = arms.shape[0]
-    reaches = stack((0 * arms, arm_reach * arms), axis=-1).reshape(-1)                  # [2 * n_arms] Point-
+    reaches = stack((0 * arm_reach * arms, arm_reach * arms), axis=-1).reshape(-1)      # [2 * n_arms] Point-
     n_masses = ring.shape[0]
     overlay(
         ax,

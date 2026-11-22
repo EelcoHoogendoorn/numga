@@ -28,27 +28,29 @@ ring_pixels, label_pixels, spin_pixels = 200, 24, 4
 
 
 @charts.style()
-def levels_figure(ratios: np.ndarray, excitations: core.Scalar, heisenberg_levels: np.ndarray) -> plt.Figure:
+def levels_figure(ratios: core.Scalar, excitations: core.Scalar, heisenberg_levels: np.ndarray) -> plt.Figure:
     """Level curves of `excitations` (`[n_samples, n_spin_levels] Scalar+`) against repulsion-to-hopping
-    `ratios` (`[n_samples]`) approach the dashed `heisenberg_levels`."""
+    `ratios` (`[n_samples] Scalar+`) approach the dashed `heisenberg_levels`."""
+    ratio_values = ratios.to_array()
     figure, ax = charts.subplots(400, 260, layout="constrained")
-    ax.plot(ratios, excitations.to_array(), color=level_colour)
+    ax.plot(ratio_values, excitations.to_array(), color=level_colour)
     for level in heisenberg_levels:
         ax.axhline(level, color="0.5", linestyle="--")
-    ax.set(xlim=(ratios[0], ratios[-1]), ylim=(0, heisenberg_levels[-1] + 0.6), xticks=[],
+    ax.set(xlim=(ratio_values[0], ratio_values[-1]), ylim=(0, heisenberg_levels[-1] + 0.6), xticks=[],
            yticks=np.arange(heisenberg_levels[-1] + 1),
            xlabel=r"repulsion / hopping, $U/t$", ylabel=r"excitation, $\Delta E\,U/4t^2$")
     ax.spines[["top", "right"]].set_visible(False)
     return figure
 
 
-def ring_frames(ratios: np.ndarray, occupations: Iterable[core.Scalar]) -> Iterator[np.ndarray]:
+def ring_frames(ratios: core.Scalar, occupations: Iterable[core.Scalar]) -> Iterator[np.ndarray]:
     """Yields RGB frames showing each site's spin-up occupation as a red upward bar and its spin-down
-    occupation as a blue downward bar across `ratios` (`[n_cases]`)."""
-    n_cases = len(ratios)
+    occupation as a blue downward bar across `ratios` (`[n_cases] Scalar+`)."""
+    ratio_values = ratios.to_array()
+    n_cases = len(ratio_values)
     n_bars = 8
     bar_colours = np.tile(np.stack((to_rgb(up_colour), to_rgb(down_colour))), (4, 1))
-    labels = [f"$U/t = {ratio:g}$" for ratio in ratios]
+    labels = [f"$U/t = {ratio:g}$" for ratio in ratio_values]
     with charts.style():
         figure = plt.figure(figsize=(ring_pixels * n_cases / charts.DPI, (ring_pixels + label_pixels) / charts.DPI))
         rim_turns = (mv.xy * (-np.linspace(0, 2 * np.pi, n_rim_samples, endpoint=False) / 2)).exp()   # [n_rim_samples] Rotor+

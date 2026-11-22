@@ -27,7 +27,7 @@ from numga import NumpyContext
 from numga.algebras import VGA2D
 
 ga = VGA2D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                 # Scalar+
 # Points, displacements, and velocities are antivectors with intrinsic orientation.
 Point = ga.gatype.antivector()                                              # Antivector-
@@ -39,7 +39,7 @@ Gradient = ga.gatype((Point, Point))                                        # Po
 
 
 # --- math -----------------------------------------------------------------------------
-def velocity(centres: Point, circulations: Circulation, core_radius: float, copies: Point, points: Point) -> Point:
+def velocity(centres: Point, circulations: Circulation, core_radius: Scalar, copies: Point, points: Point) -> Point:
     """The fluid velocity induced at each point by the vortices and their periodic copies."""
     offsets = separations(centres, copies, points)                          # [...] Point-
     rates, _ = blob_profile(circulations, core_radius, offsets)             # [...] Rate+
@@ -47,7 +47,7 @@ def velocity(centres: Point, circulations: Circulation, core_radius: float, copi
     return offsets.commutator(rates).sum(axis=-1).sum(axis=-1)              # [...] Point-
 
 
-def gradient(centres: Point, circulations: Circulation, core_radius: float, copies: Point, points: Point) -> Gradient:
+def gradient(centres: Point, circulations: Circulation, core_radius: Scalar, copies: Point, points: Point) -> Gradient:
     """The spatial velocity gradient mapping a small displacement to the resulting velocity change."""
     offsets = separations(centres, copies, points)                          # [...] Point-
     rates, rate_slopes = blob_profile(circulations, core_radius, offsets)   # [...] Rate+, Rate+
@@ -67,12 +67,12 @@ def swirl(gradients: Gradient) -> Scalar:
     return -0.5 * gradients(gradients).trace()                              # [...] Scalar+
 
 
-def drift(centres: Point, circulations: Circulation, core_radius: float, copies: Point) -> Point:
+def drift(centres: Point, circulations: Circulation, core_radius: Scalar, copies: Point) -> Point:
     """The induced velocity of each vortex at its own centre."""
     return velocity(centres, circulations, core_radius, copies, centres)    # [...] Point-
 
 
-def step(centres: Point, circulations: Circulation, core_radius: float, copies: Point, dt: float) -> Point:
+def step(centres: Point, circulations: Circulation, core_radius: Scalar, copies: Point, dt: Scalar) -> Point:
     """The vortex centres advanced over one time step `dt` by fourth-order Runge-Kutta integration."""
     first = drift(centres, circulations, core_radius, copies)               # [...] Point-
     second = drift(centres + first * (0.5 * dt), circulations, core_radius, copies)   # [...] Point-
@@ -84,11 +84,11 @@ def step(centres: Point, circulations: Circulation, core_radius: float, copies: 
 def trajectory(
     centres: Point,
     circulations: Circulation,
-    core_radius: float,
+    core_radius: Scalar,
     copies: Point,
     n_frames: int,
     n_substeps: int,
-    dt: float,
+    dt: Scalar,
 ) -> Iterator[Point]:
     """Yield the vortex centres across `n_frames` frames separated by `n_substeps` steps."""
     for _ in range(n_frames):
@@ -102,7 +102,7 @@ def separations(centres: Point, copies: Point, points: Point) -> Point:
     return points[..., None, None] - (centres[..., None] + copies)          # [...] Point-
 
 
-def blob_profile(circulations: Circulation, core_radius: float, offsets: Point) -> tuple[Rate, Rate]:
+def blob_profile(circulations: Circulation, core_radius: Scalar, offsets: Point) -> tuple[Rate, Rate]:
     """The Rosenhead-Moore turning rate and its derivative with respect to squared distance."""
     blob = (offsets | offsets) + core_radius**2                             # [...] Scalar+
     rates = circulations[:, None] / (2 * np.pi) / blob                      # [...] Rate+

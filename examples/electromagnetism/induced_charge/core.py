@@ -9,19 +9,22 @@ from __future__ import annotations
 from collections.abc import Iterator
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
-from numga.sparse import Sparse, spdiag
+from numga import Algebra, NumpyContext, dim, stack
+from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+y+t-w0")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                     # Scalar+
 Upright = ga.gatype.vector().derive.within(Algebra("x+y+"))     # Vector+
 Point = ga.gatype.antivector()                                  # Antivector-
 Field = ga.gatype.bivector()                                    # Bivector+
 Excitation = ga.gatype.antibivector()                           # Antibivector-
-origin = mv.w.dual()                                            # Point-
-time = -mv.t.dual()                                             # Point-
+field_dim = dim.voltage / dim.length
+permittivity_dim = dim.charge / dim.voltage
+conductivity_dim = dim.charge / (dim.voltage * dim.time)
+origin = mv.w.dual()                                            # [] Point-
+time = -mv.t.dual()                                             # [] Point-
 axes = stack((mv.x.dual(), mv.y.dual()))                        # [2] Point-
 sweeps = axes & time                                            # [2] Excitation-
 electric_response = (sweeps * (Field & sweeps)).sum(axis=0)     # [] Excitation- <- Field+
@@ -43,7 +46,7 @@ def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Scal
 
 
 def surface_operators(topology: Topology, areas: Scalar, corner_fields: Field, fractions: Scalar,
-                      permittivity: float, conductivities: np.ndarray) -> tuple[Sparse, Sparse, Sparse, Scalar]:
+                      permittivity: Scalar, conductivities: Scalar) -> tuple[SparseExtensor, SparseExtensor, Sparse, SparseExtensor]:
     """Permittivity and conductivity weight the same electric-field pairing to form the vertex charge and outflow maps, with interior Poisson operator `(Scalar+ <- Scalar+)[V_interior <- V_interior]`."""
     corners = topology.incidence[2, 0]                          # [3] Scalar+[F <- V]
     corner_mean = corners.mean(axis=0)                          # Scalar+[F <- V]
@@ -60,8 +63,8 @@ def surface_operators(topology: Topology, areas: Scalar, corner_fields: Field, f
 
 
 def relaxation_states(topology: Topology, vertices: Point, fractions: Scalar, boundary: Scalar,
-                      permittivity: float, conductivities: np.ndarray, body_charges: np.ndarray,
-                      frame_step: float, n_substeps: int) -> Iterator[tuple[Scalar, Scalar, Scalar, Point]]:
+                      permittivity: Scalar, conductivities: Scalar, body_charges: Scalar,
+                      frame_step: Scalar, n_substeps: int) -> Iterator[tuple[Scalar, Scalar, Scalar, Point]]:
     """Yields the potential (`Scalar+[V]`), integrated vertex charge (`Scalar+[V]`), charge density (`Scalar+[V]`), and rest-charge force (`Point-[F]`) across the relaxation."""
     corners = topology.incidence[2, 0]                          # [3] Scalar+[F <- V]
     areas, dual_areas, corner_fields = triangle_geometry(topology, vertices)

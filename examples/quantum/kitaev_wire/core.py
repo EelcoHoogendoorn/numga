@@ -11,19 +11,20 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA2D
 from numga.sparse import SparseExtensor, spdiag
 
 ga = VGA2D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                     # Scalar+
 # x and y label the two Majorana components at each site, not spatial directions.
 Majorana = ga.gatype.vector()                                   # Vector+
+hbar = mv.scalar(1.0, unit=dim.energy * dim.time)               # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
-def chain_couplings(n_sites: int, hopping: float, pairing: float) -> SparseExtensor:
+def chain_couplings(n_sites: int, hopping: Scalar, pairing: Scalar) -> SparseExtensor:
     """Nearest-neighbour hopping and p-wave pairing form a skew-adjoint sparse map on the `n_sites` wire sites (`(Majorana+ <- Majorana+)[n_sites <- n_sites]`)."""
     sites = np.arange(n_sites)                                  # [n_sites]
     # Hopping and p-wave pairing add in one cross-site coupling and subtract in the other.
@@ -45,7 +46,8 @@ def wire_generator(couplings: SparseExtensor, potential: Scalar) -> SparseExtens
 def excitation_modes(generator: SparseExtensor, n_modes: int) -> tuple[Scalar, Majorana]:
     """Squaring the skew generator against the site identity yields the `n_modes` lowest excitation energies (`[..., n_modes] Scalar+`) and their real, orthonormal quadratures (`[..., n_modes] Majorana+[V]`)."""
     # Squaring the norm of the turning map gives squared excitation energies against the site identity as metric.
-    _, states = generator.adjoint()(generator).eigh(0 * generator + Majorana, n_modes)   # [..., n_modes] Majorana+[V]
+    identity = spdiag(mv.scalar(np.ones((generator.shape[0], 1))).field() * Majorana)   # (Majorana+ <- Majorana+)[V <- V]
+    _, states = generator.adjoint()(generator).eigh(identity, n_modes)   # [..., n_modes] Majorana+[V]
     # Taking the image norm avoids a square root of roundoff-sized negative eigenvalues at zero modes.
     energies = generator[..., None](states).scalar_norm_squared().sites.sum().square_root()   # [..., n_modes] Scalar+
     return energies, states
@@ -61,19 +63,19 @@ def localized_modes(states: Majorana, site_positions: Scalar) -> Majorana:
     return (directions.batch() * states[..., None, :]).sum(axis=-1)
 
 
-def cayley_step(couplings: SparseExtensor, state: Majorana, potential: Scalar, time_step: np.ndarray) -> Majorana:
+def cayley_step(couplings: SparseExtensor, state: Majorana, potential: Scalar, time_step: Scalar) -> Majorana:
     """One midpoint Cayley step advances `state` orthogonally across every driving speed while preserving its norm (`[...] Majorana+[V]`)."""
-    half_step = wire_generator(couplings, potential) * (time_step[..., None] / 2)   # [...] (Majorana+ <- Majorana+)[V <- V]
+    half_step = wire_generator(couplings, potential) * (time_step[..., None] / (2 * hbar))   # [...] (Majorana+ <- Majorana+)[V <- V]
     return (Majorana - half_step).solve(state + half_step(state))
 
 
 def gate_potential(
-    sites: np.ndarray, left_end: np.ndarray, right_end: np.ndarray,
-    inside_potential: np.ndarray, outside_potential: float, edge_width: float,
+    site_positions: Scalar, left_end: Scalar, right_end: Scalar,
+    inside_potential: Scalar, outside_potential: Scalar, edge_width: Scalar,
 ) -> Scalar:
     """Two hyperbolic-tangent steps form a smooth chemical-potential well between `left_end` and `right_end` (`[...] Scalar+[V]`)."""
-    window = (np.tanh((sites - left_end) / edge_width) - np.tanh((sites - right_end) / edge_width)) / 2
-    return mv.scalar((outside_potential + (inside_potential - outside_potential) * window)[..., None]).field()
+    window = (((site_positions - left_end) / edge_width).tanh() - ((site_positions - right_end) / edge_width).tanh()) / 2
+    return outside_potential + (inside_potential - outside_potential) * window
 
 
 def boundary_share(modes: Majorana, state: Majorana) -> Scalar:
@@ -89,11 +91,11 @@ def smooth_schedule(progress: np.ndarray) -> np.ndarray:
 
 def transport_states(
     couplings: SparseExtensor, initial: Majorana, midpoint_potentials: Scalar,
-    boundary_modes: Majorana, durations: np.ndarray, steps_per_frame: int,
+    boundary_modes: Majorana, durations: Scalar, steps_per_frame: int,
 ) -> Iterator[tuple[Majorana, Scalar]]:
     """Yields the Majorana field (`[n_speeds] Majorana+[V]`) and boundary-subspace weight (`[n_speeds] Scalar+`) every `steps_per_frame` midpoint Cayley steps."""
-    n_speeds = len(durations)
-    time_step = durations / len(midpoint_potentials)            # [n_speeds]
+    n_speeds = durations.shape[0]
+    time_step = durations / len(midpoint_potentials)            # [n_speeds] Scalar+
     state = initial.broadcast_to((n_speeds,))                   # [n_speeds] Majorana+[V]
     yield state, boundary_share(boundary_modes[0][None], state)
     for frame, block in enumerate(midpoint_potentials.reshape(-1, steps_per_frame), start=1):

@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import numpy as np
 
+from numga import dim, stack
 from examples.surfaces.arap import core
 from numga.topology import Topology
 
 mv = core.mv
 n_divisions = 10
-bar_length = 6.0
+bar_length = mv.scalar(6.0, unit=dim.length)                                        # [] Scalar+
+bar_width = mv.scalar(2.0, unit=dim.length)                                         # [] Scalar+
 stiffness = 1e3
 bend_angle = np.pi / 2
-end_margin = 1e-6
+end_margin = mv.scalar(1e-6, unit=dim.length)                                       # [] Scalar+
 n_frames = 48
 n_iterations = 6
-tile_size = np.array([bar_length, 2.0, 2.0]) / n_divisions
+tile_size = stack([bar_length, bar_width, bar_width]) / n_divisions                 # [3] Scalar+
 frame_duration_ms = 40
 
 
@@ -35,16 +37,16 @@ def subdivided_cube(divisions: int) -> tuple[Topology, core.Point]:
             face_triangles.append(side_triangles + len(face_coords) * len(first_coord))
             face_coords.append(points)
     unique, inverse = np.unique(np.round(np.concatenate(face_coords), 9), axis=0, return_inverse=True)
-    return Topology(len(unique), inverse.reshape(-1)[np.concatenate(face_triangles)]), mv.vector(unique).dual().field()
+    return Topology(len(unique), inverse.reshape(-1)[np.concatenate(face_triangles)]), mv.vector(unique, unit=dim.length).dual().field()
 
 
-def square_bar(divisions: int, length: float) -> tuple[Topology, core.Point]:
-    """Stretching `subdivided_cube(divisions)` along `x` forms a closed square bar of cross-section width `2` and length `length`."""
+def square_bar(divisions: int, length: core.Scalar) -> tuple[Topology, core.Point]:
+    """Stretching `subdivided_cube(divisions)` along `x` forms a closed square bar of cross-section width `bar_width` and length `length`."""
     topology, corners = subdivided_cube(divisions)
-    return topology, corners + (mv.x & corners) * mv.x.dual() * (length / 2 - 1)    # Point-[V]
+    return topology, corners + (mv.x & corners) * mv.x.dual() * (length / bar_width - 1)  # Point-[V]
 
 
-def far_end_pose(vertices: core.Point, angle: float, length: float) -> core.Point:
+def far_end_pose(vertices: core.Point, angle: float, length: core.Scalar) -> core.Point:
     """Carrying `vertices` (`Point-[V]`) along a circular arc of arc-length `length` turned by `angle` in the xz plane places the far-end handle pose."""
     radius = length / angle
     turn = (mv.xz * (-angle / 2)).exp()                                             # [] Rotor+
@@ -88,7 +90,7 @@ def main() -> None:
     # checks
     # At the final frame the energy decreases monotonically across iterations and the handles match their target pose.
     assert ((last_energies[1:] - last_energies[:-1]) <= 1e-9 * last_energies[0]).all()
-    assert ((final_rigid - poses[-1]).antinorm().batch()[handles] < 1e-3).all()
+    assert ((final_rigid - poses[-1]).antinorm().batch()[handles] < mv.scalar(1e-3, unit=dim.length)).all()
     # Corner angle cosines distort less than half as much as under Laplacian editing.
     rest_cosines = core.corner_cosines(topology, rest_vertices)                     # [3] Scalar+[F]
     rigid_distortion = (core.corner_cosines(topology, final_rigid) - rest_cosines).abs().sites.mean().mean()

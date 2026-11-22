@@ -14,7 +14,7 @@ from numga.algebras import VGA3D as ga
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Plane = ga.gatype.vector()                                                   # Vector+
 Bivector = ga.gatype.bivector()                                              # Bivector+
@@ -22,9 +22,9 @@ Even = ga.gatype.even()                                                      # E
 Rotor = ga.gatype.rotor()                                                    # Rotor+
 Point = ga.gatype.antivector()                                               # Antivector-
 Patch = ga.gatype.antibivector()                                             # Antibivector-
-EvenMap = ga.gatype((Even, Point))
-RateMap = ga.gatype((Bivector, Point))
-StretchMap = ga.gatype((Scalar, Point))
+EvenMap = ga.gatype((Even, Point))                                           # Even+ <- Point-
+RateMap = ga.gatype((Bivector, Point))                                       # Bivector+ <- Point-
+StretchMap = ga.gatype((Scalar, Point))                                      # Scalar+ <- Point-
 triangle = Topology(3, [[0, 1, 2]])
 
 
@@ -57,12 +57,12 @@ def triangle_darboux(
 
 
 def skyrmion_winding(
-    topology: Topology, vertices: Point, twist_angle: float,
+    topology: Topology, vertices: Point, twist_rate: Scalar,
 ) -> tuple[Rotor, Point, Scalar, Scalar, Scalar, Scalar]:
-    """A radial rotor texture (`Rotor+[V]`) wraps the director sphere across a triangulated disk while its face Darboux rates give the frame Dirichlet energy density (`Scalar+[F]`) and swept solid angles (`Scalar+[F]`)."""
+    """A radial rotor texture (`Rotor+[V]`) turning at radial `twist_rate` (`[] Scalar+`) wraps the director sphere across a triangulated disk while its face Darboux rates give the frame Dirichlet energy density (`Scalar+[F]`) and swept solid angles (`Scalar+[F]`)."""
     vertical = mv.z.dual()                                                   # [] Point-
-    # Radial position and vertical direction span the turning plane; a half turn sends the rim to the south pole.
-    rotors = ((-twist_angle / 2) * vertices.commutator(vertical)).exp()      # Rotor+[V]
+    # Radial position and vertical direction span the turning plane; a half turn across the radius sends the rim to the south pole.
+    rotors = ((-twist_rate / 2) * vertices.commutator(vertical)).exp()       # Rotor+[V]
     directors = rotors >> vertical                                           # Point-[V]
     scalar_parts = rotors.select[0]                                          # Scalar+[V]
     bivector_norms = rotors.select[2].norm()                                 # Scalar+[V]

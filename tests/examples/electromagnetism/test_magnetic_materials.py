@@ -1,7 +1,7 @@
 """A minimal coil-pulse step exercises magnetic storage, axial 4-currents and rendering."""
 import matplotlib.pyplot as plt
 import numpy as np
-from numga import stack
+from numga import dim, stack
 from examples.electromagnetism.magnetic_materials import core, render, scenarios
 
 
@@ -18,7 +18,7 @@ def test_material_field_and_pulse_step():
     source = core.remanent_source(topology, areas, gradients, remanence)  # Scalar+[V]
     extension = topology.reading(topology.interior[0], 0).adjugate()  # Scalar+[V <- V_interior]
     coil_load = dual_areas * (coils / (dual_areas * coils).sites.sum() * scenarios.coil_signs).sum(axis=0)  # Scalar+[V]
-    drive = np.array([0.0, scenarios.peak_coil_current])
+    drive = stack([0 * scenarios.peak_coil_current, scenarios.peak_coil_current])
 
     states = []
 
@@ -41,8 +41,11 @@ def test_material_field_and_pulse_step():
     final_field = ((gradients ^ core.mv.z) * (corners * potentials[-1])).sum(axis=0)  # Field+[F]
 
     assert len(frames) == n_frames
+    assert potentials.unit == core.potential_dim
+    assert currents.unit == core.current_density_dim
+    assert heating.unit == core.power_density_dim
     assert potentials.isfinite().all()
     assert ((final_field & reluctance(final_field)) >= 0).all()
-    assert source.sites.sum().abs() < 1e-8
-    assert ((dual_areas * (core.mv.z & currents)).sites.sum().abs() < 1e-8).all()
+    assert source.sites.sum().abs() < core.mv.scalar(1e-8, unit=dim.current)
+    assert ((dual_areas * (core.mv.z & currents)).sites.sum().abs() < core.mv.scalar(1e-8, unit=dim.current)).all()
     assert (heating >= 0).all()

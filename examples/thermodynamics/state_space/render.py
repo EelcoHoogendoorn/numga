@@ -16,7 +16,7 @@ from itertools import chain
 
 import numpy as np
 
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from examples.thermodynamics import rendering as art
 from numga.render import solids
 from examples.thermodynamics.state_space import core
@@ -29,19 +29,20 @@ n_rows, n_columns = 300, 320
 entropy_range, temperature_range = (-0.4, 2.0), (0.0, 3.0)
 volume_range, pressure_range = (0.0, 2.4), (0.0, 3.0)
 # Contour levels for constant volume, pressure, temperature, and entropy.
-isochores = np.array([0.5, 0.7, 1.0, 1.4, 2.0])
+isochores = core.reference_volume * np.array([0.5, 0.7, 1.0, 1.4, 2.0])
 isobars = np.array([0.5, 0.7, 1.0, 1.4, 2.0, 2.8])
 isotherms = np.array([0.5, 1.0, 1.5, 2.0, 2.5])
-adiabats = np.array([-1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0])
+adiabats = core.gas_constant * np.array([-1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0])
 # Sample grid of entropies and logarithmically spaced volumes over state space.
-state_entropies = np.linspace(-2.5, 3.0, 120)
-state_volumes = np.geomspace(0.2, 4.0, 120)
+state_entropies = core.gas_constant * np.linspace(-2.5, 3.0, 120)
+state_volumes = core.reference_volume * np.geomspace(0.2, 4.0, 120)
 # Cylinder colours, panel width in pixels, and piston height per unit volume.
 case_colours = np.stack([art.blue, art.orange])
 n_cylinders = len(case_colours)
 cylinder_pixels, height_per_volume = 130, 0.9
-# Step along each heating direction in state units and arrow length in pixels.
-arrow_step, arrow_pixels = 0.05, 26.0
+# Temperature step along each heating direction and arrow length in pixels.
+arrow_step = mv.scalar(0.05, unit=dim.temperature)
+arrow_pixels = 26.0
 # Horizontal range of cumulative heat on the third chart.
 heat_range = (0.0, 2.6)
 
@@ -124,13 +125,13 @@ class Charts:
 
 
 def heating(temperature_of: Observable, pressure_of: Observable,
-            stages: Iterator[tuple[Extensor, Extensor, float]]) -> Iterator[np.ndarray]:
+            stages: Iterator[tuple[Extensor, Extensor, core.Scalar]]) -> Iterator[np.ndarray]:
     """Yields animation frames placing the two cylinders beside the three thermodynamic charts at each stage."""
     first = next(stages)
     charts, path, heats, temperatures = Charts(temperature_of, pressure_of, mv), [], [], []
     for states, directions, heat in chain([first], stages):
         path.append(charts.points(states))
-        heats.append(heat)
+        heats.append(float((heat / dim.energy).to_array()))
         temperatures.append(art.context.include_from_algebra(temperature_of(states)))
         toward = charts.points(states + directions * arrow_step)
         heights = solids.context.include_from_algebra(mv.v & states) * height_per_volume
