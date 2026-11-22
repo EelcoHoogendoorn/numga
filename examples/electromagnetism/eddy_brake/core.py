@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.algebras import STA2D
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
@@ -35,7 +35,7 @@ Vector = ga.gatype.vector()                                                  # V
 Bivector = ga.gatype.bivector()                                              # Bivector+
 Rotor = ga.gatype.rotor()                                                    # Rotor+
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Spatial = Vector.derive.within(Algebra("x+y+"))                              # Vector+
 Field = Bivector.derive.touching(Algebra("t-"))                              # Bivector+
 Excitation = Field.derive.dual                                               # Antibivector-
@@ -44,6 +44,17 @@ Amount = ga.gatype.antiscalar()                                              # A
 Moment = ga.gatype.antibivector()                                            # Antibivector-
 Conductivity = ga.gatype((Current, Field))
 Resistivity = ga.gatype((Field, Current))
+
+# SI derived physical dimensions from [m, kg, s, A].
+force_dim = dim.mass * dim.length / dim.time**2
+energy_dim = force_dim * dim.length
+power_dim = energy_dim / dim.time
+voltage_dim = power_dim / dim.current
+conductance_dim = dim.current / voltage_dim
+magnetic_dim = voltage_dim * dim.time / dim.length**2
+permeability_dim = voltage_dim * dim.time / (dim.current * dim.length)
+inertia_dim = dim.mass * dim.length**2
+mode_amplitude_dim = energy_dim.root(2)
 
 # Rest-frame worldline direction pairing to +1 with `mv.t` (`mv.t.dual()` carries `-1` from `t-`).
 time = -mv.t.dual()                                                          # [] Point-
@@ -67,12 +78,12 @@ def disc_reconstruction(topology: Topology, vertices: Point) -> SparseExtensor:
     return (Vector ^ mv.t)(spatial)                                          # (Field+ <- Scalar+)[F <- E]
 
 
-def fibre_conductivity(face_centers: Point, principal_conductances: np.ndarray,
-                       inner_radius: float, outer_radius: float,
-                       mean_conductance: float) -> Conductivity:
+def fibre_conductivity(face_centers: Point, principal_conductances: Scalar,
+                       inner_radius: Scalar, outer_radius: Scalar,
+                       mean_conductance: Scalar) -> Conductivity:
     """Radial and circumferential fibre directions across the annulus `[inner_radius, outer_radius]`
     assemble the sheet conductivity `[...] (Current- <- Field+)[F]` from `principal_conductances`
-    (`[..., 2]`), with isotropic conductance `mean_conductance` on the inner hub and outer rim."""
+    (`[..., 2] Scalar+`), with isotropic conductance `mean_conductance` on the inner hub and outer rim."""
     radii = face_centers.antinorm()                                          # Scalar+[F]
     radial = (face_centers / radii).cast(Current)                            # Current-[F]
     tangential = quarter_turn >> radial                                      # Current-[F]
@@ -147,9 +158,9 @@ def streamfunction_projector(topology: Topology, triangle_edges: Point, triangle
 
 def braking(topology: Topology, vertices: Point, edge_displacements: Point, edge_midpoints: Point,
             triangle_edges: Point, triangle_areas: Scalar, reconstruction: SparseExtensor,
-            centre: Point, plane: Bivector, field_strength: float, field_width: float,
-            conductivity: Conductivity, inertia: float, orientation: Rotor, spin: Bivector,
-            heat: Scalar, time_step: float,
+            centre: Point, plane: Bivector, field_strength: Scalar, field_width: Scalar,
+            conductivity: Conductivity, inertia: Scalar, orientation: Rotor, spin: Bivector,
+            heat: Scalar, time_step: Scalar,
             n_steps: int) -> Iterator[tuple[Rotor, Bivector, Point, Scalar, Current, Scalar]]:
     """Yields `(orientation, spin, world_vertices, heat, current, streamfunction)` over `n_steps`
     midpoint braking steps beneath a fixed Gaussian magnetic patch."""
@@ -189,7 +200,7 @@ def braking(topology: Topology, vertices: Point, edge_displacements: Point, edge
         yield frame_state(orientation, spin, heat)
 
 
-def magnetic_coupling_blocks(corners: Point, triangle_edges: Point, permeability: float,
+def magnetic_coupling_blocks(corners: Point, triangle_edges: Point, permeability: Scalar,
                              n_block_faces: int) -> Iterator[SparseExtensor]:
     """Yields `[..., F]` target-face blocks `(Spatial+ <- Current-)[F <- F]` of the planar Biot–Savart
     vector-potential integral from analytic source-triangle potential integrals and three-point target
@@ -226,7 +237,7 @@ def magnetic_coupling_blocks(corners: Point, triangle_edges: Point, permeability
 
 def current_modes(topology: Topology, corners: Point, triangle_edges: Point,
                   triangle_areas: Scalar, conductivity: Conductivity,
-                  permeability: float,
+                  permeability: Scalar,
                   n_modes: int) -> tuple[Scalar, Scalar, SparseExtensor, SparseExtensor, Resistivity]:
     """Generalized eigenmodes of sheet resistance against Biot–Savart inductance give the `n_modes`
     slowest resistive decay rates `[..., n_modes] Scalar+`, inductance-orthonormal interior
@@ -249,7 +260,7 @@ def current_modes(topology: Topology, corners: Point, triangle_edges: Point,
 
 def periodic_drive(face_centers: Point, triangle_areas: Scalar, mode_shapes: Scalar,
                    current_map: SparseExtensor, centre: Point, plane: Bivector,
-                   field_strength: float, field_width: float, orientation: Rotor,
+                   field_strength: Scalar, field_width: Scalar, orientation: Rotor,
                    n_harmonics: int) -> Callable[[Scalar], Scalar]:
     """Fourier projection over one revolution builds a callable mapping rotation angle `[...] Scalar+`
     to modal electromotive forcing `[..., n_modes] Scalar+` up to `n_harmonics` harmonics."""
@@ -283,10 +294,10 @@ def periodic_drive(face_centers: Point, triangle_areas: Scalar, mode_shapes: Sca
 def inductive_braking(vertices: Point, triangle_areas: Scalar, decay_rates: Scalar,
                       mode_shapes: Scalar, current_map: SparseExtensor,
                       embedder: SparseExtensor, resistivity: Resistivity,
-                      forcing: Callable[[Scalar], Scalar], plane: Bivector, inertia: float,
+                      forcing: Callable[[Scalar], Scalar], plane: Bivector, inertia: Scalar,
                       orientation: Rotor, spin: Bivector, heat: Scalar, amplitudes: Scalar,
                       motor_torque: Scalar,
-                      time_step: float) -> Iterator[tuple[Rotor, Bivector, Point, Scalar, Current, Scalar, Scalar, Scalar, Scalar]]:
+                      time_step: Scalar) -> Iterator[tuple[Rotor, Bivector, Point, Scalar, Current, Scalar, Scalar, Scalar, Scalar]]:
     """Yields `(orientation, spin, world_vertices, heat, current, streamfunction, magnetic_energy,
     thermal_energy, motor_work)` across coupled midpoint substeps driven by `motor_torque`
     (`[n_steps, n_substeps, ...] Scalar+`)."""
@@ -295,7 +306,8 @@ def inductive_braking(vertices: Point, triangle_areas: Scalar, decay_rates: Scal
     angle = mv.scalar([0]).broadcast_to(orientation.shape)                   # [...] Scalar+
     thermal_energy = heat.sites.sum()                                        # [...] Scalar+
     motor_work = thermal_energy * 0                                          # [...] Scalar+
-    factors = (amplitudes * 0).broadcast_to((n_substeps,) + amplitudes.shape)  # [n_substeps, ..., n_modes] Scalar+
+    root_interval = interval.square_root()                                   # [] Scalar+
+    factors = (root_interval * amplitudes * 0).broadcast_to((n_substeps,) + amplitudes.shape)  # [n_substeps, ..., n_modes] Scalar+
     damping = 1 + interval * decay_rates / 2                                 # [..., n_modes] Scalar+
 
     def modal_state(body_orientation: Rotor, world_spin: Bivector, face_heat: Scalar,
@@ -319,7 +331,7 @@ def inductive_braking(vertices: Point, triangle_areas: Scalar, decay_rates: Scal
                 1 + interval / (2 * inertia) * (drive * driven_amplitudes).sum(axis=-1))  # [...] Scalar+
             midpoint_amplitudes = free_amplitudes + midpoint_speed[..., None] * driven_amplitudes  # [..., n_modes] Scalar+
             # Retaining substep amplitude factors reconstructs cross-mode face heating without a dense mode covariance.
-            factors = factors.at[substep].set(np.sqrt(interval) * midpoint_amplitudes)
+            factors = factors.at[substep].set(root_interval * midpoint_amplitudes)
             thermal_energy = thermal_energy + interval * (decay_rates * midpoint_amplitudes.squared()).sum(axis=-1)  # [...] Scalar+
             motor_work = motor_work + interval * torque_drive * midpoint_speed  # [...] Scalar+
             amplitudes = 2 * midpoint_amplitudes - amplitudes                # [..., n_modes] Scalar+

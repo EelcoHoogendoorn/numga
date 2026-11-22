@@ -18,12 +18,12 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from numga import NumpyContext, concatenate, stack
+from numga import NumpyContext, concatenate, dim, stack
 from numga.algebras import PGA3D as ga
 from numga.backend.jax import JaxContext
 from examples.mechanics import lie_integrators as lie
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Point = ga.gatype.antivector()                                                 # Antivector-
 Plane = ga.gatype.vector()                                                     # Vector+
@@ -34,26 +34,28 @@ Inertia = ga.gatype((Forque, Rate))                                            #
 InverseInertia = ga.gatype((Rate, Forque))                                     # Rate+ <- Forque-
 Motor = ga.gatype.rotor()                                                      # Rotor+
 Quadric = ga.gatype((Plane, Point))                                            # Plane+ <- Point-
+WorldMotor = Motor.derive.projective(dim.length)                               # Rotor+, 1 | length
+WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)       # Bivector+, 1/time | length/time
 w = mv.w                                                                       # Plane+
 axes = mv(Plane.derive.nondegenerate, np.eye(3))                               # [3] Plane+
 directions = axes.dual()                                                       # [3] Antivector-
-origin = w.dual()                                                              # [] Point-
+origin = mv.point([0.0, 0.0, 0.0], unit=dim.length)                            # [] Point-, 1 | length
 up = directions[2]                                                             # [] Antivector-
 
 
 # --- math -----------------------------------------------------------------------------
-def ellipsoid(centres: Point, semi_axes: np.ndarray) -> Quadric:
-    """Solid ellipsoids centred on `centres` with semi-axes `semi_axes` (`[..., 3]`) form quadric maps (`[...] Plane+ <- Point-`)."""
+def ellipsoid(centres: Point, semi_axes: Scalar) -> Quadric:
+    """Solid ellipsoids centred on `centres` with semi-axes `semi_axes` (`[..., 3] Scalar+`) form quadric maps (`[...] Plane+ <- Point-`)."""
     planes = axes - w * (axes & centres[..., None])                            # [..., 3] Plane+
     return (planes * (planes & Point) / semi_axes**2).sum(axis=-1) - w * (w & Point)
 
 
-def bowl(curvature: float) -> Quadric:
+def bowl(curvature: Scalar) -> Quadric:
     """The ground below a paraboloid of height `curvature` times the squared radial distance forms a quadric (`[] Plane+ <- Point-`)."""
     return 0.5 * (axes[2] * (w & Point) + w * (axes[2] & Point)) - curvature * (axes[:2] * (axes[:2] & Point)).sum()
 
 
-def top_body(part_heights: np.ndarray, semi_axes: np.ndarray, part_masses: np.ndarray) -> tuple[Quadric, Inertia, np.ndarray]:
+def top_body(part_heights: Scalar, semi_axes: Scalar, part_masses: Scalar) -> tuple[Quadric, Inertia, Scalar]:
     """Six mass points per solid ellipsoid place the parts about their centre of mass (`[..., 3] Plane+ <- Point-`) and sum their momenta into the inertia (`[...] Forque- <- Rate+`)."""
     centre_height = (part_heights * part_masses).sum(axis=-1) / part_masses.sum(axis=-1)
     centres = origin + up * (part_heights - centre_height[..., None])          # [..., 3] Point-
@@ -84,9 +86,10 @@ def lowest_point(surface: Quadric, normal: Direction) -> Point:
 
 def contact_state(motor: Motor, parts: Quadric, ground: Quadric) -> tuple[Point, Direction, Scalar]:
     """Each placed part's lowest point against the ground normal at its centre yields the contact point, normal, and signed penetration depth."""
+    infinity = motor.context.multivector.w
     placed_parts = motor[..., None] >> parts(motor[..., None] << Point)        # [..., ...] Plane+ <- Point-
-    centres = placed_parts.solve(w)                                            # [..., ...] Point-
-    contact = lowest_point(placed_parts, ground_normal(ground, centres / (w & centres)))  # [..., ...] Point-
+    centres = placed_parts.solve(infinity)                                     # [..., ...] Point-
+    contact = lowest_point(placed_parts, ground_normal(ground, centres / (infinity & centres)))  # [..., ...] Point-
     # Dividing the ground's quadratic form by twice its gradient length measures depth to first order.
     depth = -(ground(contact) & contact) / (2 * ground(contact).norm())        # [..., ...] Scalar+
     return contact, ground_normal(ground, contact), depth
@@ -101,7 +104,8 @@ def clamp(value: Scalar, limit: Scalar) -> Scalar:
     """Clamping holds the magnitude of `value` at most equal to `limit` (`[...] Scalar+`)."""
     magnitude = value.abs()                                                    # [...] Scalar+
     smaller = (magnitude + limit - (magnitude - limit).abs()) / 2              # [...] Scalar+
-    return value * smaller / (magnitude + 1e-12)
+    eps = value.context.multivector.scalar(1e-12, unit=value.unit)             # [] Scalar+
+    return value * smaller / (magnitude + eps)
 
 
 def line_compliance(motor: Motor, inverse_inertia: InverseInertia, lines: Forque) -> tuple[Rate, Scalar]:
@@ -118,12 +122,16 @@ def impulse_step(motor: Motor, twists: Rate, impulses: Scalar) -> Motor:
 
 
 def project_contacts(before: Motor, motor: Motor, inverse_inertia: InverseInertia, parts: Quadric, ground: Quadric,
-                     static: float, dynamic: np.ndarray, dt: float) -> tuple[Motor, Rate]:
+                     static: float, dynamic: np.ndarray, dt: Scalar) -> tuple[Motor, Rate]:
     """Sequential Gauss-Seidel impulses press each penetrating part out of `ground` and damp tangential slip within the friction cone."""
     part_inertia = inverse_inertia[..., None]                                  # [..., 1] Rate+ <- Forque-
     # Materializing in the motor's context lets `jax.lax.scan` step through the parts in sequence.
     parts = parts.materialize(motor.context)                                   # [..., ...] Plane+ <- Point-
-    dynamic_limit = jnp.asarray(dynamic)[..., None] / dt
+    ctx_mv = motor.context.multivector
+    eps_length = ctx_mv.scalar(1e-12, unit=dim.length)
+    eps_compliance = ctx_mv.scalar(1e-12, unit=1 / dim.mass)
+    eps_speed = ctx_mv.scalar(1e-12, unit=dim.length / dim.time)
+    dynamic_limit = ctx_mv.scalar(1.0) * jnp.asarray(dynamic)[..., None] / dt
 
     def press_step(motor: Motor, part: Quadric) -> tuple[Motor, Scalar]:
         # Trailing singleton axes handle one contact part at a time across any leading batch of bodies.
@@ -136,8 +144,8 @@ def project_contacts(before: Motor, motor: Motor, inverse_inertia: InverseInerti
         previous_contact = before[..., None] >> (motor[..., None] << contact)  # [..., 1] Point-
         slip = ground_tangent(contact - previous_contact, normal)              # [..., 1] Antivector-
         slip_length = slip.dual().norm()                                       # [..., 1] Scalar+
-        twists, compliance = line_compliance(motor[..., None], part_inertia, contact & (-slip / (slip_length + 1e-12)))
-        stick_impulse = slip_length / (compliance + 1e-12)                     # [..., 1] Scalar+
+        twists, compliance = line_compliance(motor[..., None], part_inertia, contact & (-slip / (slip_length + eps_length)))
+        stick_impulse = slip_length / (compliance + eps_compliance)            # [..., 1] Scalar+
         return impulse_step(motor, twists, stick_impulse * (stick_impulse <= press_impulse * static)), press_impulse
 
     motor, press_impulses = jax.lax.scan(press_step, motor, parts)
@@ -150,37 +158,46 @@ def project_contacts(before: Motor, motor: Motor, inverse_inertia: InverseInerti
         # Dynamic friction opposes the remaining tangential velocity up to `dynamic` times the normal impulse.
         sliding = ground_tangent(contact.commutator(motor[..., None] >> rate[..., None]), normal)
         speed = sliding.dual().norm()                                          # [..., 1] Scalar+
-        twists, compliance = line_compliance(motor[..., None], part_inertia, contact & (-sliding / (speed + 1e-12)))
-        drag_impulse = clamp(speed / (compliance + 1e-12), press_impulse * dynamic_limit)
+        twists, compliance = line_compliance(motor[..., None], part_inertia, contact & (-sliding / (speed + eps_speed)))
+        drag_impulse = clamp(speed / (compliance + eps_compliance), press_impulse * dynamic_limit)
         return rate + (twists * drag_impulse).sum(axis=-1), None
 
     rate, _ = jax.lax.scan(friction_step, rate, (parts, press_impulses))
     return motor, rate
 
 
-def spin(motor: Motor, rate: Rate, parts: Quadric, inertia: Inertia, masses: np.ndarray, ground: Quadric,
-         gravity: float, drag: float, static_friction: float, dynamic_friction: np.ndarray,
-         dt: float, n_frames: int, n_steps_per_frame: int) -> Iterator[tuple[Motor, Rate]]:
+def spin(motor: Motor, rate: Rate, parts: Quadric, inertia: Inertia, masses: Scalar, ground: Quadric,
+         gravity: Scalar, drag: Scalar, static_friction: float, dynamic_friction: np.ndarray,
+         dt: Scalar, n_frames: int, n_steps_per_frame: int) -> Iterator[tuple[Motor, Rate]]:
     """Yields the body poses and rates (`[...] Rotor+`, `[...] Rate+`) across `n_frames` frames spaced `n_steps_per_frame` steps apart."""
     inverse_inertia = inertia.inverse()                                        # [...] Rate+ <- Forque-
     # Scanning in `jax.lax.scan` moves the part axis to axis 0 so each scan iteration sees one part across all tops.
     scan_parts = stack([parts[..., index] for index in range(parts.shape[-1])])
+    context = JaxContext(ga, units=True)
+    inertia_jax = inertia.materialize(context)
+    inverse_inertia_jax = inverse_inertia.materialize(context)
+    ground_jax = ground.materialize(context)
+    masses_jax = masses.materialize(context)
+    gravity_jax = gravity.materialize(context)
+    drag_jax = drag.materialize(context)
+    dt_jax = dt.materialize(context)
+    origin_jax = origin.materialize(context)
+    up_jax = up.materialize(context)
 
     def external_forque(motor: Motor, rate: Rate) -> Forque:
         # Gravity acts downward through the centre of mass while air drag opposes the body's angular and linear momentum.
-        weight = motor << ((motor >> origin) & (up * (-gravity * masses)))     # [...] Forque-
-        return weight - inertia(rate) * drag
+        weight = motor << ((motor >> origin_jax) & (up_jax * (-gravity_jax * masses_jax)))   # [...] Forque-
+        return weight - inertia_jax(rate) * drag_jax
 
     def substep(state: tuple[Motor, Rate], _: None) -> tuple[tuple[Motor, Rate], None]:
         before, rate = state
-        predicted, rate = lie.explicit_rk4(before, rate, inertia, inverse_inertia, dt, external_forque)
-        projected, rate = project_contacts(before, predicted.normalized(), inverse_inertia, scan_parts, ground,
-                                           static_friction, dynamic_friction, dt)
-        return (projected.retyped(Motor), rate.retyped(Rate)), None
+        predicted, rate = lie.explicit_rk4(before, rate, inertia_jax, inverse_inertia_jax, dt_jax, external_forque)
+        projected, rate = project_contacts(before, predicted.normalized(), inverse_inertia_jax, scan_parts, ground_jax,
+                                           static_friction, dynamic_friction, dt_jax)
+        return (projected.retyped(WorldMotor), rate.retyped(WorldRate)), None
 
     frame_step: Callable = jax.jit(lambda state: jax.lax.scan(substep, state, length=n_steps_per_frame)[0])
-    context = JaxContext(ga)
-    state = (motor.retyped(Motor).materialize(context), rate.retyped(Rate).materialize(context))
+    state = (motor.retyped(WorldMotor).materialize(context), rate.retyped(WorldRate).materialize(context))
     for _ in range(n_frames):
         yield state[0].materialize(mv.context), state[1].materialize(mv.context)
         state = frame_step(state)

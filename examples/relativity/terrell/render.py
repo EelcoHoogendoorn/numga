@@ -8,7 +8,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 
 from examples.relativity.terrell import core
-from numga import stack
+from numga import dim, stack
 from numga.wgsl import Shader, supersampled
 
 mv = core.mv
@@ -25,16 +25,19 @@ window = ((-0.61, 0.61), (-0.39, 0.34))
 n_pixels = 400
 lane_gap = 5
 edge_width, grid_width, outline_width = 1.1, 0.6, 1.0
+far_distance = mv.scalar(1e6, unit=dim.length)
+zero_length = mv.scalar(0.0, unit=dim.length)
+zero_area = mv.scalar(0.0, unit=dim.length**2)
 
 
 source = '''
 alias Sample = vec3<f32>;
 var<uniform> frame: Rotor;
-var<uniform> camera: Antivector;
-var<uniform> sphere: Antivector;
-var<uniform> radius: f32;
-var<uniform> cube: Antivector;
-var<uniform> half_width: f32;
+var<uniform> camera: Event;
+var<uniform> sphere: Event;
+var<uniform> radius: Length;
+var<uniform> cube: Event;
+var<uniform> half_width: Length;
 var<uniform> meridians: f32;
 var<uniform> parallels: f32;
 var<uniform> parallel_reach: f32;
@@ -49,33 +52,31 @@ struct Face {
 
 var<storage, read> faces: array<Face>;
 
-const far = 1e6;
-
 // Unit spatial direction backward along the arriving ray in the body's rest frame.
-fn backward(at: vec2<f32>) -> Antivector {
+fn backward(at: vec2<f32>) -> Direction {
     let chart = (axes.dual() * at).sum();
     let arriving = (chart - behind) >> (time - behind);
     let seen = frame << arriving;
     return time - seen / (mv.t & seen);
 }
 
-fn sphere_hit(back: Antivector) -> f32 {
+fn sphere_hit(back: Direction) -> Length {
     let offset = camera - sphere;
     let b = offset | back;
     let discriminant = b * b - (offset | offset) + radius * radius;
-    if (discriminant < 0) {
+    if (discriminant < zero_area) {
         return far;
     }
     let distance = -b - sqrt(discriminant);
-    return select(far, distance, distance > 0);
+    return select(far, distance, distance > zero_length);
 }
 
 struct Entry {
-    distance: f32,
+    distance: Length,
     face: u32,
 }
 
-fn cube_hit(back: Antivector) -> Entry {
+fn cube_hit(back: Direction) -> Entry {
     let offset = camera - cube;
     var entry = -far;
     var exit = far;
@@ -85,7 +86,7 @@ fn cube_hit(back: Antivector) -> Entry {
         let b = slice & back;
         let c = (slice & offset) - half_width;
         if (b == 0) {
-            if (c > 0) {
+            if (c > zero_length) {
                 return Entry(far, 0u);
             }
             continue;
@@ -99,7 +100,7 @@ fn cube_hit(back: Antivector) -> Entry {
             exit = crossing;
         }
     }
-    return Entry(select(far, entry, entry < exit && entry > 0), entering);
+    return Entry(select(far, entry, entry < exit && entry > zero_length), entering);
 }
 
 fn sample(place_on_map: vec2<f32>) -> Sample {
@@ -133,7 +134,7 @@ fn sample(place_on_map: vec2<f32>) -> Sample {
     }
     let offset = camera - sphere;
     let closest = -(offset | back);
-    let passing = sqrt(max((offset | offset) - closest * closest, 0.0));
+    let passing = sqrt(max((offset | offset) - closest * closest, zero_area));
     if (abs(passing - radius) < outline_width / 2 * spread * closest && closest < to_cube.distance) {
         colour = rim;
     }
@@ -147,17 +148,26 @@ def photograph_shader() -> Shader:
     return Shader(
         supersampled() + source,
         core.ga,
-        dict(Rotor=core.Rotor, Antivector=core.Antivector, Plane=core.Plane),
         dict(
-            axes=axes, behind=-line_of_sight, time=core.time, sky=to_rgb(sky_colour),
-            fill=to_rgb(sphere_colour), grid=to_rgb(grid_colour), rim=to_rgb(outline_colour),
-            edge=to_rgb(edge_colour), edge_width=edge_width, grid_width=grid_width, outline_width=outline_width,
+            Rotor=core.Rotor.derive.unit(dim.none),
+            Event=core.Event,
+            Direction=core.Direction,
+            Length=core.Length,
+            Plane=core.Plane.derive.unit(dim.none),
         ),
+        dict(
+            axes=axes, behind=-line_of_sight, time=core.time, far=far_distance,
+            zero_length=zero_length, zero_area=zero_area,
+            sky=to_rgb(sky_colour), fill=to_rgb(sphere_colour), grid=to_rgb(grid_colour),
+            rim=to_rgb(outline_colour), edge=to_rgb(edge_colour),
+            edge_width=edge_width, grid_width=grid_width, outline_width=outline_width,
+        ),
+        units=True,
     )
 
 
 def photographs_animation(
-    frame: core.Rotor, sphere: core.Antivector, radius: float, cube: core.Antivector, half_width: float,
+    frame: core.Rotor, sphere: core.Antivector, radius: core.Scalar, cube: core.Antivector, half_width: core.Scalar,
     meridians: float, parallels: float, parallel_reach: float, cameras: Iterable[core.Antivector],
 ) -> Iterator[np.ndarray]:
     """Yields stacked stereographic sky photographs across speed lanes (`[...] Rotor+`) for each streamed camera state."""

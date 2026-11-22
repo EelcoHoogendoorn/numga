@@ -7,32 +7,35 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.sparse import SparseExtensor
 from numga.topology import Topology
 from examples.util import shapes
 from examples.electromagnetism.eddy_brake import core
 
-radius = 0.1                                       # m
-thickness = 0.001                                  # m
-bulk_conductivity = 5.8e7                          # S/m
+mv = core.mv
+metre = mv.scalar(1.0, unit=dim.length)
+radius_m = 0.1
+radius = radius_m * metre                                                    # m
+thickness = 0.001 * metre                                                    # m
+bulk_conductivity = mv.scalar(5.8e7, unit=core.conductance_dim / dim.length)  # S/m
 # Isotropic, radial-fibre, and circumferential-fibre discs share the same mean conductivity.
 labels = ("Isotropic", "Radial fibres", "Circumferential fibres")
-radial_conductivity = bulk_conductivity * np.array([1.0, 1.9, 0.1])          # [3]
-circumferential_conductivity = bulk_conductivity * np.array([1.0, 0.1, 1.9])  # [3]
-angular_speed = 1.0                                # rad/s
-field_strength = 0.2                               # T
-field_width = 0.02                                 # m, Gaussian standard deviation
-magnet_offset = 0.055                              # m, along x
+radial_conductivity = bulk_conductivity * np.array([1.0, 1.9, 0.1])          # [3] Scalar+
+circumferential_conductivity = bulk_conductivity * np.array([1.0, 0.1, 1.9])  # [3] Scalar+
+angular_speed = mv.scalar(1.0, unit=1 / dim.time)                            # rad/s
+field_strength = mv.scalar(0.2, unit=core.magnetic_dim)                      # T
+field_width = 0.02 * metre                                                   # m, Gaussian standard deviation
+magnet_offset = 0.055 * metre                                                # m, along x
 n_divisions = 16
-inertia = 0.005                                    # kg m^2, disc and attached rotor
-initial_speed = 1.2                                # rad/s
-initial_angle = 0.0                                # rad, straight fibres initially along x
+inertia = mv.scalar(0.005, unit=core.inertia_dim)                            # kg m^2, disc and attached rotor
+initial_speed = mv.scalar(1.2, unit=1 / dim.time)                            # rad/s
+initial_angle = 0.0                                                          # rad, straight fibres initially along x
 along_conductivity = bulk_conductivity * 1.9
 across_conductivity = bulk_conductivity * 0.1
 # Poor cross-fibre conductivity requires a stronger magnet to match the isotropic braking time.
-straight_field_strength = 0.35                     # T
-elapsed = 6.0                                      # s
+straight_field_strength = mv.scalar(0.35, unit=core.magnetic_dim)            # T
+elapsed = mv.scalar(6.0, unit=dim.time)                                      # s
 n_steps = 120
 time_step = elapsed / n_steps
 frame_duration_ms = 40
@@ -41,18 +44,18 @@ n_fibre_lines = 12
 n_fibre_samples = 64
 fibre_inner_radius = 0.2 * radius
 fibre_outer_radius = 0.85 * radius
-material_radii = np.array([fibre_inner_radius, fibre_outer_radius, radius])  # [3]
-permeability = 4 * np.pi * 1e-7                    # H/m, nonmagnetic conductor in free space
+material_radii = np.array([0.2 * radius_m, 0.85 * radius_m, radius_m])       # [3]
+permeability = mv.scalar(4 * np.pi * 1e-7, unit=core.permeability_dim)       # H/m, nonmagnetic conductor in free space
 n_modes = 63
 n_shown_modes = 4
 n_harmonics = 16
-inductive_field_strength = 1.0                     # T
+inductive_field_strength = mv.scalar(1.0, unit=core.magnetic_dim)            # T
 # A thicker disc conducts more and retains modal currents longer across a turn.
-inductive_thickness = 0.004                        # m
-inductive_initial_speed = 0.0                      # rad/s
-inductive_target_speed = 160.0                     # rad/s, unloaded motor pulse
-spinup_time = 0.008                                # s
-inductive_elapsed = 0.07                           # s
+inductive_thickness = 0.004 * metre                                          # m
+inductive_initial_speed = mv.scalar(0.0, unit=1 / dim.time)                  # rad/s
+inductive_target_speed = mv.scalar(160.0, unit=1 / dim.time)                 # rad/s, unloaded motor pulse
+spinup_time = mv.scalar(0.008, unit=dim.time)                                # s
+inductive_elapsed = mv.scalar(0.07, unit=dim.time)                           # s
 n_inductive_steps = 105
 inductive_time_step = inductive_elapsed / n_inductive_steps
 n_substeps = 4
@@ -69,7 +72,7 @@ def disc_geometry(topology: Topology,
     """Triangulated disc geometry builds vertex offsets `Point-[V]`, edge displacements and
     midpoints `Point-[E]`, triangle corners and opposite edges `[3] Point-[F]`, areas `Scalar+[F]`,
     centroids `Point-[F]`, and the Whitney field reconstruction `(Field+ <- Scalar+)[F <- E]`."""
-    vertices = core.mv(core.Spatial, coordinates).dual().field()             # Point-[V]
+    vertices = (core.mv(core.Spatial, coordinates) * metre).dual().field()   # Point-[V]
     edge_displacements = topology.d[0] * vertices                            # Point-[E]
     edge_midpoints = topology.incidence[1, 0].mean(axis=0) * vertices        # Point-[E]
     corners = topology.incidence[2, 0] * vertices                            # [3] Point-[F]
@@ -82,13 +85,14 @@ def disc_geometry(topology: Topology,
             triangle_edges, triangle_areas, face_centers, reconstruction)
 
 
-def motor_pulse(n_frames: int, n_frame_substeps: int, step_duration: float) -> core.Scalar:
+def motor_pulse(n_frames: int, n_frame_substeps: int, step_duration: core.Scalar) -> core.Scalar:
     """Half-sine motor torque pulse (`[n_frames, n_frame_substeps, 1] Scalar+`) accelerates an
     unloaded rotor to `inductive_target_speed` over `spinup_time` before releasing it."""
-    substep_times = (np.arange(n_frames * n_frame_substeps) + 0.5) * step_duration / n_frame_substeps
-    phase = np.clip(substep_times / spinup_time, 0, 1)
-    acceleration = inductive_target_speed * np.pi / (2 * spinup_time) * np.sin(np.pi * phase) * (substep_times < spinup_time)
-    return core.mv.scalar(inertia * acceleration.reshape(n_frames, n_frame_substeps, 1, 1))  # [n_frames, n_frame_substeps, 1] Scalar+
+    substep_times = (np.arange(n_frames * n_frame_substeps) + 0.5) * (step_duration / n_frame_substeps)
+    phase = (substep_times / spinup_time).clip(0, 1)
+    active = substep_times < spinup_time
+    acceleration = inductive_target_speed * np.pi / (2 * spinup_time) * (np.pi * phase).sin() * active
+    return (inertia * acceleration).reshape((n_frames, n_frame_substeps, 1))  # [n_frames, n_frame_substeps, 1] Scalar+
 
 
 def materials_setup(n_ring_divisions: int) -> tuple[tuple, core.Conductivity]:
@@ -97,7 +101,7 @@ def materials_setup(n_ring_divisions: int) -> tuple[tuple, core.Conductivity]:
     topology, coordinates = shapes.concentric_disk(material_radii, n_ring_divisions)
     geometry = disc_geometry(topology, coordinates)
     face_centers = geometry[7]                                               # Point-[F]
-    principal = thickness * np.stack((radial_conductivity, circumferential_conductivity), axis=-1)  # [3, 2]
+    principal = thickness * stack((radial_conductivity, circumferential_conductivity), axis=-1)  # [3, 2] Scalar+
     conductivity = core.fibre_conductivity(face_centers, principal, fibre_inner_radius,
                                            fibre_outer_radius, thickness * bulk_conductivity)  # [3] (Current- <- Field+)[F]
     return geometry, conductivity
@@ -117,15 +121,15 @@ def steady_materials(geometry: tuple,
 def straight_spin_down() -> tuple[tuple, Iterator[tuple]]:
     """Straight-fibre disc geometry and midpoint braking trajectory start at `initial_speed` beneath
     `straight_magnet_field`."""
-    topology, coordinates = shapes.triangular_disk(radius, n_divisions)
+    topology, coordinates = shapes.triangular_disk(radius_m, n_divisions)
     geometry = disc_geometry(topology, coordinates)
     _, vertices, edge_displacements, edge_midpoints, _, triangle_edges, triangle_areas, _, reconstruction = geometry
     directions = stack((core.mv.x.dual(), core.mv.y.dual()))                 # [2] Current-
-    principal = thickness * np.array([along_conductivity, across_conductivity])  # [2]
+    principal = thickness * stack((along_conductivity, across_conductivity))  # [2] Scalar+
     conductivity = (directions * (core.Field & (directions & core.time)) * principal).sum(axis=-1)[None]  # [1] Current- <- Field+
     orientation = (core.mv.xy * (-initial_angle / 2)).exp()[None]            # [1] Rotor+
     spin = (core.mv.xy * initial_speed)[None]                                # [1] Bivector+
-    heat = (triangle_areas * 0)[None]                                        # [1] Scalar+[F]
+    heat = (mv.scalar(0.0, unit=core.energy_dim) * (0 * triangle_areas / triangle_areas.unit))[None]  # [1] Scalar+[F]
     states = core.braking(topology, vertices, edge_displacements, edge_midpoints, triangle_edges,
                           triangle_areas, reconstruction, centre, core.mv.xy,
                           straight_field_strength, field_width, conductivity, inertia,
@@ -138,7 +142,7 @@ def materials_spin_down(geometry: tuple, conductivity: core.Conductivity) -> Ite
     topology, vertices, edge_displacements, edge_midpoints, _, triangle_edges, triangle_areas, _, reconstruction = geometry
     orientation = core.mv.rotor().broadcast_to(conductivity.shape)           # [3] Rotor+
     spin = (core.mv.xy * initial_speed).broadcast_to(orientation.shape)      # [3] Bivector+
-    heat = (triangle_areas * 0).broadcast_to(conductivity.shape)             # [3] Scalar+[F]
+    heat = (mv.scalar(0.0, unit=core.energy_dim) * (0 * triangle_areas / triangle_areas.unit)).broadcast_to(conductivity.shape)  # [3] Scalar+[F]
     return core.braking(topology, vertices, edge_displacements, edge_midpoints, triangle_edges,
                         triangle_areas, reconstruction, centre, core.mv.xy, field_strength,
                         field_width, conductivity, inertia, orientation, spin, heat,
@@ -155,8 +159,8 @@ def inductive_spin_up(geometry: tuple, conductivity: core.Conductivity, n_kept_m
         topology, corners, triangle_edges, triangle_areas, conductivity, permeability, n_kept_modes)
     orientation = core.mv.rotor().broadcast_to(conductivity.shape)           # [3] Rotor+
     spin = (core.mv.xy * inductive_initial_speed).broadcast_to(orientation.shape)  # [3] Bivector+
-    heat = (triangle_areas * 0).broadcast_to(conductivity.shape)             # [3] Scalar+[F]
-    amplitudes = decay_rates * 0                                             # [3, n_kept_modes] Scalar+
+    heat = (mv.scalar(0.0, unit=core.energy_dim) * (0 * triangle_areas / triangle_areas.unit)).broadcast_to(conductivity.shape)  # [3] Scalar+[F]
+    amplitudes = mv.scalar(0.0, unit=core.mode_amplitude_dim).broadcast_to(decay_rates.shape)  # [3, n_kept_modes] Scalar+
     forcing = core.periodic_drive(face_centers, triangle_areas, mode_shapes, current_map,
                                   centre, core.mv.xy, inductive_field_strength, field_width,
                                   orientation, n_drive_harmonics)

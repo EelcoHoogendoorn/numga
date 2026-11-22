@@ -68,12 +68,12 @@ def sheet(points: solids.Point, faces: np.ndarray, colours: np.ndarray,
                           colour=meshes.plain, gloss=surface_gloss)
 
 
-def curve_strokes(points: solids.Point, curves: Topology, speeds: core.Scalar, fastest: float,
+def curve_strokes(points: solids.Point, curves: Topology, speeds: core.Scalar, fastest: core.Scalar,
                   view: solids.View) -> Draw:
     """The edges of curves through points as strokes, each edge coloured by the mean of the speeds at its ends against
     the fastest, at every sample of the view."""
-    middles = (curves.incidence[1, 0].mean(axis=0) * speeds.field()).batch().to_array()   # [E]
-    shades = plt.get_cmap(speed_map)(rest_share + (fastest_share - rest_share) * middles / fastest)[..., :3]   # [E, 3]
+    shares = ((curves.incidence[1, 0].mean(axis=0) * speeds.field()).batch() / fastest).to_array()   # [E]
+    shades = plt.get_cmap(speed_map)(rest_share + (fastest_share - rest_share) * shares)[..., :3]    # [E, 3]
     return simplices.tubes(points, curves, shades, curve_width, view, gloss=solids.gloss)
 
 
@@ -114,12 +114,12 @@ def draw_swept(curves: core.Point) -> plt.Figure:
 
 def animate_curves(curves: core.Point, speeds: core.Scalar) -> Iterator[np.ndarray]:
     """Frames of curves flowing through time, coloured by their speeds, all from one view and to one scale."""
-    points, rates = solids.origin + solids.context.include_from_algebra(curves), speeds.to_array()   # [...] Point-, [...]
+    points, fastest = solids.origin + solids.context.include_from_algebra(curves), speeds.max()   # [...] Point-, [] Scalar+
     view, _ = framing(points, n_frame_pixels)
     # Every curve a loop of edges through its vertices.
     loops = Topology.loops([points.shape[-1]] * int(np.prod(points.shape[1:-1])))
-    for time in range(len(rates)):
-        strokes = curve_strokes(points[time].reshape(-1), loops, speeds[time].reshape(-1), rates.max(), view)
+    for time in range(curves.shape[0]):
+        strokes = curve_strokes(points[time].reshape(-1), loops, speeds[time].reshape(-1), fastest, view)
         yield solids.draw([], view, background, inks=[], translucent=[], meshes=[(strokes, 1.0)])
 
 
@@ -127,9 +127,9 @@ def animate_trail(curves: core.Point, speeds: core.Scalar) -> Iterator[np.ndarra
     """Frames of a curve flowing through time, coloured by its speeds, each over the surface the curve has swept so
     far, coloured from early to late, and framed on the part of space where the curve moves."""
     n_times, n_vertices = curves.shape
-    points, rates = solids.origin + solids.context.include_from_algebra(curves), speeds.to_array()   # [n_times, n_vertices] Point-, [n_times, n_vertices]
+    points, fastest = solids.origin + solids.context.include_from_algebra(curves), speeds.max()   # [n_times, n_vertices] Point-, [] Scalar+
     # The vertices that move, by the farthest each travels from where it starts.
-    travel = (curves - curves[0]).norm().max(axis=0)                           # [n_vertices] Scalar+
+    travel = (curves - curves[0]).norm().max(axis=0)                           # [n_vertices] Scalar+, length
     moving_points = points[:, travel > moving_share * travel.max()]            # [n_times, ...] Point-
     # The box around their paths, with the margin, as the planes of its faces; what lies outside is left out. Its
     # sides lie along the support planes across x, y and z that touch the paths on either side, and its middle
@@ -145,12 +145,12 @@ def animate_trail(curves: core.Point, speeds: core.Scalar) -> Iterator[np.ndarra
     view, _ = framing(moving_points, n_frame_pixels)
     faces = strips(grid(points))                                               # [n_times - 1, n_vertices - 1, 2, 3]
     inside_faces = inside.reshape(-1)[faces].all(axis=-1)                      # [n_times - 1, n_vertices - 1, 2]
-    share = np.linspace(0, 1, n_times)[:, None, None] * np.ones(rates.shape + (1,))
+    share = np.linspace(0, 1, n_times)[:, None, None] * np.ones((n_times, n_vertices, 1))
     colours = ((1 - share) * early + share * late).reshape(-1, 3)
     for time in range(n_times):
         trail_faces = faces[:time][inside_faces[:time]]                        # [F, 3]
         layers = [(curve_strokes(points[time][inside[time]], Topology.chains([inside[time].sum()]),
-                                 speeds[time][inside[time]], rates.max(), view), 1.0)]
+                                 speeds[time][inside[time]], fastest, view), 1.0)]
         if len(trail_faces):
             layers.append((sheet(points.reshape(-1), trail_faces, colours[trail_faces], view), trail_opacity))
         yield solids.draw([], view, background, inks=[], translucent=[], meshes=layers)

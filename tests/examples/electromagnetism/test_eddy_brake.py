@@ -6,11 +6,13 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 from examples.util import shapes
 from examples.electromagnetism.eddy_brake import core, render, scenarios
 
+mv = core.mv
+metre = mv.scalar(1.0, unit=dim.length)
 principal_axes = stack((core.mv.x.dual(), core.mv.y.dual()))                 # [2] Current-
 equal_weights = np.array([1.0, 1.0])                                         # [2]
 
@@ -21,41 +23,51 @@ def disc_from_shape(shape: tuple[Topology, np.ndarray]) -> tuple:
     return scenarios.disc_geometry(topology, coordinates)
 
 
-def uniform_conductivity(principal_conductances: np.ndarray) -> core.Conductivity:
+def uniform_conductivity(principal_conductances: core.Scalar) -> core.Conductivity:
     """Principal conductances along `x` and `y` combine into a spatially uniform sheet conductivity."""
-    return (principal_axes * (core.Field & (principal_axes & core.time)) * np.asarray(principal_conductances)).sum(axis=-1)
+    return (principal_axes * (core.Field & (principal_axes & core.time)) * principal_conductances).sum(axis=-1)
 
 
 def test_uniform_field_is_cancelled_by_radial_potential():
-    radius, n_rings, n_sectors = 0.1, 4, 24
-    strength, speed, conductance = 0.2, 1.0, 5.8e4
+    radius_m, n_rings, n_sectors = 0.1, 4, 24
+    strength = mv.scalar(0.2, unit=core.magnetic_dim)
+    speed = mv.scalar(1.0, unit=1 / dim.time)
+    conductance = mv.scalar(5.8e4, unit=core.conductance_dim)
     topology, vertices, edge_displacements, edge_midpoints, _, _, triangle_areas, _, reconstruction = disc_from_shape(
-        shapes.disk(radius, n_rings, n_sectors))
+        shapes.disk(radius_m, n_rings, n_sectors))
     conductivity = uniform_conductivity(conductance * np.array([2.0, 1.0]))
     potential, flux, current, _, torque = core.steady_response(
         topology, edge_displacements, edge_midpoints, triangle_areas, reconstruction,
         core.mv.xy * strength, core.mv.xy * speed, conductivity)
 
+    assert potential.unit == core.voltage_dim
+    assert flux.unit == dim.current
+    assert current.unit == dim.current / dim.length
+    assert torque.unit == core.energy_dim
     # Rigid rotation in a uniform perpendicular field induces an exact quadratic radial potential.
     exact_potential = strength * speed * vertices.squared() / 2              # Scalar+[V]
     exact_potential = exact_potential - exact_potential.batch()[0]           # Scalar+[V]
-    assert ((potential - exact_potential).norm() < 1e-10).all()
-    assert (flux.antinorm() < 1e-8).all()
-    assert (current.antinorm() < 1e-7).all()
-    assert (torque.antinorm() < 1e-10).all()
+    assert ((potential - exact_potential).norm() < mv.scalar(1e-10, unit=core.voltage_dim)).all()
+    assert (flux.antinorm() < mv.scalar(1e-8, unit=dim.current)).all()
+    assert (current.antinorm() < mv.scalar(1e-7, unit=dim.current / dim.length)).all()
+    assert (torque.antinorm() < mv.scalar(1e-10, unit=core.energy_dim)).all()
 
 
 def test_localized_field_conserves_charge_and_matches_power_to_heating():
-    radius, n_rings, n_sectors = 0.1, 5, 30
-    strength, width, offset = 0.2, 0.02, 0.055
-    speed, conductance = 1.0, 5.8e4
+    radius_m, n_rings, n_sectors = 0.1, 5, 30
+    radius = radius_m * metre
+    strength = mv.scalar(0.2, unit=core.magnetic_dim)
+    width = 0.02 * metre
+    offset = 0.055 * metre
+    speed = mv.scalar(1.0, unit=1 / dim.time)
+    conductance = mv.scalar(5.8e4, unit=core.conductance_dim)
     topology, _, edge_displacements, edge_midpoints, _, _, triangle_areas, face_centers, reconstruction = disc_from_shape(
-        shapes.disk(radius, n_rings, n_sectors))
+        shapes.disk(radius_m, n_rings, n_sectors))
     centre = (core.mv.x * offset).dual()                                     # [] Point-
     magnetic = core.mv.xy * strength * (-(edge_midpoints - centre).antinorm().squared() / (2 * width ** 2)).exp()
     spin = core.mv.xy * speed                                                # [] Bivector+
-    principal = conductance * np.array([[1.0, 1.0], [1.9, 0.1], [0.1, 1.9]])  # [3, 2]
-    conductivity = core.fibre_conductivity(face_centers, principal, 0.0, radius, conductance)
+    principal = conductance * np.array([[1.0, 1.0], [1.9, 0.1], [0.1, 1.9]])  # [3, 2] Scalar+
+    conductivity = core.fibre_conductivity(face_centers, principal, 0 * metre, radius, conductance)
     _, flux, _, heating, torque = core.steady_response(
         topology, edge_displacements, edge_midpoints, triangle_areas, reconstruction,
         magnetic, spin, conductivity)
@@ -63,54 +75,63 @@ def test_localized_field_conserves_charge_and_matches_power_to_heating():
     charge_balance = topology.d[0].adjugate() * flux                         # [3] Amount-[V]
     heat_rate = heating.sites.sum()                                          # [3] Scalar+
     mechanical_loss = -(spin & torque)                                       # [3] Scalar+
-    assert (charge_balance.antinorm() < 1e-8).all()
+    assert heat_rate.unit == core.power_dim
+    assert mechanical_loss.unit == core.power_dim
+    assert (charge_balance.antinorm() < mv.scalar(1e-8, unit=dim.current)).all()
     assert ((mechanical_loss - heat_rate).norm() < 1e-9 * heat_rate).all()
-    assert (heat_rate > 0).all()
-    assert ((spin & torque) < 0).all()
+    assert (heat_rate > 0 * heat_rate).all()
+    assert ((spin & torque) < 0 * heat_rate).all()
     assert (heat_rate[1:] < heat_rate[0] / 2).all()
 
 
 def test_speed_field_and_conductance_scalings():
-    radius, n_rings, n_sectors = 0.1, 4, 24
-    strength, width, offset = 0.2, 0.02, 0.055
-    conductance = 5.8e4
+    radius_m, n_rings, n_sectors = 0.1, 4, 24
+    strength = mv.scalar(0.2, unit=core.magnetic_dim)
+    width = 0.02 * metre
+    offset = 0.055 * metre
+    conductance = mv.scalar(5.8e4, unit=core.conductance_dim)
+    unit_speed = mv.scalar(1.0, unit=1 / dim.time)
     speeds = np.array([1.0, 2.0, 1.0, -1.0])                                 # [4]
     strengths = np.array([1.0, 1.0, 2.0, 1.0])                               # [4]
     topology, _, edge_displacements, edge_midpoints, _, _, triangle_areas, _, reconstruction = disc_from_shape(
-        shapes.disk(radius, n_rings, n_sectors))
+        shapes.disk(radius_m, n_rings, n_sectors))
     centre = (core.mv.x * offset).dual()                                     # [] Point-
     magnetic = core.mv.xy * strength * (-(edge_midpoints - centre).antinorm().squared() / (2 * width ** 2)).exp()
     potential, _, current, heating, torque = core.steady_response(
         topology, edge_displacements, edge_midpoints, triangle_areas, reconstruction,
-        magnetic * strengths, core.mv.xy * speeds, uniform_conductivity(conductance * equal_weights))
+        magnetic * strengths, core.mv.xy * (unit_speed * speeds), uniform_conductivity(conductance * equal_weights))
     scaled_potential, _, scaled_current, scaled_heating, scaled_torque = core.steady_response(
         topology, edge_displacements, edge_midpoints, triangle_areas, reconstruction,
-        magnetic, core.mv.xy, uniform_conductivity(2 * conductance * equal_weights))
+        magnetic, core.mv.xy * unit_speed, uniform_conductivity(2 * conductance * equal_weights))
 
     current_scales = speeds * strengths                                      # [4]
     torque_scales = speeds * strengths ** 2                                  # [4]
     heat_scales = speeds ** 2 * strengths ** 2                               # [4]
-    assert ((current - current[0] * current_scales).antinorm() < 1e-7).all()
-    assert ((torque - torque[0] * torque_scales).antinorm() < 1e-10).all()
-    assert ((heating - heating[0] * heat_scales).norm() < 1e-10).all()
-    assert ((scaled_potential - potential[0]).norm() < 1e-10).all()
-    assert ((scaled_current - 2 * current[0]).antinorm() < 1e-7).all()
-    assert ((scaled_torque - 2 * torque[0]).antinorm() < 1e-10).all()
-    assert ((scaled_heating - 2 * heating[0]).norm() < 1e-10).all()
+    assert ((current - current[0] * current_scales).antinorm() < mv.scalar(1e-7, unit=dim.current / dim.length)).all()
+    assert ((torque - torque[0] * torque_scales).antinorm() < mv.scalar(1e-10, unit=core.energy_dim)).all()
+    assert ((heating - heating[0] * heat_scales).norm() < mv.scalar(1e-10, unit=core.power_dim)).all()
+    assert ((scaled_potential - potential[0]).norm() < mv.scalar(1e-10, unit=core.voltage_dim)).all()
+    assert ((scaled_current - 2 * current[0]).antinorm() < mv.scalar(1e-7, unit=dim.current / dim.length)).all()
+    assert ((scaled_torque - 2 * torque[0]).antinorm() < mv.scalar(1e-10, unit=core.energy_dim)).all()
+    assert ((scaled_heating - 2 * heating[0]).norm() < mv.scalar(1e-10, unit=core.power_dim)).all()
 
 
 def test_rotation_and_reflection_covariance():
-    radius, n_rings, n_sectors = 0.1, 4, 24
-    strength, width, offset = 0.2, 0.02, 0.055
-    conductance, angle = 5.8e4, 0.7
+    radius_m, n_rings, n_sectors = 0.1, 4, 24
+    strength = mv.scalar(0.2, unit=core.magnetic_dim)
+    width = 0.02 * metre
+    offset = 0.055 * metre
+    conductance = mv.scalar(5.8e4, unit=core.conductance_dim)
+    unit_speed = mv.scalar(1.0, unit=1 / dim.time)
+    angle = 0.7
     topology, vertices, edge_displacements, edge_midpoints, _, _, triangle_areas, _, reconstruction = disc_from_shape(
-        shapes.disk(radius, n_rings, n_sectors))
+        shapes.disk(radius_m, n_rings, n_sectors))
     centre = (core.mv.x * offset).dual()                                     # [] Point-
     magnetic = core.mv.xy * strength * (-(edge_midpoints - centre).antinorm().squared() / (2 * width ** 2)).exp()
     conductivity = uniform_conductivity(conductance * np.array([2.0, 1.0]))
     potential, flux, current, heating, torque = core.steady_response(
         topology, edge_displacements, edge_midpoints, triangle_areas, reconstruction,
-        magnetic, core.mv.xy, conductivity)
+        magnetic, core.mv.xy * unit_speed, conductivity)
 
     for versor in ((core.mv.xy * (-angle / 2)).exp(), core.mv.x):
         image_vertices = versor >> vertices                                  # Point-[V]
@@ -123,19 +144,20 @@ def test_rotation_and_reflection_covariance():
         image_conductivity = versor >> conductivity(versor << core.Field)    # Current- <- Field+
         image_potential, image_flux, image_current, image_heating, image_torque = core.steady_response(
             topology, image_edges, image_midpoints, triangle_areas, image_reconstruction,
-            image_magnetic, versor >> core.mv.xy, image_conductivity)
+            image_magnetic, versor >> (core.mv.xy * unit_speed), image_conductivity)
 
-        assert ((image_potential - potential).norm() < 1e-10).all()
-        assert ((image_flux - (versor >> flux)).antinorm() < 1e-8).all()
-        assert ((image_current - (versor >> current)).antinorm() < 1e-7).all()
-        assert ((image_torque - (versor >> torque)).antinorm() < 1e-10).all()
-        assert ((image_heating - heating).norm() < 1e-10).all()
+        assert ((image_potential - potential).norm() < mv.scalar(1e-10, unit=core.voltage_dim)).all()
+        assert ((image_flux - (versor >> flux)).antinorm() < mv.scalar(1e-8, unit=dim.current)).all()
+        assert ((image_current - (versor >> current)).antinorm() < mv.scalar(1e-7, unit=dim.current / dim.length)).all()
+        assert ((image_torque - (versor >> torque)).antinorm() < mv.scalar(1e-10, unit=core.energy_dim)).all()
+        assert ((image_heating - heating).norm() < mv.scalar(1e-10, unit=core.power_dim)).all()
 
 
 def test_isotropic_conductance_recovers_cotangent_laplacian():
-    radius, n_rings, n_sectors, conductance = 0.1, 4, 24, 2.5
+    radius_m, n_rings, n_sectors = 0.1, 4, 24
+    conductance = mv.scalar(2.5, unit=core.conductance_dim)
     topology, _, _, _, _, triangle_edges, triangle_areas, _, reconstruction = disc_from_shape(
-        shapes.disk(radius, n_rings, n_sectors))
+        shapes.disk(radius_m, n_rings, n_sectors))
     V, E, F = topology.n_elements
     gradient = reconstruction(topology.d[0] * core.Scalar)                   # (Field+ <- Scalar+)[F <- V]
     excitation_map = triangle_areas * (core.Current & core.time)(uniform_conductivity(conductance * equal_weights))
@@ -146,16 +168,23 @@ def test_isotropic_conductance_recovers_cotangent_laplacian():
     cotangents = -(after.dual_inverse() & before) / after.commutator(before).norm()  # [3] Scalar+[F]
     weights = (topology.incidence[2, 1].adjugate() * (cotangents / 2)).sum(axis=0)  # Scalar+[E]
     cotangent = (topology.d[0].adjugate() * core.spdiag(conductance * weights) * topology.d[0]) * core.Scalar
-    potentials = core.mv.scalar(np.random.default_rng(3).normal(size=(V, 1))).field()  # Scalar+[V]
-    assert (((potentials & balance(potentials)).sites.sum() - (potentials * cotangent(potentials)).sites.sum()).abs() < 1e-9).all()
+    potentials = core.mv.scalar(np.random.default_rng(3).normal(size=(V, 1)), unit=core.voltage_dim).field()  # Scalar+[V]
+    assert (((potentials & balance(potentials)).sites.sum() - (potentials * cotangent(potentials)).sites.sum()).abs() < mv.scalar(1e-9, unit=core.power_dim)).all()
 
 
 def test_material_frame_braking_matches_world_frame_solve():
-    radius, n_rings, n_sectors = 0.1, 3, 18
-    strength, width, offset, conductance = 0.2, 0.02, 0.055, 5.8e4
-    inertia, speed, angle, step = 0.005, 2.0, 0.4, 0.1
+    radius_m, n_rings, n_sectors = 0.1, 3, 18
+    radius = radius_m * metre
+    strength = mv.scalar(0.2, unit=core.magnetic_dim)
+    width = 0.02 * metre
+    offset = 0.055 * metre
+    conductance = mv.scalar(5.8e4, unit=core.conductance_dim)
+    inertia = mv.scalar(0.005, unit=core.inertia_dim)
+    speed = mv.scalar(2.0, unit=1 / dim.time)
+    angle = 0.4
+    step = mv.scalar(0.1, unit=dim.time)
     topology, vertices, edge_displacements, edge_midpoints, _, triangle_edges, triangle_areas, face_centers, reconstruction = disc_from_shape(
-        shapes.disk(radius, n_rings, n_sectors))
+        shapes.disk(radius_m, n_rings, n_sectors))
     tilt = (core.mv.xy * (-0.2)).exp()                                       # [] Rotor+
     plane = tilt >> core.mv.xy                                               # [] Bivector+
     centre = tilt >> (core.mv.x * offset).dual()                             # [] Point-
@@ -163,8 +192,8 @@ def test_material_frame_braking_matches_world_frame_solve():
     orientation = half_angle_turn * tilt                                     # [] Rotor+
     spin = plane * speed                                                     # [] Bivector+
     conductivity = core.fibre_conductivity(face_centers, conductance * np.array([1.9, 0.1]),
-                                           0.0, radius, conductance)         # (Current- <- Field+)[F]
-    heat = triangle_areas * 0                                                # Scalar+[F]
+                                           0 * metre, radius, conductance)   # (Current- <- Field+)[F]
+    heat = mv.scalar(0.0, unit=core.energy_dim) * (0 * triangle_areas / triangle_areas.unit)  # Scalar+[F]
     states = list(core.braking(topology, vertices, edge_displacements, edge_midpoints,
                                triangle_edges, triangle_areas, reconstruction, centre, plane,
                                strength, width, conductivity[None], inertia, orientation[None],
@@ -185,8 +214,8 @@ def test_material_frame_braking_matches_world_frame_solve():
     drag = -(plane & unit_torque)                                            # [] Scalar+
     midpoint_spin = spin / (1 + drag * step / (2 * inertia))                 # [] Bivector+
     gained_heat = step * midpoint_spin.scalar_norm_squared() * unit_heating  # Scalar+[F]
-    assert ((states[-1][3][0] - gained_heat).norm() < 1e-10).all()
-    assert ((states[-1][1][0] - (2 * midpoint_spin - spin)).norm() < 1e-10).all()
+    assert ((states[-1][3][0] - gained_heat).norm() < mv.scalar(1e-10, unit=core.energy_dim)).all()
+    assert ((states[-1][1][0] - (2 * midpoint_spin - spin)).norm() < mv.scalar(1e-10, unit=1 / dim.time)).all()
 
 
 def test_inductive_braking_and_render_entrypoints():

@@ -6,17 +6,19 @@ from collections.abc import Iterable, Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.relativity.terrell import core
 
 mv = core.mv
 travel, line_of_sight, up = core.space
-track_distance = 4.5
-body_speeds = np.array([0.0, 0.6, 0.9])
+light_speed = mv.scalar(1.0, unit=core.speed_dim)
+track_distance = mv.scalar(4.5, unit=dim.length)
+body_speeds = light_speed * np.array([0.0, 0.6, 0.9])
 n_frames = 108
 sightings = np.linspace(3 * np.pi / 4, np.pi / 4, n_frames)
-sphere_radius = 1.0
-half_width = 1.0
-height = 1.6
+sphere_radius = mv.scalar(1.0, unit=dim.length)
+half_width = mv.scalar(1.0, unit=dim.length)
+height = mv.scalar(1.6, unit=dim.length)
 meridian_spacing = np.pi / 4
 parallel_spacing = np.pi / 6
 parallel_reach = np.pi / 3
@@ -26,8 +28,8 @@ frame_duration_ms = 40
 
 # --- math -----------------------------------------------------------------------------
 def camera_stream() -> Iterator[core.Antivector]:
-    """Yields the camera's rest-frame position (`[3] Antivector-`) for the three body speeds across all sightings."""
-    frames = core.boost_rotors(body_speeds)                                     # [3] Rotor+
+    """Yields the camera's rest-frame position (`[3] Event-`) for the three body speeds across all sightings."""
+    frames = core.boost_rotors(body_speeds, light_speed)                        # [3] Rotor+
     return core.camera_positions(frames, track_distance, sightings)
 
 
@@ -36,7 +38,7 @@ def photograph_frames(cameras: Iterable[core.Antivector]) -> Iterator[np.ndarray
     """Yields multi-lane stereographic photographs from streamed camera positions."""
     from examples.relativity.terrell import render
 
-    frames = core.boost_rotors(body_speeds)                                     # [3] Rotor+
+    frames = core.boost_rotors(body_speeds, light_speed)                        # [3] Rotor+
     return render.photographs_animation(
         frames, height * up, sphere_radius, -height * up, half_width,
         meridian_spacing, parallel_spacing, parallel_reach, cameras,
@@ -57,10 +59,10 @@ def main() -> None:
     save_animation(photograph_frames(recorded_cameras()), "terrell_rotation", frame_duration_ms)
 
     # checks
-    frames = core.boost_rotors(body_speeds)                                     # [3] Rotor+
-    sideways_camera = core.rest_camera(frames, core.sighting_events(track_distance, np.pi / 2))  # [3] Antivector-
+    frames = core.boost_rotors(body_speeds, light_speed)                        # [3] Rotor+
+    sideways_camera = core.rest_camera(frames, core.sighting_events(track_distance, np.pi / 2))  # [3] Event-
     leaning = (mv.x & sideways_camera) / sideways_camera.antinorm()             # [3] Scalar+
-    assert ((leaning + body_speeds).abs() < 1e-8).all()
+    assert ((leaning + body_speeds / light_speed).abs() < 1e-8).all()
 
     first_camera = camera_states[0]                                             # [3] Antivector-
     outline_angles = np.linspace(0, 2 * np.pi, n_outline, endpoint=False)

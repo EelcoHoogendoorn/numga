@@ -7,70 +7,80 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.spinning_top import core
 
 mv = core.mv
-gravity = 9.81
+metre = mv.scalar(1.0, unit=dim.length)
+kilogram = mv.scalar(1.0, unit=dim.mass)
+gravity = mv.scalar(9.81, unit=dim.length / dim.time**2)
 static_friction = 0.4
 # Semi-axes, relative heights, and masses of the disc, stem, and rounded tip.
-disc_semi_axes = np.array([0.25, 0.25, 0.04])
-stem_semi_axes = np.array([0.02, 0.02, 0.15])
-stem_above_disc = 0.16
-stem_mass = 0.05
-tip_height = 0.14
-tip_mass = 0.15
+disc_semi_axes = metre * np.array([0.25, 0.25, 0.04])
+stem_semi_axes = metre * np.array([0.02, 0.02, 0.15])
+stem_above_disc = 0.16 * metre
+stem_mass = 0.05 * kilogram
+tip_height = 0.14 * metre
+tip_mass = 0.15 * kilogram
 # Initial release tilt and vertical clearance above the ground.
 tilt = 0.15
-clearance = 0.002
+clearance = 0.002 * metre
 # Simulation horizon, integration time step, substeps per rendered frame, pixel size, and frame duration.
-runtime = 5.0
-dt = 4e-3
+runtime = mv.scalar(5.0, unit=dim.time)
+dt = mv.scalar(4e-3, unit=dim.time)
 n_steps_per_frame = 12
 n_pixels = 260
 frame_duration_ms = 40
-view, view_centre, view_extent = (30, -60), core.origin + core.up * 0.15, 0.55
+view, view_centre, view_extent = (30, -60), core.origin + core.up * (0.15 * metre), 0.55 * metre
 
 
 @dataclass(frozen=True)
 class Setup:
     """Parameters specify one spinning top and the ground it meets."""
-    spin_rate: float
-    tip_radius: float
-    disc_height: float
-    disc_mass: float
-    ground_curvature: float
+    spin_rate: core.Scalar
+    tip_radius: core.Scalar
+    disc_height: core.Scalar
+    disc_mass: core.Scalar
+    ground_curvature: core.Scalar
     dynamic_friction: float
-    drag: float
+    drag: core.Scalar
 
 
-base_setup = Setup(18.0, 0.05, 0.10, 1.0, 0.0, 0.3, 0.13)
+base_setup = Setup(
+    mv.scalar(18.0, unit=1 / dim.time),
+    0.05 * metre,
+    0.10 * metre,
+    1.0 * kilogram,
+    mv.scalar(0.0, unit=1 / dim.length),
+    0.3,
+    mv.scalar(0.13, unit=1 / dim.time),
+)
 variations = {
     "base": base_setup,
-    "sharp_tip": replace(base_setup, tip_radius=0.02),
-    "heavy_disc": replace(base_setup, disc_mass=2.0),
+    "sharp_tip": replace(base_setup, tip_radius=0.02 * metre),
+    "heavy_disc": replace(base_setup, disc_mass=2.0 * kilogram),
     "slippery": replace(base_setup, dynamic_friction=0.1),
 }
 
 # Shared four-top batch arrays for the side-by-side notebook comparison.
-part_heights = np.array([base_setup.disc_height, base_setup.disc_height + stem_above_disc, tip_height])
-tip_radii = np.array([setup.tip_radius for setup in variations.values()])
-disc_masses = np.array([setup.disc_mass for setup in variations.values()])
+part_heights = stack([base_setup.disc_height, base_setup.disc_height + stem_above_disc, tip_height])
+tip_radii = stack([setup.tip_radius for setup in variations.values()])
+disc_masses = stack([setup.disc_mass for setup in variations.values()])
 dynamic_frictions = np.array([setup.dynamic_friction for setup in variations.values()])
 ground_curvature = base_setup.ground_curvature
 spin_rate = base_setup.spin_rate
 drag = base_setup.drag
 n_tops = len(variations)
-n_frames = round(runtime / dt) // n_steps_per_frame
+n_frames = round(float((runtime / dt).to_array())) // n_steps_per_frame
 
 
 # --- math -----------------------------------------------------------------------------
-def launch_top(setup: Setup, n_launch_frames: int, step_dt: float, substeps: int
+def launch_top(setup: Setup, n_launch_frames: int, step_dt: core.Scalar, substeps: int
                ) -> tuple[core.Quadric, core.Quadric, Iterator[tuple[core.Motor, core.Rate]]]:
     """Each `setup` assembles the three ellipsoid parts, the ground quadric, and the streamed `(motor, rate)` trajectory."""
-    heights = np.array([setup.disc_height, setup.disc_height + stem_above_disc, tip_height])
-    semi_axes = np.stack([disc_semi_axes, stem_semi_axes, np.array([setup.tip_radius, setup.tip_radius, tip_height])])
-    masses = np.array([setup.disc_mass, stem_mass, tip_mass])
+    heights = stack([setup.disc_height, setup.disc_height + stem_above_disc, tip_height])
+    semi_axes = stack([disc_semi_axes, stem_semi_axes, stack([setup.tip_radius, setup.tip_radius, tip_height])])
+    masses = stack([setup.disc_mass, stem_mass, tip_mass])
     parts, inertia, centre_height = core.top_body(heights, semi_axes, masses)  # [3] Plane+ <- Point-, [] Forque- <- Rate+
     ground = core.bowl(setup.ground_curvature)                                 # [] Plane+ <- Point-
     # Lifting by `centre_height * cos(tilt) + clearance` places the tilted tip clear of the ground.
@@ -78,7 +88,7 @@ def launch_top(setup: Setup, n_launch_frames: int, step_dt: float, substeps: int
     lean_turn = (mv.zx * (tilt / 2)).exp()                                     # [] Rotor+
     start_motor = (lift * lean_turn).normalized()                              # [] Rotor+
     start_rate = mv.xy * setup.spin_rate                                       # [] Rate+
-    states = core.spin(start_motor, start_rate, parts, inertia, np.asarray(masses.sum()), ground,
+    states = core.spin(start_motor, start_rate, parts, inertia, masses.sum(), ground,
                        gravity, setup.drag, static_friction, np.asarray(setup.dynamic_friction),
                        step_dt, n_launch_frames, substeps)
     return parts, ground, states
@@ -111,7 +121,7 @@ def main() -> None:
         leans = core.lean_angle(motors)                                        # [n_frames] Scalar+
         spins = -(mv.xy | rates)                                               # [n_frames] Scalar+
         assert (leans < np.pi / 4).all()
-        assert (spins > 0).all() and (spins[-1] < spins[0]).all()
+        assert (spins > 0 * spins).all() and (spins[-1] < spins[0]).all()
 
 
 if __name__ == "__main__":

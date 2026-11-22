@@ -87,39 +87,44 @@ fn sample(place: vec2<f32>) -> Sample {
 
 
 # --- plumbing -------------------------------------------------------------------------
+include = solids.context.include_from_algebra
+
+
 @cache
 def quadric_shader() -> Shader:
     """Caches the compiled WGSL ray-tracing shader for the ground and ellipsoid quadrics."""
-    return Shader(supersampled() + quadric_crossings() + lamp_shading() + solids.tangent_seen() + ray_source, core.ga,
-                  dict(Point=core.Point, Plane=core.Plane, Tangent=core.Plane, Motor=core.Motor, Quadric=core.Quadric),
+    return Shader(supersampled() + quadric_crossings() + lamp_shading() + solids.tangent_seen() + ray_source, solids.ga,
+                  dict(Point=solids.Point, Plane=solids.Plane, Tangent=solids.Plane, Motor=solids.Motor,
+                       Quadric=solids.Quadric),
                   dict(axes=solids.axes, background=background, ground_colour=ground_colour, square_size=square_size,
                        checker_tones=checker_tones, sector_angle=sector_angle))
 
 
 def frame(motor: core.Motor, parts: core.Quadric, ground: core.Quadric, view: tuple[float, float], centre: core.Point,
-          extent: float, n_pixels: int) -> np.ndarray:
+          extent: core.Scalar, n_pixels: int) -> np.ndarray:
     """Renders one `[n_pixels, n_pixels, 3]` RGB image of `parts` placed by `motor` on `ground`."""
-    camera = solids.aim(centre, np.radians(view[0]), np.radians(view[1] + 90))                  # [] Rotor+
+    extent_value = float(extent.to_array())
+    camera = solids.aim(include(centre), np.radians(view[0]), np.radians(view[1] + 90))         # [] Rotor+
     # Key lamp above the viewer's left shoulder in camera coordinates.
     lighting = dict(lamp=np.array([-0.3, 0.8, 1.0]) / np.linalg.norm([-0.3, 0.8, 1.0]), ambient=ambient, fill_tilt=0.0,
                     headlight=0.0, gloss=gloss, shininess=shininess)
-    placed_parts = motor >> parts(motor << core.Point)                                          # [...] Plane+ <- Point-
-    traced = quadric_shader()((n_pixels, n_pixels), quadrics=concatenate([ground[None], placed_parts]),
-                              paints=dict(colour=part_colours, contrast=sector_contrast), motor=motor, camera=camera,
-                              back=20 * extent, half_height=extent, **lighting,
-                              **solids.steps(solids.View(camera, np.full(2, extent), n_pixels)))["image"]
+    placed_parts = include(motor >> parts(motor << core.Point))                                 # [...] Plane+ <- Point-
+    traced = quadric_shader()((n_pixels, n_pixels), quadrics=concatenate([include(ground)[None], placed_parts]),
+                              paints=dict(colour=part_colours, contrast=sector_contrast), motor=include(motor),
+                              camera=camera, back=20 * extent_value, half_height=extent_value, **lighting,
+                              **solids.steps(solids.View(camera, np.full(2, extent_value), n_pixels)))["image"]
     return np.round(np.clip(traced, 0, 1) * 255).astype(np.uint8)
 
 
 def row(motors: core.Motor, parts: core.Quadric, ground: core.Quadric, view: tuple[float, float], centre: core.Point,
-        extent: float, n_pixels: int) -> np.ndarray:
+        extent: core.Scalar, n_pixels: int) -> np.ndarray:
     """Places multiple tops side by side into one horizontal RGB strip."""
     return np.concatenate([frame(motor, case_parts, ground, view, centre, extent, n_pixels)
                            for motor, case_parts in zip(motors, parts)], axis=1)
 
 
 def row_frames(parts: core.Quadric, ground: core.Quadric, view: tuple[float, float], centre: core.Point,
-               extent: float, n_pixels: int, states: Iterable[tuple[core.Motor, core.Rate]]) -> Iterator[np.ndarray]:
+               extent: core.Scalar, n_pixels: int, states: Iterable[tuple[core.Motor, core.Rate]]) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames for a streamed sequence of `(motors, rates)` states."""
     for motors, _ in states:
         yield row(motors, parts, ground, view, centre, extent, n_pixels)
