@@ -11,7 +11,7 @@ import numpy as np
 from matplotlib import colormaps
 from matplotlib.colors import to_rgb
 
-from numga import concatenate
+from numga import Unit, concatenate, dim, stack
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, flow, simplices
 from numga.topology import Topology
@@ -39,25 +39,26 @@ profile_width, profile_height = 300, 220
 profile_colours = (np.array(to_rgb("#b35806")), neutral_colour)
 profile_labels = ("pressure drop", "field")
 profile_speeds = (0, 1, 1.5)
-n_pixels, margin, gap_pixels = 300, 0.4, 8
+n_pixels, gap_pixels = 300, 8
+margin = mv.scalar(0.4, unit=dim.length)                                      # [] Scalar+
 wall_width = 3.0
 field_strength = 0.85
 
 
 # --- plumbing -------------------------------------------------------------------------
 def white_composite(picture: np.ndarray) -> np.ndarray:
-    """Premultiplied RGBA `picture` (`[n_rows, n_columns, 4]`) composites over a white background as RGB bytes."""
+    """Premultiplied RGBA `picture` composites over a white background as RGB bytes."""
     shown = picture[..., :3] + (1 - picture[..., 3:])
     return np.round(np.clip(shown, 0, 1) * 255).astype(np.uint8)
 
 
-def plane_readings(plane: Extensor, values: Extensor) -> np.ndarray:
-    """Pairing `plane` against `values` extracts coordinate numbers in their batch and site shape."""
+def plane_readings(plane: Extensor, values: Extensor, unit: Unit) -> np.ndarray:
+    """Pairing `plane` against `values` extracts coordinate numbers in `unit` in their batch and site shape."""
     batched = values.batch()
-    return (plane & batched).to_array().reshape(batched.shape)
+    return ((plane & batched) / unit).to_array().reshape(batched.shape)
 
 
-def opened_strip(topology: Topology, vertices: Extensor, n_across: int, period: float) -> tuple[Extensor, Topology]:
+def opened_strip(topology: Topology, vertices: Extensor, n_across: int, period: core.Scalar) -> tuple[Extensor, Topology]:
     """Duplicating the first column of `n_across` vertices one `period` downstream opens a periodic strip `topology` at its seam."""
     V, E, F = topology.n_elements
     faces = topology.elements[2]
@@ -69,13 +70,14 @@ def opened_strip(topology: Topology, vertices: Extensor, n_across: int, period: 
     return concatenate([points, first_column]), Topology(V + n_across, opened_faces)
 
 
-def strip_camera(vertices: Extensor, period: float, pixels: int) -> Camera:
+def strip_camera(vertices: Extensor, period: core.Scalar, pixels: int, padding: core.Scalar = margin) -> Camera:
     """An orthographic `Camera` of width `pixels` frames `vertices` over `period` using projective weight `w`."""
-    widest = np.abs(plane_readings(mv.y, vertices)).max()
-    return Camera(
-        mv.x, mv.y, 0 * mv.x, mv.w, 0.0,
-        np.array([period / 2, 0.0]), np.array([period / 2, widest + margin]), pixels,
-    )
+    widest = (mv.y & vertices.batch()).abs().max()                            # [] Scalar+
+    scale = mv.scalar(float(pixels), unit=dim.pixel) / period                 # [] Scalar+
+    across_px, up_px = scale * mv.x, scale * mv.y                             # [] Plane+, Plane+
+    middle_px = stack((scale * (period / 2), mv.scalar(0.0, unit=dim.pixel))) # [2] Scalar+
+    half_px = stack((scale * (period / 2), scale * (widest + padding)))       # [2] Scalar+
+    return Camera(across_px, up_px, 0 * across_px, mv.w, 0.0, middle_px, half_px)
 
 
 def wall_strokes(points: Extensor, n_across: int, wall_charges: np.ndarray, camera: Camera) -> np.ndarray:
@@ -106,11 +108,11 @@ def equipotential_lines(
     n_across: int,
     camera: Camera,
 ) -> list[np.ndarray]:
-    """Uniform contour levels across `potentials` (`[...] Scalar+[V]`) and periodic `falls` render one equipotential overlay per strip."""
+    """Uniform contour levels across `potentials` and periodic `falls` render one equipotential overlay per strip."""
     V_opened, E_opened, F_opened = opened.n_elements
-    drops = falls.to_array().reshape(-1)
+    drops = (falls / dim.voltage).to_array().reshape(-1)
     n_strips = len(drops)
-    values = potentials.to_array().reshape(n_strips, -1)
+    values = (potentials / dim.voltage).to_array().reshape(n_strips, -1)
     levels = np.concatenate([values, values[:, :n_across] - drops[:, None]], axis=-1)  # [n_strips, V_opened]
     spacing = np.abs(drops).max() / n_equipotentials
     line_spec = contours.Lines(spacing, spacing / 2, np.append(equipotential_colour, equipotential_ink), equipotential_width)
@@ -131,7 +133,7 @@ def seam_values(values: np.ndarray, n_across: int) -> np.ndarray:
     return np.concatenate([values, values[..., :n_across]], axis=-1)
 
 
-def channels_figure(topology: Topology, vertices: Extensor, n_across: int, period: float, wall_charges: np.ndarray):
+def channels_figure(topology: Topology, vertices: Extensor, n_across: int, period: core.Scalar, wall_charges: np.ndarray):
     """Stacked channel panels display the pale liquid interior bounded by wall strokes coloured by `wall_charges`."""
     points, opened = opened_strip(topology, vertices, n_across, period)
     V_opened, E_opened, F_opened = opened.n_elements
@@ -155,9 +157,9 @@ def liquid_layers(
 ) -> list[list[np.ndarray]]:
     """Charge-density shading, velocity streaks, and equipotential contours form the three RGBA layers for each strip."""
     V_opened, E_opened, F_opened = opened.n_elements
-    densities = seam_values(charge.batch().to_array(), n_across)
+    densities = seam_values((charge.batch() / core.charge_density_dim).to_array(), n_across)
     largest = np.abs(densities).max()
-    fastest = np.abs(plane_readings(mv.x, speeds)).max()
+    fastest = (camera.across & speeds.batch()).abs().max()                    # [] Scalar+
     velocities = speeds.batch()                                               # [..., V] Point-
     closed_velocities = concatenate([velocities, velocities[:, :n_across]], axis=-1)  # [..., V_opened] Point-
     return [
@@ -175,7 +177,7 @@ def flow_figure(
     topology: Topology,
     vertices: Extensor,
     n_across: int,
-    period: float,
+    period: core.Scalar,
     charge: Extensor,
     speeds: Extensor,
     potentials: Extensor,
@@ -196,7 +198,7 @@ def pumping_animation(
     topology: Topology,
     vertices: Extensor,
     n_across: int,
-    period: float,
+    period: core.Scalar,
     charge: Extensor,
     speeds: Extensor,
     potentials: Extensor,
@@ -230,7 +232,7 @@ def heat_figure(
     topology: Topology,
     vertices: Extensor,
     n_across: int,
-    period: float,
+    period: core.Scalar,
     heat: Extensor,
     potentials: Extensor,
     falls: Extensor,
@@ -239,7 +241,7 @@ def heat_figure(
     """Stacked channel panels shade local entropy-production `heat` beneath `potentials` contours and charged wall strokes."""
     points, opened = opened_strip(topology, vertices, n_across, period)
     camera = strip_camera(vertices, period, n_pixels)
-    values = seam_values(heat.batch().to_array(), n_across)
+    values = seam_values((heat.batch() / core.heat_dim).to_array(), n_across)
     hottest = values.max()
     contour_layers = equipotential_lines(points, opened, potentials, falls, n_across, camera)
     return strip_stack([
@@ -272,16 +274,16 @@ def efficiency_figure(half_widths: np.ndarray, surface_charges: np.ndarray, effi
 
 @style()
 def profiles_figure(topology: Topology, vertices: Extensor, n_across: int, velocities: Extensor):
-    """Cross-channel curves compare pressure-driven and field-driven axial `velocities` (`[2] Point-[F]`) normalized by their station mean."""
+    """Cross-channel curves compare pressure-driven and field-driven axial `velocities` normalized by their station mean."""
     columns = topology.elements[2] // n_across
     station = (columns.min(axis=-1) == 0) & (columns.max(axis=-1) == 1)
     centres = topology.incidence[2, 0].mean(axis=0) * vertices                # Point-[F]
-    places = plane_readings(mv.y, centres)[station]
+    places = plane_readings(mv.y, centres, dim.length)[station]
     order = np.argsort(places)
-    half_width = np.abs(plane_readings(mv.y, vertices)).max()
+    half_width = np.abs(plane_readings(mv.y, vertices, dim.length)).max()
     # Zero-slip wall endpoints bracket the sorted triangle-centroid speeds across the widest station.
     places = np.concatenate([[-half_width], places[order], [half_width]])
-    speeds = np.pad(plane_readings(mv.x, velocities)[:, station][:, order], ((0, 0), (1, 1)))
+    speeds = np.pad(plane_readings(mv.x, velocities, core.speed_dim)[:, station][:, order], ((0, 0), (1, 1)))
     speeds = speeds / (np.trapezoid(speeds, places, axis=-1) / (2 * half_width))[:, None]
     figure, ax = subplots(profile_width, profile_height)
     for speed, other, colour, label in zip(speeds, speeds[::-1], profile_colours, profile_labels):
@@ -310,7 +312,7 @@ def dyes_animation(
     topology: Topology,
     vertices: Extensor,
     n_across: int,
-    period: float,
+    period: core.Scalar,
     wall_charges: np.ndarray,
     charge: Extensor,
     flows: Extensor,
@@ -321,17 +323,14 @@ def dyes_animation(
     """Yields stacked two-strip RGB frames comparing neutral dye advection under pressure drop against neutral and oppositely charged dyes under an electric field."""
     points, opened = opened_strip(topology, vertices, n_across, period)
     V_opened, E_opened, F_opened = opened.n_elements
-    widest = np.abs(plane_readings(mv.y, vertices)).max()
-    camera = Camera(
-        mv.x, mv.y, 0 * mv.x, mv.w, 0.0,
-        np.array([period / 2, 0.0]), np.array([period / 2, widest * (1 + dye_margin)]), n_pixels,
-    )
+    widest = (mv.y & vertices.batch()).abs().max()                            # [] Scalar+
+    camera = strip_camera(vertices, period, n_pixels, padding=widest * dye_margin)
     walls = wall_strokes(points, n_across, wall_charges, camera)
     colours = np.array([neutral_colour, neutral_colour, positive_colour, negative_colour])  # [4, 3]
     panel_runs = [[0], [1, 2, 3]]
-    density = seam_values(charge.to_array(), n_across)                        # [V_opened]
+    density = seam_values((charge / core.charge_density_dim).to_array(), n_across)  # [V_opened]
     glow = 1 - glow_strength * (1 - charge_map(0.5 + density / (2 * np.abs(density).max()))[:, :3])
-    fastest = np.abs(plane_readings(mv.x, flows)).max()
+    fastest = (camera.across & flows.batch()).abs().max()                     # [] Scalar+
     velocities = flows.batch()                                                # [2, V] Point-
     closed_velocities = concatenate([velocities, velocities[:, :n_across]], axis=-1)  # [2, V_opened] Point-
     backgrounds = [

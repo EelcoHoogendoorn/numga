@@ -8,7 +8,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.seismic_waves import core
 from numga.topology import Topology
 from numga.render.drawing import Draw
@@ -73,7 +73,8 @@ class DiskDrawing:
         V, E, F = topology.n_elements
         self.topology = topology
         self.regions = regions
-        radius = float(vertices.antinorm().batch().max().to_array())
+        radius_length = vertices.antinorm().batch().max()                     # [] Scalar+
+        radius = float((radius_length / dim.length).to_array())
         self.view = solids.View(solids.aim(solids.origin, view_elevation, view_azimuth),
                                 np.full(2, 1.12 * radius), n_pixels)
         # Region jumps along dual edges pick out the interior core-mantle boundary alongside the free rim.
@@ -84,21 +85,21 @@ class DiskDrawing:
         surface_vertices = topology.exterior[0]
         angles = np.linspace(0, 2 * np.pi, n_markers, endpoint=False) + np.pi / 2
         marker_rotors = (core.mv.xy * (-angles / 2)).exp()                    # [n_markers] Rotor+
-        targets = marker_rotors >> (core.mv.x.dual() * radius)                # [n_markers] Point-
+        targets = marker_rotors >> (core.mv.x.dual() * radius_length)         # [n_markers] Point-
         surface_points = (topology.reading(surface_vertices, 0) * vertices).batch()  # [...] Point-
         nearest = (surface_points[:, None] - targets[None]).scalar_norm_squared().argmin(axis=0)
         self.markers = surface_vertices[nearest]
         self.corner_mean = topology.incidence[2, 0].mean(axis=0)              # Scalar+[F <- V]
         unit_faces = core.mv.scalar(np.ones((F, 1))).field()                  # Scalar+[F]
         self.vertex_shares = self.corner_mean.adjugate() * unit_faces         # Scalar+[V]
-        top_vertices = top_middle + solids.context.include_from_algebra(vertices.batch())  # [V] Point-
+        top_vertices = top_middle + solids.context.include_from_algebra((vertices / dim.length).batch())  # [V] Point-
         self.top_normals = meshes.flat(top_vertices, topology.elements[2])
 
     def draw(self, places: core.Point, panels: list[tuple[np.ndarray, meshes.Colour]],
              motion: list[Draw], markers: list[tuple[solids.Quadric, np.ndarray]]) -> list[np.ndarray]:
-        """Renders one image per `(values, surface)` panel on the deformed cross-section `places`."""
+        """Renders one image per panel on the deformed cross-section `places`."""
         V_outline, E_outline = self.outline.n_elements
-        points_field = top_middle + solids.context.include_from_algebra(places)  # Point-[V]
+        points_field = top_middle + solids.context.include_from_algebra(places / dim.length)  # Point-[V]
         points = points_field.batch()                                         # [V] Point-
         top_start, top_end = (self.outline.incidence[1, 0] * points_field).batch()  # [E_outline] Point-, Point-
         bottom_start = top_start - vertical * display_thickness               # [E_outline] Point-
@@ -118,7 +119,7 @@ class DiskDrawing:
                 for top in tops]
 
     def vertex_values(self, readings: core.Scalar) -> np.ndarray:
-        """Averages face `readings` (`Scalar+[F]`) onto vertices for smooth colour interpolation."""
+        """Averages face `readings` onto vertices for smooth colour interpolation."""
         return ((self.corner_mean.adjugate() * readings) / self.vertex_shares).batch().to_array()[:, None]
 
 
@@ -131,17 +132,18 @@ def materials_figure(topology: Topology, vertices: core.Point, regions: np.ndarr
 
 
 def waves_animation(topology: Topology, vertices: core.Point, regions: np.ndarray,
-                    moon: core.Point, moon_radius: float, displacement_scale: float,
-                    dilation_scale: float, vorticity_scale: float,
+                    moon: core.Point, moon_radius: core.Scalar, displacement_scale: float,
+                    dilation_scale: core.Scalar, vorticity_scale: core.Scalar,
                     frames: Iterable[tuple[core.Point, core.Scalar, core.Scalar]]) -> Iterator[np.ndarray]:
     """Yields dual-panel RGB frames pairing dilation rate and vorticity as `moon` strikes the planet."""
     drawing = DiskDrawing(topology, vertices, regions)
     history = deque(maxlen=n_trail_frames)
+    moon_size = float((moon_radius / dim.length).to_array())
     for (displacement, dilation_rate, vorticity), moon_place in zip(frames, moon):
         places = vertices + displacement_scale * displacement                 # Point-[V]
         history.append((topology.reading(drawing.markers, 0) * places).batch())
         n_history = len(history)
-        trail_places = solids.context.include_from_algebra(stack(list(history), axis=1))  # [n_markers, n_history] Point-
+        trail_places = solids.context.include_from_algebra(stack(list(history), axis=1) / dim.length)  # [n_markers, n_history] Point-
         trajectory = top_middle + vertical * 0.009 + trail_places             # [n_markers, n_history] Point-
         motions = []
         if n_history > 1:
@@ -151,7 +153,7 @@ def waves_animation(topology: Topology, vertices: core.Point, regions: np.ndarra
                                     drawing.view, gloss=solids.gloss)
             motions.append(tails)
         beads = solids.ball(trajectory[:, -1], 0.012)[:, None]
-        moon_ball = solids.ball(solids.origin + solids.context.include_from_algebra(moon_place[None]), moon_radius)[:, None]
+        moon_ball = solids.ball(solids.origin + solids.context.include_from_algebra(moon_place[None] / dim.length), moon_size)[:, None]
         panels = [(drawing.vertex_values(dilation_rate / dilation_scale), dilation_surface),
                   (drawing.vertex_values(vorticity / vorticity_scale), rotation_surface)]
         yield panel_image(drawing.draw(places, panels, motions, [(beads, outline_colour), (moon_ball, moon_colour)]))

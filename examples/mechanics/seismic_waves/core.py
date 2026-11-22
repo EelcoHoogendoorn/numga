@@ -14,12 +14,18 @@ from collections.abc import Iterable, Iterator
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA2D as ga
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+force_dim = dim.mass * dim.length / dim.time ** 2
+energy_dim = force_dim * dim.length
+modulus_dim = force_dim / dim.length
+density_dim = dim.mass / dim.length ** 2
+viscosity_dim = modulus_dim * dim.time
+
 Scalar = ga.gatype.scalar()                                      # Scalar+
 Point = ga.gatype.antivector()                                   # Antivector-
 Plane = ga.gatype.vector()                                       # Vector+
@@ -39,14 +45,14 @@ shear_traction = 2 * direct_shear - (Plane | (Plane ^ Point.dual_inverse()))  # 
 
 
 def triangle_areas(topology: Topology, vertices: Point) -> Scalar:
-    """Oriented corner displacements join into each triangle's area (`Scalar+[F]`)."""
+    """Oriented corner displacements join into each triangle's area."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)          # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                   # Patch-[F]
     return patches.antinorm()                                             # Scalar+[F]
 
 
 def simplex_gradients(topology: Topology, vertices: Point) -> Plane:
-    """Each triangle's opposite edge divided by twice its oriented patch gives its three simplex gradients (`[3] Plane+[F]`)."""
+    """Each triangle's opposite edge divided by twice its oriented patch gives its three simplex gradients."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)          # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                   # Patch-[F]
     return sides / (2 * patches)                                          # [3] Plane+[F]
@@ -64,7 +70,7 @@ def viscous_form(viscosity: Scalar) -> Elastic:
 
 
 def assembled_stiffness(topology: Topology, gradients: Plane, areas: Scalar, material: Elastic) -> Stiffness:
-    """Pullback of a triangle work form along corner incidences assembles the nodal operator (`(Force+ <- Point-)[V <- V]`)."""
+    """Pullback of a triangle work form along corner incidences assembles the nodal operator."""
     work = material(gradients[:, None], gradients[None, :], Point, Point)
     local = (Force & Point).solve(work) * areas                           # [3, 3] (Force+ <- Point-)[F]
     corners = topology.incidence[2, 0]                                    # [3] Scalar+[F <- V]
@@ -72,33 +78,33 @@ def assembled_stiffness(topology: Topology, gradients: Plane, areas: Scalar, mat
 
 
 def vertex_masses(topology: Topology, areas: Scalar, density: Scalar) -> Scalar:
-    """Each triangle shares one third of its mass with each of its three corners (`Scalar+[V]`)."""
+    """Each triangle shares one third of its mass with each of its three corners."""
     corner_mean = topology.incidence[2, 0].mean(axis=0)                   # Scalar+[F <- V]
     return corner_mean.adjugate() * (density * areas)                     # Scalar+[V]
 
 
 def divergence_operator(topology: Topology, gradients: Plane) -> Divergence:
-    """Pairing each corner's simplex gradient with its nodal vector sums to the triangle divergence (`(Scalar+ <- Point-)[F <- V]`)."""
+    """Pairing each corner's simplex gradient with its nodal vector sums to the triangle divergence."""
     corners = topology.incidence[2, 0]                                    # [3] Scalar+[F <- V]
     return (spdiag(gradients & Point) * corners).sum(axis=0)              # (Scalar+ <- Point-)[F <- V]
 
 
 def rotation_operator(topology: Topology, gradients: Plane) -> Rotation:
-    """Wedging each corner's simplex gradient with the dual inverse of its nodal vector gives the triangle rotation (`(Bivector+ <- Point-)[F <- V]`)."""
+    """Wedging each corner's simplex gradient with the dual inverse of its nodal vector gives the triangle rotation."""
     corners = topology.incidence[2, 0]                                    # [3] Scalar+[F <- V]
     return (spdiag(gradients ^ Point.dual_inverse()) * corners).sum(axis=0)  # (Bivector+ <- Point-)[F <- V]
 
 
 def field_energy(masses: Scalar, stiffness: Stiffness, displacement: Point, velocity: Point) -> Scalar:
-    """Kinetic and elastic energy sum across all vertices (`Scalar+`)."""
+    """Kinetic and elastic energy sum across all vertices."""
     kinetic = (masses * velocity.scalar_norm_squared()).sites.sum() / 2   # [] Scalar+
     elastic = (stiffness(displacement) & displacement).sites.sum() / 2    # [] Scalar+
     return kinetic + elastic                                              # [] Scalar+
 
 
 def wave_evolution(acceleration_map: Acceleration, drag_map: Acceleration, displacement: Point, velocity: Point,
-                   damping_time: float, dt: float, n_frames: int, n_substeps: int) -> Iterator[tuple[Point, Point]]:
-    """Yields nodal `(displacement, velocity)` fields (`Point-[V]`) advanced by explicit viscoelastic velocity Verlet."""
+                   damping_time: Scalar, dt: Scalar, n_frames: int, n_substeps: int) -> Iterator[tuple[Point, Point]]:
+    """Yields nodal displacement and velocity fields advanced by explicit viscoelastic velocity Verlet."""
     acceleration = acceleration_map(displacement + damping_time * velocity) + drag_map(velocity)  # Point-[V]
     yield displacement, velocity
     for _ in range(n_frames):
@@ -113,7 +119,7 @@ def wave_evolution(acceleration_map: Acceleration, drag_map: Acceleration, displ
 
 def wave_readings(divergence: Divergence, rotation: Rotation,
                   states: Iterable[tuple[Point, Point]]) -> Iterator[tuple[Point, Scalar, Scalar]]:
-    """Yields `(displacement, dilation_rate, vorticity)` fields on each frame of `states`."""
+    """Yields displacement, dilation rate, and vorticity fields on each frame of `states`."""
     for displacement, velocity in states:
         dilation_rate = divergence(velocity)                              # Scalar+[F]
         vorticity = rotation(velocity) & antiscalar                       # Scalar+[F]
@@ -121,14 +127,14 @@ def wave_readings(divergence: Divergence, rotation: Rotation,
 
 
 def normal_modes(stiffness: Stiffness, masses: Scalar, n_total_modes: int) -> tuple[Scalar, Point]:
-    """Generalized eigenmodes of `stiffness` against `masses` give squared frequencies (`[n_total_modes] Scalar+`) and shapes (`[n_total_modes] Point-[V]`)."""
+    """Generalized eigenmodes of `stiffness` against `masses` give squared frequencies and mode shapes."""
     to_points = Force.dual()                                              # [] Point- <- Force+
     return to_points(stiffness).eigh(spdiag(masses * Point), n_total_modes)
 
 
 def travelling_waves(divergence: Divergence, rotation: Rotation, first_modes: Point, second_modes: Point,
-                     peak: float, n_cycle_frames: int) -> Iterator[tuple[Point, Scalar, Scalar]]:
-    """Yields `(displacement, dilation, vorticity)` fields as each degenerate mode pair completes one quarter-phase travelling cycle."""
+                     peak: Scalar, n_cycle_frames: int) -> Iterator[tuple[Point, Scalar, Scalar]]:
+    """Yields displacement, dilation, and vorticity fields as each degenerate mode pair completes one quarter-phase travelling cycle."""
     scales = peak / first_modes.antinorm().batch().max(axis=-1)           # [...] Scalar+
     for pair in range(len(first_modes)):
         for phase in np.linspace(0, 2 * np.pi, n_cycle_frames, endpoint=False):

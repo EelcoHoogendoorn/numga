@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack, where
+from numga import concatenate, dim, stack, where
 from examples.geometry.bezier import core
 from numga.topology import Topology
 from numga.render import meshes, simplices, solids
@@ -30,17 +30,17 @@ dot_spacing, dot_radius, point_radius = 4.0, 1.0, 2.2
 
 
 # --- plumbing -------------------------------------------------------------------------
-def polyline_dots(polygon: core.Point, spacing: float) -> core.Point:
-    """Evenly spaced dots sample each side of an open polyline, closed by the final corner (`[...] Point-`)."""
+def polyline_dots(polygon: core.Point, spacing: core.Scalar) -> core.Point:
+    """Evenly spaced dots sample each side of an open polyline, closed by the final corner."""
     sides = []
     for start, end in zip(polygon[:-1], polygon[1:]):
-        n_dots = max(1, round(float((end - start).norm().to_array() / spacing)))
+        n_dots = max(1, round(float(((end - start).norm() / spacing).to_array())))
         sides.append(start + (end - start) * np.linspace(0, 1, n_dots, endpoint=False))
     return concatenate(sides + [polygon[-1:]])                                # [...] Point-
 
 
 def triangle_fan(n_samples: int, offset: int) -> np.ndarray:
-    """The triangle fan connects the origin at vertex `offset` to each step along a curve of `n_samples` points (`[n_samples - 1, 3]`)."""
+    """The triangle fan connects the origin at vertex `offset` to each step along a curve of `n_samples` points."""
     steps = offset + 1 + np.arange(n_samples - 1)
     return np.stack([np.full_like(steps, offset), steps, steps + 1], axis=-1)  # [n_samples - 1, 3]
 
@@ -52,11 +52,11 @@ def draw_rays(controls: core.Point, curve: core.Point, complement: core.Point, s
     colours = [curve_colour, complement_colour]
     # Each weighted control point on its ray from the origin, the ray reaching out to the sphere where the point lies inside it.
     corners = controls.reshape(-1)                                            # [6] Point-
-    reaches = where(corners.norm() < 1, corners.normalized(), corners)        # [6] Point-
-    rays = solids.rods(solids.origin, solids.origin + solids.context.include_from_algebra(reaches),
+    reaches = where(corners.norm() < core.unit_length, corners.normalized() * core.unit_length, corners)  # [6] Point-
+    rays = solids.rods(solids.origin, solids.origin + solids.context.include_from_algebra(reaches / dim.length),
                        line_width / 2 * view.pixel)                            # [6, 3] Plane+ <- Point-
     # The curves in the renderer's space, each point a ray's place, and where each ray meets the unit sphere.
-    places = [solids.origin + solids.context.include_from_algebra(arc) for arc in arcs]  # [...] Point- each
+    places = [solids.origin + solids.context.include_from_algebra(arc / dim.length) for arc in arcs]  # [...] Point- each
     on_sphere_places = [solids.origin + solids.context.include_from_algebra(arc.normalized()) for arc in arcs]  # [...] Point- each
     # Both curves, chains of edges one after the other, each edge in its curve's colour.
     lengths = [len(arc) for arc in arcs]
@@ -68,12 +68,12 @@ def draw_rays(controls: core.Point, curve: core.Point, complement: core.Point, s
                                 gloss=solids.gloss)
     # The cone of the curve's rays about the origin reads each point of the renderer's space by its offset from the
     # origin, its part along the degenerate blades.
-    cone = solids.context.include_from_algebra(shape)(solids.Point.restrict.degenerate())      # [] Plane+ <- Point-
+    cone = solids.context.include_from_algebra(shape / dim.length**4)(solids.Point.restrict.degenerate())  # [] Plane+ <- Point-
     # The control polygons dotted, their corners and the origin as points.
-    dots = concatenate([polyline_dots(polygon, dot_spacing * view.pixel) for polygon in controls])  # [...] Point-
+    dots = concatenate([polyline_dots(polygon, dot_spacing * view.pixel * core.unit_length) for polygon in controls])  # [...] Point-
     parts = [(rays, ray_colour),
-             (solids.ball(solids.origin + solids.context.include_from_algebra(dots), dot_radius * view.pixel)[:, None], control_colour),
-             (solids.ball(solids.origin + solids.context.include_from_algebra(corners), point_radius * view.pixel)[:, None], control_colour),
+             (solids.ball(solids.origin + solids.context.include_from_algebra(dots / dim.length), dot_radius * view.pixel)[:, None], control_colour),
+             (solids.ball(solids.origin + solids.context.include_from_algebra(corners / dim.length), point_radius * view.pixel)[:, None], control_colour),
              (solids.ball(solids.origin, point_radius * view.pixel)[None, None], origin_colour)]
     sphere = [(solids.ball(solids.origin, 1.0)[None, None], sphere_colour, sphere_opacity)]
     # Inked on the sphere, the first translucent part after the opaque ones: the equator, where the plane of zero
@@ -95,7 +95,7 @@ def orbit_views(points: list[core.Point], azimuths: np.ndarray) -> list[solids.V
     n_views = len(azimuths)
     turns = np.radians(azimuths + 90)
     cameras = [solids.aim(solids.origin, np.radians(elevation), turn) for turn in turns]
-    framed_points = solids.origin + solids.context.include_from_algebra(concatenate([batch.reshape(-1) for batch in points]))   # [...] Point-
+    framed_points = solids.origin + solids.context.include_from_algebra(concatenate([batch.reshape(-1) for batch in points]) / dim.length)  # [...] Point-
     screens = stack(cameras)[None, :] >> solids.axes[:2, None]                # [2, n_views] Plane+
     readings = (screens[..., None] & framed_points).abs().reshape(2, -1)
     half = readings.max(axis=-1).clip(1, np.inf)

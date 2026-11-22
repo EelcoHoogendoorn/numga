@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import PGA3D
 
 ga = PGA3D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                     # Scalar+
 Point = ga.gatype.antivector()                  # Antivector-
 Line = ga.gatype.antibivector()                 # Antibivector-
 Plane = ga.gatype.vector()                      # Vector+
@@ -25,13 +26,13 @@ def circle(n_points: int) -> Point:
     """Evenly spaced rotor turns in the xy plane sweep `[n_points] Point-` along the unit circle about the origin."""
     angles = np.linspace(0.0, 2.0 * np.pi, n_points, endpoint=False)
     turns = (mv.xy * (-angles / 2)).exp()                                       # [n_points] Motor+
-    return turns >> mv.point([1, 0, 0])
+    return turns >> mv.point([1, 0, 0], unit=dim.length)
 
 
-def cube(side: float) -> Point:
+def cube(side: Scalar) -> Point:
     """An axis-aligned cube of edge length `side` centred on the origin has eight corners (`[8] Point-`)."""
     corners = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])  # [8, 3]
-    return mv.point(corners * (side / 2.0))
+    return mv.w.dual() + mv.direction(corners) * (side / 2.0)
 
 
 def shadows(

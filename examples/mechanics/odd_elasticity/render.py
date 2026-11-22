@@ -23,21 +23,22 @@ strain_cmap = LinearSegmentedColormap.from_list("bond_extension", ["#4775bd", "#
 
 
 # --- plumbing -------------------------------------------------------------------------
-def scene_bounds(batches: list[core.Displacement], margin: float) -> tuple[np.ndarray, np.ndarray]:
-    """Axis pairing over `batches` determines padded `[2]` lower and upper coordinate bounds."""
+def scene_bounds(batches: list[core.Displacement], margin: float) -> tuple[core.Scalar, core.Scalar]:
+    """Axis pairing over `batches` determines padded horizontal and vertical coordinate limits."""
     axes = stack((core.mv.x, core.mv.y))                                     # [2] Force+
     readings = concatenate([axes[:, None] & batch.batch().reshape(-1) for batch in batches], axis=-1)  # [2, ...] Scalar+
     low = readings.min(axis=-1)                                              # [2] Scalar+
     high = readings.max(axis=-1)                                             # [2] Scalar+
-    padding = margin * (high - low).max()                                    # Scalar+
-    return (low - padding).to_array(), (high + padding).to_array()
+    padding = margin * (high - low).max()                                    # [] Scalar+
+    xlim = stack((low[0] - padding, high[0] + padding))                      # [2] Scalar+
+    ylim = stack((low[1] - padding, high[1] + padding))                      # [2] Scalar+
+    return xlim, ylim
 
 
-def scene_axes(figure: plt.Figure, bounds: tuple[np.ndarray, np.ndarray], position: tuple[float, float, float, float]) -> plt.Axes:
-    """Equal-aspect borderless axes span `bounds` at `position` on `figure`."""
+def scene_axes(figure: plt.Figure, position: tuple[float, float, float, float]) -> plt.Axes:
+    """Equal-aspect borderless axes sit at `position` on `figure`."""
     ax = figure.add_axes(position, facecolor=background_colour)
-    low, high = bounds
-    ax.set(xlim=(low[0], high[0]), ylim=(low[1], high[1]), aspect="equal")
+    ax.set(aspect="equal")
     ax.set_axis_off()
     return ax
 
@@ -49,7 +50,7 @@ def arrow_topology(n_arrows: int) -> Topology:
 
 def bond_frames(
     anchor: core.Displacement, reference: core.Displacement, path: core.Displacement,
-    force_scale: float, states: Iterable[tuple[core.Displacement, core.Force, core.Scalar]],
+    force_scale: core.Scalar, states: Iterable[tuple[core.Displacement, core.Force, core.Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames as a bond endpoint traces a closed path, shading swept area and drawing the bond force."""
     recorded = list(states)
@@ -58,11 +59,11 @@ def bond_frames(
     positions = stack([position.batch() for position, _, _ in recorded])     # [n_steps] Displacement-
     forces = stack([force.batch() for _, force, _ in recorded])              # [n_steps] Force+
     arrows = force_scale * forces.dual()                                     # [n_steps] Displacement-
-    bounds = scene_bounds([anchor, reference, path, positions + arrows], 0.08)
+    xlim, ylim = scene_bounds([anchor, reference, path, positions + arrows], 0.08)
 
     figure = plt.figure(figsize=(6.2, 2.9), dpi=50, facecolor=background_colour)
-    ax = scene_axes(figure, bounds, (0.02, 0.02, 0.96, 0.96))
-    camera = offset_panel(ax, core.mv.x, core.mv.y)
+    ax = scene_axes(figure, (0.02, 0.02, 0.96, 0.96))
+    camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=xlim, ylim=ylim)
     # Triangle fan from the rest position over the path traversed so far.
     swept_corners = concatenate([reference[None], positions])                # [n_steps + 1] Displacement-
     fan = np.stack([np.zeros(n_steps - 1, dtype=int), np.arange(1, n_steps), np.arange(2, n_steps + 1)], axis=-1)
@@ -96,7 +97,7 @@ def bond_frames(
 
 
 def patch_frames(
-    reference: core.Displacement, topology: Topology, force_scale: float,
+    reference: core.Displacement, topology: Topology, force_scale: core.Scalar,
     states: Iterable[tuple[core.Displacement, core.Force, core.Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames of a deforming lattice patch and its boundary forces around a shear cycle."""
@@ -109,11 +110,11 @@ def patch_frames(
     places = stack([place.batch() for place, _, _ in recorded])              # [n_steps, n_vertices] Displacement-
     forces = stack([force.batch() for _, force, _ in recorded])              # [n_steps, n_vertices] Force+
     arrows = force_scale * forces[:, boundary].dual()                        # [n_steps, n_boundary] Displacement-
-    bounds = scene_bounds([reference, places, places[:, boundary] + arrows], 0.055)
+    xlim, ylim = scene_bounds([reference, places, places[:, boundary] + arrows], 0.055)
 
     figure = plt.figure(figsize=(5.2, 3.6), dpi=50, facecolor=background_colour)
-    ax = scene_axes(figure, bounds, (0.02, 0.02, 0.96, 0.96))
-    camera = offset_panel(ax, core.mv.x, core.mv.y)
+    ax = scene_axes(figure, (0.02, 0.02, 0.96, 0.96))
+    camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=xlim, ylim=ylim)
     rest = simplices.strokes(reference, topology, reference_colour, 1.0, camera)
     forces_topology = arrow_topology(n_boundary)
     image = overlay(ax, [rest])
@@ -133,15 +134,16 @@ def patch_frames(
 
 def wave_frames(
     reference: core.Displacement, topology: Topology, displacement_scale: float,
-    extension_scale: float, tracked_index: int, states: Iterable[tuple[core.Displacement, core.Scalar]],
+    extension_scale: core.Scalar, tracked_index: int, states: Iterable[tuple[core.Displacement, core.Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames of lattice bonds coloured by extension, trailing one particle's trajectory."""
     n_vertices = len(reference.batch())
     figure = plt.figure(figsize=(6.5, 3.7), dpi=50, facecolor=background_colour)
-    ax = scene_axes(figure, scene_bounds([reference], 0.035), (0.015, 0.015, 0.97, 0.97))
-    camera = offset_panel(ax, core.mv.x, core.mv.y)
+    xlim, ylim = scene_bounds([reference], 0.035)
+    ax = scene_axes(figure, (0.015, 0.015, 0.97, 0.97))
+    camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=xlim, ylim=ylim)
     rest = simplices.strokes(reference, topology, reference_colour, 1.0, camera)
-    strain = Normalize(-extension_scale, extension_scale)
+    strain = Normalize(-1.0, 1.0)
     image = overlay(ax, [rest])
 
     n_trail_frames = 33
@@ -155,7 +157,7 @@ def wave_frames(
         n_trail = len(trajectory)
         image.set_data(drawing.composited([
             rest,
-            simplices.strokes(position, topology, strain_cmap(strain(extensions.batch().to_array()))[:, :3], 1.2, camera),
+            simplices.strokes(position, topology, strain_cmap(strain((extensions.batch() / extension_scale).to_array()))[:, :3], 1.2, camera),
             simplices.markers(position, anchor_colour, 1.2, camera),
             simplices.strokes(trajectory, Topology.chains([n_trail]), track_colour, 2.5, camera),
             simplices.markers(tracked_site, anchor_colour, 4.0, camera),

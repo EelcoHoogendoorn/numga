@@ -13,6 +13,7 @@ import numpy as np
 
 from examples.geometry.origami import core
 from examples.util.panels import fitted, show
+from numga import dim
 from numga.render import meshes, solids
 from numga.sparse import Sparse
 
@@ -24,7 +25,7 @@ n_pixels = 300
 elevation, azimuth = np.radians([35.0, 200.0])
 margin = 0.136
 view_room = 1.0
-layer_spacing = 1e-4
+layer_spacing = core.mv.scalar(1e-4, unit=dim.length)
 edge_width = 0.9
 
 
@@ -52,7 +53,7 @@ def polygon_fans(counts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def sheet_viewport(points: core.Point) -> solids.View:
     """Frame a batch of points in a square orthographic view."""
-    return solids.view([points], 0.0, elevation, azimuth, margin, n_pixels).squared()
+    return solids.view([solids.context.include_from_algebra(points)], 0.0, elevation, azimuth, margin, n_pixels).squared()
 
 
 def state_picture(state: core.PaperState, view: solids.View) -> np.ndarray:
@@ -60,7 +61,7 @@ def state_picture(state: core.PaperState, view: solids.View) -> np.ndarray:
     points, counts, offsets, _ = state
     F = len(counts)
     corner_offsets = Sparse.selection(np.repeat(np.arange(F), counts), F) * offsets  # Direction-[V]
-    corners = (points + corner_offsets * layer_spacing).batch()                 # [V] Point-
+    corners = solids.context.include_from_algebra((points + corner_offsets * layer_spacing).batch())  # [V] Point-
     triangles, perimeter = polygon_fans(counts)
     return meshes.draw(corners, triangles, np.zeros(3), meshes.flat(corners, triangles), view, background,
                        face_values=perimeter, colour=colour, gloss=0.0)

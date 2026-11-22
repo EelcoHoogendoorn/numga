@@ -23,23 +23,22 @@ background = np.ones(3)
 frame_duration_ms = 40
 
 
-def centre(points: core.Point) -> core.Point:
-    """Mean vertex position (`[] Point-`) centres the camera on the shell."""
-    return points.batch().mean(axis=0)
+def centre(points: solids.Point) -> solids.Point:
+    """Mean vertex position centres the camera on the shell."""
+    return points.mean(axis=0)
 
 
 def extent(points: core.Point) -> np.ndarray:
-    """Square half-extents (`[2]`) frame `points` (`Point-[V]`) around its centroid."""
-    places = points.batch()                                                      # [V] Point-
-    framed = solids.view([places - centre(points) + solids.origin], 0.0, elevation, azimuth, margin, n_pixels)
+    """Square half-extents frame `points` around its centroid."""
+    places = solids.context.include_from_algebra(points.batch())                 # [V] Point-
+    framed = solids.view([places - centre(places) + solids.origin], 0.0, elevation, azimuth, margin, n_pixels)
     return np.full(2, framed.half.max())
 
 
 def picture(faces: np.ndarray, points: core.Point, half: np.ndarray) -> np.ndarray:
-    """Flat-shaded triangles (`[F, 3]`) at `points` (`Point-[V]`) rasterize into an RGB frame of
-    shape `[n_pixels, n_pixels, 3]`."""
-    places = points.batch()                                                      # [V] Point-
-    view = solids.View(solids.aim(centre(points), elevation, azimuth), half, n_pixels)
+    """Flat-shaded triangles at `points` rasterize into an RGB frame."""
+    places = solids.context.include_from_algebra(points.batch())                 # [V] Point-
+    view = solids.View(solids.aim(centre(places), elevation, azimuth), half, n_pixels)
     return meshes.draw(
         places, faces, colour, meshes.flat(places, faces), view, background,
         face_values=np.zeros(4), colour=meshes.plain, gloss=gloss,
@@ -47,8 +46,7 @@ def picture(faces: np.ndarray, points: core.Point, half: np.ndarray) -> np.ndarr
 
 
 def draw_settled(shells: list[tuple[np.ndarray, core.Point]]) -> plt.Figure:
-    """Side-by-side panels display each settled shell's triangles (`[F, 3]`) and vertices
-    (`Point-[V]`)."""
+    """Side-by-side panels display each settled shell's triangles and vertices."""
     n_shells = len(shells)
     figure, axes = plt.subplots(
         1, n_shells, figsize=(n_pixels * n_shells / 100, n_pixels / 100), dpi=100, squeeze=False,
@@ -60,8 +58,8 @@ def draw_settled(shells: list[tuple[np.ndarray, core.Point]]) -> plt.Figure:
 
 
 def animate(faces: np.ndarray, frames: Iterable[core.Point]) -> Iterator[np.ndarray]:
-    """Yields RGB frames (`[n_pixels, n_pixels, 3]`) of `faces` (`[F, 3]`) along `frames`, locked to
-    the initial shape's extent plus `room`."""
+    """Yields RGB frames of `faces` along `frames`, locked to the initial shape's extent plus
+    `room`."""
     frames = iter(frames)
     first = next(frames)                                                         # Point-[V]
     half = extent(first) * (1 + room)                                            # [2]

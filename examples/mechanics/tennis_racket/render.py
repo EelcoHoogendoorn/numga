@@ -5,21 +5,23 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import Extensor, NumpyContext
+from numga import Extensor, dim
 
 from examples.util import charts
+
+energy_unit = dim.mass * dim.length**2 / dim.time**2
 
 
 # --- plumbing -------------------------------------------------------------------------
 @charts.style()
 def trajectories_figure(rates: Extensor, energies: Extensor) -> plt.Figure:
-    """Plots the rate components in every coordinate plane (`[..., n_bodies]`) with one panel per body."""
+    """Plots the rate components in every coordinate plane with one panel per body."""
     # Pair each rate against the dual basis bivectors to read out its component in every plane.
-    mv = NumpyContext(rates.algebra).multivector
+    mv = rates.context.multivector
     n_planes = len(rates.algebra.subspace.bivector())
     planes = mv.bivector(np.eye(n_planes))                                              # [n_planes] Bivector+
-    trajectory = (rates[..., None] & planes.dual()).to_array()                          # [..., n_planes]
-    energy = energies.to_array()[0]                                                     # [...]
+    trajectory = ((rates[..., None] & planes.dual()) * dim.time).to_array()             # [..., n_planes]
+    energy = (energies / energy_unit).to_array()[0]                                     # [...]
     n_bodies = trajectory.shape[1]
 
     fig, axes = charts.subplots(600, 40 + 100 * n_bodies, nrows=n_bodies, squeeze=False, sharex=True)

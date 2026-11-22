@@ -9,12 +9,12 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.algebras import PGA2D
 
 from examples import instantiate
 
-core = instantiate("examples.estimation.multiview.core", PGA2D)
+core = instantiate("examples.estimation.multiview.core", PGA2D, units=True)
 Camera, Information, Motor, Point, Quadric = core.Camera, core.Information, core.Motor, core.Point, core.Quadric
 mv = core.mv
 
@@ -23,30 +23,31 @@ landmark_coordinates = [[0.15, 0.85], [-0.43, 1.15], [0.50, 1.50], [0.03, 1.85],
 # Horizontal offsets and inward turn angles for the left, right, and centre cameras.
 camera_offsets = np.array([-0.75, 0.75, 0.0])
 camera_turns = np.radians([18.0, -18.0, 0.0])
+focal_length = mv.scalar(1.0, unit=dim.length)                                  # [] Scalar+
 n_steps = 10
 n_free_steps = 30
 frame_duration_ms = 333
 free_frame_duration_ms = 40
 # Frame count, final hold count, and characteristic landmark depth for the evenly paced three-camera gallery animation.
 n_even_frames, n_hold_frames = 108, 18
-rotation_lever = 1.5
+rotation_lever = mv.scalar(1.5, unit=dim.length)                                # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
 def rig_poses(offsets: np.ndarray, turns: np.ndarray) -> Motor:
-    """Camera poses (`[...] Motor+`) translate along `x` by `offsets` and rotate in the `xy` plane by `turns`."""
-    translations = (mv.xw * (offsets / 2)).exp()                                # [...] Motor+
+    """Camera poses translate along `x` by `offsets` and rotate in the `xy` plane by `turns`."""
+    translations = (mv.xw * (offsets / 2) * dim.length).exp()                   # [...] Motor+
     rotations = (mv.xy * (turns / 2)).exp()                                     # [...] Motor+
     return translations * rotations                                             # [...] Motor+
 
 
 def scene_observations(poses: Motor) -> tuple[Point, Camera, Quadric]:
-    """Scene landmarks (`[6] Point-`), pinhole cameras (`[n_cameras] Point- <- Point-`), and local sight cones (`[6, n_cameras] Plane+ <- Point-`) observed from `poses`."""
+    """Scene landmarks, pinhole cameras, and local sight cones observed from `poses`."""
     n_cameras = poses.shape[0]
-    landmarks = mv.point(landmark_coordinates)                                  # [6] Point-
-    # Place the canonical pinhole at the origin and the sensor plane one unit ahead along y.
-    pinhole = mv.point([0, 0])                                                  # [] Point-
-    sensor = mv.y - mv.w                                                        # [] Plane+
+    landmarks = mv.point(landmark_coordinates, unit=dim.length)                 # [6] Point-
+    # Place the canonical pinhole at the origin and the sensor plane one focal length ahead along y.
+    pinhole = mv.point([0, 0], unit=dim.length)                                 # [] Point-
+    sensor = mv.y / focal_length - mv.w                                         # [] Plane+
     cameras = ((pinhole & Point) ^ sensor).broadcast_to((n_cameras,))           # [n_cameras] Point- <- Point-
     images = cameras(poses << landmarks[:, None])                               # [6, n_cameras] Point-
     pixels = images / (mv.w & images)                                           # [6, n_cameras] Point-
@@ -130,7 +131,7 @@ def paced_trajectory(states: list, n_frames: int, n_hold: int) -> Iterator[tuple
     poses = stack([state_poses for state_poses, _, _, _ in states])             # [n_states, 3] Motor+
     screws = (poses[1:] * poses[:-1].inverse()).log()                           # [n_states - 1, 3] Twist+
     # Weight camera rotation at landmark depth alongside pinhole travel along each step's screw.
-    pinholes = poses >> mv.point([0, 0])                                        # [n_states, 3] Point-
+    pinholes = poses >> mv.point([0, 0], unit=dim.length)                       # [n_states, 3] Point-
     step_distances = (pinholes[1:] - pinholes[:-1]).antinorm()                  # [n_states - 1, 3] Scalar+
     increments = (step_distances + 2 * rotation_lever * screws.norm()).sum(axis=-1)  # [n_states - 1] Scalar+
     pace = (np.tri(n_states, n_states - 1, -1) * increments).sum(axis=-1)       # [n_states] Scalar+
@@ -186,7 +187,7 @@ def main() -> None:
         _, state_cones, _, state_centres, *_ = state
         return (state_cones(state_centres[:, None]) & state_centres[:, None]).sum()  # [] Scalar+
 
-    assert trajectory_cost(pair).abs() < 1e-10
+    assert trajectory_cost(pair).abs() / dim.length**2 < 1e-10
     assert trajectory_cost(one_camera_states[-1]) < 0.5 * trajectory_cost(one_camera_states[0])
     assert trajectory_cost(two_camera_states[-1]) < 0.5 * trajectory_cost(two_camera_states[0])
     assert trajectory_cost(joint_states[-1]) < 1e-2 * trajectory_cost(one_camera_states[-1])

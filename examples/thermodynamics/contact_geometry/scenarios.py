@@ -6,22 +6,22 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.thermodynamics.contact_geometry import core
 
-# Dimensionless heat capacity at fixed volume, in units of the gas constant times the number of moles.
-heat_capacity = 1.5
+# Heat capacity at fixed volume, in units of the gas constant times the number of moles.
+heat_capacity = 1.5 * core.gas_constant                                       # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
-def surfaces(entropies: np.ndarray, volumes: np.ndarray) -> tuple[core.Ambient, core.Ambient]:
+def surfaces(entropies: core.Scalar, volumes: core.Scalar) -> tuple[core.Ambient, core.Ambient]:
     """Equilibrium surface sampled over a grid of entropies and volumes, paired with its Helmholtz Legendre image."""
     states = core.mv.s.dual() * entropies[None, :] + core.mv.v.dual() * volumes[:, None]   # [..., ...] State-
     points = core.equilibrium(states, heat_capacity)                                       # [..., ...] Ambient-
     return points, core.helmholtz(points)
 
 
-def section(entropies: np.ndarray, volume: float) -> tuple[core.Ambient, core.Ambient, core.Ambient, core.Ambient]:
+def section(entropies: core.Scalar, volume: core.Scalar) -> tuple[core.Ambient, core.Ambient, core.Ambient, core.Ambient]:
     """Equilibrium curve at fixed volume, its entropy tangents, and their images under the Helmholtz Legendre map."""
     states = core.mv.s.dual() * entropies + core.mv.v.dual() * volume         # [...] State-
     points = core.equilibrium(states, heat_capacity)                          # [...] Ambient-
@@ -43,13 +43,14 @@ def horizontal_lift() -> tuple[core.Ambient, core.Ambient]:
     """Lifts a closed rectangle in entropy and temperature horizontally along the contact hyperplanes, accumulating an
     energy gap equal to the enclosed area."""
     n_samples = 17
-    entropy_limits = np.array([-0.6, 0.6])
-    cold, hot = 0.5, 1.5
-    initial_energy = 0.1
-    parameters = np.linspace(0, 1, n_samples)
-    entropy_span = entropy_limits[1] - entropy_limits[0]
+    entropy_limits = np.array([-0.6, 0.6]) * core.gas_constant                # [2] Scalar+
+    cold, hot = 0.5 * core.reference_temperature, 1.5 * core.reference_temperature   # [] Scalar+, Scalar+
+    initial_energy = core.mv.scalar(0.1, unit=dim.energy)                     # [] Scalar+
+    parameters = np.linspace(0, 1, n_samples)                                 # [n_samples]
+    entropy_span = entropy_limits[1] - entropy_limits[0]                      # [] Scalar+
     mv = core.mv
-    slice_origin = mv.v.dual() + mv.p.dual()                                  # [] Ambient-
+    reference_pressure = core.gas_constant * core.reference_temperature / core.reference_volume
+    slice_origin = mv.v.dual() * core.reference_volume + mv.p.dual() * reference_pressure   # [] Ambient-
     corners = slice_origin + stack((
         mv.s.dual() * entropy_limits[0] + mv.t.dual() * cold + mv.u.dual() * initial_energy,
         mv.s.dual() * entropy_limits[0] + mv.t.dual() * hot + mv.u.dual() * initial_energy,
@@ -65,8 +66,10 @@ def main() -> None:
     from examples.util.animation import save_animation, save_figure
     from examples.thermodynamics.contact_geometry import render
 
-    n_entropies, section_volume, frame_duration_ms = 93, 1.0, 40
-    entropies, volumes = np.linspace(-0.8, 1.2, n_entropies), np.array([0.6, 0.8, 1.0, 1.3, 1.7])
+    n_entropies, frame_duration_ms = 93, 40
+    section_volume = core.reference_volume                                    # [] Scalar+
+    entropies = np.linspace(-0.8, 1.2, n_entropies) * core.gas_constant       # [n_entropies] Scalar+
+    volumes = np.array([0.6, 0.8, 1.0, 1.3, 1.7]) * core.reference_volume     # [5] Scalar+
     family, transformed_family = surfaces(entropies, volumes)
     points, tangents, transformed_points, transformed_tangents = section(entropies, section_volume)
     save_figure(render.draw(family, transformed_family, points, tangents, transformed_points, transformed_tangents),
@@ -77,8 +80,9 @@ def main() -> None:
                    "thermodynamics_legendre", frame_duration_ms)
 
     # checks
-    np.testing.assert_allclose((core.contact_element(points) & tangents).kernel, 0, atol=1e-10)
-    np.testing.assert_allclose((core.contact_element(transformed_points) & transformed_tangents).kernel, 0, atol=1e-10)
+    temperature_tol = core.mv.scalar(1e-10, unit=dim.temperature)             # [] Scalar+
+    assert ((core.contact_element(points) & tangents).abs() < temperature_tol).all()
+    assert ((core.contact_element(transformed_points) & transformed_tangents).abs() < temperature_tol).all()
 
 
 if __name__ == "__main__":

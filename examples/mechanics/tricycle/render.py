@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import Extensor, concatenate, stack
+from numga import Extensor, concatenate, dim, stack
 from examples.util.animation import capture
 from numga.topology import Topology
 from numga.render import meshes, simplices, solids
@@ -41,40 +41,41 @@ ground_corners = np.array([[-1, -1], [-1, 1], [1, -1], [1, 1]])
 
 # --- plumbing -------------------------------------------------------------------------
 def axle_origins(contacts: Extensor, centre: Extensor) -> Extensor:
-    """The nearer of the two rear wheel contacts in `contacts` (`[3] Point-`) to unit-weight `centre` (`[] Point-`) pairs with the front wheel contact (`[2] Point-`) so each axle line is drawn once to `centre`."""
+    """The nearer of the two rear wheel contacts in `contacts` to unit-weight `centre` pairs with the front wheel contact so each axle line is drawn once to `centre`."""
     # Line norm between unit-weight points measures Euclidean distance along the ground.
     nearer = (contacts[:2] & centre).norm().argmin()
     return contacts[[nearer, 2]]                                                # [2] Point-
 
 
 def frame_bars(contacts: Extensor) -> tuple[Extensor, Extensor]:
-    """Wheel ground contacts `contacts` (`[3] Point-`) span the rear axle bar and the main spine from the rear-axle midpoint to the front wheel (`[2] Point-`, `[2] Point-`)."""
+    """Wheel ground contacts `contacts` span the rear axle bar and the main spine from the rear-axle midpoint to the front wheel."""
     middle = (contacts[0] + contacts[1]) / 2                                    # [] Point-
     return stack([contacts[0], middle]), stack([contacts[1], contacts[2]])      # [2] Point-, [2] Point-
 
 
 def wheel_steps(contacts: Extensor, forward: Extensor) -> Extensor:
-    """Scaling `forward - contacts` by `wheel_radius` over the join norm `(contacts & forward).norm()` gives each wheel's one-radius ground step (`[3] Point-`)."""
-    return (forward - contacts) * (wheel_radius / (contacts & forward).norm())  # [3] Point-
+    """Scaling `forward - contacts` by `wheel_radius` over the join norm `(contacts & forward).norm()` gives each wheel's one-radius ground step."""
+    radius = contacts.context.multivector.scalar(wheel_radius, unit=dim.length) if contacts.has_units else wheel_radius
+    return (forward - contacts) * (radius / (contacts & forward).norm())        # [3] Point-
 
 
 def segment_pairs(n_pairs: int) -> Topology:
-    """Index pairs `[k, n_pairs + k]` form a 1D `Topology` of `n_pairs` disjoint segments across `2 * n_pairs` concatenated endpoints."""
+    """Index pairs form a 1D `Topology` of `n_pairs` disjoint segments across `2 * n_pairs` concatenated endpoints."""
     return Topology(2 * n_pairs, np.stack([np.arange(n_pairs), n_pairs + np.arange(n_pairs)], axis=-1))
 
 
 def plane(contacts: Extensor, forward: Extensor, centre: Extensor, middle: Extensor) -> np.ndarray:
-    """Renders a top-down RGB frame (`[rows, columns, 3]`) of the planar tricycle in its own algebra."""
+    """Renders a top-down RGB frame of the planar tricycle in its own algebra."""
     mv = centre.context.multivector
     # Reorient the extrinsic meet into the unit-weight intrinsic point where the axles cross.
     centre = (centre * mv.antipseudoscalar([1])).normalized()                   # [] Point-
     steps = wheel_steps(contacts, forward)                                      # [3] Point-
-    across, up = following_limits(middle[-1])
+    across, up = following_limits(middle[-1])                                   # [2] Scalar+, [2] Scalar+
     figure, ax = plt.subplots(figsize=(3, 3))
-    ax.set(xlim=across, ylim=up, aspect="equal")
+    ax.set(aspect="equal")
     ax.axis("off")
     figure.tight_layout()
-    camera = panel(ax, mv.x, mv.y, mv.w)
+    camera = panel(ax, mv.x, mv.y, mv.w, xlim=across, ylim=up)
     origins = axle_origins(contacts, centre)                                    # [2] Point-
     spokes = Topology(len(origins) + 1, np.stack([np.arange(len(origins)), np.full(len(origins), len(origins))], -1))
     starts, ends = frame_bars(contacts)                                         # [2] Point-, [2] Point-
@@ -92,9 +93,13 @@ def plane(contacts: Extensor, forward: Extensor, centre: Extensor, middle: Exten
     return pixels
 
 
-def space(contacts: solids.Point, forward: solids.Point, centre: solids.Line, middle: solids.Point) -> np.ndarray:
-    """Renders a perspective RGB frame (`[rows, columns, 3]`) of the spatial tricycle on the GPU, with dashed axle rods, frame rods, a vertical post at the turning-centre line, wheel rims, and the rear-axle trail."""
-    mv = centre.context.multivector
+def space(contacts: Extensor, forward: Extensor, centre: Extensor, middle: Extensor) -> np.ndarray:
+    """Renders a perspective RGB frame of the spatial tricycle on the GPU, with dashed axle rods, frame rods, a vertical post at the turning-centre line, wheel rims, and the rear-axle trail."""
+    contacts = solids.context.include_from_algebra(contacts)                    # [3] Point-
+    forward = solids.context.include_from_algebra(forward)                      # [3] Point-
+    centre = solids.context.include_from_algebra(centre)                        # [] Meet+
+    middle = solids.context.include_from_algebra(middle)                        # [...] Point-
+    mv = solids.mv
     # Ideal vertical direction and unit-weight ground point where the vertical turning-centre line meets z = 0.
     up = mv.z.dual()                                                            # [] Point-
     foot = ((centre ^ mv.z) * mv.antipseudoscalar([1])).normalized()            # [] Point-
@@ -123,21 +128,22 @@ def space(contacts: solids.Point, forward: solids.Point, centre: solids.Line, mi
 
 
 def space_view(place: solids.Point) -> solids.View:
-    """Frames the square ground patch of half-width `view_half_width` around `place` (`[] Point-`) up to the top of the turning-centre post."""
+    """Frames the square ground patch of half-width `view_half_width` around `place` up to the top of the turning-centre post."""
     mv = place.context.multivector
     corners = place + (mv.x.dual() * ground_corners[:, 0] + mv.y.dual() * ground_corners[:, 1]) * view_half_width  # [4] Point-
     return solids.view([corners, corners + mv.z.dual() * (4 * wheel_radius)], 0.0, elevation, azimuth, margin,
                        n_pixels)
 
 
-def following_limits(place: Extensor) -> np.ndarray:
-    """Pairing `place` (`[] Point-`) with the coordinate planes `x` and `y` over its weight gives `[2, 2]` axis limits spanning `view_half_width` to either side."""
+def following_limits(place: Extensor) -> tuple[Extensor, Extensor]:
+    """Pairing `place` with the coordinate planes `x` and `y` over its weight gives axis limits spanning `view_half_width` to either side."""
     mv = place.context.multivector
+    half_width = mv.scalar(view_half_width, unit=dim.length)                    # [] Scalar+
     middle = (stack((mv.x, mv.y)) & place) / (mv.w & place)                     # [2] Scalar+
-    return stack([middle - view_half_width, middle + view_half_width], axis=-1).to_array()
+    return stack((middle[0] - half_width, middle[0] + half_width)), stack((middle[1] - half_width, middle[1] + half_width))
 
 
 def animate(draw, scenes) -> Iterator[np.ndarray]:
-    """Yields one rendered RGB frame (`[rows, columns, 3]`) per scene tuple in `scenes`."""
+    """Yields one rendered RGB frame per scene tuple in `scenes`."""
     for scene in scenes:
         yield draw(*scene)

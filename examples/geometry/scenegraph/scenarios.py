@@ -6,16 +6,21 @@ from collections.abc import Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.geometry.scenegraph.core import (
     aim_motor, canonical_unit_box, lens_camera, lens_train, mv, origin,
     ray_waypoints, robot_arm, viewport_map,
 )
 
-eye, target = mv.point([0.0, -3.6, 1.3]), mv.point([0.0, 0.0, 1.18])
-front_focal, rear_focal, rear_gap = 1.0, 0.8, -0.3
-pupil_offset = 0.02
-sensor_distance = 1.25
-sensor_size, sensor_pixels = (1.6, 1.2), (640, 480)
+eye = mv.point([0.0, -3.6, 1.3], unit=dim.length)
+target = mv.point([0.0, 0.0, 1.18], unit=dim.length)
+front_focal = mv.scalar(1.0, unit=dim.length)
+rear_focal = mv.scalar(0.8, unit=dim.length)
+rear_gap = mv.scalar(-0.3, unit=dim.length)
+pupil_offset = mv.scalar(0.02, unit=dim.length)
+sensor_distance = mv.scalar(1.25, unit=dim.length)
+sensor_size = (mv.scalar(1.6, unit=dim.length), mv.scalar(1.2, unit=dim.length))
+sensor_pixels = (mv.scalar(640.0, unit=dim.pixel), mv.scalar(480.0, unit=dim.pixel))
 still_angles = (0.35, -0.45, 0.85, -0.40)
 traced_corners = [7, 6, 2]
 sweep_middles = np.array([0.0, -0.40, 0.85, -0.45])
@@ -38,7 +43,7 @@ def camera_rig():
 
 
 def posed_photograph(joint_angles: tuple, corners: list[int]):
-    """World link vertices (`[5, 8] Point-`), projected sensor pixels (`[5, 8] Point-`), camera pose, and traced ray waypoints for `joint_angles`."""
+    """World link vertices, projected sensor pixels, camera pose, and traced ray waypoints for `joint_angles`."""
     unit_box = canonical_unit_box()                                             # [8] Point-
     pose, front_lens, rear_lens, rear_plane, pupil, sensor_plane, world_to_pixel = camera_rig()
     bodies_to_world, _ = robot_arm(joint_angles)                                # [5] Point- <- Point-, [4] Motor+
@@ -82,8 +87,8 @@ def main() -> None:
     *_, sensor_plane, world_to_pixel = camera_rig()
     sequential = world_to_pixel(world_vertices)                                 # [5, 8] Point-
     sequential = sequential / (mv.w & sequential)                               # [5, 8] Point-
-    assert ((sequential - projected_pixels).antinorm() < 1e-9).all()
-    assert ((sensor_plane & (camera_pose << rays[3])).abs() < 1e-9).all()
+    assert ((sequential - projected_pixels).antinorm() < mv.scalar(1e-9, unit=dim.pixel)).all()
+    assert ((sensor_plane & (camera_pose << rays[3])).abs() < mv.scalar(1e-9, unit=dim.length)).all()
     assert (((mv.w & sweep_states[-1][1]) - 1).abs() < 1e-9).all()
 
 

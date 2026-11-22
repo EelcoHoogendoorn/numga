@@ -12,7 +12,7 @@ import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.algebras import PGA2D
 from numga.render import Camera, Cap, contours, drawing, quadrics, simplices
 from numga.topology import Topology
@@ -22,7 +22,7 @@ from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 
 # Planar figures instantiate the multiview algebra in 2D and view the rig from above.
-core = instantiate("examples.estimation.multiview.core", PGA2D)
+core = instantiate("examples.estimation.multiview.core", PGA2D, units=True)
 Motor, Point, Quadric, Scalar = core.Motor, core.Point, core.Quadric, core.Scalar
 mv = core.mv
 # Dyad on the plane at infinity evaluating to one on every unit-weight point.
@@ -37,7 +37,8 @@ n_pixels = 300
 frame_margin = 0.25
 # Angular half-width of one pixel in radians, setting the drawn sight-cone opening per unit depth.
 pixel_angle = 0.035
-wedge_depth, half_field, axis_reach = 0.28, np.radians(38.0), 1.15
+wedge_depth = mv.scalar(0.28, unit=dim.length)                                  # [] Scalar+
+half_field, axis_reach = np.radians(38.0), 1.15
 point_px = 60 / 72
 edge_width, ray_width, sensor_width, axis_width = 1.0 * point_px, 1.1 * point_px, 2.0 * point_px, 1.2 * point_px
 outline_width, arc_width, spoke_width = 1.6 * point_px, 1.3 * point_px, 1.1 * point_px
@@ -48,9 +49,9 @@ n_curve_segments = 96
 
 # --- plumbing -------------------------------------------------------------------------
 def coordinates(points: Point) -> np.ndarray:
-    """Cartesian `(x, y)` coordinates (`[..., 2]`) come from pairing unit-weight `points` (`[...] Point-`) with the coordinate planes."""
+    """Cartesian `(x, y)` coordinates come from pairing unit-weight `points` with the coordinate planes."""
     # Dividing by point weight rather than Euclidean norm preserves sign when reading signed projective points.
-    return (stack((mv.x, mv.y)) & (points / (mv.w & points))[..., None]).to_array()
+    return ((stack((mv.x, mv.y)) & (points / (mv.w & points))[..., None]) / dim.length).to_array()
 
 
 def scene_canvas(
@@ -61,15 +62,16 @@ def scene_canvas(
     n_columns, n_rows = np.round(n_pixels * spans / spans.max()).astype(int)
     figure = plt.figure(figsize=(n_columns / 100, n_rows / 100), dpi=100)
     ax = figure.add_axes((0, 0, 1, 1))
-    ax.set(xlim=x_range, ylim=y_range)
-    return figure, ax, panel(ax, mv.x, mv.y, mv.w)
+    xlim = mv.scalar(np.array(x_range)[:, None], unit=dim.length)               # [2] Scalar+
+    ylim = mv.scalar(np.array(y_range)[:, None], unit=dim.length)               # [2] Scalar+
+    return figure, ax, panel(ax, mv.x, mv.y, mv.w, xlim=xlim, ylim=ylim)
 
 
 def polylines(
     points: Point, width: float, colour: np.ndarray, opacity: float, camera: Camera,
     dashes: tuple[float, float] = (1.0, 0.0), cap: Cap = Cap.PROJECTING,
 ) -> np.ndarray:
-    """Open polyline strokes of pixel `width` connect each chain of points in `points` (`[n_chains, n_points] Point-`)."""
+    """Open polyline strokes of pixel `width` connect each chain of points in `points`."""
     n_chains, n_points = points.shape
     return simplices.strokes(
         points.reshape(-1), Topology.chains([n_points] * n_chains), colour, width, camera,
@@ -83,8 +85,8 @@ def cone_layers(motors: Motor, world_cones: Quadric, camera: Camera) -> list[np.
     focal_planes = motors >> mv.y                                                # [n_cameras] Plane+
     # A dyad on each focal plane measures squared pixel reach as a function of depth.
     reaches = (focal_planes * pixel_angle) * ((focal_planes * pixel_angle) & Point)  # [n_cameras] Plane+ <- Point-
-    # Half-plane form negative in front of each focal plane, where the plane pairs positively with a point.
-    fronts = -(focal_planes * (mv.w & Point) + mv.w * (focal_planes & Point)) / 2    # [n_cameras] Plane+ <- Point-
+    # Half-plane form negative in front of each focal plane, scaled by unit length to match `sights`'s squared-length units.
+    fronts = -mv.scalar(0.5, unit=dim.length) * (focal_planes * (mv.w & Point) + mv.w * (focal_planes & Point))  # [n_cameras] Plane+ <- Point-
     sights = world_cones - reaches                                               # [..., n_cameras] Plane+ <- Point-
     return [quadrics.regions(stack((sights[:, index], fronts[index].broadcast_to(sights.shape[:1])), axis=-1),
                              colour, camera, 0.30)
@@ -92,16 +94,17 @@ def cone_layers(motors: Motor, world_cones: Quadric, camera: Camera) -> list[np.
 
 
 def splat_layers(motors: Motor, fused_splats: Quadric, points: Point, camera: Camera) -> list[np.ndarray]:
-    """Quadric regions draw the fused landmark splats around `points` (`[...] Point-`) at a level set scaled by mean depth and residual cost."""
-    residual_floor = (fused_splats(points) & points).clip(0, np.inf)             # [...] Scalar+
+    """Quadric regions draw the fused landmark splats around `points` at a level set scaled by mean depth and residual cost."""
+    residual_floor = ((fused_splats(points) & points) / dim.length**2).clip(0, np.inf) * dim.length**2  # [...] Scalar+
     mean_depth = ((motors >> mv.y)[None, :] & points[:, None]).mean(axis=1)      # [...] Scalar+
-    levels = 2 * residual_floor + (pixel_angle * mean_depth.clip(0.2, np.inf)).squared()  # [...] Scalar+
+    clamped_depth = (mean_depth / dim.length).clip(0.2, np.inf) * dim.length     # [...] Scalar+
+    levels = 2 * residual_floor + (pixel_angle * clamped_depth).squared()        # [...] Scalar+
     return [quadrics.regions((fused_splats - unit_weight * levels)[:, None], splat_colour, camera, 0.95)]
 
 
 def camera_marks(motors: Motor) -> Point:
-    """Pinhole, left and right sensor ends, and optical-axis tip in the world (`[..., 4] Point-`) for each camera pose in `motors`."""
-    pinhole, axis = mv.point([0, 0]), mv.direction([0, 1])                       # [] Point-, Direction-
+    """Pinhole, left and right sensor ends, and optical-axis tip in the world for each camera pose in `motors`."""
+    pinhole, axis = mv.point([0, 0], unit=dim.length), mv.direction([0, 1])      # [] Point-, Direction-
     sensor = mv.y - wedge_depth * mv.w                                           # [] Plane+
     half_fields = np.array([-half_field, half_field])
     sight_turns = (mv.xy * (-half_fields / 2)).exp()                             # [2] Motor+
@@ -144,8 +147,8 @@ def covariance_layers(motors: Motor, ellipsoids: Quadric, spreads: Scalar, camer
     for index, colour in enumerate(camera_colours[:n_cameras]):
         fan_angles = spreads[index] * np.linspace(-1, 1, n_curve_segments + 1)   # [n_curve_segments + 1] Scalar+
         fan_motors = motors[index] * (mv.xy * (-fan_angles / 2)).exp()           # [n_curve_segments + 1] Motor+
-        fan = fan_motors >> mv.point([0, arc_radius])                            # [n_curve_segments + 1] Point-
-        pinhole = motors[index] >> mv.point([0, 0])                              # [] Point-
+        fan = fan_motors >> mv.point([0, arc_radius], unit=dim.length)           # [n_curve_segments + 1] Point-
+        pinhole = motors[index] >> mv.point([0, 0], unit=dim.length)             # [] Point-
         spokes = stack((pinhole.broadcast_to((2,)), fan[[0, -1]]), axis=1)       # [2, 2] Point-
         pictures += [quadrics.regions(ellipsoids[index:index + 1, None], colour, camera, 0.28),
                      simplices.strokes(outlines[:, index], Topology.loops([n_curve_segments]), colour, outline_width,
@@ -156,7 +159,7 @@ def covariance_layers(motors: Motor, ellipsoids: Quadric, spreads: Scalar, camer
 
 
 def rig_figure(motors: Motor) -> plt.Figure:
-    """Top-down figure of the camera rig at `motors` (`[...] Motor+`)."""
+    """Top-down figure of the camera rig at `motors`."""
     figure, ax, camera = scene_canvas(scene_x_range)
     overlay(ax, camera_layers(motors, camera))
     return figure

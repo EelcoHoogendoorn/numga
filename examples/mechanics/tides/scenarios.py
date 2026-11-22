@@ -6,43 +6,43 @@ from collections.abc import Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.mechanics.tides import core
 
-mass_centres = core.mv.vector([[0, 0, 0]]).dual()           # [1] Point-
-mass_values = np.array([1.0])
-mass_core = 0.3
+mass_centres = core.mv.vector([[0, 0, 0]], unit=dim.length).dual()           # [1] Point-
+mass_values = core.mv.scalar([[1.0]], unit=dim.mass)                         # [1] Scalar+
+mass_core = core.mv.scalar(0.3, unit=dim.length)                             # [] Scalar+
 n_stars = 300
-cluster_radius = 0.25
+cluster_radius = core.mv.scalar(0.25, unit=dim.length)                       # [] Scalar+
 seed = 1
-start_position = [-3.0, 0.5, 0.0]
-start_velocity = [0.5, 0.0, 0.0]
-dt = 0.005
+start_position = core.mv.vector([-3.0, 0.5, 0.0], unit=dim.length).dual()    # [] Point-
+start_velocity = core.mv.vector([0.5, 0.0, 0.0], unit=dim.length / dim.time).dual()  # [] Point-
+dt = core.mv.scalar(0.005, unit=dim.time)                                    # [] Scalar+
 n_substeps = 8
-half_width, half_height = 3.6, 2.4
+half_width = core.mv.scalar(3.6, unit=dim.length)                            # [] Scalar+
+half_height = core.mv.scalar(2.4, unit=dim.length)                           # [] Scalar+
 n_columns, n_rows = 360, 240
 n_frames = 150
 frame_duration_ms = 40
 
 
 def initial_cluster(n_samples: int) -> tuple[core.Point, core.Point, core.Point, core.Point]:
-    """Uniform disc sampling places `n_samples` stars around `start_position` with common `start_velocity` (`[n_samples] Point-`)."""
+    """Uniform disc sampling places `n_samples` stars around `start_position` with common `start_velocity`."""
     rng = np.random.default_rng(seed)
     # Radii grow as the square root so stars cover the disc uniformly under random rotor turns.
-    radii = cluster_radius * np.sqrt(rng.uniform(size=n_samples))
+    radii = cluster_radius * np.sqrt(rng.uniform(size=n_samples))            # [n_samples] Scalar+
     turns = (core.mv.xy * (-np.pi * rng.uniform(size=n_samples))).exp()      # [n_samples] Rotor+
     offsets = turns >> (core.mv.x.dual() * radii)                            # [n_samples] Point-
-    guiding_centre = core.mv.vector(start_position).dual()                   # [] Point-
-    guiding_velocity = core.mv.vector(start_velocity).dual()                 # [] Point-
-    return guiding_centre + offsets, guiding_velocity.broadcast_to(offsets.shape), guiding_centre, guiding_velocity
+    return start_position + offsets, start_velocity.broadcast_to(offsets.shape), start_position, start_velocity
 
 
 def density_field(n_grid_columns: int, n_grid_rows: int) -> tuple[core.Point, core.Even, core.Scalar]:
-    """Poisson's equation recovers the Plummer mass density from the geometric derivative of gravity (`[n_grid_rows, n_grid_columns] Scalar+`)."""
+    """Poisson's equation recovers the Plummer mass density from the geometric derivative of gravity."""
     points = core.sample_grid(half_width, half_height, n_grid_columns, n_grid_rows)  # [n_grid_rows, n_grid_columns] Point-
     field_derivative = core.gravity_derivative(
         core.tidal_map(points, mass_centres, mass_values, mass_core)
     )                                                                        # [n_grid_rows, n_grid_columns] Even+
-    return points, field_derivative, -field_derivative.select[0] / (4 * np.pi)
+    return points, field_derivative, -field_derivative.select[0] / (4 * np.pi * core.gravitational_constant)
 
 
 def flyby(n_flyby_frames: int, n_step_substeps: int) -> Iterator[tuple[core.Point, core.Point, core.Spread]]:
@@ -86,8 +86,9 @@ def main() -> None:
     plummer_density = (
         3 * mass_values * mass_core**2 / (4 * np.pi) / (softened_squares * softened_squares * softened_squares.square_root())
     ).sum(axis=-1)                                                           # [n_rows, n_columns] Scalar+
-    assert (field_derivative.select[2].norm() < 1e-10).all()
-    assert ((mass_density - plummer_density).abs() < 1e-10).all()
+    density_unit = dim.mass / dim.length**3
+    assert (field_derivative.select[2].norm() * dim.time**2 < 1e-10).all()
+    assert ((mass_density - plummer_density).abs() / density_unit < 1e-10).all()
 
     # A uniform disc's second moment is a quarter of its squared radius, carried forward by the tidal deformation.
     n_sample_planes = 8

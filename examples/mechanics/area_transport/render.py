@@ -11,7 +11,7 @@ from matplotlib.axes import Axes
 from matplotlib.colors import to_rgb
 from matplotlib.container import BarContainer
 
-from numga import stack
+from numga import dim, stack
 from examples.util import charts
 from examples.util.animation import capture
 from examples.mechanics.area_transport import core
@@ -22,10 +22,11 @@ from examples.util.panels import fitted, show
 face_quads = np.array([(4, 5, 7, 6), (2, 3, 7, 6), (1, 3, 7, 5),
                        (0, 2, 3, 1), (0, 1, 5, 4), (0, 4, 6, 2)])              # [6, 4]
 # Number the eight corners by their bits along x, y, and z and connect pairs differing in one bit.
-edge_pairs = np.array([(corner, corner | bit) for bit in (4, 2, 1) for corner in range(8) if not corner & bit])  # [12, 2]
+edge_pairs = np.array([(corner, corner | bit) for bit in (4, 2, 1) for corner in range(8) if not corner & bit])  # [E, 2]
 axis_colours = ("#2563eb", "#0d9488", "#f97316")
 edge_colour = "#334155"
-arrow_scale = 0.36
+# Arrow length per unit patch area.
+arrow_scale = core.mv.scalar(0.36, unit=1 / dim.length)                         # [] Scalar+
 background = np.ones(3)
 # Set elevation and azimuth in radians, with azimuth zero looking along +y, and pad the framed cube.
 elevation, azimuth = np.radians([23.0, -57.0 + 90.0])
@@ -42,28 +43,28 @@ unit_volume = core.mv.xyz.dual()                                                
 
 # --- plumbing -------------------------------------------------------------------------
 def arrow_offsets(patches: core.Patch) -> core.Point:
-    """Multiplying each oriented face patch (`[...] Patch-`) by the unit volume and taking the dual gives its outward area-normal displacement (`[...] Point-`)."""
+    """Multiplying each oriented face patch by the unit volume and taking the dual gives its outward area-normal displacement."""
     return (patches * unit_volume).dual() * arrow_scale
 
 
 def view(vertices: core.Point, centres: core.Point, patches: core.Patch) -> solids.View:
-    """One shared camera view frames both the cube corners (`[8] Point-`) and the patch-arrow tips (`[6] Point-`)."""
-    corners = solids.origin + solids.context.include_from_algebra(vertices)     # [8] Point-
-    tips = solids.origin + solids.context.include_from_algebra(centres + arrow_offsets(patches))  # [6] Point-
+    """One shared camera view frames both the cube corners and the patch-arrow tips."""
+    corners = solids.origin + solids.context.include_from_algebra(vertices / dim.length)     # [8] Point-
+    tips = solids.origin + solids.context.include_from_algebra((centres + arrow_offsets(patches)) / dim.length)  # [6] Point-
     return solids.view([corners, tips], 0.0, elevation, azimuth, margin, 1)
 
 
 def picture(vertices: core.Point, centres: core.Point, patches: core.Patch, camera_view: solids.View) -> np.ndarray:
     """Translucent face plates, opaque edge rods, and glossy chevron arrows depict one deformed cube state."""
-    places = solids.origin + solids.context.include_from_algebra(vertices)      # [8] Point-
+    places = solids.origin + solids.context.include_from_algebra(vertices / dim.length)      # [8] Point-
     offsets = arrow_offsets(patches)                                            # [6] Point-
     # Omit faces and arrows whose crushed area falls below one pixel.
-    lengths = offsets.norm()                                                    # [6] Scalar+
+    lengths = (offsets / dim.length).norm()                                     # [6] Scalar+
     visible = lengths > camera_view.pixel
     n_visible = int(visible.sum())
     colours = np.array([to_rgb(colour) for colour in axis_colours * 2])         # [6, 3]
-    starts = solids.origin + solids.context.include_from_algebra(centres[visible])  # [n_visible] Point-
-    ends = starts + solids.context.include_from_algebra(offsets[visible])       # [n_visible] Point-
+    starts = solids.origin + solids.context.include_from_algebra(centres[visible] / dim.length)  # [n_visible] Point-
+    ends = starts + solids.context.include_from_algebra(offsets[visible] / dim.length)           # [n_visible] Point-
     arrows = simplices.tubes(stack((starts, ends), axis=-1).reshape(-1), Topology.chains([2] * n_visible),
                              colours[visible], arrow_width, camera_view, gloss=solids.gloss,
                              chevrons=np.ones(n_visible), chevron=chevron_length)
@@ -76,8 +77,8 @@ def picture(vertices: core.Point, centres: core.Point, patches: core.Patch, came
 
 
 def heights(patches: core.Patch, volume: core.Scalar) -> np.ndarray:
-    """The norms of the first three face patches and the scalar volume form the four bar heights (`[4]`)."""
-    return np.concatenate([patches[:3].norm().to_array(), volume.to_array()[None]])
+    """The norms of the first three face patches and the scalar volume form the four bar heights."""
+    return np.concatenate([(patches[:3].norm() / dim.length**2).to_array(), volume.to_array()[None]])
 
 
 def measures(ax: Axes, patches: core.Patch, volume: core.Scalar) -> BarContainer:

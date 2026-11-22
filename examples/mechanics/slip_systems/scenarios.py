@@ -6,7 +6,7 @@ from functools import partial
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.slip_systems import core
 
 # Four mutually neighbouring lattice sites of a face-centred cubic crystal, each opposite its slip plane.
@@ -32,7 +32,7 @@ def main() -> None:
     from examples.mechanics.slip_systems import render
     from examples.util.animation import save_animation, save_figure
 
-    atoms = core.mv.vector(atom_positions).dual()                             # [4] Direction-
+    atoms = core.mv.vector(atom_positions, unit=dim.length).dual()            # [4] Direction-
     slips = core.slip_directions(atoms)                                       # [4, 3] Direction-
     planes = core.slip_planes(atoms, slips)                                   # [4] Plane+
     directions = core.disk_directions(n_samples)                              # [n_samples, n_samples] Direction-
@@ -57,8 +57,9 @@ def main() -> None:
 
     # checks
     goal = core.mv.vector([1, 1, 2]).normalized().dual()                      # Direction-
-    system_slip = amounts.abs().sum(axis=0).reshape(n_starts, 12)             # [n_starts, 12] Scalar+
-    order = system_slip.argsort(axis=-1)                                      # [n_starts, 12]
+    n_systems = 12
+    system_slip = amounts.abs().sum(axis=0).reshape(n_starts, n_systems)      # [n_starts, n_systems] Scalar+
+    order = system_slip.argsort(axis=-1)                                      # [n_starts, n_systems]
     two_system_share = (
         system_slip[np.arange(n_starts)[:, None], order[:, -2:]].sum(axis=-1) / system_slip.sum(axis=-1)
     )                                                                         # [n_starts] Scalar+
@@ -75,7 +76,7 @@ def pinned() -> None:
     from examples.mechanics.slip_systems import render
     from examples.util.animation import pin_animation
 
-    atoms = core.mv.vector(atom_positions).dual()                             # [4] Direction-
+    atoms = core.mv.vector(atom_positions, unit=dim.length).dual()            # [4] Direction-
     slips = core.slip_directions(atoms)                                       # [4, 3] Direction-
     planes = core.slip_planes(atoms, slips)                                   # [4] Plane+
     start_axes = core.mv.vector(start_directions).normalized().dual()         # [n_starts] Direction-

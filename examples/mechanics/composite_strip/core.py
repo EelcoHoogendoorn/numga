@@ -17,7 +17,7 @@ from numga import Algebra, NumpyContext, stack
 from numga.algebras import VGA3D as ga
 from numga.extensor import Extensor
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Positions and directions in the strip are intrinsic, the duals of the planes x, y and z their unit steps.
 Direction = ga.gatype.antivector()                                             # Antivector-
@@ -33,9 +33,8 @@ twist = (-mv.yz).scalar_product(State)                                         #
 
 
 # --- math -----------------------------------------------------------------------------
-def height_strain(height: Scalar, thickness: float) -> Strain:
-    """At height `height` (`[...] Scalar+`) through `thickness`, axial extension combines with a
-    twist-induced shear of opposite sign above and below the midsurface (`[...] Plane+ <- (Direction-, State+)`)."""
+def height_strain(height: Scalar, thickness: Scalar) -> Strain:
+    """At `height` through `thickness`, axial extension combines with a twist-induced shear of opposite sign above and below the midsurface."""
     stretch = mv.x * (mv.x & Direction) * extension                            # [] Plane+ <- (Direction-, State+)
     # Twist tilts the normal both ways in the plane; dividing by thickness gives angle per length.
     shear = -height / thickness * (mv.x * (mv.y & Direction) + mv.y * (mv.x & Direction)) * twist  # [...] Plane+ <- (Direction-, State+)
@@ -43,16 +42,15 @@ def height_strain(height: Scalar, thickness: float) -> Strain:
 
 
 def ply_readings(strain_map: Extensor, fibres: Direction) -> Extensor:
-    """Pairing `strain_map` along `fibres`, across them, and in shear stacks the three ply strain
-    readings along a leading axis (`[3, ...]`)."""
+    """Pairing `strain_map` along `fibres`, across them, and in shear stacks the three ply strain readings along a leading axis."""
     # A quarter turn in the strip's plane gives the in-plane direction perpendicular to the fibres.
     transverse = mv.xy.commutator(fibres)                                      # [...] Direction-
     return stack([fibres & strain_map(fibres), transverse & strain_map(transverse), 2 * (fibres & strain_map(transverse))])
 
 
 def ply_stresses(longitudinal_strain: Extensor, transverse_strain: Extensor, shear_strain: Extensor,
-                 longitudinal_modulus: float, transverse_modulus: float, poisson: float,
-                 shear_modulus: float) -> tuple[Extensor, Extensor, Extensor]:
+                 longitudinal_modulus: Scalar, transverse_modulus: Scalar, poisson: float,
+                 shear_modulus: Scalar) -> tuple[Extensor, Extensor, Extensor]:
     """Orthotropic plane-stress relations couple normal stresses along and across the fibres by
     Poisson contraction while leaving shear stress proportional to `shear_strain`."""
     denominator = 1 - poisson**2 * transverse_modulus / longitudinal_modulus
@@ -61,15 +59,11 @@ def ply_stresses(longitudinal_strain: Extensor, transverse_strain: Extensor, she
     return longitudinal_stress, transverse_stress, shear_modulus * shear_strain
 
 
-def tension_response(fibres: Direction, heights: Direction, weights: np.ndarray, thickness: float,
-                     longitudinal_modulus: float, transverse_modulus: float, poisson: float,
-                     shear_modulus: float, tension: float) -> tuple[State, Scalar]:
+def tension_response(fibres: Direction, heights: Direction, weights: Scalar, thickness: Scalar,
+                     longitudinal_modulus: Scalar, transverse_modulus: Scalar, poisson: float,
+                     shear_modulus: Scalar, tension: Scalar) -> tuple[State, Scalar]:
     """Integrating ply strain energy through `thickness` and relaxing the free width yields the
-    extension-twist state (`[...] State+`) and transverse strain (`[...] Scalar+`) under axial `tension`.
-
-    `fibres` has shape `[..., n_plies, 1]`, while `heights` and Gauss `weights` have shape
-    `[n_plies, n_nodes]`; two Gauss nodes per ply integrate the quadratic strain energy exactly.
-    """
+    extension-twist state and transverse strain under axial `tension`."""
     moduli = (longitudinal_modulus, transverse_modulus, poisson, shear_modulus)
     # Each ply reads the strain along its fibres, across them, and as their shear.
     strain_at_heights = height_strain(mv.z & heights, thickness)               # [...] Plane+ <- (Direction-, State+)
@@ -92,9 +86,8 @@ def tension_response(fibres: Direction, heights: Direction, weights: np.ndarray,
     return state, width_strain
 
 
-def midsurface_points(points: Direction, state: State, width_strain: Scalar, thickness: float) -> Direction:
-    """Under `state` (`[...] State+`) and `width_strain` (`[...] Scalar+`), `points` (`[..., ...] Direction-`)
-    stretch axially, contract across the width, and twist progressively along the strip (`[...] Direction-`)."""
+def midsurface_points(points: Direction, state: State, width_strain: Scalar, thickness: Scalar) -> Direction:
+    """Under `state` and `width_strain`, `points` stretch axially, contract across the width, and twist progressively along the strip."""
     axial_coord = mv.x & points                                                # [...] Scalar+
     transverse_coord = mv.y & points                                           # [...] Scalar+
     # Each state acts on the whole grid; the two trailing axes sample the midsurface.
@@ -106,7 +99,7 @@ def midsurface_points(points: Direction, state: State, width_strain: Scalar, thi
 
 
 def pull_frames(reference: Direction, placement: Direction, state: State, width_strain: Scalar,
-                thickness: float, scales: np.ndarray) -> Iterator[Direction]:
-    """Yields the displaced midsurface grids (`[...] Direction-`) as the load factor steps through `scales`."""
+                thickness: Scalar, scales: np.ndarray) -> Iterator[Direction]:
+    """Yields the displaced midsurface grids as the load factor steps through `scales`."""
     for scale in scales:
         yield midsurface_points(reference, state * float(scale), width_strain * float(scale), thickness) + placement

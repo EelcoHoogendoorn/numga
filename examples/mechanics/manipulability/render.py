@@ -13,12 +13,11 @@ from itertools import product
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.manipulability import core
 from numga.render import solids
 from examples.util.panels import room, show_pixels
 
-mv, w = core.mv, core.w
 box_colours = np.array([
     [0.45, 0.47, 0.52],
     [0.62, 0.64, 0.70],
@@ -31,8 +30,8 @@ force_colour = np.array([0.92, 0.55, 0.20])
 quadric_opacity = 0.33
 background = np.ones(3)
 # Outward-facing planes and corners of the unit cube centred on the origin.
-cube_planes = solids.boxes(mv.rotor(), np.full(3, 0.5))                     # [6] Plane+
-cube_corners = mv.point(list(product((-0.5, 0.5), repeat=3)))               # [8] Point-
+cube_planes = solids.boxes(solids.mv.rotor(), np.full(3, 0.5))              # [6] Plane+
+cube_corners = solids.mv.point(list(product((-0.5, 0.5), repeat=3)))        # [8] Point-
 panel_margin = 0.3
 
 
@@ -50,15 +49,18 @@ def framed_view(
 ) -> solids.View:
     """Square camera view framing both the arm's link boxes and the translucent quadric `surface` across `n_pixels`."""
     elevation, azimuth = camera_angles(view_degrees)
-    box_vertices = bodies[:, None](cube_corners)                            # [5, 8] Point-
+    scene_bodies = solids.context.include_from_algebra(bodies)              # [5] Point- <- Point-
+    scene_surface = solids.context.include_from_algebra(surface)            # [] Plane+ <- Point-
+    box_vertices = scene_bodies[:, None](cube_corners)                      # [5, 8] Point-
     # Screen-right and screen-up planes shifted by `w * shifts` touch the quadric where `plane & dual_surface(plane) == 0`.
     aim_motor = solids.aim(solids.origin, elevation, azimuth)               # [] Motor+
-    screen_planes = aim_motor >> stack((mv.x, mv.y))                        # [2] Plane+
-    dual_surface = surface.inverse()                                        # [] Point- <- Plane+
+    screen_planes = aim_motor >> stack((solids.mv.x, solids.mv.y))          # [2] Plane+
+    dual_surface = scene_surface.inverse()                                  # [] Point- <- Plane+
+    w = solids.mv.w                                                         # [] Plane+
     quadratic_a = w & dual_surface(w)                                       # [] Scalar+
     quadratic_b = screen_planes & dual_surface(w)                           # [2] Scalar+
     quadratic_c = screen_planes & dual_surface(screen_planes)               # [2] Scalar+
-    discriminant_root = (quadratic_b.squared() - quadratic_a * quadratic_c).square_root()   # [2] Scalar+
+    discriminant_root = (quadratic_b.squared() - quadratic_a * quadratic_c).square_root()  # [2] Scalar+
     plane_shifts = stack([
         (-quadratic_b - discriminant_root) / quadratic_a,
         (-quadratic_b + discriminant_root) / quadratic_a,
@@ -73,14 +75,16 @@ def panel_image(
     colour: np.ndarray,
     camera_view: solids.View,
 ) -> np.ndarray:
-    """RGB byte image (`[n_rows, n_columns, 3]`) of the opaque link boxes under one translucent quadric `surface`."""
-    world_boxes = bodies[:, None].adjugate().solve(cube_planes)             # [5, 6] Plane+
+    """RGB byte image of the opaque link boxes under one translucent quadric `surface`."""
+    scene_bodies = solids.context.include_from_algebra(bodies)              # [5] Point- <- Point-
+    scene_surface = solids.context.include_from_algebra(surface)            # [] Plane+ <- Point-
+    world_boxes = scene_bodies[:, None].adjugate().solve(cube_planes)       # [5, 6] Plane+
     return solids.draw(
         [(world_boxes, box_colours)],
         camera_view,
         background,
         inks=[],
-        translucent=[(surface[None, None], colour, quadric_opacity)],
+        translucent=[(scene_surface[None, None], colour, quadric_opacity)],
         meshes=[],
     )
 
@@ -95,14 +99,16 @@ def pose_frame(
     pose: tuple[core.PointMap, core.Point, core.Quadric, core.Quadric],
     view_degrees: tuple[float, float],
     workspace_centre: core.Point,
-    workspace_extent: float,
+    workspace_extent: core.Scalar,
     n_pixels: int,
 ) -> np.ndarray:
     """Single RGB animation frame showing the velocity and force ellipsoids side by side in a fixed workspace view."""
     bodies, _, velocity, force = pose
+    centre = solids.context.include_from_algebra(workspace_centre)          # [] Point-
+    extent = float((workspace_extent / dim.length).to_array())
     camera_view = solids.View(
-        solids.aim(workspace_centre, *camera_angles(view_degrees)),
-        np.full(2, workspace_extent),
+        solids.aim(centre, *camera_angles(view_degrees)),
+        np.full(2, extent),
         n_pixels,
     )
     return paired_panels(
@@ -114,7 +120,7 @@ def pose_frame(
 def animate_poses(
     view_degrees: tuple[float, float],
     workspace_centre: core.Point,
-    workspace_extent: float,
+    workspace_extent: core.Scalar,
     n_pixels: int,
     poses: Iterable[tuple[core.PointMap, core.Point, core.Quadric, core.Quadric]],
 ) -> Iterator[np.ndarray]:

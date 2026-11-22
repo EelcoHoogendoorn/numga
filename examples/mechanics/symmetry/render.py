@@ -14,6 +14,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 
 from numga import stack
+from examples.mechanics.symmetry import core
 from examples.mechanics.symmetry.core import Conductivity, Direction, Field, Gyration, Rotor, ga, mv
 from numga.wgsl import Shader, supersampled
 from numga.topology import Topology
@@ -72,7 +73,7 @@ fn sample(place: vec2<f32>) -> Sample {
 
 # --- plumbing -------------------------------------------------------------------------
 def spiral_turns(n_directions: int) -> Rotor:
-    """Golden-spiral rotations (`[n_directions] Rotor+`) spread the first basis axis evenly over the unit sphere."""
+    """Golden-spiral rotations spread the first basis axis evenly over the unit sphere."""
     latitude = np.arcsin(1 - 2 * (np.arange(n_directions) + 0.5) / n_directions)
     longitude = np.pi * (3 - np.sqrt(5)) * np.arange(n_directions) % (2 * np.pi)
     return (mv.xy * (-longitude / 2)).exp() * (mv.xz * (-latitude / 2)).exp()   # [n_directions] Rotor+
@@ -80,11 +81,12 @@ def spiral_turns(n_directions: int) -> Rotor:
 
 def image_of_sphere(conductivity: Conductivity) -> tuple[solids.Quadric, Point]:
     """The dual quadric of `conductivity` maps the unit ball of driving fields to a solid heat-flow ellipsoid and framing points."""
+    dimensionless = conductivity / core.conductivity_dim                        # [] Direction- <- Field+
     # Carrying the unit ball's Euclidean duality metric through `conductivity` and its adjugate forms the dual ellipsoid.
-    ellipsoid_image = conductivity(conductivity.adjugate().dual())              # [] Direction- <- Field+
+    ellipsoid_image = dimensionless(dimensionless.adjugate().dual())            # [] Direction- <- Field+
     quadric = solids.solid_of_dual_quadric(solids.context.include_from_algebra(ellipsoid_image))  # [] Plane+ <- Point-
     sample_fields = spiral_turns(n_framing) >> mv.x                             # [n_framing] Field+
-    framing_points = solids.origin + solids.context.include_from_algebra(conductivity(sample_fields))  # [n_framing] Point-
+    framing_points = solids.origin + solids.context.include_from_algebra(dimensionless(sample_fields))  # [n_framing] Point-
     return quadric, framing_points
 
 
@@ -100,8 +102,8 @@ def conduction_figure(conductivities: Conductivity, driving: Field, fluxes: Dire
     """Each panel shows the translucent heat-flow ellipsoid of `conductivities`, the dark driving arrow, and the orange heat-flow arrow."""
     gains = conductivities.svdvals().reshape(-1)
     largest_gain = gains.max()
-    driving_tip = solids.origin + solids.context.include_from_algebra(driving.dual() * largest_gain)  # [] Point-
-    flow_tips = solids.origin + solids.context.include_from_algebra(fluxes)     # [...] Point-
+    driving_tip = solids.origin + solids.context.include_from_algebra((driving.dual() * largest_gain) / core.flux_dim)  # [] Point-
+    flow_tips = solids.origin + solids.context.include_from_algebra(fluxes / core.flux_dim)  # [...] Point-
     ellipsoids = [image_of_sphere(conductivity) for conductivity in conductivities]
     view = solids.view([framed for _, framed in ellipsoids] + [driving_tip, flow_tips], 0.0, elevation, azimuth, margin, 1)
     fig, axes = panel_row([view.half] * conductivities.shape[0], 1.1)
@@ -145,7 +147,7 @@ def lattice_solids(centre: Point, axial: Point, diagonal: Point, corners: Point)
 
 def stiffness_triangulation(stiffness: Direction) -> tuple[Point, np.ndarray]:
     """Radial `stiffness` offsets sampled on a latitude-longitude grid triangulate into surface vertices and triangle indices."""
-    vertices = solids.origin + solids.context.include_from_algebra(stiffness)   # [...] Point-
+    vertices = solids.origin + solids.context.include_from_algebra(stiffness / core.modulus_dim)  # [...] Point-
     n_rows, n_columns = vertices.shape
     index = np.arange(n_rows * n_columns).reshape(n_rows, n_columns)
     quad_corners = index[:-1, :-1].ravel(), index[:-1, 1:].ravel(), index[1:, 1:].ravel(), index[1:, :-1].ravel()
@@ -212,16 +214,17 @@ def sphere_shader(rotary_type: object) -> Shader:
 
 def optical_activity_figure(gyrations: Gyration) -> plt.Figure:
     """Each panel colours the unit sphere of light directions by signed rotary power, red for one sense and blue for the opposite sense."""
+    normalized = gyrations / core.rotary_dim                                    # [...] RotaryPower- <- (Direction-, Direction-)
     turn = (mv.xy * (-azimuth / 2)).exp() * (mv.yz * (-(np.pi / 2 - elevation) / 2)).exp()  # [] Rotor+
     toward_lamp = turn >> (mv.x * 0.4 + mv.y * 0.7 + mv.z * 0.6)                # [] Field+
     directions = spiral_turns(n_framing) >> mv.x.dual()                         # [n_framing] Direction-
-    limit = np.abs(gyrations[:, None](directions, directions).to_array()).max()
+    limit = np.abs(normalized[:, None](directions, directions).to_array()).max()
     view = solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, 1 + margin), 1)
     colours = plt.get_cmap("RdBu_r")(np.linspace(0, 1, 256))[None, :, :3]
-    fig, axes = panel_row([view.half] * gyrations.shape[0], 2.6)
+    fig, axes = panel_row([view.half] * normalized.shape[0], 2.6)
     view = fitted(view, axes[0])
-    for ax, response in zip(axes, gyrations):
-        image = sphere_shader(gyrations.gatype)(
+    for ax, response in zip(axes, normalized):
+        image = sphere_shader(normalized.gatype)(
             view.shape,
             rotary=response,
             limit=limit,

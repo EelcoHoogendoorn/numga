@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from numga import stack
+from numga import dim, stack
 from examples.quantum.superconductivity import core, render, scenarios
 
 tolerance = 1e-10
@@ -18,8 +18,9 @@ def sample_quench():
     dispersion = core.energy_levels(n_test_levels, scenarios.cutoff)
     pairing = scenarios.coupling * core.coherence
     post_pairing = scenarios.quench_ratio * pairing
-    initial_spins = core.ground_state(dispersion, pairing, core.mv.yz, n_test_alignment)
-    equilibrium = core.ground_state(dispersion, post_pairing, core.mv.yz, n_test_alignment)
+    seed_gap = core.mv.yz * dim.energy
+    initial_spins = core.ground_state(dispersion, pairing, seed_gap, n_test_alignment)
+    equilibrium = core.ground_state(dispersion, post_pairing, seed_gap, n_test_alignment)
     states = list(scenarios.quench_states(dispersion, initial_spins, post_pairing, n_test_steps))
     times = np.arange(len(states)) * scenarios.n_steps_per_frame * scenarios.dt
     return dispersion, post_pairing, initial_spins, equilibrium, times, states
@@ -29,7 +30,7 @@ def test_invariants_and_collective_phase_zero_mode(sample_quench):
     dispersion, post_pairing, initial_spins, equilibrium, _, states = sample_quench
     history = stack([spins for spins, _ in states])
     energies = core.bcs_energy(history, dispersion, post_pairing)
-    assert ((energies - energies[0]).abs() < 1e-5).all()
+    assert ((energies - energies[0]).abs() / dim.energy < 1e-5).all()
     occupations = (core.mv.xy & history).sites.mean()
     assert ((occupations - occupations[0]).abs() < tolerance).all()
     assert ((history.antinorm() - 0.5).abs() < 1e-5).all()
@@ -38,20 +39,21 @@ def test_invariants_and_collective_phase_zero_mode(sample_quench):
     local_map, feedback_map = core.response_maps(dispersion, post_pairing, equilibrium)
     phase_shift = -core.mv.xy.commutator(equilibrium)
     local_rate = local_map(phase_shift)
-    assert (local_rate.antinorm() > 1e-2).any()
-    assert ((local_rate + feedback_map(phase_shift.sites.mean())).antinorm() < tolerance).all()
+    assert (local_rate.antinorm() * dim.time > 1e-2).any()
+    assert ((local_rate + feedback_map(phase_shift.sites.mean())).antinorm() * dim.time < tolerance).all()
 
 
 def test_precession_and_ground_state_are_mirror_covariant(sample_quench):
     dispersion, post_pairing, initial_spins, _, _, _ = sample_quench
+    seed_gap = core.mv.yz * dim.energy
     rate = core.precession_rate(initial_spins, dispersion, post_pairing)
     for mirror in (core.mv.x, core.mv.z, core.mv.vector([3, 0, 4]).normalized()):
         mirrored_dispersion = mirror >> dispersion
         mirrored_pairing = mirror >> post_pairing(mirror << core.Spin)
         mirrored_rate = core.precession_rate(mirror >> initial_spins, mirrored_dispersion, mirrored_pairing)
-        assert ((mirrored_rate - (mirror >> rate)).antinorm() < tolerance).all()
-        mirrored_ground = core.ground_state(mirrored_dispersion, mirrored_pairing, mirror >> core.mv.yz, 10)
-        expected_ground = mirror >> core.ground_state(dispersion, post_pairing, core.mv.yz, 10)
+        assert ((mirrored_rate - (mirror >> rate)).antinorm() * dim.time < tolerance).all()
+        mirrored_ground = core.ground_state(mirrored_dispersion, mirrored_pairing, mirror >> seed_gap, 10)
+        expected_ground = mirror >> core.ground_state(dispersion, post_pairing, seed_gap, 10)
         assert ((mirrored_ground - expected_ground).antinorm() < tolerance).all()
 
 

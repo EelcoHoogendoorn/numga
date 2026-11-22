@@ -3,13 +3,13 @@
 from functools import partial
 
 import matplotlib.pyplot as plt
-from numga import stack
+from numga import dim, stack
 
 from examples.mechanics.slip_systems import core, render, scenarios
 
 
 def test_slip_systems_step_and_render():
-    atoms = core.mv.vector(scenarios.atom_positions).dual()                   # [4] Direction-
+    atoms = core.mv.vector(scenarios.atom_positions, unit=dim.length).dual()  # [4] Direction-
     slips = core.slip_directions(atoms)                                       # [4, 3] Direction-
     planes = core.slip_planes(atoms, slips)                                   # [4] Plane+
     directions = core.disk_directions(2)                                      # [2, 2] Direction-

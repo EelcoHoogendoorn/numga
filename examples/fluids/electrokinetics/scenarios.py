@@ -7,20 +7,22 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 from examples.fluids.electrokinetics import core
 
 mv = core.mv
-# Potassium and chloride valences, bulk concentrations for unit Debye length, and dimensionless aqueous mobilities.
+# Potassium and chloride valences, bulk concentrations for unit Debye length, and aqueous mobilities.
 valences = np.array([1, -1])
-bulk = np.array([0.5, 0.5])
-mobilities = np.array([4.27, 4.43])
-viscosity = 1.0
+bulk = mv.scalar(np.array([[0.5], [0.5]]), unit=core.number_density_dim)       # [2] Scalar+
+mobilities = mv.scalar(np.array([[4.27], [4.43]]), unit=core.mobility_dim)    # [2] Scalar+
+viscosity = mv.scalar(1.0, unit=core.viscosity_dim)                           # [] Scalar+
+reference_speed = mv.scalar(1.0, unit=core.speed_dim)                         # [] Scalar+
 n_across, n_newton_steps = 41, 20
 
 # Three wavy channels sharing one periodic geometry with surface-charge waves shifted in phase behind the width wave.
 n_stations, wavelength = 64, 16.0
+wavelength_length = mv.scalar(wavelength, unit=dim.length)                    # [] Scalar+
 mean_half_width, half_width_swing, charge_swing = 2.0, 0.6, 2.0
 phases = np.array([0.0, np.pi / 2, np.pi])
 n_channels = len(phases)
@@ -33,26 +35,31 @@ n_generator_columns = 3
 
 # Wide necked capillary and four dye-band runs comparing pressure-driven and electro-osmotic transport.
 capillary_length, capillary_half_width, neck_swing, capillary_charge = 60.0, 10.0, 3.0, -2.0
+capillary_period = mv.scalar(capillary_length, unit=dim.length)               # [] Scalar+
 n_capillary_stations, n_capillary_across = 192, 121
 band_middle, band_width = 6.0, 0.8
-dye_mobility, dye_diffusivity = 0.4, 0.02
+dye_mobility = mv.scalar(0.4, unit=core.mobility_dim)                         # [] Scalar+
+dye_diffusivity = mv.scalar(0.02, unit=core.diffusivity_dim)                  # [] Scalar+
 run_drives, dye_charges = np.array([0, 1, 1, 1]), np.array([0, 0, 1, -1])
 n_runs = len(run_drives)
-dye_dt, n_dye_frames, dye_stride = 0.1, 100, 3
+dye_dt = mv.scalar(0.1, unit=dim.time)                                        # [] Scalar+
+n_dye_frames, dye_stride = 100, 3
 frame_duration_ms = 40
 
 # Neutral dye stripes advected through the three wavy channels under battery pumping.
 stripe_spacing, stripe_sharpness = 8.0, 8
-pumped_diffusivity = 0.005
-pumped_dt, n_pumped_frames, pumped_stride = 0.02, 100, 4
+pumped_diffusivity = mv.scalar(0.005, unit=core.diffusivity_dim)              # [] Scalar+
+pumped_dt = mv.scalar(0.02, unit=dim.time)                                    # [] Scalar+
+n_pumped_frames, pumped_stride = 100, 4
 
-pump, battery = mv.xv, mv.xt                                                  # [] Drive+, Drive+
+pump = mv.xv * (core.pressure_dim / dim.length)                               # [] Drive+
+battery = mv.xt * (dim.voltage / dim.length)                                  # [] Drive+
 experiments = stack((pump, battery))                                          # [2] Drive+
 
 
 # --- plumbing -------------------------------------------------------------------------
 def generators() -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Logarithmic sweeps of `half_widths` and `surface_charges` define `[n_widths, n_charges]` short periodic slit strips, vertex wall charges, and slit lengths."""
+    """Logarithmic sweeps of `half_widths` and `surface_charges` define short periodic slit strips, vertex wall charges, and slit lengths."""
     widths = np.multiply.outer(
         np.multiply.outer(half_widths, np.ones(n_charges)), np.ones(n_generator_columns)
     )                                                                         # [n_widths, n_charges, n_generator_columns]
@@ -96,15 +103,16 @@ def capillary(
 
 # --- math -----------------------------------------------------------------------------
 def generator_efficiency() -> core.Scalar:
-    """Two-drive Onsager responses across the `[n_widths, n_charges]` slit grid determine each slit's maximum power-conversion efficiency (`[n_widths, n_charges] Scalar+`)."""
+    """Two-drive Onsager responses across the slit grid determine each slit's maximum power-conversion efficiency."""
     topology, coordinates, edge_shifts, lower_wall, upper_wall, charges, lengths = generators()
     vertices, edges = core.strip_placement(topology, coordinates, edge_shifts)
     areas, sides, gradients, outflow, circulation, dual_areas = core.channel_operators(topology, edges)
-    wall_charges = mv.scalar(charges[..., None]).field()                      # [n_widths, n_charges] Scalar+[V]
+    wall_charges = mv.scalar(charges[..., None], unit=dim.charge).field()     # [n_widths, n_charges] Scalar+[V]
     potentials = core.double_layer(outflow, dual_areas, wall_charges, valences, bulk, n_newton_steps)
+    periods = mv.scalar(lengths[..., None], unit=dim.length)                  # [n_widths, n_charges] Scalar+
     _, _, channel_fluxes, *_ = core.transport(
         topology, areas, sides, gradients, circulation, dual_areas, potentials, valences, bulk,
-        viscosity, mobilities, lengths, lower_wall, upper_wall, experiments[:, None, None],
+        viscosity, mobilities, periods, lower_wall, upper_wall, experiments[:, None, None],
     )
     readings = experiments[:, None, None, None] & channel_fluxes[None]        # [2, 2, n_widths, n_charges] Scalar+
     coupling = readings[0, 1].squared() / (readings[0, 0] * readings[1, 1])   # [n_widths, n_charges] Scalar+
@@ -117,28 +125,29 @@ def capillary_transport(swing: float):
     vertices, edges = core.strip_placement(topology, coordinates, edge_shifts)
     areas, sides, gradients, outflow, circulation, dual_areas = core.channel_operators(topology, edges)
     potentials = core.double_layer(
-        outflow, dual_areas, mv.scalar(charges[:, None]).field(), valences, bulk, n_newton_steps)
+        outflow, dual_areas, mv.scalar(charges[:, None], unit=dim.charge).field(), valences, bulk, n_newton_steps)
     _, induced_potentials, channel_fluxes, velocities, field, _ = core.transport(
         topology, areas, sides, gradients, circulation, dual_areas, potentials, valences, bulk,
-        viscosity, mobilities, np.array(capillary_length), lower_wall, upper_wall, experiments,
+        viscosity, mobilities, capillary_period, lower_wall, upper_wall, experiments,
     )
-    mean_speeds = (pump & channel_fluxes) / (2 * capillary_half_width)        # [2] Scalar+
+    mean_speeds = (mv.xv & channel_fluxes) / mv.scalar(2 * capillary_half_width, unit=dim.length)  # [2] Scalar+
+    drive_scales = reference_speed / mean_speeds                              # [2] Scalar+
     band = np.exp(-((coordinates[:, 0] - band_middle) / band_width) ** 2 / 2)
     dye = np.ones(n_runs) * mv.scalar(band[:, None]).field()                  # [n_runs] Scalar+[V]
-    velocities, field = velocities / mean_speeds, field / mean_speeds         # [2] Point-[F], Drive+[F]
-    density = (valences * bulk * (-valences * potentials[..., None]).exp()).sum(axis=-1)  # Scalar+[V]
+    velocities, field = velocities * drive_scales, field * drive_scales       # [2] Point-[F], Drive+[F]
+    density = core.elementary_charge * (valences * bulk * (-valences * potentials[..., None] / core.thermal_voltage).exp()).sum(axis=-1)  # Scalar+[V]
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     flows = (corners.sum(axis=0).adjugate() * (velocities * (areas / 3))) / dual_areas    # [2] Point-[V]
     axial_fields = mv.x & experiments.commutator(core.time)                   # [2] Scalar+
-    drive_potentials = (induced_potentials - axial_fields * (mv.x & vertices)) / mean_speeds  # [2] Scalar+[V]
-    falls = axial_fields * capillary_length / mean_speeds                     # [2] Scalar+
+    drive_potentials = (induced_potentials - axial_fields * (mv.x & vertices)) * drive_scales  # [2] Scalar+[V]
+    falls = axial_fields * capillary_period * drive_scales                    # [2] Scalar+
     frames = core.dye_transport(
         topology, areas, gradients, velocities[run_drives], field[run_drives], dye_charges,
         dye_mobility, dye_diffusivity, dye, dye_dt, n_dye_frames, dye_stride,
     )
     return (
         topology, vertices, dual_areas, wall_charges, density, flows,
-        drive_potentials, falls, experiments / mean_speeds, velocities, dye, frames,
+        drive_potentials, falls, experiments * drive_scales, velocities, dye, frames,
     )
 
 
@@ -147,13 +156,13 @@ def channel_flows(n_stations: int, n_across: int):
     topology, coordinates, edge_shifts, lower_wall, upper_wall, charges, wall_charges = channels(n_stations, n_across)
     vertices, edges = core.strip_placement(topology, coordinates, edge_shifts)
     areas, sides, gradients, outflow, circulation, dual_areas = core.channel_operators(topology, edges)
-    wall_charge_field = mv.scalar(charges[..., None]).field()                 # [n_channels] Scalar+[V]
+    wall_charge_field = mv.scalar(charges[..., None], unit=dim.charge).field()  # [n_channels] Scalar+[V]
     potentials = core.double_layer(outflow, dual_areas, wall_charge_field, valences, bulk, n_newton_steps)
-    density = (valences * bulk * (-valences * potentials[..., None]).exp()).sum(axis=-1)  # [n_channels] Scalar+[V]
+    density = core.elementary_charge * (valences * bulk * (-valences * potentials[..., None] / core.thermal_voltage).exp()).sum(axis=-1)  # [n_channels] Scalar+[V]
     drives = battery * np.ones(n_channels)                                    # [n_channels] Drive+
     stream, induced_potentials, channel_fluxes, velocities, field, conductivity = core.transport(
         topology, areas, sides, gradients, circulation, dual_areas, potentials, valences, bulk,
-        viscosity, mobilities, np.array(wavelength), lower_wall, upper_wall, drives,
+        viscosity, mobilities, wavelength_length, lower_wall, upper_wall, drives,
     )
     viscous_heat, joule_heat = core.entropy_production(
         topology, areas, circulation, dual_areas, viscosity, stream, field, conductivity)
@@ -163,12 +172,13 @@ def channel_flows(n_stations: int, n_across: int):
         topology, areas, gradients, dual_areas, potentials[0], valences, bulk)
     axial_field = mv.x & battery.commutator(core.time)                        # [] Scalar+
     drive_potentials = induced_potentials - axial_field * (mv.x & vertices)   # [n_channels] Scalar+[V]
-    falls = axial_field * wavelength * np.ones(n_channels)                    # [n_channels] Scalar+
-    first_speed = (pump & channel_fluxes[0]) / (2 * mean_half_width)          # [] Scalar+
+    falls = axial_field * wavelength_length * np.ones(n_channels)             # [n_channels] Scalar+
+    first_speed = (mv.xv & channel_fluxes[0]) / mv.scalar(2 * mean_half_width, unit=dim.length)  # [] Scalar+
+    speed_scale = reference_speed / first_speed                               # [] Scalar+
     stripes = ((1 + np.cos(2 * np.pi * coordinates[:, 0] / stripe_spacing)) / 2) ** stripe_sharpness
     dye = np.ones(n_channels) * mv.scalar(stripes[:, None]).field()           # [n_channels] Scalar+[V]
     stripe_frames = core.dye_transport(
-        topology, areas, gradients, velocities / first_speed, field / first_speed,
+        topology, areas, gradients, velocities * speed_scale, field * speed_scale,
         np.zeros(n_channels), dye_mobility, pumped_diffusivity, dye, pumped_dt, n_pumped_frames, pumped_stride,
     )
     return (
@@ -187,26 +197,26 @@ def main() -> None:
         drive_potentials, falls, heat, channel_fluxes, osmotic_force, electric_force, stripe_frames,
     ) = channel_flows(n_stations, n_across)
     save_figure(
-        render.channels_figure(channel_topology, channel_vertices, n_across, wavelength, wall_charges),
+        render.channels_figure(channel_topology, channel_vertices, n_across, wavelength_length, wall_charges),
         "electrokinetics_channels",
     )
     save_figure(
         render.flow_figure(
-            channel_topology, channel_vertices, n_across, wavelength,
+            channel_topology, channel_vertices, n_across, wavelength_length,
             density, speeds, drive_potentials, falls, wall_charges,
         ),
         "electrokinetics_flow",
     )
     save_figure(
         render.heat_figure(
-            channel_topology, channel_vertices, n_across, wavelength,
+            channel_topology, channel_vertices, n_across, wavelength_length,
             heat, drive_potentials, falls, wall_charges,
         ),
         "electrokinetics_heat",
     )
     save_animation(
         render.pumping_animation(
-            channel_topology, channel_vertices, n_across, wavelength,
+            channel_topology, channel_vertices, n_across, wavelength_length,
             density, speeds, drive_potentials, falls, wall_charges, stripe_frames,
         ),
         "electrokinetics_pumping",
@@ -233,7 +243,7 @@ def main() -> None:
 
     save_animation(
         render.dyes_animation(
-            capillary_topology, capillary_vertices, n_capillary_across, capillary_length,
+            capillary_topology, capillary_vertices, n_capillary_across, capillary_period,
             capillary_walls, capillary_density, capillary_flows, capillary_potentials, capillary_falls, tracked_frames(),
         ),
         "electrophoresis",
@@ -245,7 +255,7 @@ def main() -> None:
     pumped_rates = pump & channel_fluxes
     assert pumped_rates[0] > 0 and pumped_rates[2] < 0 and pumped_rates[1].abs() < 0.05 * pumped_rates[0]
     heat_power = (heat * channel_dual_areas).sites.sum()
-    electric_power = (battery & channel_fluxes) * wavelength
+    electric_power = (battery & channel_fluxes) * wavelength_length
     assert ((heat_power - electric_power).abs() < 1e-10 * electric_power).all()
     assert (efficiencies.max() - 0.064).abs() < 3e-3
     initial_totals = (capillary_dual_areas * initial_dye).sites.sum()

@@ -15,7 +15,7 @@ from numga import NumpyContext
 from numga.algebras import PGA2D
 
 ga = PGA2D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 # An antibivector line reads a twist through the regressive product.
@@ -36,16 +36,14 @@ origin = mv.w.dual()                                # [] Point-
 
 # --- math -----------------------------------------------------------------------------
 def gust_covariance(gusts: Gusts) -> Covariance:
-    """Unit-variance white noise across an orthonormal line frame maps through `gusts` (`[] Twist+ <- Line-`)
-    to the covariance rate (`[] Twist+ <- Line-`) added per second."""
+    """Unit-variance white noise across an orthonormal line frame maps through `gusts` to the covariance rate added per second."""
     # Orthonormal readout lines carry independent unit-variance white noise, so each adds its gust dyad.
     frame = mv.bivector(np.eye(3)).dual()                                           # [3] Line-
     return (gusts(frame) * (gusts(frame) & Line)).sum(axis=0)                       # [] Twist+ <- Line-
 
 
 def steady_covariance(dynamics: Dynamics, noise: Covariance) -> Covariance:
-    """Balancing drift `dynamics` (`[...] Twist+ <- Twist+`) on both sides against `noise` (`[] Twist+ <- Line-`)
-    gives the steady-state covariance (`[...] Twist+ <- Line-`)."""
+    """Balancing drift `dynamics` on both sides against `noise` gives the steady-state covariance."""
     # Expanding the covariance on dyads turns its drift rate into a linear map on both twist factors and the line.
     lyapunov = dynamics(Twist) * (Twist & Line) + Twist * (dynamics(Twist) & Line)  # [...] Twist+ <- (Twist+, Twist+, Line-)
     # Matching the line input against -noise solves for both twist factors; Line.dual() feeds a line in as a twist.
@@ -53,8 +51,7 @@ def steady_covariance(dynamics: Dynamics, noise: Covariance) -> Covariance:
 
 
 def position_spread(sigma: Covariance) -> Spread:
-    """Pulling displacement-measuring planes back through the set-point motion maps `sigma`
-    (`[...] Twist+ <- Line-`) to the symmetric position variance form (`[...] Scalar+ <- (Plane+, Plane+)`)."""
+    """Pulling displacement-measuring planes back through the set-point motion maps `sigma` to the symmetric position variance form."""
     # A twist displaces the set point by their commutator; its adjugate pulls displacement planes back to twist lines.
     shift = Twist.commutator(origin)                                                # [] Point- <- Twist+
     readout = shift.adjugate()                                                      # [] Line- <- Plane+
@@ -62,8 +59,7 @@ def position_spread(sigma: Covariance) -> Spread:
 
 
 def position_ellipsoid(sigma: Covariance, sigmas: float) -> Quadric:
-    """Pushing `sigma` (`[...] Twist+ <- Line-`) to the set point's second moment gives the implicit confidence
-    quadrics (`[...] Plane+ <- Point-`) at `sigmas` standard deviations."""
+    """Pushing `sigma` to the set point's second moment gives the implicit confidence quadrics at `sigmas` standard deviations."""
     shift = Twist.commutator(origin)                                                # [] Point- <- Twist+
     readout = shift.adjugate()                                                      # [] Line- <- Plane+
     moment = origin * (Plane & origin) + shift(sigma(readout))                      # [...] Point- <- Plane+
@@ -75,20 +71,19 @@ def fleet_diffusion(
     gusts: Gusts,
     noise: Covariance,
     limit: Covariance,
-    dt: float,
+    dt: Scalar,
     n_steps: int,
     n_stride: int,
     n_vessels: int,
     seed: int,
 ) -> Iterator[tuple[Motor, Covariance, Covariance]]:
-    """Yields `(poses, predicted, limit)` (`[n_vessels] Motor+`, `[] Twist+ <- Line-`, `[] Twist+ <- Line-`) every
-    `n_stride` steps across `n_steps` Euler-Maruyama steps of a fleet starting at the set point."""
+    """Yields `(poses, predicted, limit)` every `n_stride` steps across `n_steps` Euler-Maruyama steps of a fleet starting at the set point."""
     rng = np.random.default_rng(seed)
-    errors = mv.bivector(np.zeros((n_vessels, 3)))                                  # [n_vessels] Twist+
-    predicted = noise * 0.0                                                         # [] Twist+ <- Line-
+    errors = mv.zeros(Twist).broadcast_to((n_vessels,))                             # [n_vessels] Twist+
+    predicted = limit * 0.0                                                         # [] Twist+ <- Line-
     for step_index in range(n_steps):
         # Integrated white noise scales as sqrt(dt), while drift acts on both twist output and line input of predicted.
-        white = mv.bivector(rng.normal(size=(n_vessels, 3))).dual() * np.sqrt(dt)   # [n_vessels] Line-
+        white = mv.bivector(rng.normal(size=(n_vessels, 3))).dual() * dt.square_root()  # [n_vessels] Line-
         errors = errors + dynamics(errors) * dt + gusts(white)                      # [n_vessels] Twist+
         growth = dynamics(predicted) + predicted(dynamics.adjugate()) + noise       # [] Twist+ <- Line-
         predicted = predicted + growth * dt                                         # [] Twist+ <- Line-

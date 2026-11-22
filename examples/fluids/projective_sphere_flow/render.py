@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from examples import instantiate
 from examples.util import charts
 from numga.algebras import VGA3D
@@ -15,7 +15,7 @@ from numga.topology import Topology
 from numga.render import contours, flow, meshes, simplices, solids
 from examples.util.panels import image_figure, overlay, panel
 
-core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D)
+core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D, units=True)
 
 n_pixels = 300
 n_arc_segments = 16
@@ -39,7 +39,7 @@ fn colour(values: vec4<f32>, face_values: vec4<f32>, corner: vec3<f32>, front: b
 # --- plumbing -------------------------------------------------------------------------
 def draw_triangulation(topology: core.Topology, vertices: core.Point) -> plt.Figure:
     """The triangulated physical sphere, before any choice of vertex representatives."""
-    points = solids.origin + solids.context.include_from_algebra(vertices.batch())             # [V] Point-
+    points = solids.origin + solids.context.include_from_algebra(vertices.batch() / dim.length)  # [V] Point-
     frame = solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, 1.15), n_pixels)
     triangles = topology.elements[2]                                                           # [F, 3]
     colours = np.broadcast_to(cream, triangles.shape + (3,))
@@ -62,14 +62,14 @@ def animate_sphere(topology: core.Topology, display: core.Topology,
     for representatives, duals, samples, values in frames:
         # The display samples of every face, sample after sample, and the display triangles of each face among them.
         faces = (F * display.elements[2][None] + np.arange(F)[:, None, None]).reshape(-1, 3)  # [F * F_display, 3]
-        points = solids.origin + solids.context.include_from_algebra(samples.batch().reshape(-1))   # [V_display * F] Point-
-        field = values.to_array().reshape(-1)                                   # [V_display * F]
+        points = solids.origin + solids.context.include_from_algebra(samples.batch().reshape(-1) / dim.length)   # [V_display * F] Point-
+        field = (values / dim.temperature).to_array().reshape(-1)               # [V_display * F]
         normals = meshes.smooth(points, Topology(V_display * F, faces))
         surface = meshes.samples(points, faces, field[faces, None], normals, sphere_view,
                                  face_values=np.zeros(4), colour=field_shader, gloss=solids.gloss)
         sphere = solids.draw([], sphere_view, background, inks=[], translucent=[], meshes=[(surface, 1.0)])
 
-        vertices = solids.origin + solids.context.include_from_algebra(representatives.batch())  # [V] Point-
+        vertices = solids.origin + solids.context.include_from_algebra(representatives.batch() / dim.length)  # [V] Point-
         edge_lines = simplices.tubes(vertices, topology, blue, 1.25, space_view, gloss=solids.gloss)
         # Great-circle arcs draw the projected dual on the same unit sphere: the chord between the poles of the faces
         # either side of each edge, pushed out onto it.
@@ -101,17 +101,16 @@ def draw_planar(points: Extensor, display: core.Topology, potential: Extensor, c
     readings = stack((mv.x, mv.y))[:, None] & points.normalized().batch()     # [2, ...] Scalar+
     low, high = readings.min(axis=-1), readings.max(axis=-1)                   # [2] Scalar+, [2] Scalar+
     margins = (high - low) * np.array(axis.margins())                          # [2] Scalar+
-    limits = stack((low - margins, high + margins), axis=-1).to_array()        # [2, 2]
-    axis.set(xlim=limits[0], ylim=limits[1])
+    limits = stack((low - margins, high + margins), axis=-1)                   # [2, 2] Scalar+
     axis.set_aspect("equal")
     axis.set_axis_off()
     figure.tight_layout(pad=0.2)
     # The panel reads the finite points of the affine plane as weighted as they come, divided by their weight, their
     # pairing with the plane at infinity, and the current's directions as directions.
-    camera = panel(axis, mv.x, mv.y, mv.w)
-    values = potential.to_array()
-    # The streaks' lengths measured against the strongest current.
-    fastest = float(current.dual().norm().max().to_array())
+    camera = panel(axis, mv.x, mv.y, mv.w, xlim=limits[0], ylim=limits[1])
+    values = (potential / dim.temperature).to_array()
+    # The streaks' lengths measured against the strongest screen-projected current.
+    fastest = ((camera.across & current).squared() + (camera.up & current).squared()).square_root().max()
     overlay(axis, [
         contours.picture(points, display, values, plt.get_cmap("viridis")(values)[:, :3], camera),
         flow.layer(points, display, current, camera, fastest, np.ones(3)),

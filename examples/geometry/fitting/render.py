@@ -5,7 +5,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.render import solids
 from numga.topology import Topology
 from examples.geometry.fitting.core import Point, mv
@@ -26,19 +26,20 @@ quad_topology = Topology.loops([4])
 
 
 def euclidean_coordinates(points: Point) -> np.ndarray:
-    """Euclidean coordinates (`[..., 3]`) read out each point's pairings with the coordinate planes divided by its weight."""
-    return ((stack((mv.x, mv.y, mv.z)) & points[..., None]) / (mv.w & points)[..., None]).to_array()
+    """Euclidean coordinates read out each point's pairings with the coordinate planes divided by its weight."""
+    return (((stack((mv.x, mv.y, mv.z)) & points[..., None]) / (mv.w & points)[..., None]) / dim.length).to_array()
 
 
 def scene_figure(framed: list[Point], reach: float, parts: list[tuple[solids.Quadric, np.ndarray]]) -> plt.Figure:
     """Render a figure of coloured quadric batches framed around the given point sets."""
-    view = solids.view(framed, reach, elevation, azimuth, margin, pixels)
+    scene_framed = [solids.context.include_from_algebra(pts) for pts in framed]
+    view = solids.view(scene_framed, reach, elevation, azimuth, margin, pixels)
     return image_figure(solids.draw(parts, view, background, inks=[], translucent=[], meshes=[]))
 
 
 def sample_balls(centres: Point, radius: float) -> solids.Quadric:
-    """Sphere quadrics (`[n_centres, 1]`) sit at `centres` with `radius`."""
-    return solids.ball(centres.reshape(-1), radius)[:, None]
+    """Sphere quadrics sit at `centres` with `radius`."""
+    return solids.ball(solids.context.include_from_algebra(centres).reshape(-1), radius)[:, None]
 
 
 def point_fit_figure(points: Point, truth: Point, fitted_point: Point) -> plt.Figure:
@@ -56,13 +57,15 @@ def point_fit_figure(points: Point, truth: Point, fitted_point: Point) -> plt.Fi
 
 def line_fit_figure(points: Point, truth_ends: Point, fit_ends: Point) -> plt.Figure:
     """Draw the noisy sample points in blue with the true line in grey and the fitted line in red."""
+    scene_truth = solids.context.include_from_algebra(truth_ends)
+    scene_fit = solids.context.include_from_algebra(fit_ends)
     return scene_figure(
         [points, truth_ends, fit_ends],
         line_radius,
         [
             (sample_balls(points, sample_radius), sample_colour),
-            (solids.rods(truth_ends[:1], truth_ends[1:], line_radius), true_colour),
-            (solids.rods(fit_ends[:1], fit_ends[1:], line_radius), fit_colour),
+            (solids.rods(scene_truth[:1], scene_truth[1:], line_radius), true_colour),
+            (solids.rods(scene_fit[:1], scene_fit[1:], line_radius), fit_colour),
         ],
     )
 
@@ -70,7 +73,8 @@ def line_fit_figure(points: Point, truth_ends: Point, fit_ends: Point) -> plt.Fi
 def plane_fit_figure(points: Point, truth_quad: Point, fit_quad: Point) -> plt.Figure:
     """Draw the noisy sample points in blue with the true plane in grey and the fitted plane in red as quad outlines."""
     def quad_rods(corners: Point) -> solids.Quadric:
-        tails, heads = (quad_topology.incidence[1, 0] * corners.field()).batch()        # [4] Point-, Point-
+        scene_corners = solids.context.include_from_algebra(corners)
+        tails, heads = (quad_topology.incidence[1, 0] * scene_corners.field()).batch()  # [4] Point-, Point-
         return solids.rods(tails, heads, line_radius)
 
     return scene_figure(
@@ -86,11 +90,12 @@ def plane_fit_figure(points: Point, truth_quad: Point, fit_quad: Point) -> plt.F
 
 def bundle_fit_figure(ends: Point, truth: Point, fitted_point: Point) -> plt.Figure:
     """Draw the line bundle in blue with the true point in grey and the fitted point in red."""
+    scene_ends = solids.context.include_from_algebra(ends)
     return scene_figure(
         [ends, truth, fitted_point],
         point_radius,
         [
-            (solids.rods(ends[0], ends[1], line_radius / 2), sample_colour),
+            (solids.rods(scene_ends[0], scene_ends[1], line_radius / 2), sample_colour),
             (sample_balls(truth, point_radius), true_colour),
             (sample_balls(fitted_point, point_radius), fit_colour),
         ],

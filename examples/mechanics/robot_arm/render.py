@@ -27,14 +27,18 @@ box_faces = np.array([[0, 1, 2], [4, 5, 6], [0, 1, 4], [2, 3, 6], [0, 2, 4], [1,
 
 # --- plumbing -------------------------------------------------------------------------
 def tracking_frames(states: Iterable[tuple[Point, Point, Point]]) -> Iterator[np.ndarray]:
-    """Yields RGB frames (`[rows, columns, 3]`) showing the translucent link boxes, target sphere, and tip trail."""
+    """Yields RGB frames showing the translucent link boxes, target sphere, and tip trail."""
     state_stream = iter(states)
     first_state = next(state_stream)
-    initial_view = solids.view([first_state[0].reshape(-1)], 0.0, elevation, azimuth, 0.0, n_pixels)
+    first_boxes = solids.context.include_from_algebra(first_state[0])
+    initial_view = solids.view([first_boxes.reshape(-1)], 0.0, elevation, azimuth, 0.0, n_pixels)
     view = initial_view._replace(half=initial_view.half * view_room)
     tip_history = []
     for boxes, target, tip in chain([first_state], state_stream):
-        tip_history.append(tip)
+        scene_boxes = solids.context.include_from_algebra(boxes)               # [3, 8] Point-
+        scene_target = solids.context.include_from_algebra(target)             # [] Point-
+        scene_tip = solids.context.include_from_algebra(tip)                   # [] Point-
+        tip_history.append(scene_tip)
         trail = simplices.tubes(
             stack(tip_history),
             Topology.chains([len(tip_history)]),
@@ -43,8 +47,8 @@ def tracking_frames(states: Iterable[tuple[Point, Point, Point]]) -> Iterator[np
             view,
             gloss=solids.gloss,
         )
-        ball = solids.ball(target, target_radius * view.pixel)[None, None]     # [1, 1] Plane+ <- Point-
-        links = solids.polyhedra(boxes, box_faces)                             # [3, 6] Plane+
+        ball = solids.ball(scene_target, target_radius * view.pixel)[None, None]  # [1, 1] Plane+ <- Point-
+        links = solids.polyhedra(scene_boxes, box_faces)                       # [3, 6] Plane+
         yield solids.draw(
             [(ball, target_colour)],
             view,

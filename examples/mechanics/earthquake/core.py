@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext, stack
+from numga import NumpyContext, dim, stack
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()
 # Directions are intrinsic antivectors; fault and auxiliary planes are extrinsic vectors.
 Point = ga.gatype.antivector()
@@ -22,6 +22,7 @@ Plane = ga.gatype.vector()
 Bivector = ga.gatype.bivector()
 Rotor = ga.gatype.rotor()
 Moment = ga.gatype((Plane, Point))                                            # Plane+ <- Point-
+moment_dim = dim.force * dim.length
 
 north, east, down = mv.basis().dual()                                         # [] Point-, Point-, Point-
 # Level ground faces up and the prime vertical faces north before the fault rotor turns them.
@@ -33,7 +34,7 @@ upright = down.commutator(east)                                               # 
 
 # --- math -----------------------------------------------------------------------------
 def fault_frame(strikes: np.ndarray, dips: np.ndarray, rakes: np.ndarray) -> Rotor:
-    """Three successive turns by `rakes`, `dips` and `strikes` (`[...]`) orient each fault (`[...] Rotor+`), carrying level ground onto the fault plane and north onto the slip direction."""
+    """Three successive turns by `rakes`, `dips` and `strikes` orient each fault, carrying level ground onto the fault plane and north onto the slip direction."""
     # Rake turns north toward -east, dip turns east toward down, and strike turns north toward east.
     rake = (horizontal * (rakes / 2)).exp()                                   # [...] Rotor+
     dip = (upright * (-dips / 2)).exp()                                       # [...] Rotor+
@@ -41,19 +42,19 @@ def fault_frame(strikes: np.ndarray, dips: np.ndarray, rakes: np.ndarray) -> Rot
     return strike * dip * rake                                                # [...] Rotor+
 
 
-def double_couple(faults: Plane, auxiliaries: Plane, moments: float) -> Moment:
-    """Adding the fault slip couple and its mirror across `faults` and `auxiliaries` (`[...] Plane+`) forms a torque-free seismic moment (`[...] Plane+ <- Point-`)."""
+def double_couple(faults: Plane, auxiliaries: Plane, moments: Scalar) -> Moment:
+    """Adding the fault slip couple and its mirror across `faults` and `auxiliaries` forms a torque-free seismic moment."""
     return moments * (auxiliaries * (faults & Point) + faults * (auxiliaries & Point))   # [...] Plane+ <- Point-
 
 
 def curl(moment: Moment) -> Bivector:
-    """Wedging each output plane of `moment` with its dual input plane traces out the net rotational couple (`[...] Bivector+`), which vanishes for any symmetric moment."""
+    """Wedging each output plane of `moment` with its dual input plane traces out the net rotational couple, which vanishes for any symmetric moment."""
     # Tracing wedges the output plane against the input plane without invoking the metric.
     return (Plane ^ moment(Point)).trace(1, 2)                                # [...] Bivector+
 
 
 def radiation(moment: Moment, directions: Point) -> tuple[Scalar, Point]:
-    """Evaluating `moment` along unit `directions` (`[...] Point-`) separates the radial P-wave push (`[...] Scalar+`) from the transverse S-wave motion (`[...] Point-`)."""
+    """Evaluating `moment` along unit `directions` separates the radial P-wave push from the transverse S-wave motion."""
     reading = moment(directions)                                              # [...] Plane+
     push = reading & directions                                               # [...] Scalar+
     # Dualizing the reading plane converts force traction into motion before projecting out the radial P component.
@@ -61,12 +62,12 @@ def radiation(moment: Moment, directions: Point) -> tuple[Scalar, Point]:
 
 
 def principal_axes(moment: Moment) -> tuple[Scalar, Point]:
-    """Diagonalizing `moment(Point) & Point` against the metric yields the pressure, null and tension eigenvalues (`[..., 3] Scalar+`) and unit axes (`[..., 3] Point-`)."""
+    """Diagonalizing `moment(Point) & Point` against the metric yields the pressure, null and tension eigenvalues and unit axes."""
     return (moment(Point) & Point).eigh(Point.dot(Point))                     # [..., 3] Scalar+, [..., 3] Point-
 
 
 def fault_planes(moment: Moment) -> tuple[Plane, Plane]:
-    """Bisecting the tension and pressure axes of `moment` recovers the two indistinguishable nodal plane pairs (`[..., 2] Plane+`)."""
+    """Bisecting the tension and pressure axes of `moment` recovers the two indistinguishable nodal plane pairs."""
     # Eigenvalues from `eigh` ascend from pressure through the null axis to tension.
     _, axes = principal_axes(moment)                                          # [..., 3] Point-
     pressure, tension = axes[..., 0], axes[..., 2]                            # [...] Point-, Point-
@@ -78,7 +79,7 @@ def fault_planes(moment: Moment) -> tuple[Plane, Plane]:
 
 # --- plumbing -------------------------------------------------------------------------
 def sphere_directions(polar: np.ndarray, azimuths: np.ndarray) -> Point:
-    """Tilting away from `down` toward `north` by `polar` (`[n_polar]`) and spinning around the vertical by `azimuths` (`[n_azimuths]`) samples a spherical grid of unit directions (`[n_polar, n_azimuths] Point-`)."""
+    """Tilting away from `down` toward `north` by `polar` and spinning around the vertical by `azimuths` samples a spherical grid of unit directions."""
     tilt = (north.commutator(down) * (-polar[:, None] / 2)).exp()             # [n_polar, 1] Rotor+
     spin = (horizontal * (-azimuths[None, :] / 2)).exp()                      # [1, n_azimuths] Rotor+
     return (spin * tilt) >> down                                              # [n_polar, n_azimuths] Point-

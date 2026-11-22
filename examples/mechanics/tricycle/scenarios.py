@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.algebras import PGA2D, PGA3D
 from examples import instantiate
 
@@ -24,22 +24,25 @@ n_frames = 188
 frame_duration_ms = 40
 # Identical core module instantiated once for the plane and once for space.
 scenes = {
-    name: instantiate("examples.mechanics.tricycle.core", ga)
+    name: instantiate("examples.mechanics.tricycle.core", ga, units=True)
     for name, ga in (("tricycle_plane", PGA2D), ("tricycle_space", PGA3D))
 }
 
 
 # --- math -----------------------------------------------------------------------------
 def run(core, n_steps: int):
-    """Sinusoidally modulated steering drives `core` for `n_steps` steps, returning world-frame wheel contacts (`[n_steps, 3] Point-`), rolling-heading points (`[n_steps, 3] Point-`), turning centres (`[n_steps] Meet+`), and rear-axle midpoints (`[n_steps] Point-`)."""
+    """Sinusoidally modulated steering drives `core` for `n_steps` steps, returning world-frame wheel contacts, rolling-heading points, turning centres, and rear-axle midpoints."""
     steering = bias + swing * np.sin(2 * np.pi * n_swings * np.arange(n_steps) / n_steps)  # [n_steps]
-    rear, front, steer = core.axles(wheelbase, steering)                        # [] Plane+, [n_steps] Plane+, [n_steps] Motor+
+    wheelbase_length = core.mv.scalar(wheelbase, unit=dim.length)               # [] Scalar+
+    track_length = core.mv.scalar(track, unit=dim.length)                       # [] Scalar+
+    zero = core.mv.scalar(0.0, unit=dim.length)                                 # [] Scalar+
+    rear, front, steer = core.axles(wheelbase_length, steering)                 # [] Plane+, [n_steps] Plane+, [n_steps] Motor+
     poses = core.drive(rear, front, step)                                       # [n_steps] Motor+
-    contacts, forward = core.wheels(wheelbase, track, steer)                    # [3] Point-, [n_steps, 3] Point-
+    contacts, forward = core.wheels(wheelbase_length, track_length, steer)      # [3] Point-, [n_steps, 3] Point-
     contacts = poses[:, None] >> contacts                                       # [n_steps, 3] Point-
     forward = poses[:, None] >> forward                                         # [n_steps, 3] Point-
     centres = poses >> (rear ^ front)                                           # [n_steps] Meet+
-    middle = poses >> core.ground_point([0, 0])                                 # [n_steps] Point-
+    middle = poses >> core.ground_point(zero, zero)                             # [n_steps] Point-
     return contacts, forward, centres, middle
 
 
@@ -51,11 +54,11 @@ def moments(contacts, forward, centres, middle, n_frames: int) -> Iterator[tuple
 
 # --- plumbing -------------------------------------------------------------------------
 def ground_coordinates(points) -> np.ndarray:
-    """Pairing `points` with the planes `x = 0` and `y = 0` over their weights gives their Euclidean ground coordinates (`[..., 2]`), infinite where a point lies at infinity."""
+    """Pairing `points` with the planes `x = 0` and `y = 0` over their weights gives their Euclidean ground coordinates, infinite where a point lies at infinity."""
     mv = points.context.multivector
     with np.errstate(divide="ignore", invalid="ignore"):
         coordinates = (stack((mv.x, mv.y)) & points[..., None]) / (mv.w & points)[..., None]  # [..., 2] Scalar+
-    return coordinates.to_array()
+    return (coordinates / dim.length).to_array()
 
 
 def main() -> None:
@@ -72,11 +75,12 @@ def main() -> None:
     # chord curvature, the front wheel rolls the same distance every step, straight-ahead axles meet at infinity,
     # and the planar and spatial drives trace identical ground tracks.
     for core, (contacts, forward, _, _) in zip(scenes.values(), drives.values()):
+        wheelbase_length = core.mv.scalar(wheelbase, unit=dim.length)           # [] Scalar+
         rolling = (contacts[:-1].normalized() & forward[:-1].normalized() & contacts[1:].normalized()).norm()  # [n_steps - 1, 3] Scalar+
-        assert bool((rolling < 0.1 * wheelbase * (step * wheelbase) ** 2).all())
+        assert bool((rolling < 0.1 * (step * wheelbase_length) ** 2).all())
         front_chords = (contacts[1:, 2].normalized() & contacts[:-1, 2].normalized()).norm()  # [n_steps - 1] Scalar+
-        assert bool(((front_chords - step * wheelbase).abs() < 1e-3 * step * wheelbase).all())
-        rear, front, _ = core.axles(wheelbase, np.zeros(1))                     # [] Plane+, [1] Plane+, [1] Motor+
+        assert bool(((front_chords - step * wheelbase_length).abs() < 1e-3 * step * wheelbase_length).all())
+        rear, front, _ = core.axles(wheelbase_length, np.zeros(1))              # [] Plane+, [1] Plane+, [1] Motor+
         assert bool(((core.mv.w ^ (rear ^ front)).scalar_norm_squared() < 1e-24).all())
     plane_track, space_track = (ground_coordinates(trajectory[3]) for trajectory in drives.values())
     assert bool((np.abs(plane_track - space_track) < 1e-9).all())

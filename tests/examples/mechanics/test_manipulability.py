@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import matplotlib.pyplot as plt
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.manipulability import core, render, scenarios
 
 
@@ -14,15 +14,16 @@ def test_ellipsoid_reciprocity_and_unit_torque_loading() -> None:
     velocity = core.velocity_ellipsoid(tip, axes)                               # [] Point- <- Plane+
     force = core.force_ellipsoid(tip, axes)                                     # [] Plane+ <- Point-
     sphere = core.unit_sphere(tip)                                              # [] Plane+ <- Point-
-    basis_points = stack([core.mv.w, core.mv.x, core.mv.y, core.mv.z]).dual()   # [4] Point-
+    R = core.unit_length
+    basis_points = stack([core.mv.w.dual(), core.mv.x.dual() * R, core.mv.y.dual() * R, core.mv.z.dual() * R])  # [4] Point-
     polar_residual = (force - sphere(velocity(sphere(core.Point))))(basis_points[None, :]) & basis_points[:, None]  # [4, 4] Scalar+
-    assert (polar_residual.abs() < 1e-8).all()
+    assert (polar_residual.abs() < core.mv.scalar(1e-8, unit=dim.length**4)).all()
 
     force_direction = core.mv.direction([[0.0, 0.6, 0.8]])                      # [1] Point-
     torques = axes[:, None] & (tip & force_direction)                           # [4, 1] Scalar+
     torque_norm_sq = torques.squared().sum(axis=0)                              # [1] Scalar+
-    loaded_point = tip + force_direction                                        # [1] Point-
-    assert (((force(loaded_point) & loaded_point) - (torque_norm_sq - 1)).abs() < 1e-8).all()
+    loaded_point = tip + force_direction * R                                    # [1] Point-
+    assert (((force(loaded_point) & loaded_point) - (torque_norm_sq * R**2 - R**4)).abs() < core.mv.scalar(1e-8, unit=dim.length**4)).all()
 
 
 def test_figure_and_loop_frames_render() -> None:

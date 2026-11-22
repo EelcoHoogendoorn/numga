@@ -8,7 +8,7 @@ from itertools import chain
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate
+from numga import concatenate, dim
 from examples.geometry.rubiks_cube import core
 from numga.render import meshes, solids
 
@@ -46,7 +46,7 @@ def cube_picture(corners: core.Point, colours: np.ndarray, cut: core.Point, view
     squares = concatenate([corners, cut.reshape(-1, 4)])                                               # [72, 4] Point-
     n_squares = len(squares)
     fills = np.concatenate([colours_by_face[colours], np.broadcast_to(cut_colour, (18, 3))])           # [72, 3]
-    places = solids.origin + solids.context.include_from_algebra(squares.reshape(-1))                  # [288] Point-
+    places = solids.origin + solids.context.include_from_algebra(squares.reshape(-1) / dim.length)  # [...] Point-
     # The places of each square's corners, and its two triangles through them.
     square_corners = np.arange(len(places)).reshape(squares.shape)                                     # [72, 4]
     faces = square_corners[:, square_triangles].reshape(-1, 3)                                         # [144, 3]
@@ -63,7 +63,7 @@ def cube_animation(colours: np.ndarray, states: Iterable[tuple[core.Point, core.
     states = iter(states)
     first_state = next(states)
     corners, _ = first_state
-    initial_view = solids.view([solids.origin + solids.context.include_from_algebra(corners)], 0.0, elevation, azimuth, margin,
+    initial_view = solids.view([solids.origin + solids.context.include_from_algebra(corners / dim.length)], 0.0, elevation, azimuth, margin,
                                n_pixels)
     view = initial_view._replace(half=initial_view.half * room)
     for corners, cut in chain([first_state], states):

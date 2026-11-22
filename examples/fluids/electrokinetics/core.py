@@ -13,7 +13,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 from examples.fluids.electrokinetics.numerical import coupled_solution
@@ -23,7 +23,7 @@ plane = Algebra("x+y+")
 spacetime = Algebra("x+y+t-w0")
 quantities = Algebra("v0")
 ga = spacetime * quantities
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Antiscalar = ga.gatype.antiscalar()                                           # Antiscalar-
 Point = ga.gatype.antivector()                                                # Antivector-
@@ -45,6 +45,21 @@ viscous_moment = patch * (Rotation & patch)                                   # 
 circulation_plane = (stack((mv.x, mv.y)) * (stack((mv.x, mv.y)) & Point)).sum(axis=0)  # [] Plane+ <- Point-
 fick_flux = (stack((axis, across)) * (Plane & stack((axis, across)))).sum(axis=0)      # [] Point- <- Plane+
 
+# Derived physical dimensions and unit reference constants in Debye-thermal units.
+energy_dim = dim.charge * dim.voltage
+pressure_dim = energy_dim / dim.length**2
+speed_dim = dim.length / dim.time
+heat_dim = energy_dim / (dim.length**2 * dim.time)
+viscosity_dim = pressure_dim * dim.time
+mobility_dim = dim.length**2 / (dim.voltage * dim.time)
+diffusivity_dim = dim.length**2 / dim.time
+number_density_dim = 1 / dim.length**2
+charge_density_dim = dim.charge / dim.length**2
+thermal_voltage = mv.scalar(1.0, unit=dim.voltage)                            # [] Scalar+
+elementary_charge = mv.scalar(1.0, unit=dim.charge)                           # [] Scalar+
+permittivity = mv.scalar(1.0, unit=dim.charge / dim.voltage)                  # [] Scalar+
+thermal_energy = elementary_charge * thermal_voltage                          # [] Scalar+
+
 
 # --- plumbing -------------------------------------------------------------------------
 def strip(
@@ -53,7 +68,7 @@ def strip(
     periods: np.ndarray,
     half_widths: np.ndarray,
 ) -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Sweeping a transverse chain of `n_across` vertices around a periodic loop of `n_along` stations forms a closed triangulated strip with vertex coordinates (`[..., V, 2]`), periodic seam shifts (`[..., E]`), and lower and upper wall vertex indices (`[n_along]`)."""
+    """Sweeping a transverse chain of `n_across` vertices around a periodic loop of `n_along` stations forms a closed triangulated strip with vertex coordinates, periodic seam shifts, and lower and upper wall vertex indices."""
     topology = Topology.chains([n_across]).product(Topology.loops([n_along]))
     stations = np.multiply.outer(periods, np.arange(n_along) / n_along)       # [..., n_along]
     heights = np.multiply.outer(half_widths, np.linspace(-1, 1, n_across))    # [..., n_along, n_across]
@@ -77,7 +92,7 @@ def wall_charge(
     half_widths: np.ndarray,
     surface_charges: np.ndarray,
 ) -> np.ndarray:
-    """Integrating `surface_charges` (`[..., n_along]`) over half of each adjacent wall segment assigns wall charge (`[..., V]`) to the boundary vertices and zero to interior vertices."""
+    """Integrating `surface_charges` over half of each adjacent wall segment assigns wall charge to the boundary vertices and zero to interior vertices."""
     n_along = half_widths.shape[-1]
     # Segment length along the curved wall from each station to the next around the periodic loop.
     segment_lengths = np.hypot(periods[..., None] / n_along, np.roll(half_widths, -1, axis=-1) - half_widths)  # [..., n_along]
@@ -88,15 +103,15 @@ def wall_charge(
 
 
 def strip_placement(topology: Topology, coordinates: np.ndarray, edge_shifts: np.ndarray) -> tuple[Point, Point]:
-    """Channel `coordinates` (`[..., V, 2]`) and periodic `edge_shifts` (`[..., E]`) place vertices (`[...] Point-[V]`) at `origin` and form spatial edge displacements (`[...] Point-[E]`)."""
-    vertices = (origin + axis * coordinates[..., 0] + across * coordinates[..., 1]).field()  # [...] Point-[V]
-    edges = topology.d[0] * vertices + (axis * edge_shifts).field()                          # [...] Point-[E]
+    """Channel `coordinates` and periodic `edge_shifts` place vertices at `origin` and form spatial edge displacements."""
+    vertices = (origin + axis * coordinates[..., 0] * dim.length + across * coordinates[..., 1] * dim.length).field()  # [...] Point-[V]
+    edges = topology.d[0] * vertices + (axis * edge_shifts * dim.length).field()  # [...] Point-[E]
     return vertices, edges
 
 
 # --- math -----------------------------------------------------------------------------
 def triangle_geometry(topology: Topology, edges: Point) -> tuple[Scalar, Point, Upright]:
-    """Oriented `edges` (`[...] Point-[E]`) determine each triangle's area (`[...] Scalar+[F]`), facing sides (`[..., 3] Point-[F]`), and spatial simplex gradients (`[..., 3] Upright+[F]`)."""
+    """Oriented `edges` determine each triangle's area, facing sides, and spatial simplex gradients."""
     sides = topology.boundary[2, 1] * edges[..., None]                        # [..., 3] Point-[F]
     # Joining two triangle sides past origin, time and volume gives twice the signed spatial area.
     double_areas = sides[..., 0] & sides[..., 1] & unread                     # [...] Antiscalar-[F]
@@ -105,7 +120,7 @@ def triangle_geometry(topology: Topology, edges: Point) -> tuple[Scalar, Point, 
 
 
 def vertex_form(topology: Topology, corner_form: Scalar) -> SparseExtensor:
-    """Pullback by triangle-corner incidence assembles a local `[..., 3, 3]` form (`Scalar+[F]`) into a vertex operator (`[...] Scalar+[V <- V]`)."""
+    """Pullback by triangle-corner incidence assembles a local per-triangle corner form into a vertex operator."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     return (corners[:, None].adjugate() * spdiag(corner_form) * corners[None, :]).sum(axis=-1).sum(axis=-1)
 
@@ -114,12 +129,14 @@ def channel_operators(
     topology: Topology,
     edges: Point,
 ) -> tuple[Scalar, Point, Upright, SparseExtensor, SparseExtensor, Scalar]:
-    """Triangle geometry on `edges` (`[...] Point-[E]`) determines areas (`[...] Scalar+[F]`), sides (`[..., 3] Point-[F]`), simplex gradients (`[..., 3] Upright+[F]`), dielectric outflow and stream circulation operators (`[...] Scalar+[V <- V]`), and lumped dual-cell areas (`[...] Scalar+[V]`)."""
+    """Triangle geometry on `edges` determines areas, sides, simplex gradients, dielectric outflow and stream circulation operators, and lumped dual-cell areas."""
     areas, sides, gradients = triangle_geometry(topology, edges)
     # Unit corner potentials drive electric fields -(gradients ^ t) whose vacuum excitations pair into cell outflow.
     corner_drives = -(gradients ^ mv.t)                                       # [..., 3] Drive+[F]
     excitations = corner_drives.commutator(time) & time                       # [..., 3] Flux-[F]
-    outflow = vertex_form(topology, (corner_drives[..., :, None] & excitations[..., None, :]) * areas[..., None, None])
+    outflow = vertex_form(
+        topology, (corner_drives[..., :, None] & excitations[..., None, :]) * (permittivity * areas)[..., None, None],
+    )
     # Unit corner stream values drive flow along facing sides whose Euclidean circulation pairs around dual cells.
     corner_velocities = sides / (2 * areas[..., None])                        # [..., 3] Point-[F]
     circulation = vertex_form(
@@ -136,19 +153,19 @@ def double_layer(
     dual_areas: Scalar,
     wall_charges: Scalar,
     valences: np.ndarray,
-    bulk: np.ndarray,
+    bulk: Scalar,
     n_steps: int,
 ) -> Scalar:
-    """Damped Newton iteration solves the Poisson-Boltzmann balance between dielectric `outflow` and ionic plus `wall_charges` for the equilibrium potential (`[...] Scalar+[V]`)."""
-    potential = 0 * wall_charges                                              # [...] Scalar+[V]
+    """Damped Newton iteration solves the Poisson-Boltzmann balance between dielectric `outflow` and ionic plus `wall_charges` for the equilibrium potential."""
+    potential = (0 * wall_charges) / permittivity                             # [...] Scalar+[V]
     for _ in range(n_steps):
-        concentrations = bulk * (-valences * potential[..., None]).exp()      # [...] Scalar+[V]
-        residual = outflow * potential - dual_areas * (valences * concentrations).sum(axis=-1) - wall_charges
+        concentrations = bulk * (-valences * potential[..., None] / thermal_voltage).exp()  # [...] Scalar+[V]
+        residual = outflow * potential - dual_areas * elementary_charge * (valences * concentrations).sum(axis=-1) - wall_charges
         # Differential charge capacitance per unit volume from Boltzmann ion screening.
-        susceptibility = (valences ** 2 * concentrations).sum(axis=-1)        # [...] Scalar+[V]
+        susceptibility = (elementary_charge / thermal_voltage) * (valences ** 2 * concentrations).sum(axis=-1)  # [...] Scalar+[V]
         step = ((outflow + dual_areas * susceptibility) * Scalar).solve(residual)  # [...] Scalar+[V]
         # Hyperbolic tangent damping caps each update below one thermal volt so exponentials stay bounded.
-        potential = potential - step.tanh()
+        potential = potential - thermal_voltage * (step / thermal_voltage).tanh()
     return potential
 
 
@@ -161,20 +178,20 @@ def transport(
     dual_areas: Scalar,
     potential: Scalar,
     valences: np.ndarray,
-    bulk: np.ndarray,
-    viscosity: float,
-    mobilities: np.ndarray,
-    periods: np.ndarray,
+    bulk: Scalar,
+    viscosity: Scalar,
+    mobilities: Scalar,
+    periods: Scalar,
     lower_wall: np.ndarray,
     upper_wall: np.ndarray,
     drives: Drive,
 ) -> tuple[Scalar, Scalar, Flux, Point, Drive, Scalar]:
-    """Under applied `drives` (`[...] Drive+`), coupled Stokes vorticity balance and charge conservation determine the stream function and induced potential (`[...] Scalar+[V]`), period-averaged channel flux (`[...] Flux-`), triangle velocity (`[...] Point-[F]`), total drive (`[...] Drive+[F]`), and ionic conductivity (`[...] Scalar+[F]`)."""
+    """Under applied `drives`, coupled Stokes vorticity balance and charge conservation determine the stream function and induced potential, period-averaged channel flux, triangle velocity, total drive, and ionic conductivity."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     # Triangle ion concentrations interpolate from corner Boltzmann values to form charged fluid parcels.
-    concentrations = corners.mean(axis=0) * (bulk * (-valences * potential[..., None]).exp())  # [...] Scalar+[F]
-    parcels = volume + (time * valences * concentrations).sum(axis=-1)        # [...] Point-[F]
-    conductivity = (mobilities * valences ** 2 * concentrations).sum(axis=-1) # [...] Scalar+[F]
+    concentrations = corners.mean(axis=0) * (bulk * (-valences * potential[..., None] / thermal_voltage).exp())  # [...] Scalar+[F]
+    parcels = volume + (time * elementary_charge * valences * concentrations).sum(axis=-1)  # [...] Point-[F]
+    conductivity = (mobilities * elementary_charge * valences ** 2 * concentrations).sum(axis=-1)  # [...] Scalar+[F]
     flows = sides / 2                                                         # [..., 3] Point-[F]
     corner_drives = -(gradients ^ mv.t)                                       # [..., 3] Drive+[F]
     corner_currents = corner_drives.commutator(time) & time                   # [..., 3] Flux-[F]
@@ -201,12 +218,12 @@ def entropy_production(
     areas: Scalar,
     circulation: SparseExtensor,
     dual_areas: Scalar,
-    viscosity: float,
+    viscosity: Scalar,
     stream: Scalar,
     field: Drive,
     conductivity: Scalar,
 ) -> tuple[Scalar, Scalar]:
-    """Viscous vorticity dissipation and ionic Joule heating give the vertex entropy-production rates times temperature (`[...] Scalar+[V]`) under `stream` and `field`."""
+    """Viscous vorticity dissipation and ionic Joule heating give the vertex entropy-production rates times temperature under `stream` and `field`."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     rotation = mv.xy * ((circulation * stream) / dual_areas)                  # [...] Rotation+[V]
     viscous_heat = rotation & (viscosity * viscous_moment(rotation))          # [...] Scalar+[V]
@@ -222,13 +239,13 @@ def equilibrium_forces(
     dual_areas: Scalar,
     potential: Scalar,
     valences: np.ndarray,
-    bulk: np.ndarray,
+    bulk: Scalar,
 ) -> tuple[Point, Point]:
-    """Double-layer osmotic pressure and electrostatic potential gradients exert opposing body forces (`[...] Point-[V]`) on charged fluid parcels across the channel."""
+    """Double-layer osmotic pressure and electrostatic potential gradients exert opposing body forces on charged fluid parcels across the channel."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
-    concentrations = bulk * (-valences * potential[..., None]).exp()          # [...] Scalar+[V]
-    osmotic_pressure = (concentrations - bulk).sum(axis=-1)                   # [...] Scalar+[V]
-    parcels = volume + (time * valences * (corners.mean(axis=0) * concentrations)).sum(axis=-1) # [...] Point-[F]
+    concentrations = bulk * (-valences * potential[..., None] / thermal_voltage).exp()  # [...] Scalar+[V]
+    osmotic_pressure = thermal_energy * (concentrations - bulk).sum(axis=-1)  # [...] Scalar+[V]
+    parcels = volume + (time * elementary_charge * valences * (corners.mean(axis=0) * concentrations)).sum(axis=-1)  # [...] Point-[F]
     forces = []
     for scalar_potential, direction in ((osmotic_pressure, mv.v), (potential, mv.t)):
         drive = -(((corners * scalar_potential[..., None]) * gradients).sum(axis=-1) ^ direction)  # [...] Drive+[F]
@@ -243,14 +260,14 @@ def dye_transport(
     velocities: Point,
     field: Drive,
     charges: np.ndarray,
-    mobility: float,
-    diffusivity: float,
+    mobility: Scalar,
+    diffusivity: Scalar,
     dye: Scalar,
-    dt: float,
+    dt: Scalar,
     n_frames: int,
     stride: int,
 ) -> Iterator[Scalar]:
-    """Yields the initial `dye` concentration (`[...] Scalar+[V]`) followed by `n_frames` Crank-Nicolson states every `stride` steps of `dt` under fluid `velocities`, electrophoretic drift in `field`, and Fickian diffusion."""
+    """Yields the initial `dye` concentration followed by `n_frames` Crank-Nicolson states every `stride` steps of `dt` under fluid `velocities`, electrophoretic drift in `field`, and Fickian diffusion."""
     # Charged dye molecules carry charge without volume, so only the electric part of the drive adds electrophoretic drift.
     drifts = velocities + mobility * field.commutator(charges * time)         # [...] Point-[F]
     corner_inflows = areas[..., None] * (gradients & drifts[..., None])       # [..., 3] Scalar+[F]

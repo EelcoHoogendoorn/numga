@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.area_transport import core, render, scenarios
 
 
@@ -12,7 +12,7 @@ def test_transported_faces_and_volume_agree_with_deformed_edges():
     turn = (core.mv.xy * 0.31 + core.mv.yz * 0.17).exp()                        # [] Rotor+
     crush = turn >> core.deformation(thickness, shear)                          # [4] Point- <- Point-
     areas, _, volume_factor = core.transport(crush)                             # [4] Patch- <- Patch-, Flux+ <- Flux+, Scalar+
-    corners, _, rest_patches = core.cube(1.0)                                   # [8] Point-, [6] Point-, [6] Patch-
+    corners, _, rest_patches = core.cube(core.mv.scalar(1.0, unit=dim.length))  # [8] Point-, [6] Point-, [6] Patch-
     vertices = crush[:, None](corners)                                          # [4, 8] Point-
     image_patches = areas[:, None](rest_patches)                                # [4, 6] Patch-
 
@@ -22,7 +22,7 @@ def test_transported_faces_and_volume_agree_with_deformed_edges():
     rest_edges = corners[[4, 2, 1]] - corners[0]                                # [3] Point-
     volume_ratio = (x_edge & y_edge & z_edge) / (rest_edges[0] & rest_edges[1] & rest_edges[2])  # [4] Scalar+
 
-    assert ((edge_patches - image_patches[:, :3]).norm() < 1e-12).all()
+    assert ((edge_patches - image_patches[:, :3]).norm() / dim.length**2 < 1e-12).all()
     assert ((volume_ratio - volume_factor).abs() < 1e-12).all()
     assert ((volume_factor - thickness).abs() < 1e-12).all()
 
@@ -40,12 +40,12 @@ def test_adjugate_identifies_collapsed_direction():
 
 
 def test_projective_plane_transport_preserves_incidence():
-    placement = core.projective_placement(0.35, 0.45, 0.5)                      # [] ProjectivePoint- <- ProjectivePoint-
-    corner_points, face_planes = core.projective_cube(1.0)                      # [8] ProjectivePoint-, [6] ProjectivePlane+
+    placement = core.projective_placement(0.35, 0.45, core.pga.scalar(0.5, unit=dim.length))  # [] ProjectivePoint- <- ProjectivePoint-
+    corner_points, face_planes = core.projective_cube(core.pga.scalar(1.0, unit=dim.length))  # [8] ProjectivePoint-, [6] ProjectivePlane+
     image_planes = placement.adjugate().solve(face_planes)                      # [6] ProjectivePlane+
     rest_incidence = face_planes[:, None] & corner_points[None, :]              # [6, 8] Scalar+
     image_incidence = image_planes[:, None] & placement(corner_points)[None, :] # [6, 8] Scalar+
-    assert ((image_incidence - rest_incidence).abs() < 1e-12).all()
+    assert ((image_incidence - rest_incidence).abs() / dim.length < 1e-12).all()
 
 
 def test_render_frames_cover_full_and_collapsed_cube():

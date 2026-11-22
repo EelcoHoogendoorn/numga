@@ -6,7 +6,7 @@ from types import ModuleType
 
 import numpy as np
 
-from numga import Algebra, Extensor, stack
+from numga import Algebra, Extensor, dim, stack
 from numga.algebras import PGA3D
 from examples import instantiate
 
@@ -20,31 +20,38 @@ turn_vector = np.array([0.8, -0.6, 1.4])
 noise_sigma = 0.02
 # Instantiated registration cores for three-dimensional Euclidean space and for the three-sphere.
 scenes = {
-    name: instantiate("examples.geometry.registration.core", ga)
+    name: instantiate("examples.geometry.registration.core", ga, units=True)
     for name, ga in (("euclidean", PGA3D), ("spherical", Algebra("w+x+y+z+")))
 }
 
 
+def length_unit(core: ModuleType) -> Extensor:
+    """Unit length scalar in flat space, or dimensionless unit on the unit three-sphere."""
+    return core.mv.scalar(1.0, unit=dim.length) if core.ga == PGA3D else core.mv.scalar(1.0)
+
+
 # --- math -----------------------------------------------------------------------------
 def ground_truth_motor(core: ModuleType) -> Extensor:
-    """A translation motor composed with a rotation motor forms the ground-truth rigid motion (`[] Motor+`)."""
+    """A translation motor composed with a rotation motor forms the ground-truth rigid motion."""
     mv = core.mv
-    shift_generator = (stack((mv.xw, mv.yw, mv.zw)) * shift_vector).sum(axis=0) / 2  # [] Bivector+
+    shift = shift_vector * length_unit(core)
+    shift_generator = (stack((mv.xw, mv.yw, mv.zw)) * shift).sum(axis=0) / 2         # [] Bivector+
     turn_generator = (stack((mv.xy, mv.yz, mv.zx)) * turn_vector).sum(axis=0) / 2    # [] Bivector+
     return shift_generator.exp() * turn_generator.exp()                              # [] Motor+
 
 
 def correspondences(core: ModuleType) -> tuple[Extensor, Extensor]:
-    """Moving the anisotropic source cloud by `ground_truth_motor` and perturbing each point produces noisy correspondences (`[n_points] Point-`)."""
+    """Moving the anisotropic source cloud by `ground_truth_motor` and perturbing each point produces noisy correspondences."""
     rng = np.random.default_rng(seed)
-    source = core.point_cloud(n_points, cloud_spread, rng)                     # [n_points] Point-
+    scale = length_unit(core)
+    source = core.point_cloud(n_points, cloud_spread * scale, rng)             # [n_points] Point-
     moved_source = ground_truth_motor(core) >> source                          # [n_points] Point-
-    target = core.noisy_cloud(moved_source, noise_sigma, rng)                  # [n_points] Point-
+    target = core.noisy_cloud(moved_source, noise_sigma * scale, noise_sigma, rng)  # [n_points] Point-
     return source, target
 
 
 def registration(core: ModuleType) -> tuple[Extensor, Extensor, Extensor]:
-    """Fitting the noisy correspondences aligns the source cloud onto the target (`[n_points] Point-`)."""
+    """Fitting the noisy correspondences aligns the source cloud onto the target."""
     source, target = correspondences(core)                                     # [n_points] Point-, [n_points] Point-
     alignment = core.fitted_motor(source, target)                              # [] Motor+
     aligned = alignment >> source                                              # [n_points] Point-
@@ -68,7 +75,7 @@ def main() -> None:
         ("spherical", (spherical_source, spherical_target, spherical_aligned)),
     ):
         rms = (scene_aligned.normalized() - scene_target.normalized()).dual().norm_squared().mean(axis=0).square_root()
-        assert rms < 0.15, name
+        assert rms < 0.15 * length_unit(scenes[name]), name
 
 
 if __name__ == "__main__":

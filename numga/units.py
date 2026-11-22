@@ -1084,12 +1084,63 @@ def solve_unit(operator: GAType, rhs: GAType, *_extra: GAType) -> UnitGrid:
     return UnitGrid.from_entries(sol_shape, sol_entries)
 
 
+def _grouped_lstsq_unit(operator: GAType, rhs: GAType) -> UnitGrid | Unit:
+    """Solve component-decoupled units for higher-arity tensor `lstsq` whose inputs partition into
+    `retained` axes matching `rhs` and `selected` unknown axes."""
+    from numga.binding import AxisTransform
+    from numga.gatype.errors import GATypeError
+
+    _require_uniform(operator, "lstsq")
+    axes = operator.subspaces
+    matches = [
+        (0,) + inputs
+        for inputs in combinations(range(1, operator.arity + 1), rhs.arity)
+        if all(
+            AxisTransform.plan(source, axes[i]).is_implicit_bind_compatible
+            for source, i in zip(rhs.subspaces, (0,) + inputs)
+        )
+    ]
+    if len(matches) != 1:
+        return _require_uniform(rhs, "lstsq") / _require_uniform(operator, "lstsq")
+    retained = matches[0]
+    selected = tuple(i for i in range(1, operator.arity + 1) if i not in retained)
+    op_grid = _require_grid(operator, "lstsq")
+    rhs_grid = _require_grid(rhs, "lstsq")
+    aligned_rhs = remap_grid_subspaces(rhs_grid, rhs.subspaces, tuple(axes[i] for i in retained))
+    ret_shape = tuple(op_grid.shape[i] for i in retained)
+    sel_shape = tuple(op_grid.shape[i] for i in selected)
+    op_strides, ret_strides, sel_strides = _strides(op_grid.shape), _strides(ret_shape), _strides(sel_shape)
+    entries: dict[tuple[int, int], Unit] = {}
+    for flat, u in op_grid.items:
+        coords = _unravel(flat, op_strides)
+        r = _ravel(tuple(coords[i] for i in retained), ret_strides)
+        c = _ravel(tuple(coords[i] for i in selected), sel_strides)
+        entries[(r, c)] = u
+    rhs_dict = dict(aligned_rhs.items)
+    sol_entries: dict[int, Unit] = {}
+    for row_u, col_u in rank1_factor((prod(ret_shape), prod(sel_shape)), entries, "lstsq"):
+        scales = {rhs_dict[i] / ru for i, ru in row_u.items() if i in rhs_dict}
+        if not scales:
+            continue
+        if len(scales) > 1:
+            raise GATypeError(
+                f"right-hand side {rhs.signature} is dimensionally inconsistent with {operator.signature}"
+            )
+        scale = next(iter(scales))
+        for j, cu in col_u.items():
+            sol_entries[j] = scale * cu
+    return UnitGrid.from_entries(sel_shape, sol_entries)
+
+
 def lstsq_unit(operator: GAType, rhs: GAType) -> UnitGrid | Unit:
-    """Unweighted least squares allows heterogeneous right-hand sides on uniform maps or forms whose
-    connected blade components decouple, falling back to uniform ratio for nullary or tensor systems."""
+    """Unweighted least squares allows heterogeneous right-hand sides on uniform maps, forms, or
+    tensor operators whose connected blade components decouple, falling back to uniform ratio for
+    nullary systems."""
     if operator.arity == 1 or operator.form.is_system(rhs):
         _require_uniform(operator, "lstsq")
         return solve_unit(operator, rhs)
+    if operator.arity > 1 and rhs.arity < operator.arity:
+        return _grouped_lstsq_unit(operator, rhs)
     return _require_uniform(rhs, "lstsq") / _require_uniform(operator, "lstsq")
 
 

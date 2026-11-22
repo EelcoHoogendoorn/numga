@@ -16,20 +16,32 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from numga import Extensor, stack
+from numga import Extensor
 
 # Fixed Newton iteration count for each implicit rate solve.
 N_NEWTON_STEPS = 10
 
 
 # --- plumbing -------------------------------------------------------------------------
-def RK4(f: Callable, y: Any, h: float) -> Any:
+def _combine(state: Any, rate: Any, scale: Any) -> Any:
+    """Adds `rate * scale` to a single extensor or a tuple of extensors."""
+    if isinstance(state, tuple):
+        return tuple(value + derivative * scale for value, derivative in zip(state, rate))
+    return state + rate * scale
+
+
+def RK4(f: Callable, y: Any, h: Any) -> Any:
     """Classical fourth-order Runge-Kutta advances `y` across step `h` under vector field `f`."""
     stage_1 = f(y)
-    stage_2 = f(y + 0.5 * h * stage_1)
-    stage_3 = f(y + 0.5 * h * stage_2)
-    stage_4 = f(y + h * stage_3)
-    return y + (h / 3) * (stage_2 + stage_3 + (stage_1 + stage_4) * 0.5)
+    stage_2 = f(_combine(y, stage_1, h * 0.5))
+    stage_3 = f(_combine(y, stage_2, h * 0.5))
+    stage_4 = f(_combine(y, stage_3, h))
+    if isinstance(y, tuple):
+        return tuple(
+            value + (s2 + s3 + (s1 + s4) * 0.5) * (h / 3)
+            for value, s1, s2, s3, s4 in zip(y, stage_1, stage_2, stage_3, stage_4)
+        )
+    return y + (stage_2 + stage_3 + (stage_1 + stage_4) * 0.5) * (h / 3)
 
 
 def newton(func: Callable, init: Extensor) -> Extensor:
@@ -53,10 +65,11 @@ def newton(func: Callable, init: Extensor) -> Extensor:
 
 
 # --- math -----------------------------------------------------------------------------
-def inertia_from_points(points: Extensor) -> tuple[Extensor, Extensor]:
-    """Unit-mass points (`[..., n_points] Point-`) sum to a body's inertia map (`Antibivector- <- Bivector+`) and its inverse."""
+def inertia_from_points(points: Extensor, masses: Extensor | None = None) -> tuple[Extensor, Extensor]:
+    """Point masses sum to a body's inertia map (`Antibivector- <- Bivector+`) and its inverse."""
     Rate = points.algebra.gatype.bivector()
-    inertia = points.regressive(points.commutator(Rate)).sum(axis=-1)                # [...] Antibivector- <- Bivector+
+    weighted = points if masses is None else points * masses
+    inertia = weighted.regressive(points.commutator(Rate)).sum(axis=-1)              # [...] Antibivector- <- Bivector+
     return inertia, inertia.inverse()
 
 
@@ -66,15 +79,16 @@ def kinetic_energy(rate: Extensor, inertia: Extensor) -> Extensor:
     return (rate & momentum) * 0.5                                                   # [...] Scalar+
 
 
-def free(motor: Extensor, rate: Extensor) -> Extensor:
-    """Zero external forque (`Antibivector-`) models torque-free and force-free motion."""
-    return rate.dual() * 0                                                           # [...] Antibivector-
+def free(motor: Extensor, rate: Extensor) -> None:
+    """No external forque models torque-free and force-free motion."""
+    return None
 
 
 def _net_forque(forque: Callable, inertia: Extensor, motor: Extensor, rate: Extensor) -> Extensor:
     """Subtracting the Euler gyroscopic commutator from the external forque gives the net body-frame forque (`Antibivector-`)."""
     gyroscopic_forque = inertia(rate).commutator(rate)                               # [...] Antibivector-
-    return forque(motor, rate) - gyroscopic_forque                                   # [...] Antibivector-
+    external = forque(motor, rate)
+    return -gyroscopic_forque if external is None else external - gyroscopic_forque  # [...] Antibivector-
 
 
 def explicit_verlet(
@@ -119,14 +133,13 @@ def explicit_rkmk4(
         dexp_inverse = Rate + adjoint_map * 0.5 + adjoint_map(adjoint_map) * (1 / 12)  # [...] Bivector+ <- Bivector+
         return dexp_inverse(candidate_rate * -0.5)                                   # [...] Bivector+
 
-    # Stacking `(step_bivector, rate)` lets classical RK4 advance both bivectors together.
-    def state_rate(stacked_pair: Extensor) -> Extensor:
-        step_bivector, candidate_rate = stacked_pair[0], stacked_pair[1]             # [...] Bivector+, Bivector+
+    # Advancing `(step_bivector, rate)` as a pair keeps the generator and rate units separate.
+    def state_rate(pair: tuple[Extensor, Extensor]) -> tuple[Extensor, Extensor]:
+        step_bivector, candidate_rate = pair                                         # [...] Bivector+, Bivector+
         stage_motor = motor * step_bivector.exp()                                    # [...] Rotor+
-        return stack([generator_rate(step_bivector, candidate_rate), rate_acceleration(stage_motor, candidate_rate)])  # [2, ...] Bivector+
+        return generator_rate(step_bivector, candidate_rate), rate_acceleration(stage_motor, candidate_rate)
 
-    next_pair = RK4(state_rate, stack([rate * 0, rate]), dt)                         # [2, ...] Bivector+
-    step_bivector, next_rate = next_pair[0], next_pair[1]                            # [...] Bivector+, Bivector+
+    step_bivector, next_rate = RK4(state_rate, (rate * (dt * 0), rate), dt)          # [...] Bivector+, Bivector+
     next_motor = motor * step_bivector.exp()                                         # [...] Rotor+
     return next_motor, next_rate
 

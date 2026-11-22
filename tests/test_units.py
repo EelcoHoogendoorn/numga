@@ -1596,3 +1596,44 @@ def test_lstsq_decoupled_heterogeneous_rhs_and_refusals():
     hetero_map = vmv.x * (vmv.x | V) * dim.length + vmv.y * (vmv.y | V) * dim.mass
     with pytest.raises(GATypeError, match="uniform"):
         hetero_map.lstsq(vmv.x * dim.length)
+
+
+def test_lstsq_tensor_decoupled_heterogeneous_rhs_and_field_form_metric():
+    """Grouped tensor `lstsq` handles decoupled heterogeneous right-hand sides (such as the PGA2D
+    Lyapunov covariance balance), and 3-argument `lstsq(rhs, metric)` works on coupled field forms."""
+    mv2 = NumpyContext(PGA2D, units=True).multivector
+    Twist = PGA2D.gatype.bivector()
+    Line = PGA2D.gatype.antibivector()
+    rate = mv2.xy * mv2.scalar(2.0, unit=1 / dim.time)
+    gain = mv2.scalar(0.6, unit=1 / dim.time)
+    dynamics = Twist.commutator(rate) - gain * Twist
+    lyapunov = dynamics(Twist) * (Twist & Line) + Twist * (dynamics(Twist) & Line)
+    gusts = (
+        mv2.yw * (mv2.yw & Line) * mv2.scalar(0.35, unit=dim.length / dim.time.root(2))
+        + mv2.wx * (mv2.wx & Line) * mv2.scalar(0.08, unit=dim.length / dim.time.root(2))
+        + mv2.xy * (mv2.xy & Line) * mv2.scalar(0.15, unit=1 / dim.time.root(2))
+    )
+    frame = mv2.bivector(np.eye(3)).dual()
+    noise = (gusts(frame) * (gusts(frame) & Line)).sum(axis=0)
+    scales = {"length": 2.7, "time": 1.9}
+    _assert_passive_law(lambda op, rhs: op.lstsq(rhs)(Line.dual()), (lyapunov, -noise), scales)
+    steady = lyapunov.lstsq(-noise)(Line.dual())
+    growth = dynamics(steady) + steady(dynamics.adjugate()) + noise
+    np.testing.assert_allclose(growth.kernel, 0.0, atol=1e-12)
+
+    # Metric-weighted 3-argument `lstsq` on a coupled heterogeneous field form over PGA2D twists.
+    eye3 = np.eye(3)
+    lever = mv2.point([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]], unit=dim.length)
+    local_metric = Twist.regressive(lever.regressive(lever.commutator(Twist)).sum(axis=0))
+    field_metric = (local_metric[None, None] * eye3).field(1, 2)
+    mask = np.array([0.0, 1.0, 1.0])
+    field_form = (local_metric[None, None] * np.diag(mask)).field(1, 2)
+    target = stack([
+        mv2.xy * 0.0 + mv2.wx * mv2.scalar(0.0, unit=dim.length) + mv2.yw * mv2.scalar(0.0, unit=dim.length),
+        mv2.xy * 0.3 + mv2.wx * mv2.scalar(0.5, unit=dim.length) + mv2.yw * mv2.scalar(-0.2, unit=dim.length),
+        mv2.xy * -0.1 + mv2.wx * mv2.scalar(0.2, unit=dim.length) + mv2.yw * mv2.scalar(0.4, unit=dim.length),
+    ]).field()
+    rhs_field = field_form(target)
+    _assert_passive_law(lambda f, r, m: f.lstsq(r, m, rcond=1e-6), (field_form, rhs_field, field_metric), scales)
+    solved = field_form.lstsq(rhs_field, field_metric, rcond=1e-6)
+    np.testing.assert_allclose(solved.kernel, target.kernel, atol=1e-12)

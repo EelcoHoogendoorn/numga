@@ -6,13 +6,13 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 
 from examples.geometry.origami import core
 
 n_half_steps = 13
 frame_duration_ms = 40
-side = 2
+side = core.mv.scalar(2.0, unit=dim.length)
 sheet = core.mv.z                                                               # [] Plane+
 crease_tolerance = side * 1e-10
 # Each corner flap carries both layers joined along the folded edge; the horns turn
@@ -31,7 +31,7 @@ ends = np.pi * np.array([1, 1, 1, 1, 0, 0, 1, 1, 1, 1, -1])
 # --- math -----------------------------------------------------------------------------
 def kabuto_recipe() -> tuple[core.PaperState, core.Plane]:
     """A square sheet of half-side `side` and eleven point- and line-bisector crease planes specify the kabuto helmet."""
-    corner = core.mv.point([-side, side, 0])                                    # [] Point-
+    corner = core.origin + core.mv.direction([-1, 1, 0]) * side                 # [] Point-
     quarter_turns = (core.mv.xy * (-np.arange(4) * np.pi / 4)).exp()            # [4] Motor+
     corners = quarter_turns >> corner                                           # [4] Point-
     upper_left, lower_left, lower_right, upper_right = corners                  # [] Point-, [] Point-, [] Point-, [] Point-
@@ -84,10 +84,10 @@ def main() -> None:
 
     # checks
     final_points, _, _, final_sheet = final_state
-    horn_tips = core.mv.point([[-1, 1 - np.sqrt(2), 0], [np.sqrt(2) - 1, 1, 0]])  # [2] Point-
-    tip_distances = (final_points.batch()[:, None] & horn_tips).antinorm()      # [V, 2] Scalar+
-    assert (tip_distances.min(axis=0) < 1e-6).all()
-    assert ((final_sheet & final_points).abs() < 1e-11).all()
+    horn_tips = core.mv.point([[-1, 1 - np.sqrt(2), 0], [np.sqrt(2) - 1, 1, 0]], unit=dim.length)  # [2] Point-
+    tip_distances = (final_points.batch()[:, None] & horn_tips).norm()          # [V, 2] Scalar+
+    assert (tip_distances.min(axis=0) < core.mv.scalar(1e-6, unit=dim.length)).all()
+    assert ((final_sheet & final_points).abs() < core.mv.scalar(1e-11, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import concatenate
+from numga import concatenate, dim
 from numga.algebras import PGA3D
 from examples.mechanics import lie_integrators as lie
 
@@ -27,19 +27,20 @@ PairPartition = tuple[np.ndarray, Point]
 
 # --- math -----------------------------------------------------------------------------
 def position_projection(
-    motors: Motor, anchors: Point, inverse_inertias: InverseInertia, compliance: float, dt: float,
+    motors: Motor, anchors: Point, inverse_inertias: InverseInertia, compliance: Scalar, dt: Scalar,
 ) -> Motor:
-    """Distance-constraint projection moves each body pair (`[2, ...] Rotor+`) along the line between its anchors."""
+    """Distance-constraint projection moves each body pair along the line between its anchors."""
+    mv = motors.context.multivector
     world_anchors = motors >> anchors                                           # [2, ...] Point-
     # Joining the two world anchors gives the separation as its norm and the impulse line as its normalized direction;
     # the tiny offset keeps closed joints at zero impulse without branching.
     line = world_anchors[0] & world_anchors[1]                                  # [...] Forque-
     separation = line.norm()                                                    # [...] Scalar+
-    unit_forque = motors << (line / (separation + 1e-24))                       # [2, ...] Forque-
+    unit_forque = motors << (line / (separation + mv.scalar(1e-24, unit=dim.length)))  # [2, ...] Forque-
     # Mapping the unit forque through each body's inverse inertia yields its twist response, and pairing back gives the
     # effective inverse mass along the line.
     twists = inverse_inertias(unit_forque)                                      # [2, ...] Rate+
-    total_compliance = (twists & unit_forque).sum(axis=0) + compliance / dt**2 + 1e-24   # [...] Scalar+
+    total_compliance = (twists & unit_forque).sum(axis=0) + compliance / dt**2 + mv.scalar(1e-24, unit=1 / dim.mass)  # [...] Scalar+
     impulse = twists * (separation / total_compliance * np.array([[1], [-1]]))  # [2, ...] Rate+
     return motors * (impulse * -0.5).exp()
 
@@ -47,14 +48,15 @@ def position_projection(
 def velocity_projection(
     motors: Motor, rates: Rate, anchors: Point, inverse_inertias: InverseInertia,
 ) -> Rate:
-    """Velocity-constraint projection cancels relative anchor motion across each body pair (`[2, ...] Rate+`)."""
+    """Velocity-constraint projection cancels relative anchor motion across each body pair."""
+    mv = motors.context.multivector
     # Joining each anchor with its body-frame velocity produces its world velocity line when pushed forward by the motor.
     anchor_velocities = motors >> anchors.regressive(anchors.commutator(rates))   # [2, ...] Forque-
     relative_velocity = anchor_velocities[1] - anchor_velocities[0]             # [...] Forque-
     speed = relative_velocity.scalar_norm_squared().square_root()               # [...] Scalar+
-    unit_forque = motors << (relative_velocity / (speed + 1e-24))               # [2, ...] Forque-
+    unit_forque = motors << (relative_velocity / (speed + mv.scalar(1e-24, unit=dim.length / dim.time)))  # [2, ...] Forque-
     twists = inverse_inertias(unit_forque)                                      # [2, ...] Rate+
-    total_compliance = (twists & unit_forque).sum(axis=0) + 1e-24               # [...] Scalar+
+    total_compliance = (twists & unit_forque).sum(axis=0) + mv.scalar(1e-24, unit=1 / dim.mass)  # [...] Scalar+
     impulse = twists * (speed / total_compliance * np.array([[1], [-1]]))       # [2, ...] Rate+
     return rates + impulse
 
@@ -66,12 +68,12 @@ def substep(
     inertias: Inertia,
     inverse_inertias: InverseInertia,
     gravity: Point,
-    compliance: float,
-    damping: float,
+    compliance: Scalar,
+    damping: Scalar,
     partitions: list[PairPartition],
-    dt: float,
+    dt: Scalar,
 ) -> tuple[Motor, Rate]:
-    """One XPBD substep advances the body poses (`[...] Rotor+`) and body-frame rates (`[...] Rate+`) by `dt`."""
+    """One XPBD substep advances the body poses and body-frame rates by `dt`."""
     def external_forque(motor: Motor, rate: Rate) -> Forque:
         # Gravity acts along the line joining the mass-weighted centre to the body-frame gravity direction, while
         # Rayleigh damping opposes momentum proportionally.
@@ -103,11 +105,11 @@ def advance(
     inertias: Inertia,
     inverse_inertias: InverseInertia,
     gravity: Point,
-    compliance: float,
-    damping: float,
+    compliance: Scalar,
+    damping: Scalar,
     partitions: list[PairPartition],
     n_substeps: int,
-    dt: float,
+    dt: Scalar,
 ) -> tuple[Motor, Rate]:
     """`n_substeps` equal XPBD substeps advance the body poses and rates across one frame interval `dt`."""
     for _ in range(n_substeps):
@@ -125,14 +127,14 @@ def swing_motors(
     inertias: Inertia,
     inverse_inertias: InverseInertia,
     gravity: Point,
-    compliance: float,
-    damping: float,
+    compliance: Scalar,
+    damping: Scalar,
     partitions: list[PairPartition],
     n_steps: int,
     n_substeps: int,
-    dt: float,
+    dt: Scalar,
 ) -> Iterator[Motor]:
-    """Yields the body poses (`[n_bodies] Rotor+`) initially and after each of `n_steps` frame intervals."""
+    """Yields the body poses initially and after each of `n_steps` frame intervals."""
     yield motors
     for _ in range(n_steps):
         motors, rates = advance(
@@ -143,7 +145,7 @@ def swing_motors(
 
 
 def joint_separations(motors: Motor, partitions: list[PairPartition]) -> Scalar:
-    """Euclidean anchor separations (`[...] Scalar+`) across all partitions come from the norm of the joined anchors."""
+    """Euclidean anchor separations across all partitions come from the norm of the joined anchors."""
     def partition_separations(partition: PairPartition) -> Scalar:
         pairs, anchors = partition
         world_anchors = motors[..., pairs] >> anchors                           # [..., 2, ...] Point-

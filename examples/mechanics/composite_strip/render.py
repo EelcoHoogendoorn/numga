@@ -42,16 +42,16 @@ def grid_faces(shape: tuple[int, ...]) -> np.ndarray:
     return corners[..., [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)
 
 
-def animate_strips(rest: core.Direction, bounds: core.Direction, across_fibres: core.Scalar, spacing: float,
+def animate_strips(rest: core.Direction, bounds: core.Direction, across_fibres: core.Scalar, spacing: core.Scalar,
                    states: Iterable[core.Direction]) -> Iterator[np.ndarray]:
-    """Yields `[..., ..., 3]` RGB frames (`n_pixels` along the wider side) of the side-by-side strips
-    in `states`, seen from behind the fixed ends with the top ply's fibres stroked along level
-    contours of `across_fibres` spaced `spacing` apart; `rest` and `bounds` fix the camera framing."""
+    """Yields RGB frames of the side-by-side strips in `states`, seen from behind the fixed ends with the
+    top ply's fibres stroked along level contours of `across_fibres` spaced `spacing` apart; `rest` and
+    `bounds` fix the camera framing."""
     resting, peak = (solids.origin + solids.context.include_from_algebra(places) for places in (rest, bounds))
     view = solids.view([resting.reshape(-1), peak.reshape(-1)], 0.0, elevation, azimuth, margin, n_pixels)
     faces = grid_faces(rest.shape)                                             # [F, 3]
     # Each fibre line gives fractional sample coordinates on its own strip's grid, concatenated into one chain set.
-    lines = [(case, line) for case, field in enumerate(across_fibres.to_array()) for line in level_lines(field, spacing)]
+    lines = [(case, line) for case, field in enumerate((across_fibres / spacing).to_array()) for line in level_lines(field, 1.0)]
     cases = np.concatenate([np.full(len(line), case) for case, line in lines])  # [...]
     positions = np.concatenate([line for _, line in lines])                    # [..., 2]
     # Locate the grid quad containing each fibre vertex and its bilinear shares along and across that quad.

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
-from examples.geometry.fitting.core import Line, Plane, Point, fitted_primitive, mv
+from numga import dim, stack
+from examples.geometry.fitting.core import Line, Plane, Point, Scalar, fitted_primitive, mv
 
 # The pose every scene is placed by: a shift, after turns in the yz and xy planes.
-shift = np.array([0.4, -0.3, 0.6])
+shift = np.array([0.4, -0.3, 0.6]) * mv.scalar(1.0, unit=dim.length)
 tilt, spin = 0.3, 0.5
 pose_shift = ((stack((mv.xw, mv.yw, mv.zw)) * shift).sum(axis=0)).exp()
 pose = pose_shift * (mv.yz * tilt).exp() * (mv.xy * spin).exp()                                                     # [] Motor+
@@ -16,59 +16,60 @@ origin = mv.w.dual()                                                            
 
 # The seed of every scene's samples, and the size of the noise that moves each sample point.
 seed = 0
-noise_sigma = 0.05
+noise_sigma = mv.scalar(0.05, unit=dim.length)
 # A cloud of points about the pose's origin.
-n_cloud, cloud_spread = 200, 0.5
+n_cloud, cloud_spread = 200, mv.scalar(0.5, unit=dim.length)
 # Points along a segment of the pose's y axis, and the half length the lines are drawn to.
-n_segment, half_length, drawn_half_length = 120, 2.0, 2.5
+n_segment = 120
+half_length, drawn_half_length = mv.scalar(2.0, unit=dim.length), mv.scalar(2.5, unit=dim.length)
 # Points on a square of the pose's z == 0 plane.
-n_patch, half_width = 200, 2.0
+n_patch, half_width = 200, mv.scalar(2.0, unit=dim.length)
 # Lines through points near the pose's origin, and the half length they are drawn to.
-n_rays, ray_spread, ray_half_length = 30, 0.05, 2.0
+n_rays, ray_spread, ray_half_length = 30, mv.scalar(0.05, unit=dim.length), mv.scalar(2.0, unit=dim.length)
 
 
 # --- plumbing -------------------------------------------------------------------------
-def point_cloud(n_points: int, spread: float, rng: np.random.Generator) -> Point:
-    """Normal offsets (`[n_points] Point-`) scatter a point cloud around the origin."""
-    return mv.point(rng.normal(scale=spread, size=(n_points, 3)))
+def point_cloud(n_points: int, spread: Scalar, rng: np.random.Generator) -> Point:
+    """Normal offsets scatter a point cloud around the origin."""
+    return origin + mv.direction(rng.normal(size=(n_points, 3))) * spread
 
 
-def line_segment(n_points: int, span_half_length: float) -> Point:
-    """Evenly spaced points (`[n_points] Point-`) sample a segment along the y axis."""
-    return origin + mv.direction([0, 1, 0]) * np.linspace(-span_half_length, span_half_length, n_points)
+def line_segment(n_points: int, span_half_length: Scalar) -> Point:
+    """Evenly spaced points sample a segment along the y axis."""
+    return origin + mv.direction([0, 1, 0]) * (np.linspace(-1.0, 1.0, n_points) * span_half_length)
 
 
-def planar_patch(n_points: int, span_half_width: float, rng: np.random.Generator) -> Point:
-    """Uniform offsets (`[n_points] Point-`) sample a square patch in the z == 0 plane."""
+def planar_patch(n_points: int, span_half_width: Scalar, rng: np.random.Generator) -> Point:
+    """Uniform offsets sample a square patch in the z == 0 plane."""
     in_plane = mv.direction([[1, 0, 0], [0, 1, 0]])                                     # [2] Point-
-    offsets = rng.uniform(-span_half_width, span_half_width, size=(n_points, 2))
-    return origin + (in_plane * offsets).sum(axis=-1)
+    offsets = rng.uniform(-1.0, 1.0, size=(n_points, 2))
+    return origin + (in_plane * offsets).sum(axis=-1) * span_half_width
 
 
-def noisy_points(points: Point, sigma: float, rng: np.random.Generator) -> Point:
-    """Independent Gaussian translations (`[...] Point-`) perturb each point in `points`."""
-    noise = rng.normal(scale=sigma, size=(*points.shape, 3))
-    translations = ((stack((mv.xw, mv.yw, mv.zw)) * noise).sum(axis=-1) / 2).exp()     # [...] Motor+
+def noisy_points(points: Point, sigma: Scalar, rng: np.random.Generator) -> Point:
+    """Independent Gaussian translations perturb each point in `points`."""
+    noise = rng.normal(size=(*points.shape, 3))
+    translations = ((stack((mv.xw, mv.yw, mv.zw)) * noise).sum(axis=-1) * (sigma / 2)).exp()  # [...] Motor+
     return translations >> points
 
 
-def ray_bundle(n_lines: int, spread: float, rng: np.random.Generator) -> Line:
-    """Isotropic lines (`[n_lines] Line-`) pass within `spread` of the origin with unit directions."""
+def ray_bundle(n_lines: int, spread: Scalar, rng: np.random.Generator) -> Line:
+    """Isotropic lines pass within `spread` of the origin with unit directions."""
     directions = mv.direction(rng.normal(size=(n_lines, 3)))                            # [n_lines] Point-
-    feet = mv.point(rng.normal(scale=spread, size=(n_lines, 3)))                        # [n_lines] Point-
+    feet = origin + mv.direction(rng.normal(size=(n_lines, 3))) * spread                # [n_lines] Point-
     # A direction has no weight; its length is the norm of its complement.
     return feet & (directions / directions.dual().norm())
 
 
-def segment_end_planes(span_half_length: float) -> Plane:
-    """Two cap planes (`[2] Plane+`) clip a y-axis line at plus and minus `span_half_length`."""
-    return mv.y - mv.w * np.array([span_half_length, -span_half_length])
+def segment_end_planes(span_half_length: Scalar) -> Plane:
+    """Two cap planes clip a y-axis line at plus and minus `span_half_length`."""
+    return mv.y - mv.w * (np.array([1.0, -1.0]) * span_half_length)
 
 
-def square_patch_edges(span_half_width: float) -> Line:
-    """Four boundary lines (`[4] Line-`) frame a square of half-width `span_half_width` in the z == 0 plane."""
-    x_planes = mv.x - mv.w * (np.array([1, 1, -1, -1]) * span_half_width)              # [4] Plane+
-    y_planes = mv.y - mv.w * (np.array([1, -1, -1, 1]) * span_half_width)              # [4] Plane+
+def square_patch_edges(span_half_width: Scalar) -> Line:
+    """Four boundary lines frame a square of half-width `span_half_width` in the z == 0 plane."""
+    x_planes = mv.x - mv.w * (np.array([1, 1, -1, -1]) * span_half_width)               # [4] Plane+
+    y_planes = mv.y - mv.w * (np.array([1, -1, -1, 1]) * span_half_width)               # [4] Plane+
     return x_planes ^ y_planes
 
 
@@ -122,7 +123,7 @@ def point_to_lines() -> tuple[Point, Point, Point]:
     # normalize; its length is the norm of its dual, a Euclidean vector.
     directions = rays ^ mv.w                                                            # [n_rays] Point-
     unit_directions = directions / directions.dual().norm()                             # [n_rays] Point-
-    ray_ends = intersection + unit_directions * np.array([[-ray_half_length], [ray_half_length]])   # [2, n_rays] Point-
+    ray_ends = intersection + unit_directions * (np.array([[-1.0], [1.0]]) * ray_half_length)  # [2, n_rays] Point-
     true_centre = pose >> origin                                                        # [] Point-
     return ray_ends, true_centre, intersection
 
@@ -146,15 +147,15 @@ def main() -> None:
     # Finite sample counts limit each fit: the centroid lies within 10 cm of the true centre,
     # while the fitted line ends, fitted plane corners, and triangulated bundle point lie within 5 cm.
     _, true_centre, centroid = cloud_fit
-    assert (centroid.normalized() & true_centre.normalized()).norm() < 0.1
+    assert (centroid.normalized() & true_centre.normalized()).norm() < mv.scalar(0.1, unit=dim.length)
     _, _, fit_ends = line_fit
     true_line = pose >> (origin & mv.direction([0, 1, 0]))
-    assert ((fit_ends.normalized() & true_line.normalized()).norm() < 0.05).all()
+    assert ((fit_ends.normalized() & true_line.normalized()).norm() < mv.scalar(0.05, unit=dim.length)).all()
     _, _, fit_quad = plane_fit
     true_plane = pose >> mv.z
-    assert ((true_plane.normalized() & fit_quad.normalized()).norm() < 0.05).all()
+    assert ((true_plane.normalized() & fit_quad.normalized()).norm() < mv.scalar(0.05, unit=dim.length)).all()
     _, true_centre, intersection = bundle_fit
-    assert (intersection.normalized() & true_centre.normalized()).norm() < 0.05
+    assert (intersection.normalized() & true_centre.normalized()).norm() < mv.scalar(0.05, unit=dim.length)
 
 
 if __name__ == "__main__":

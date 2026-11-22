@@ -50,7 +50,8 @@ def diffusion(topology: Topology, vertices: Point, samples: Point, measures: Sca
     mass = interpolation.adjugate()(measures.dual()).sum(axis=0)             # Antiscalar-[V]
     # A closed surface admits a solution only for balanced sources; remove the quadrature mean.
     load = load - mass * (load.dual_inverse().sites.sum() / mass.dual_inverse().sites.sum())
-    pin = mv.scalar((np.arange(V) == 0)[..., None]).field() * Scalar.dual()  # (Antiscalar- <- Scalar+)[V]
+    one_vertex = mv.scalar((np.arange(V) == 0)[..., None]).field()   # Scalar+[V]
+    pin = one_vertex * (one_vertex & stiffness(one_vertex)).sites.sum() * Scalar.dual()  # (Antiscalar- <- Scalar+)[V]
     potential = (stiffness + pin).solve(load)                        # Scalar+[V]
     potential = potential - (potential & mass).sites.sum() / mass.dual_inverse().sites.sum()
     numerator = (reciprocals * (topology.incidence[2, 0] * potential)).sum(axis=0)  # Plane+[F]

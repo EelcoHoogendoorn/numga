@@ -77,6 +77,24 @@ def lstsq_field_form(form: Extensor, rhs: Extensor, *, rcond: float = 1e-15) -> 
     return _solve(form, 2, 1, rhs, rhs.arity, _least_squares(form, rcond))
 
 
+@Extensor.lstsq.register(
+    lambda form, rhs, metric: form.over_sites.is_form_system(rhs)
+    and form.over_sites.is_square
+    and form.axis_roles.same_as(metric),
+    fields=True,
+)
+def lstsq_field_form_metric(form: Extensor, rhs: Extensor, metric: Extensor, *, rcond: float = 1e-15) -> Extensor:
+    """Among solutions of `F(x, y) == rhs(..., y)` across coupled sites, diagonalizing `form` against
+    `metric` selects the minimum-`metric(x, x)` solution with unit-invariant cutoff `rcond`."""
+    values, modes = form.eigh(metric)
+    xp = values.context.xp
+    curvatures = values._kernel[..., 0]
+    kept = xp.abs(curvatures) > rcond * xp.max(xp.abs(curvatures), axis=-1, keepdims=True)
+    weights = _scalars(values, xp.where(kept, 1 / xp.where(kept, curvatures, 1), 0))
+    readouts = rhs[..., None].bind({rhs.arity - 1: modes})
+    return (modes * (readouts * weights)).sum(axis=-1)
+
+
 @Extensor.solve.register(lambda t, rhs: t.over_sites.is_site_by_site_system(rhs), fields=True)
 def solve_site_by_site(operator: Extensor, rhs: Extensor) -> Extensor:
     """When `operator` carries no sites and `rhs` is a field, solving applies the local map or form

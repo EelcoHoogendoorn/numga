@@ -34,9 +34,10 @@ def test_p_wave_is_twice_the_product_of_components():
     normal, slip = frame >> -core.down, frame >> core.north
     fault, auxiliary = frame >> core.ground, frame >> core.prime_vertical
     grid = core.sphere_directions(np.linspace(0.0, np.pi, 5), np.linspace(0.0, 2 * np.pi, 7))
-    push, shear = core.radiation(core.double_couple(fault, auxiliary, 1.0), grid)
-    assert ((push - 2 * (grid.dot(normal) * grid.dot(slip))).abs() < 1e-12).all()
-    assert (shear.dot(grid).abs() < 1e-12).all()
+    unit_moment = core.mv.scalar(1.0, unit=core.moment_dim)                   # [] Scalar+
+    push, shear = core.radiation(core.double_couple(fault, auxiliary, unit_moment), grid)
+    assert ((push - 2 * unit_moment * (grid.dot(normal) * grid.dot(slip))).abs() / core.moment_dim < 1e-12).all()
+    assert (shear.dot(grid).abs() / core.moment_dim < 1e-12).all()
 
 
 def test_the_scenes_draw():

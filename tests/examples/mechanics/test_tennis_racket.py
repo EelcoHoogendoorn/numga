@@ -14,7 +14,7 @@ from examples.mechanics.tennis_racket import render, scenarios
 
 def test_adjoint_is_the_open_commutator_in_five_dimensions():
     """Sandwiching bivectors by `turn.exp()` matches the matrix exponential of `2 * turn.commutator(Bivector)` in 5D."""
-    context = NumpyContext(Algebra.from_pqr(5, 0, 0), dtype=np.float64)
+    context = NumpyContext(Algebra.from_pqr(5, 0, 0), dtype=np.float64, units=True)
     mv = context.multivector
     Bivector = context.algebra.gatype.bivector()                                # Bivector+
     n_planes = len(Bivector.output_subspace)

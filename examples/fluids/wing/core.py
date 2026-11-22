@@ -24,11 +24,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA2D
 
 ga = VGA2D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 # Points, displacements, and velocities of points are antivectors with intrinsic orientation.
 Point = ga.gatype.antivector()                                               # Antivector-
@@ -39,6 +39,12 @@ Even = ga.gatype.even()                                                      # E
 Rotor = ga.gatype.rotor()                                                    # Rotor+
 PotentialGradient = ga.gatype((Scalar, Point))                               # Scalar+ <- Point-
 VelocityGradient = ga.gatype((Point, Point))                                 # Point- <- Point-
+
+speed_dim = dim.length / dim.time
+circulation_dim = dim.length**2 / dim.time
+density_dim = dim.mass / dim.length**3
+force_per_span = dim.mass / dim.time**2
+power_per_span = force_per_span * speed_dim
 
 
 # --- math -----------------------------------------------------------------------------
@@ -64,7 +70,7 @@ def cylinder_flow(centre: Point, trailing_edge: Point, swirl: Bivector, stream: 
         - swirl * inverse_gradient / (2 * np.pi)
     )
     # Stream function: net flow crossing from the centre's streamline, its image, and the logarithmic swirl.
-    flux = (stream ^ offsets) + radius_squared * (inverse ^ stream) - swirl * offsets.squared().log() / (4 * np.pi)   # [...] Bivector+
+    flux = (stream ^ offsets) + radius_squared * (inverse ^ stream) - swirl * (offsets.squared() / radius_squared).log() / (4 * np.pi)   # [...] Bivector+
     return velocity, gradient, flux
 
 
@@ -90,7 +96,7 @@ def geometric_derivative(gradient: VelocityGradient) -> Even:
     return (Point * gradient(Point)).contract(1, 2)                          # [...] Even+
 
 
-def kutta_lift(swirl: Bivector, stream: Point, density: float) -> Force:
+def kutta_lift(swirl: Bivector, stream: Point, density: Scalar) -> Force:
     """The Kutta–Joukowski lift force from the bound circulation in the uniform stream."""
     # Directed across the stream toward the faster, lower-pressure side where circulation runs with the stream.
     return -density * (swirl & stream)                                       # [] Force+

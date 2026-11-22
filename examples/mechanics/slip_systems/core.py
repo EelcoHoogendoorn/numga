@@ -21,7 +21,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                # Scalar+
 Plane = ga.gatype.vector()                                 # Vector+
 Direction = ga.gatype.antivector()                         # Antivector-
@@ -29,7 +29,7 @@ Direction = ga.gatype.antivector()                         # Antivector-
 
 # --- math -----------------------------------------------------------------------------
 def slip_directions(atoms: Direction) -> Direction:
-    """Nearest-neighbour atom differences along shared tetrahedral edges give the three unit slip directions (`[4, 3] Direction-`) in each slip plane."""
+    """Nearest-neighbour atom differences along shared tetrahedral edges give the three unit slip directions in each slip plane."""
     others = (np.arange(4)[:, None] + np.arange(1, 4)) % 4                    # [4, 3]
     # Each plane shares a slip direction along the edge joining the two atoms that neither plane lies opposite.
     ends = np.array([[sorted(set(range(4)) - {plane, other}) for other in row]
@@ -38,20 +38,20 @@ def slip_directions(atoms: Direction) -> Direction:
 
 
 def slip_planes(atoms: Direction, directions: Direction) -> Plane:
-    """Joining two slip directions in each tetrahedral face and multiplying by the atom winding orients the four unit slip planes (`[4] Plane+`)."""
+    """Joining two slip directions in each tetrahedral face and multiplying by the atom winding orients the four unit slip planes."""
     winding = (atoms[1] - atoms[0]) & (atoms[2] - atoms[0]) & (atoms[3] - atoms[0])   # [] Scalar-
     return ((directions[:, 0] & directions[:, 1]) * winding).normalized()             # [4] Plane+
 
 
 def schmid_factors(axis: Direction, planes: Plane, directions: Direction) -> Scalar:
-    """Pairing the plane tractions of unit tension along `axis` with each slip direction gives the Schmid factors (`[..., 4, 3] Scalar+`)."""
+    """Pairing the plane tractions of unit tension along `axis` with each slip direction gives the Schmid factors."""
     # Unit tension along each axis places a work-conjugate traction covector on each slip plane.
     tractions = axis.dual_inverse()[..., None] * (planes & axis[..., None])   # [..., 4] Plane+
     return tractions[..., None] & directions                                  # [..., 4, 3] Scalar+
 
 
 def disk_directions(n_samples: int) -> Direction:
-    """Stereographic reflection across `[001]` lifts a square grid on the equatorial plane to pull directions (`[n_samples, n_samples] Direction-`)."""
+    """Stereographic reflection across `[001]` lifts a square grid on the equatorial plane to pull directions."""
     across = np.linspace(-1, 1, n_samples)                                    # [n_samples]
     offsets = mv.x * across + mv.y * across[:, None]                          # [n_samples, n_samples] Plane+
     mirrors = (mv.z + offsets).normalized()                                   # [n_samples, n_samples] Plane+
@@ -59,14 +59,14 @@ def disk_directions(n_samples: int) -> Direction:
 
 
 def slip_amounts(factors: Scalar, step_slip: float, steepness: int) -> Scalar:
-    """A power-law flow rule scales each system's slip increment (`[..., 4, 3] Scalar+`) by its Schmid factor relative to the leading system."""
+    """A power-law flow rule scales each system's slip increment by its Schmid factor relative to the leading system."""
     magnitudes = factors.abs()                                                # [..., 4, 3] Scalar+
     leading = magnitudes.max(axis=(-2, -1), keepdims=True)                    # [..., 1, 1] Scalar+
     return step_slip * factors * (magnitudes ** (steepness - 1) / leading ** steepness)   # [..., 4, 3] Scalar+
 
 
 def turned_axes(axis: Direction, planes: Plane, directions: Direction, amounts: Scalar) -> Direction:
-    """Simultaneous slips `amounts` shear `axis` and rotate each tensile axis (`[...] Direction-`) in the crystal frame."""
+    """Simultaneous slips `amounts` shear `axis` and rotate each tensile axis in the crystal frame."""
     # Each slip direction enters both `schmid_factors` and `moves`, so arbitrary sign choices on edge directions cancel out.
     moves = amounts * directions * (planes[:, None] & axis[..., None, None])  # [..., 4, 3] Direction-
     move = moves.sum(axis=-1).sum(axis=-1)                                    # [...] Direction-
@@ -83,7 +83,7 @@ def slip_steps(
     steepness: int,
     n_steps: int,
 ) -> Iterator[tuple[Direction, Scalar]]:
-    """Yields the rotated tensile axes (`[...] Direction-`) and system slip increments (`[..., 4, 3] Scalar+`) over `n_steps` steps."""
+    """Yields the rotated tensile axes and system slip increments over `n_steps` steps."""
     for _ in range(n_steps):
         amounts = slip_amounts(schmid_factors(axis, planes, directions), step_slip, steepness)   # [..., 4, 3] Scalar+
         axis = turned_axes(axis, planes, directions, amounts)                                    # [...] Direction-

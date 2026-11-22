@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from numga import Algebra
+from numga import Algebra, dim
 from examples import instantiate
 
 dimension = 4
@@ -18,24 +18,26 @@ integrators = ("verlet", "rk4", "rkmk4")
 
 # --- math -----------------------------------------------------------------------------
 def spinning_racket(dimension: int, dt: float, runtime: float, seed: int):
-    """Torque-free motion in `dimension` dimensions yields the rates and kinetic energies (`[n_steps + 1, n_planes]`)."""
+    """Torque-free motion in `dimension` dimensions yields the rates and kinetic energies."""
     n_steps = int(runtime / dt)
-    core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(dimension, 0, 0))
+    core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(dimension, 0, 0), units=True)
     motors, rates, inertia, inverse_inertia = core.racket(seed)
-    _, step_rates = core.simulated_trajectory(motors, rates, inertia, inverse_inertia, core.lie.explicit_verlet, dt, n_steps)  # [n_steps + 1, ...] Motor+, Rate+
+    step_dt = core.mv.scalar(dt, unit=dim.time)                                                 # [] Scalar+
+    _, step_rates = core.simulated_trajectory(motors, rates, inertia, inverse_inertia, core.lie.explicit_verlet, step_dt, n_steps)  # [n_steps + 1, ...] Motor+, Rate+
     return step_rates, core.lie.kinetic_energy(step_rates, inertia)
 
 
 def integrator_comparison(dimensions: tuple[int, ...], dt: float, runtime: float, seed: int) -> Iterator:
-    """Yields `(dimension, name, drift)` with world-momentum drift (`[n_steps + 1, n_planes] Scalar+`) per integrator."""
+    """Yields `(dimension, name, drift)` with world-momentum drift per integrator."""
     n_steps = int(runtime / dt)
-    for dim in dimensions:
-        core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(dim, 0, 0))
+    for space_dim in dimensions:
+        core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(space_dim, 0, 0), units=True)
         motors, rates, inertia, inverse_inertia = core.racket(seed)
+        step_dt = core.mv.scalar(dt, unit=dim.time)                                             # [] Scalar+
         for name in integrators:
             integrator = getattr(core.lie, f"explicit_{name}")
-            step_motors, step_rates = core.simulated_trajectory(motors, rates, inertia, inverse_inertia, integrator, dt, n_steps)
-            yield dim, name, core.momentum_drift(step_motors, step_rates, inertia)
+            step_motors, step_rates = core.simulated_trajectory(motors, rates, inertia, inverse_inertia, integrator, step_dt, n_steps)
+            yield space_dim, name, core.momentum_drift(step_motors, step_rates, inertia)
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -51,10 +53,10 @@ def main() -> None:
     # checks
     # Every body keeps its kinetic energy to step accuracy, and Munthe-Kaas keeps world momentum far better than Verlet or RK4.
     assert ((energies / energies[0] - 1).abs() < 1e-4).all()
-    worst = {(dim, name): drift.max() for dim, name, drift in curves}
-    for dim in compared_dimensions:
-        assert bool(worst[dim, "rkmk4"] < 0.1 * worst[dim, "verlet"])
-        assert bool(worst[dim, "rkmk4"] < 0.1 * worst[dim, "rk4"])
+    worst = {(space_dim, name): drift.max() for space_dim, name, drift in curves}
+    for space_dim in compared_dimensions:
+        assert bool(worst[space_dim, "rkmk4"] < 0.1 * worst[space_dim, "verlet"])
+        assert bool(worst[space_dim, "rkmk4"] < 0.1 * worst[space_dim, "rk4"])
 
 
 if __name__ == "__main__":

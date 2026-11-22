@@ -5,12 +5,14 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.thermodynamics.property_charts import core
 
-pressure = 101.325
-inlet_temperature, inlet_relative_humidity = 30.0, 0.7
-coil_temperature, supply_temperature = 12.0, 22.0
+pressure = core.mv.scalar(101.325, unit=dim.pressure)                         # [] Scalar+
+inlet_temperature = core.mv.scalar(30.0, unit=dim.temperature)                # [] Scalar+
+inlet_relative_humidity = 0.7
+coil_temperature = core.mv.scalar(12.0, unit=dim.temperature)                 # [] Scalar+
+supply_temperature = core.mv.scalar(22.0, unit=dim.temperature)               # [] Scalar+
 n_steps, frame_duration_ms = 52, 40
 
 
@@ -62,16 +64,15 @@ def main() -> None:
     inlet, outlet = key_states[0], key_states[1]
     supply_state = path[-1]
     outlet_slope = core.relative_humidity_slope(outlet, pressure)
-    np.testing.assert_allclose(((core.mv.w & inlet) - (core.mv.w & supply_state) - condensate).kernel, 0, atol=1e-12)
-    np.testing.assert_allclose(
-        (core.enthalpy(inlet) - core.enthalpy(supply_state) - cooling
-         - condensate * core.liquid_heat * coil_temperature + reheating).kernel,
-        0, atol=1e-10,
-    )
-    assert np.all(relative_humidity_of(path) <= 1 + 1e-10)
-    np.testing.assert_allclose(((core.mv.t & directions) - 1).kernel, 0, atol=1e-10)
-    np.testing.assert_allclose((core.mv.w & directions[0]).kernel, 0, atol=1e-10)
-    np.testing.assert_allclose((outlet_slope & directions[1]).kernel, 0, atol=1e-10)
+    energy_tol = core.mv.scalar(1e-10, unit=core.specific_energy_dim)         # [] Scalar+
+    slope_tol = core.mv.scalar(1e-10, unit=1 / dim.temperature)               # [] Scalar+
+    assert (((core.mv.w & inlet) - (core.mv.w & supply_state) - condensate).abs() < 1e-12).all()
+    assert ((core.enthalpy(inlet) - core.enthalpy(supply_state) - cooling
+             - condensate * core.liquid_heat * coil_temperature + reheating).abs() < energy_tol).all()
+    assert (relative_humidity_of(path) <= 1 + 1e-10).all()
+    assert (((core.mv.t & directions) - 1).abs() < 1e-10).all()
+    assert ((core.mv.w & directions[0]).abs() < slope_tol).all()
+    assert ((outlet_slope & directions[1]).abs() < slope_tol).all()
 
 
 if __name__ == "__main__":

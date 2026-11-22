@@ -8,11 +8,11 @@ import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 import numpy as np
 
-from examples.estimation.pose_diffusion.core import Covariance, Motor, Quadric, Spread, mv, origin
+from examples.estimation.pose_diffusion.core import Covariance, Motor, Quadric, Scalar, Spread, mv, origin
 from examples.util import charts
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, Cap, drawing, quadrics, simplices
 from numga.topology import Topology
 
@@ -32,7 +32,7 @@ def cloud_layers(
     poses: Motor,
     predicted: Covariance,
     limit: Covariance,
-    extent: float,
+    extent: Scalar,
     ellipsoid_of: Callable[[Covariance], Quadric],
     camera: Camera,
 ) -> list[np.ndarray]:
@@ -40,9 +40,9 @@ def cloud_layers(
     vessels in `poses`, and steady and integrated confidence curves form the RGBA layers on `camera`."""
     steady_quadric = ellipsoid_of(limit)[None]                                  # [1] Plane+ <- Point-
     predicted_quadric = ellipsoid_of(predicted)[None]                           # [1] Plane+ <- Point-
-    cross = origin + mv.direction([[[-extent, 0.0], [extent, 0.0]], [[0.0, -extent], [0.0, extent]]])   # [2, 2] Point-
+    cross = origin + mv.direction([[[-1.0, 0.0], [1.0, 0.0]], [[0.0, -1.0], [0.0, 1.0]]]) * extent  # [2, 2] Point-
     # A bow offset ahead of the origin turns with each vessel motor to orient its heading arrow.
-    bow = origin + mv.direction([heading_fraction * extent, 0.0])               # [] Point-
+    bow = origin + mv.direction([heading_fraction, 0.0]) * extent               # [] Point-
     shown = poses[:n_shown]                                                     # [...] Motor+
     positions = (shown >> origin).normalized()                                  # [...] Point-
     headings = (shown >> bow).normalized() - positions                          # [...] Point-
@@ -62,26 +62,26 @@ def cloud_panel(
     poses: Motor,
     predicted: Covariance,
     limit: Covariance,
-    extent: float,
+    extent: Scalar,
     ellipsoid_of: Callable[[Covariance], Quadric],
 ) -> tuple:
     """Configures `ax` over `[-extent, extent]` with labelled forward and sideways axes and overlays the initial
     fleet cloud, returning `(image, camera)` for frame updates."""
-    ax.set_xlim(-extent, extent)
-    ax.set_ylim(-extent, extent)
+    limits = stack((-extent, extent))                                           # [2] Scalar+
     ax.set_aspect("equal")
     ax.set_axis_off()
-    camera = panel(ax, mv.x, mv.y, mv.w)
+    camera = panel(ax, mv.x, mv.y, mv.w, xlim=limits, ylim=limits)
     image = overlay(ax, cloud_layers(poses, predicted, limit, extent, ellipsoid_of, camera))
-    ax.text(extent, 0, "forward", ha="right", va="top", color="0.4")
-    ax.text(0, extent, "sideways ", ha="right", va="bottom", color="0.4", rotation=90, rotation_mode="anchor")
+    reach = float((extent / dim.length).to_array())
+    ax.text(reach, 0, "forward", ha="right", va="top", color="0.4")
+    ax.text(0, reach, "sideways ", ha="right", va="bottom", color="0.4", rotation=90, rotation_mode="anchor")
     return image, camera
 
 
 @charts.style()
 def cloud_layout(
     panel_states: list[tuple[Motor, Covariance, Covariance]],
-    extent: float,
+    extent: Scalar,
     ellipsoid_of: Callable[[Covariance], Quadric],
 ) -> tuple[plt.Figure, list]:
     """One or more `(poses, predicted, limit)` fleet states form side-by-side square panels (`400` px each)
@@ -98,7 +98,7 @@ def cloud_layout(
 
 def settled_figure(
     panel_states: list[tuple[Motor, Covariance, Covariance]],
-    extent: float,
+    extent: Scalar,
     ellipsoid_of: Callable[[Covariance], Quadric],
 ) -> plt.Figure:
     """Side-by-side panels depict each settled fleet cloud in `panel_states` over its integrated and steady-state
@@ -108,7 +108,7 @@ def settled_figure(
 
 
 def clouds_animation(
-    extent: float,
+    extent: Scalar,
     ellipsoid_of: Callable[[Covariance], Quadric],
     states: Iterable[Iterable[tuple[Motor, Covariance, Covariance]]],
 ) -> Iterator[np.ndarray]:
@@ -128,23 +128,24 @@ def clouds_animation(
 
 
 @charts.style()
-def envelope_figure(gains: np.ndarray, spreads: Spread, tolerance: float) -> plt.Figure:
-    """Plots the two-standard-deviation major and minor half-widths of `spreads` (`[n_gains] Scalar+ <- (Plane+, Plane+)`)
-    against controller `gains` (`[n_gains]`) with dashed markers at `tolerance` and the minimum gain meeting it."""
+def envelope_figure(gains: Scalar, spreads: Spread, tolerance: Scalar) -> plt.Figure:
+    """Plots the two-standard-deviation major and minor half-widths of `spreads` against controller `gains` with dashed markers at `tolerance` and the minimum gain meeting it."""
+    gain_values = (gains * dim.time).to_array()
+    tolerance_value = float((tolerance / dim.length).to_array())
     # Principal standard deviations scaled by `sigmas`, sorted major-axis first.
-    half_widths = np.sort((sigmas * spreads.eigvalsh().square_root()).to_array(), axis=-1)[:, ::-1]   # [..., 2]
+    half_widths = np.sort((sigmas * spreads.eigvalsh().square_root() / dim.length).to_array(), axis=-1)[:, ::-1]   # [..., 2]
     figure, ax = charts.subplots(420, 280)
-    ax.plot(gains, half_widths[:, 0], color="#c0392b")
-    ax.plot(gains, half_widths[:, 1], color="#4a6fa5")
-    ax.axhline(tolerance, color="0.4", linestyle="--", linewidth=charts.FRAME_WIDTH)
+    ax.plot(gain_values, half_widths[:, 0], color="#c0392b")
+    ax.plot(gain_values, half_widths[:, 1], color="#4a6fa5")
+    ax.axhline(tolerance_value, color="0.4", linestyle="--", linewidth=charts.FRAME_WIDTH)
     # Ascending gains make the first entry within tolerance the minimum required gain.
-    min_gain = float(gains[half_widths[:, 0] <= tolerance][0])
+    min_gain = float(gain_values[half_widths[:, 0] <= tolerance_value][0])
     ax.axvline(min_gain, color="0.4", linestyle=":", linewidth=charts.FRAME_WIDTH)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.set_xlim(0, gains[-1])
+    ax.set_xlim(0, gain_values[-1])
     ax.set_ylim(0, half_widths[:, 0].max() * 1.05)
-    ax.set_xticks([0, round(min_gain, 3), gains[-1]])
-    ax.set_yticks([0, tolerance])
+    ax.set_xticks([0, round(min_gain, 3), gain_values[-1]])
+    ax.set_yticks([0, tolerance_value])
     ax.set_xlabel("controller gain (1/s)")
     ax.set_ylabel("2σ half-width (m)")
     figure.tight_layout()

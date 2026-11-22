@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
-from numga import Extensor, NumpyContext, concatenate, stack
+from numga import Extensor, NumpyContext, concatenate, dim, stack
 from numga.algebras import VGA2D
 
 from examples.util import charts
@@ -24,6 +24,9 @@ from examples.util.panels import fitted, labels, offset_panel, overlay, show
 space_slice = core.mv.t ^ (core.Direction & core.time)
 # Two-dimensional Euclidean plane holding the in-phase and quadrature wave amplitudes as antivectors.
 phase_plane = NumpyContext(VGA2D).multivector
+# Display unit scales for electric field and electric polarization on shared transverse screens.
+field_scale = core.mv.scalar([1.0], unit=dim.voltage / dim.length)            # [] Scalar+
+polarization_scale = core.mv.scalar([1.0], unit=dim.charge / dim.length**2)   # [] Scalar+
 
 pump_colour = "#3275a8"
 generated_colour = "#d16a30"
@@ -85,17 +88,24 @@ def screen_axes(axes: plt.Axes, limit: float) -> None:
     named(axes, np.array([[-limit, limit], [-limit, limit]]), "$y - x$", "$z$")
 
 
-def screens(axes: plt.Axes) -> tuple[Camera, Camera]:
+def screens(axes: plt.Axes, limit: float) -> tuple[Camera, Camera]:
     """Creates native pairing cameras on `axes` for transverse fields (`Field+`) and transverse
-    polarizations (`Polarization-`)."""
-    return (offset_panel(axes, core.horizontal_polarization, core.vertical_polarization),
-            offset_panel(axes, core.horizontal_field, core.vertical_field))
+    polarizations (`Polarization-`) framed to `[-limit, limit]` in their display units."""
+    field_bounds = stack((-limit * field_scale, limit * field_scale))            # [2] Scalar+
+    pol_bounds = stack((-limit * polarization_scale, limit * polarization_scale))  # [2] Scalar+
+    return (
+        offset_panel(axes, core.horizontal_polarization, core.vertical_polarization,
+                     xlim=field_bounds, ylim=field_bounds),
+        offset_panel(axes, core.horizontal_field, core.vertical_field,
+                     xlim=pol_bounds, ylim=pol_bounds),
+    )
 
 
-def cross(camera: Camera, limit: float) -> np.ndarray:
-    """Renders a faint crosshair of half-length `limit` through the origin of `camera`."""
+def cross(camera: Camera) -> np.ndarray:
+    """Renders a faint crosshair spanning `camera` through its origin."""
     along, rise = (plane.dual() / (plane & plane.dual()) for plane in (camera.across, camera.up))
-    ends = limit * stack((-along, along, -rise, rise))                       # [4]
+    ends = stack((-camera.half[0] * along, camera.half[0] * along,
+                  -camera.half[1] * rise, camera.half[1] * rise))                # [4]
     return simplices.strokes(ends, Topology.chains([2, 2]), cross_colour, charts.FRAME_PX, camera,
                              cap=simplices.Cap.BUTT)
 
@@ -173,8 +183,8 @@ class ResponseView:
         crystal_axes.set_axis_off()
         self.figure.get_layout_engine().execute(self.figure)
         self.figure.set_layout_engine("none")
-        fields, self.polarizations = screens(response_axes)
-        self.pumps = [cross(fields, response_limit), curve(pumps, pump_colour, fields, opacity=0.3),
+        fields, self.polarizations = screens(response_axes, response_limit)
+        self.pumps = [cross(fields), curve(pumps, pump_colour, fields, opacity=0.3),
                       arrow(pumps[0], pump_colour, arrow_shaft, arrow_chevron, fields)]
         self.response = overlay(response_axes, self.pumps)
         self.view = fitted(solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, half_width), 1),
@@ -227,8 +237,8 @@ def draw_waveform(phase: np.ndarray, pump: core.Field, harmonic: core.Polarizati
 def draw_mixing(pumps: core.Field, probes: core.Field, generated: core.Polarization) -> plt.Figure:
     """Draws the probe circle and its linear mixed response alongside each fixed pump at a shared
     display scale."""
-    probe_readings = probes[..., None] & stack((core.horizontal_polarization, core.vertical_polarization))   # [..., 2] Scalar+
-    response_readings = stack((core.horizontal_field, core.vertical_field)) & generated[..., None]           # [2, ..., 2] Scalar+
+    probe_readings = (probes[..., None] & stack((core.horizontal_polarization, core.vertical_polarization))) / field_scale  # [..., 2] Scalar+
+    response_readings = (stack((core.horizontal_field, core.vertical_field)) & generated[..., None]) / polarization_scale   # [2, ..., 2] Scalar+
     limit = float((1.25 * stack((probe_readings.abs().max(), response_readings.abs().max())).max()).to_array())
     # Pale arrows indicate the fixed pump directions at a display-scaled length.
     pump_arrows = 0.85 * limit * pumps                                       # [2] Field+
@@ -241,8 +251,8 @@ def draw_mixing(pumps: core.Field, probes: core.Field, generated: core.Polarizat
                            legend_line(generated_colour, "Mixed response")],
                   loc="outside lower center", ncol=3, frameon=False)
     for axes, pump, response in zip(grid[0], pump_arrows, generated):
-        fields, polarizations = screens(axes)
-        overlay(axes, [cross(fields, limit),
+        fields, polarizations = screens(axes, limit)
+        overlay(axes, [cross(fields),
                        arrow(pump, "0.55", pale_shaft, pale_chevron, fields, pale_opacity),
                        curve(response, generated_colour, polarizations),
                        curve(probes, pump_colour, fields, dashes=probe_dashes, cap=simplices.Cap.BUTT)])
@@ -250,15 +260,16 @@ def draw_mixing(pumps: core.Field, probes: core.Field, generated: core.Polarizat
 
 
 @charts.style()
-def draw_growth(depths: np.ndarray, amplitude: core.Polarization) -> plt.Figure:
+def draw_growth(depths: core.Scalar, amplitude: core.Polarization) -> plt.Figure:
     """Plots the vertical quadrature trajectories in the phase plane beside the accumulated power
     along the three crystals."""
+    depth_values = depths.to_array()                                         # [...]
     power = amplitude.norm_squared().sum(axis=-1).to_array()                 # [3, ...]
     vertical = core.vertical_field & amplitude                               # [3, ..., 2] Scalar+
     figure, axes = charts.subplots(*growth_size, ncols=2, layout="constrained")
     quadrature_axes, power_axes = axes
     for label, intensity, colour in zip(cases, power, case_colours):
-        power_axes.plot(depths, intensity, color=colour, label=label)
+        power_axes.plot(depth_values, intensity, color=colour, label=label)
     lowest = vertical.min(axis=(0, 1)).clip(-np.inf, 0)                      # [2] Scalar+
     highest = vertical.max(axis=(0, 1)).clip(0, np.inf)                      # [2] Scalar+
     margin = 0.1 * (highest - lowest).max()

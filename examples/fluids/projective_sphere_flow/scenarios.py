@@ -6,14 +6,18 @@ from collections.abc import Iterable, Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.algebras import VGA3D, PGA2D
 from examples import instantiate
 from examples.util import shapes
 
-core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D)
-planar = instantiate("examples.fluids.projective_sphere_flow.core", PGA2D)
+core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D, units=True)
+planar = instantiate("examples.fluids.projective_sphere_flow.core", PGA2D, units=True)
 mv = core.mv
+sphere_radius = mv.scalar(1.0, unit=dim.length)                              # [] Scalar+
+temperature_scale = mv.scalar(1.0, unit=dim.temperature)                     # [] Scalar+
+conductance = mv.scalar(1.0, unit=dim.power / dim.temperature)               # [] Scalar+
+planar_conductance = planar.mv.scalar(1.0, unit=dim.power / dim.temperature) # [] Scalar+
 n_levels = 1
 n_quadrature_divisions = 5
 n_display_divisions = 9
@@ -21,8 +25,8 @@ n_frames = 90
 frame_duration_ms = 40
 log_radius_amplitude = 0.65
 corner_scales = np.array([0.45, 1.7, 1.0])
-corner_values = np.array([0.0, 1.0, 0.25])
-planar_corners = planar.mv.point([[-0.9, -0.65], [0.9, -0.5], [-0.1, 0.95]])
+corner_values = planar.mv.scalar(np.array([0.0, 1.0, 0.25])[:, None], unit=dim.temperature)  # [3] Scalar+
+planar_corners = planar.mv.point([[-0.9, -0.65], [0.9, -0.5], [-0.1, 0.95]], unit=dim.length)  # [3] Point-
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -52,17 +56,17 @@ def spherical_frames(topology: core.Topology, vertices: core.Point, radii: Itera
     volume = corners[0] & corners[1] & corners[2]                          # Antiscalar-[F]
     n_samples = quadrature.shape[-1]
     quadrature_chords = (corners[:, None] * quadrature).sum(axis=0)        # [n_samples] Point-[F]
-    samples = quadrature_chords.normalized()                               # [n_samples] Point-[F]
+    samples = sphere_radius * quadrature_chords.normalized()               # [n_samples] Point-[F]
     # Radial projection expands chord area by the inverse cube of the distance.
-    measures = volume.norm() / (2 * n_samples * quadrature_chords.norm() ** 3)   # [n_samples] Scalar+[F]
-    source = 2 * (mv.z & samples)                                                # [n_samples] Scalar+[F]
-    conductivity = core.Plane.dual()                                       # [] Point- <- Plane+
-    display_points = (corners[:, None] * display).sum(axis=0).normalized() # [...] Point-[F]
+    measures = sphere_radius**2 * volume.norm() / (2 * n_samples * quadrature_chords.norm() ** 3)  # [n_samples] Scalar+[F]
+    source = 2 * conductance * temperature_scale * (mv.z & samples) / sphere_radius**3  # [n_samples] Scalar+[F]
+    conductivity = conductance * core.Plane.dual()                         # [] Point- <- Plane+
+    display_points = sphere_radius * (corners[:, None] * display).sum(axis=0).normalized()  # [...] Point-[F]
     for scales in radii:
         representatives = vertices * mv.scalar(scales[..., None]).field()  # Point-[V]
         _, numerator, section = core.diffusion(topology, representatives, samples, measures, source, conductivity)
         values = (numerator & display_points) / (section & display_points)       # [...] Scalar+[F]
-        yield representatives, section.dual().normalized(), display_points, values
+        yield representatives, sphere_radius * section.dual().normalized(), display_points, values
 
 
 def main() -> None:
@@ -71,7 +75,7 @@ def main() -> None:
 
     topology, coordinates = shapes.sphere(n_levels)                             # [V, 3]
     V, E, F = topology.n_elements
-    vertices = mv.vector(coordinates).dual().field()                            # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()           # Point-[V]
     quadrature_grid, quadrature_weights = triangle_grid(n_quadrature_divisions)
     # Each small triangle's centroid samples its share of the face, at the mean of its corners' weights.
     corner_mean = quadrature_grid.incidence[2, 0].mean(axis=0)                  # Scalar+[F_quadrature <- V_quadrature]
@@ -96,7 +100,7 @@ def main() -> None:
     gradient = (gradients * corner_values[:, None]).sum(axis=0)            # [...] Plane+
     # The material pairs spatial directions only; it never inverts the null metric.
     directions = stack((planar.mv.x.dual(), planar.mv.y.dual()))           # [2] Point-
-    conductivity = (directions * (planar.Plane & directions)).sum(axis=0)  # [] Point- <- Plane+
+    conductivity = planar_conductance * (directions * (planar.Plane & directions)).sum(axis=0)  # [] Point- <- Plane+
     current = -conductivity(gradient)                                      # [...] Point-
     save_figure(render.draw_planar(points, display_grid, potential, current), "projective_affine_slice")
 

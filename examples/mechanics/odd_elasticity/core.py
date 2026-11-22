@@ -17,7 +17,7 @@ from numga.algebras import VGA2D
 from numga.sparse import Sparse, SparseExtensor
 
 ga = VGA2D
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 # Displacements and shear amplitudes are intrinsic antivectors; forces are extrinsic vectors paired by work.
@@ -36,8 +36,8 @@ diagonal_shear = x * (mv.y & Displacement) + y * (mv.x & Displacement)       # D
 shear_strain = (mv.x & Shear) * axial_shear + (mv.y & Shear) * diagonal_shear  # Displacement- <- (Shear-, Displacement-)
 
 
-def bond_response(direction: Displacement, actuation_plane: Bivector, stiffness: float, activity: float) -> Response:
-    """Each stretched bond answers with a longitudinal restoring force and a transverse active push (`[...] Force+ <- Displacement-`)."""
+def bond_response(direction: Displacement, actuation_plane: Bivector, stiffness: Scalar, activity: Scalar) -> Response:
+    """Each stretched bond answers with a longitudinal restoring force and a transverse active push."""
     # Unit force along the bond whose pairing reads longitudinal extension.
     unit_force = direction.dual_inverse()                                    # [...] Force+
     push = -stiffness * unit_force + activity * (unit_force | actuation_plane)  # [...] Force+
@@ -45,42 +45,42 @@ def bond_response(direction: Displacement, actuation_plane: Bivector, stiffness:
 
 
 def cycle_states(response: Response, cycle: Displacement) -> Iterator[tuple[Displacement, Force, Scalar]]:
-    """Yields `(displacement, force, work)` along consecutive straight segments of `cycle` (`[...] Displacement-`)."""
-    work = mv.scalar([0])                                                    # Scalar+
+    """Yields `(displacement, force, work)` along consecutive straight segments of `cycle`."""
+    work = (response(cycle[0]) & cycle[0]) * 0                               # [] Scalar+
     yield cycle[0], response(cycle[0]), work
     for start, end in zip(cycle[:-1], cycle[1:]):
         # Midpoint evaluation integrates a linear force response without quadrature error on each segment.
-        work = work + (response((start + end) / 2) & (end - start))          # Scalar+
+        work = work + (response((start + end) / 2) & (end - start))          # [] Scalar+
         yield end, response(end), work
 
 
 def lattice_response(incidence: Sparse, response: Response) -> SparseExtensor:
-    """Adjugate pullback across `incidence` (`Scalar+[E <- V]`) maps bond responses (`(Force+ <- Displacement-)[E]`) to nodal forces (`(Force+ <- Displacement-)[V <- V]`)."""
+    """Adjugate pullback across `incidence` maps bond responses to nodal forces."""
     bond_displacement = incidence * Displacement                             # (Displacement- <- Displacement-)[E <- V]
     return bond_displacement.adjugate()(response(bond_displacement))         # (Force+ <- Displacement-)[V <- V]
 
 
 def velocity_map(incidence: Sparse, response: Response, drags: Scalar) -> SparseExtensor:
-    """Metric mobility against `drags` maps nodal bond forces to overdamped velocities (`(Displacement- <- Displacement-)[V <- V]`)."""
+    """Metric mobility against `drags` maps nodal bond forces to overdamped velocities."""
     # Viscous drag maps each nodal force to a velocity along its metric dual direction.
     mobility = Force.dual() / drags                                          # (Displacement- <- Force+)[V]
     return mobility(lattice_response(incidence, response))                   # (Displacement- <- Displacement-)[V <- V]
 
 
-def rk4_step(velocities: SparseExtensor, displacement: Displacement, dt: float) -> Displacement:
-    """Fourth-order Runge-Kutta integration advances `displacement` (`Displacement-[V]`) by one step of duration `dt`."""
+def rk4_step(velocities: SparseExtensor, displacement: Displacement, dt: Scalar) -> Displacement:
+    """Fourth-order Runge-Kutta integration advances `displacement` by one step of duration `dt`."""
     first_rate = velocities(displacement)                                    # Displacement-[V]
     second_rate = velocities(displacement + first_rate * (dt / 2))           # Displacement-[V]
-    third_rate = velocities(displacement + second_rate * (dt / 2))          # Displacement-[V]
+    third_rate = velocities(displacement + second_rate * (dt / 2))           # Displacement-[V]
     fourth_rate = velocities(displacement + third_rate * dt)                 # Displacement-[V]
     return displacement + (first_rate + 2 * second_rate + 2 * third_rate + fourth_rate) * (dt / 6)
 
 
 def wave_states(
     reference: Displacement, incidence: Sparse, bond_directions: Displacement, velocities: SparseExtensor,
-    initial: Displacement, n_frames: int, n_steps_per_frame: int, dt: float,
+    initial: Displacement, n_frames: int, n_steps_per_frame: int, dt: Scalar,
 ) -> Iterator[tuple[Displacement, Scalar]]:
-    """Yields nodal positions (`Displacement-[V]`) and signed bond extensions (`Scalar+[E]`) over `n_frames` frames of `n_steps_per_frame` steps."""
+    """Yields nodal positions and signed bond extensions over `n_frames` frames of `n_steps_per_frame` steps."""
     displacement = initial                                                   # Displacement-[V]
     for _ in range(n_frames):
         extensions = bond_directions.dual_inverse() & (incidence * displacement)  # Scalar+[E]

@@ -9,14 +9,16 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext, stack
+from numga import NumpyContext, dim, stack
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 # Stickers, cubies, and corners are points (antivectors), and faces are planes through the origin (vectors).
 Point = ga.gatype.antivector()                                              # Antivector-
 Plane = ga.gatype.vector()                                                  # Vector+
 Turn = ga.gatype((Point, Point))                                            # Point- <- Point-
+half_cubie = mv.scalar(1.0, unit=dim.length)                                # [] Scalar+
+cubie = 2 * half_cubie                                                      # [] Scalar+
 
 # Each of the six faces is a plane along an axis on either side; `face & point` reads how far a point reaches along it.
 sides = np.array([1, -1])                                                   # [2]
@@ -29,14 +31,14 @@ turns = ((1 + directions[:, None, None] * planes) >> Point) * 0.5           # [2
 
 
 # --- math -----------------------------------------------------------------------------
-# The 27 cubie centres lie at -1, 0, and 1 along each axis, and a cubie shows the faces whose side it lies on.
-cubies = mv.vector(np.stack(np.meshgrid(*[[-1, 0, 1]] * 3, indexing="ij"), axis=-1).reshape(-1, 3)).dual()  # [27] Point-
-outward_faces = (faces & cubies[:, None, None]) > 0.5                       # [27, 2, 3]
+# The 27 cubie centres lie at -1, 0, and 1 cubie along each axis, and a cubie shows the faces whose side it lies on.
+cubies = mv.vector(np.stack(np.meshgrid(*[[-1, 0, 1]] * 3, indexing="ij"), axis=-1).reshape(-1, 3)).dual() * cubie  # [...] Point-
+outward_faces = (faces & cubies[:, None, None]) > half_cubie                # [..., 2, 3]
 
 
 def face_corners() -> Point:
-    """The four corners of each face of a cubie lie at integer half-cubie offsets ordered around the face by quarter turns (`[2, 3, 4] Point-`)."""
-    first_corner = (mv.vector([1, 1, 1]) - mv.basis() + faces).dual()       # [2, 3] Point-
+    """The four corners of each face of a cubie lie at integer half-cubie offsets ordered around the face by quarter turns."""
+    first_corner = (mv.vector([1, 1, 1]) - mv.basis() + faces).dual() * half_cubie  # [2, 3] Point-
     corners = [first_corner]
     for _ in range(3):
         corners.append(turns[0](corners[-1]))
@@ -47,30 +49,30 @@ squares = face_corners()                                                    # [2
 
 
 def solved_cube() -> tuple[Point, Point, np.ndarray]:
-    """The solved cube places 54 sticker centres (`[54] Point-`), their four corners each (`[54, 4] Point-`), and each sticker's face index (`[54]`)."""
-    stickers = (2 * cubies[:, None, None] + faces.dual())[outward_faces]    # [54] Point-
-    corners = (2 * cubies[:, None, None, None] + squares)[outward_faces]    # [54, 4] Point-
+    """The solved cube places 54 sticker centres, their four corners each, and each sticker's face index."""
+    stickers = (cubies[:, None, None] + faces.dual() * half_cubie)[outward_faces]  # [...] Point-
+    corners = (cubies[:, None, None, None] + squares)[outward_faces]        # [..., 4] Point-
     _, side, axis = np.nonzero(outward_faces)
     return stickers, corners, side * 3 + axis
 
 
 def turned_layer(stickers: Point, turn: Turn, face: Plane) -> Point:
-    """A quarter turn of `face` turns the stickers in its outer layer (`face & stickers > 1`) while leaving the remaining stickers fixed (`[..., 54] Point-`)."""
-    layer = (face & stickers) > 1                                           # [..., 54]
-    return stickers + layer * (turn(stickers) - stickers)                   # [..., 54] Point-
+    """A quarter turn of `face` turns the stickers in its outer layer while leaving the remaining stickers fixed."""
+    layer = (face & stickers) > half_cubie                                  # [...]
+    return stickers + layer * (turn(stickers) - stickers)                   # [...] Point-
 
 
 def scrambled_cube(stickers: Point, moves: np.ndarray) -> Point:
-    """Applying the quarter turns in `moves` in order carries `stickers` to a scrambled cube (`[54] Point-`)."""
+    """Applying the quarter turns in `moves` in order carries `stickers` to a scrambled cube."""
     for direction, side, axis in moves:
-        stickers = turned_layer(stickers, turns[direction, side, axis], faces[side, axis])  # [54] Point-
+        stickers = turned_layer(stickers, turns[direction, side, axis], faces[side, axis])  # [...] Point-
     return stickers
 
 
 def state_codes(states: Point) -> np.ndarray:
-    """Each state's 54 sticker face incidences `faces & states > 2` pack into exact bytes (`[..., 41]`) that uniquely identify the cube state."""
-    incidences = (faces.reshape(-1) & states[..., None]) > 2                # [..., 54, 6]
-    return np.packbits(incidences.reshape(len(states), -1), axis=-1)        # [..., 41]
+    """Each state's 54 sticker face incidences pack into exact bytes that uniquely identify the cube state."""
+    incidences = (faces.reshape(-1) & states[..., None]) > cubie            # [..., 6]
+    return np.packbits(incidences.reshape(len(states), -1), axis=-1)        # [...]
 
 
 def next_frontier(states: Point, parents: list[np.ndarray], moves: list[np.ndarray],
@@ -119,11 +121,11 @@ def solution_moves(scrambled_stickers: Point, solved_stickers: Point, n_levels: 
 
 
 def turn_frames(stickers: Point, corners: Point, moves: np.ndarray, n_steps: int) -> Iterator[tuple[Point, Point]]:
-    """Yields the sticker corners (`[54, 4] Point-`) and the two sides of the inner cut (`[2, 9, 4] Point-`) across `moves`, interpolating each quarter turn smoothly over `n_steps` frames."""
+    """Yields the sticker corners and the two sides of the inner cut across `moves`, interpolating each quarter turn smoothly over `n_steps` frames."""
     for direction, side, axis in moves:
-        layer = (faces[side, axis] & stickers) > 1                          # [54]
+        layer = (faces[side, axis] & stickers) > half_cubie                 # [...]
         # The cut consists of the inner square faces of the nine cubies in the turning layer.
-        cut = 2 * cubies[outward_faces[:, side, axis]][:, None] + squares[1 - side, axis]  # [9, 4] Point-
+        cut = cubies[outward_faces[:, side, axis]][:, None] + squares[1 - side, axis]  # [9, 4] Point-
         for fraction in np.arange(n_steps) / n_steps:
             rotor = (planes[side, axis] * (np.pi / 4 * fraction * directions[direction])).exp()  # [] Rotor+
             turned_corners = rotor >> corners                               # [54, 4] Point-

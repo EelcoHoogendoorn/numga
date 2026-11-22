@@ -11,16 +11,18 @@ import numpy as np
 from examples.util import charts
 from examples.util.animation import capture
 from examples.geometry.sundial import core
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.topology import Topology
 from numga.render import Camera, drawing, simplices, solids
 from examples.util.panels import fitted, offset_panel, overlay, show
 
 # Part of the dial drawn, east and north of the point below the nodus.
-east_range = (-4.5, 4.5)
-north_range = (-2.0, 4.5)
+east_bounds = (-4.5, 4.5)
+north_bounds = (-2.0, 4.5)
+east_range = np.array(east_bounds) * core.mv.scalar(1.0, unit=dim.length)
+north_range = np.array(north_bounds) * core.mv.scalar(1.0, unit=dim.length)
 # Inset of the hour numerals from the outer end of each hour line on the dial.
-inset = 0.25
+inset = core.mv.scalar(0.25, unit=dim.length)
 hour_colour = "0.45"
 season_map = "plasma"
 day_colour = "#d06c36"
@@ -30,7 +32,7 @@ ray_colour = "#e8a33d"
 # Opacity of the rays blended over the white background.
 ray_opacity = 0.6
 # Distance each ray extends beyond the nodus towards the sun.
-sunward = 2.0
+sunward = core.mv.scalar(2.0, unit=dim.length)
 # View elevation and azimuth in radians, with azimuth zero looking along north, and frame margin.
 elevation, azimuth = np.radians(16.0), np.radians(-125.0 + 90.0)
 margin = 0.04
@@ -42,8 +44,8 @@ day_width, base_width = 2 * charts.LINE_PX, 3 * charts.LINE_PX
 faint_opacity = 0.35
 plate_thickness, gnomon_thickness = 0.25, 0.08
 # Dial corners in east, north, and up coordinates.
-dial_corners = solids.mv.point([[east_range[0], north_range[0], 0], [east_range[1], north_range[0], 0],
-                                [east_range[1], north_range[1], 0], [east_range[0], north_range[1], 0]])   # [4] Point-
+dial_corners = solids.mv.point([[east_bounds[0], north_bounds[0], 0], [east_bounds[1], north_bounds[0], 0],
+                                [east_bounds[1], north_bounds[1], 0], [east_bounds[0], north_bounds[1], 0]])   # [4] Point-
 # East and north planes across the dial face that read where a shadow falls on it.
 face_planes = stack((core.mv.x, core.mv.y))                                    # [2] Plane+
 
@@ -81,9 +83,9 @@ def season_colours(seasons: np.ndarray) -> np.ndarray:
 def dial_face_layers(ax: plt.Axes, nodus: core.Point, foot: core.Point, seasons: np.ndarray, days: core.Point,
                      suns: core.Point, hours: np.ndarray, faint: bool) -> tuple[Camera, list[np.ndarray]]:
     """Frames `ax` with the seasonal shadow paths, numbered hour lines, and gnomon base, returning `(camera, pictures)`."""
-    ax.set(xlim=east_range, ylim=north_range, aspect="equal")
+    ax.set(aspect="equal")
     ax.set_axis_off()
-    camera = offset_panel(ax, core.mv.x, core.mv.y)
+    camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=east_range, ylim=north_range)
     # Colour each edge by the season index of its chain.
     season_edges = sunlit_chains(days).elements[1][:, 0] // days.shape[-1]     # [E]
     paths = shadow_strokes(nodus, days, season_colours(seasons)[season_edges, :3], season_width, camera,
@@ -95,7 +97,7 @@ def dial_face_layers(ax: plt.Axes, nodus: core.Point, foot: core.Point, seasons:
         # Place the numeral just inside the outer end of the visible segment on the dial.
         outer, inner = line[np.flatnonzero(drawn)[[0, -1]]]                    # [] Point-, Point-
         place = outer - inset * (outer - inner).normalized()                   # [] Point-
-        ax.text(*(face_planes & place[None]).to_array(), f"{hour}", color=hour_colour, ha="center", va="center",
+        ax.text(*((face_planes & place[None]) / dim.length).to_array(), f"{hour}", color=hour_colour, ha="center", va="center",
                 bbox=dict(facecolor="white", edgecolor="none", pad=0.5))
     # Draw the gnomon's base from the foot of the style to the point on the dial directly below the nodus.
     below_nodus = nodus - core.up * (core.dial & nodus)                        # [] Point-
@@ -124,7 +126,7 @@ def daylight_segments(nodus: core.Point, rays: core.Point) -> tuple[core.Point, 
 def sky_view(ax: plt.Axes, nodus: core.Point, envelope_rays: core.Point) -> solids.View:
     """Frames a perspective `View` on `ax` enclosing the dial plate and all daytime ray starts in `envelope_rays`."""
     sunward_points = concatenate([daylight_segments(nodus, day)[0] for day in envelope_rays])  # [...] Point-
-    return fitted(solids.view([dial_corners, solids.origin + solids.context.include_from_algebra(sunward_points)], 0.0, elevation, azimuth,
+    return fitted(solids.view([dial_corners, solids.origin + solids.context.include_from_algebra(sunward_points / dim.length)], 0.0, elevation, azimuth,
                               margin, 1), ax)
 
 
@@ -132,7 +134,7 @@ def day_path_ink(nodus: core.Point, foot: core.Point, day: core.Point) -> solids
     """Carrying the daily ray cone from the origin to `nodus` defines the inked conic where the dial plate cuts the shadow nappe."""
     # The style runs from its foot to the nodus towards the celestial pole.
     pole = (nodus - foot).normalized()                                         # [] Point-
-    to_nodus = solids.translator(solids.context.include_from_algebra(nodus))   # [] Motor+
+    to_nodus = solids.translator(solids.context.include_from_algebra(nodus / dim.length))  # [] Motor+
     # Restricting to degenerate blades reads each point of the renderer's space by its offset from the origin.
     about_origin = solids.context.include_from_algebra(core.cone(pole, day[0]))(solids.Point.restrict.degenerate())  # [] Plane+ <- Point-
     # Keep only the shadow nappe away from the sun across the plane perpendicular to the pole through the nodus.
@@ -145,11 +147,11 @@ def day_path_ink(nodus: core.Point, foot: core.Point, day: core.Point) -> solids
 def dial_solids(nodus: core.Point, foot: core.Point) -> list[tuple[solids.Quadric, np.ndarray]]:
     """Quadric slabs represent the horizontal dial plate and the triangular gnomon in 3D space."""
     middle = dial_corners.mean(axis=0) - solids.mv.z.dual() * (plate_thickness / 2)  # [] Point-
-    half_extents = np.array([np.ptp(east_range) / 2, np.ptp(north_range) / 2, plate_thickness / 2])
+    half_extents = np.array([np.ptp(east_bounds) / 2, np.ptp(north_bounds) / 2, plate_thickness / 2])
     slab = solids.boxes(solids.translator(middle - solids.origin), half_extents)[None]  # [1, 6] Plane+ <- Point-
     # The triangular gnomon joins the foot of the style, the nodus, and the point on the dial below the nodus.
     below_nodus = nodus - core.up * (core.dial & nodus)                        # [] Point-
-    corners = solids.origin + solids.context.include_from_algebra(stack([foot, nodus, below_nodus]))  # [3] Point-
+    corners = solids.origin + solids.context.include_from_algebra(stack([foot, nodus, below_nodus]) / dim.length)  # [3] Point-
     gnomon = solids.plates(corners[None], gnomon_thickness)                    # [1, 5] Plane+ <- Point-
     return [(slab, np.array(to_rgb(dial_colour))), (gnomon, np.array(to_rgb(gnomon_colour)))]
 
@@ -163,8 +165,8 @@ def sunlight_scene(nodus: core.Point, foot: core.Point, rays: core.Point, day: c
     sides = stack([-solids.mv.x, solids.mv.x, -solids.mv.y, solids.mv.y])      # [4] Plane+
     corners = dial_corners[[0, 2, 0, 2]]                                       # [4] Point-
     walls = solids.half_space(sides - solids.mv.w * (sides & corners))
-    rods = solids.rods(solids.origin + solids.context.include_from_algebra(ray_starts),
-                       solids.origin + solids.context.include_from_algebra(shadow_points),
+    rods = solids.rods(solids.origin + solids.context.include_from_algebra(ray_starts / dim.length),
+                       solids.origin + solids.context.include_from_algebra(shadow_points / dim.length),
                        ray_width / 2 * view.pixel)                             # [n_daytime, 3] Plane+ <- Point-
     beams = concatenate([rods, walls[None].broadcast_to((n_daytime, 4))], axis=-1)  # [n_daytime, 7] Plane+ <- Point-
     beam_colour = ray_opacity * np.array(to_rgb(ray_colour)) + (1 - ray_opacity)

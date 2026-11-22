@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import to_rgb
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, drawing, simplices
 from numga.topology import Topology
 
@@ -40,26 +40,28 @@ goal_reach = charts.MARKER_PX
 
 # --- plumbing -------------------------------------------------------------------------
 def stereographic_bisectors(directions: core.Direction) -> core.Direction:
-    """Upper-hemisphere bisectors with `[001]` (`[...] Direction-`) project to the stereographic disk."""
+    """Upper-hemisphere bisectors with `[001]` project to the stereographic disk."""
     unit = directions.normalized()                                            # [...] Direction-
     upper = unit * np.where((core.mv.z & unit) < 0, -1, 1)                    # [...] Direction-
     return core.mv.z.dual() + upper                                           # [...] Direction-
 
 
 def disk_coordinates(directions: core.Direction) -> np.ndarray:
-    """Central projection of upper-hemisphere bisectors gives 2D disk coordinates (`[..., 2]`) for text labels."""
+    """Central projection of upper-hemisphere bisectors gives 2D disk coordinates for text labels."""
     bisectors = stereographic_bisectors(directions)                           # [...] Direction-
     return ((stack((core.mv.x, core.mv.y)) & bisectors[..., None]) / (core.mv.z & bisectors)[..., None]).to_array()
 
 
 def marker_squares(directions: core.Direction, reach: float, turn: float, camera: Camera) -> core.Direction:
-    """Rotated offsets around projected directions form four-cornered marker polygons (`[..., 4] Direction-`)."""
+    """Rotated offsets around projected directions form four-cornered marker polygons."""
     angles = turn + np.pi / 2 * np.arange(4)                                  # [4]
     rotors = (core.mv.xy * (-angles / 2)).exp()                               # [4] Rotor+
     square_offsets = rotors >> core.mv.x.dual()                               # [4] Direction-
     bisectors = stereographic_bisectors(directions)                           # [...] Direction-
     places = bisectors / (core.mv.z & bisectors)                              # [...] Direction-
-    return places[:, None] + square_offsets * (reach * camera.pixel)          # [..., 4] Direction-
+    # Convert pixel reach into stereographic disk units via the camera's pixel-per-coordinate scale.
+    disk_reach = core.mv.scalar(reach, unit=dim.pixel) / (camera.across & core.mv.x.dual())  # [] Scalar+
+    return places[:, None] + square_offsets * disk_reach                      # [..., 4] Direction-
 
 
 def disk_camera(ax: plt.Axes) -> Camera:
@@ -68,7 +70,7 @@ def disk_camera(ax: plt.Axes) -> Camera:
 
 
 def window_directions(window: tuple[float, float], n_pixels: int) -> core.Direction:
-    """Stereographic reflection lifts pixel centres of `window` to pull directions (`[n_pixels, n_pixels] Direction-`)."""
+    """Stereographic reflection lifts pixel centres of `window` to pull directions."""
     edges = np.linspace(*window, n_pixels + 1)                                # [n_pixels + 1]
     across = (edges[:-1] + edges[1:]) / 2                                     # [n_pixels]
     offsets = core.mv.x * across + core.mv.y * across[::-1, None]             # [n_pixels, n_pixels] Plane+
@@ -77,14 +79,15 @@ def window_directions(window: tuple[float, float], n_pixels: int) -> core.Direct
 
 
 def system_colours(n_systems: int) -> np.ndarray:
-    """Tabulated colormap entries assign RGB colours (`[n_systems, 3]`) to the slip systems."""
+    """Tabulated colormap entries assign RGB colours to the slip systems."""
     return plt.get_cmap(system_cmap)(np.arange(n_systems) % 20)[:, :3]        # [n_systems, 3]
 
 
 def region_shades(factors: core.Scalar) -> np.ndarray:
-    """Leading slip-system hues (`[..., 3]`) lighten toward white where the largest Schmid factor falls toward `faint_factor`."""
-    values = factors.abs().to_array().reshape(*factors.shape[:2], -1)         # [..., 12]
-    hue = system_colours(values.shape[-1])[values.argmax(axis=-1)]            # [..., 3]
+    """Leading slip-system hues lighten toward white where the largest Schmid factor falls toward `faint_factor`."""
+    n_systems = 12
+    values = factors.abs().to_array().reshape(*factors.shape[:2], n_systems)  # [..., n_systems]
+    hue = system_colours(n_systems)[values.argmax(axis=-1)]                   # [..., 3]
     strength = np.clip((values.max(axis=-1) - faint_factor) / (full_factor - faint_factor), 0, 1)[..., None]
     return 1 - strength * (1 - hue)                                           # [..., 3]
 
@@ -150,8 +153,9 @@ def draw_close(ax: plt.Axes, factors: Callable[[core.Direction], core.Scalar]) -
 def trail_layers(camera: Camera, axes: core.Direction, amounts: core.Scalar) -> list[np.ndarray]:
     """Blends active slip-system colours along each trajectory chain and marks each trajectory's current endpoint."""
     n_points, n_starts = axes.shape
-    weights = amounts.abs().to_array().reshape(n_points - 1, n_starts, 12)    # [n_points - 1, n_starts, 12]
-    colour_mix = weights @ system_colours(12) / weights.sum(axis=-1, keepdims=True)   # [n_points - 1, n_starts, 3]
+    n_systems = 12
+    weights = amounts.abs().to_array().reshape(n_points - 1, n_starts, n_systems)  # [n_points - 1, n_starts, n_systems]
+    colour_mix = weights @ system_colours(n_systems) / weights.sum(axis=-1, keepdims=True)   # [n_points - 1, n_starts, 3]
     tracks = stereographic_bisectors(
         axes[np.arange(n_points), np.arange(n_starts)[:, None]],
     )                                                                         # [n_starts, n_points] Direction-
@@ -194,7 +198,7 @@ def animate_paths_sized(
     pixels: int,
     states: Iterable[tuple[core.Direction, core.Scalar]],
 ) -> Iterator[np.ndarray]:
-    """Yields `n_frames` RGB frames (`[pixels, pixels, 3]`) streamed from `states` over a static standard-triangle background."""
+    """Yields `n_frames` RGB frames streamed from `states` over a static standard-triangle background."""
     frame_steps = set(np.linspace(1, n_steps, n_frames).round().astype(int))
     with charts.style():
         figure, ax = charts.subplots(pixels, pixels, layout="constrained")

@@ -9,32 +9,35 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.sparse import Sparse
 from numga.topology import Topology
 from examples.quantum.kane_mele import core
 
 mv = core.mv
-# Half-width of the armchair hexagon in half lattice constants, and the outer fraction counted as the rim.
+# Half-width of the armchair hexagon in half lattice constants, lattice constant, and outer rim fraction.
 flake_size = 12
+lattice_constant = mv.scalar(1.0, unit=dim.length)                             # [] Scalar+
 rim_fraction = 0.3
-# Spin-orbit coupling strength, its bulk-gap threshold 3 * sqrt(3) * spin_orbit, and the swept masses.
-spin_orbit = 0.1
-gap_threshold = 3 * 3**0.5 * spin_orbit
+# Nearest-neighbour hopping, spin-orbit coupling, bulk-gap threshold 3 * sqrt(3) * spin_orbit, and swept masses.
+hopping = mv.scalar(1.0, unit=dim.energy)                                      # [] Scalar+
+spin_orbit = 0.1 * hopping                                                     # [] Scalar+
+gap_threshold = 3 * 3**0.5 * spin_orbit                                        # [] Scalar+
 n_masses = 41
-masses = np.linspace(0.0, 0.8, n_masses)
+masses = np.linspace(0.0, 0.8, n_masses) * hopping                             # [n_masses] Scalar+
 # Spin-up levels nearest zero tracked across the mass sweep (each energy is doubly degenerate in Up).
 n_levels = 32
 # Representative masses below and above the topological transition.
 n_cases = 2
-sample_masses = np.array([0.0, 0.8])
+sample_masses = np.array([0.0, 0.8]) * hopping                                 # [n_cases] Scalar+
+zero_mass = 0.0 * hopping                                                      # [] Scalar+
 # In-gap edge levels at zero mass (fourfold per energy across both spins) and initial +x spinor.
 n_in_gap = 32
 initial_spinor = (1 - mv.zx) * 0.5**0.5                                        # [] Even+
 # Duration of one full circuit around the flake, frame count, and GIF frame interval.
-lap_time = 50.0
+lap_time = 50.0 * core.hbar / hopping                                          # [] Scalar+
 n_frames = 150
-times = np.linspace(0.0, lap_time, n_frames + 1)
+times = np.linspace(0.0, 1.0, n_frames + 1) * lap_time                         # [n_frames + 1] Scalar+
 frame_duration_ms = 40
 # Pixel width of the pinned gallery animation.
 gallery_pixels = 400
@@ -42,9 +45,8 @@ gallery_pixels = 400
 
 # --- plumbing -------------------------------------------------------------------------
 class Flake:
-    """Armchair hexagonal graphene flake with vertex positions (`Point-[V]`), bond and
-    second-neighbour topologies (`E`, `E_next`), intermediate turn sites (`Point-[E_next]`),
-    sublattice signs (`Scalar+[V]`), rim indicator (`Scalar+[V]`), and initial edge site (`Scalar+[V]`)."""
+    """Armchair hexagonal graphene flake with vertex positions, bond and second-neighbour
+    topologies, intermediate turn sites, sublattice signs, rim indicator, and initial edge site."""
 
     def __init__(self, bonds: Topology, next_bonds: Topology, positions: core.Point, between: core.Point,
                  sublattice: core.Scalar, rim: core.Scalar, start_site: core.Scalar) -> None:
@@ -92,7 +94,7 @@ def honeycomb_flake(size: int, rim_width: float) -> Flake:
     bridge_indices = own_bridges[np.arange(V)[:, None], shared.argmax(axis=-1)]   # [V, 6, 2]
 
     # Lattice basis vectors 60 degrees apart in the xy plane.
-    basis_u = mv.x.dual()                                                      # [] Point-
+    basis_u = mv.x.dual() * lattice_constant                                   # [] Point-
     turn_sixty = (mv.xy * (-np.pi / 6)).exp()                                  # [] Rotor+
     basis_v = turn_sixty >> basis_u                                            # [] Point-
     positions = (basis_u * coord_u + basis_v * coord_v).field()                # Point-[V]
@@ -119,7 +121,7 @@ def _site_lookup(grid_i: np.ndarray, grid_j: np.ndarray, sub: np.ndarray, size: 
 
 
 def _coordination(grid_i: np.ndarray, grid_j: np.ndarray, sub: np.ndarray, size: int) -> np.ndarray:
-    """Nearest-neighbour count of each candidate atom in `[V]`."""
+    """Nearest-neighbour count of each candidate atom."""
     sign = 1 - 2 * sub
     bond_offsets = np.array([[0, 0], [-1, 0], [0, -1]])
     lookup = _site_lookup(grid_i, grid_j, sub, size)
@@ -135,12 +137,12 @@ def _directed_pairs(partners: np.ndarray) -> np.ndarray:
 
 
 # --- math -----------------------------------------------------------------------------
-def mass_sweep(flake: Flake, sweep_masses: np.ndarray, n_modes: int) -> tuple[core.Scalar, core.Scalar]:
+def mass_sweep(flake: Flake, sweep_masses: core.Scalar, n_modes: int) -> tuple[core.Scalar, core.Scalar]:
     """Spin-up energies nearest zero and their rim fractions across `sweep_masses`."""
     spectra = [
         core.sector_levels(
             core.hamiltonian(flake.bonds, flake.next_bonds, flake.positions, flake.between,
-                             flake.sublattice, spin_orbit, float(mass)),
+                             flake.sublattice, hopping, spin_orbit, mass),
             core.Up, n_modes,
         )
         for mass in sweep_masses
@@ -150,12 +152,12 @@ def mass_sweep(flake: Flake, sweep_masses: np.ndarray, n_modes: int) -> tuple[co
     return energies, shares
 
 
-def gap_edge_densities(flake: Flake, case_masses: np.ndarray) -> core.Scalar:
+def gap_edge_densities(flake: Flake, case_masses: core.Scalar) -> core.Scalar:
     """Atomic probability density of the lowest-magnitude spin-up eigenstate at each mass in `case_masses`."""
     states = [
         core.sector_levels(
             core.hamiltonian(flake.bonds, flake.next_bonds, flake.positions, flake.between,
-                             flake.sublattice, spin_orbit, float(mass)),
+                             flake.sublattice, hopping, spin_orbit, mass),
             core.Up, 2,
         )[1][0]
         for mass in case_masses
@@ -171,16 +173,17 @@ def main() -> None:
     save_figure(render.flake_figure(flake), "kane_mele_flake")
 
     energies, shares = mass_sweep(flake, masses, n_levels)
-    save_figure(render.levels_figure(masses, energies, shares, gap_threshold), "kane_mele_levels")
+    save_figure(render.levels_figure(masses, energies, shares, gap_threshold, hopping), "kane_mele_levels")
 
     densities = gap_edge_densities(flake, sample_masses)
     save_figure(render.states_figure(flake, densities), "kane_mele_states")
 
     zero_mass_energy = core.hamiltonian(
-        flake.bonds, flake.next_bonds, flake.positions, flake.between, flake.sublattice, spin_orbit, 0.0,
+        flake.bonds, flake.next_bonds, flake.positions, flake.between, flake.sublattice,
+        hopping, spin_orbit, zero_mass,
     )
     in_gap, edge_states = core.sector_levels(zero_mass_energy, core.Even, n_in_gap)   # [n_in_gap] Scalar+, [n_in_gap] Even+[V]
-    recorded_spins: list[core.Spin] = []
+    recorded_spins = []
 
     def streamed_spins():
         for spin in core.spin_evolution(edge_states, in_gap, flake.start_site, initial_spinor, times):
@@ -194,14 +197,16 @@ def main() -> None:
     spins = stack(recorded_spins)                                              # [n_frames + 1] Spin-[V]
 
     # checks
+    energy_tol = mv.scalar(1e-8, unit=dim.energy)                              # [] Scalar+
+    energy_sq_tol = mv.scalar(1e-20, unit=dim.energy**2)                       # [] Scalar+
     # The Hamiltonian equals its own reverse because every coupling reverses into the opposite direction's coupling.
-    assert (((~zero_mass_energy - zero_mass_energy) * edge_states).scalar_norm_squared().sites.sum() < 1e-20).all()
+    assert (((~zero_mass_energy - zero_mass_energy) * edge_states).scalar_norm_squared().sites.sum() < energy_sq_tol).all()
     # Every spin-up level is doubly degenerate (psi and psi * xy share the same energy).
     sweep_order = energies.argsort(axis=-1)
     ordered_energies = stack([energies[row][sweep_order[row]] for row in range(n_masses)])   # [n_masses, n_levels] Scalar+
-    assert ((ordered_energies[:, ::2] - ordered_energies[:, 1::2]).abs() < 1e-8).all()
+    assert ((ordered_energies[:, ::2] - ordered_energies[:, 1::2]).abs() < energy_tol).all()
     # At zero mass the levels inside the bulk gap sit on the rim; well past the transition the gap is empty.
-    half_gaps = np.abs(gap_threshold - masses)
+    half_gaps = (gap_threshold - masses).abs()                                 # [n_masses] Scalar+
     inside_gap = energies[0].abs() < 0.9 * half_gaps[0]
     assert inside_gap.sum() >= 8 and (shares[0][inside_gap] > 0.9).all()
     assert bool(energies[-1].abs().min() > 0.5 * half_gaps[-1])
@@ -212,7 +217,7 @@ def main() -> None:
     gap_order = in_gap.argsort()
     ordered_gap = in_gap[gap_order]                                            # [n_in_gap] Scalar+
     assert bool(ordered_gap.abs().max() < gap_threshold)
-    assert ((ordered_gap[::4] - ordered_gap[3::4]).abs() < 1e-8).all()
+    assert ((ordered_gap[::4] - ordered_gap[3::4]).abs() < energy_tol).all()
     assert bool(core.rim_share(flake.rim, edge_states).min() > 0.9)
     # Total edge-projected weight is conserved and stays localized on the rim throughout the circuit.
     density = spins.norm()                                                     # [n_frames + 1] Scalar+[V]
@@ -238,7 +243,8 @@ def pinned() -> None:
 
     flake = honeycomb_flake(flake_size, rim_fraction)
     zero_mass_energy = core.hamiltonian(
-        flake.bonds, flake.next_bonds, flake.positions, flake.between, flake.sublattice, spin_orbit, 0.0,
+        flake.bonds, flake.next_bonds, flake.positions, flake.between, flake.sublattice,
+        hopping, spin_orbit, zero_mass,
     )
     in_gap, edge_states = core.sector_levels(zero_mass_energy, core.Even, n_in_gap)   # [n_in_gap] Scalar+, [n_in_gap] Even+[V]
     spins = core.spin_evolution(edge_states, in_gap, flake.start_site, initial_spinor, times)

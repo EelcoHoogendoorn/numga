@@ -6,11 +6,12 @@ from collections.abc import Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.geometry.sundial import core
 
 # Dial latitude, nodus height above the dial, and axial tilt (solstice declination).
 latitude = np.radians(52.0)
-height = 1.0
+height = core.mv.scalar(1.0, unit=dim.length)
 tilt = np.radians(23.44)
 # Seasonal declinations, drawn hours, solstice-to-solstice samples along each hour line, and daily path samples.
 noon = 12

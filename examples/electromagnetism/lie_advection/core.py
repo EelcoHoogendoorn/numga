@@ -9,12 +9,12 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 from numga.algebras import STA2D as ga
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Plane = ga.gatype.vector()                                                   # Vector+
 Upright = Plane.derive.within(Algebra("x+y+"))                               # Vector+
@@ -29,6 +29,11 @@ CurlMap = ga.gatype((Magnetic, Scalar))                                      # M
 StiffnessMap = ga.gatype((Antiscalar, Scalar))                               # Antiscalar- <- Scalar+
 triangle = Topology(3, [[0, 1, 2]])
 
+flux_dim = dim.voltage * dim.time
+potential_dim = flux_dim / dim.length
+magnetic_dim = flux_dim / dim.length**2
+stream_dim = dim.length**2 / dim.time
+
 # The unit future direction of an observer at rest in the spatial frame, pairing to 1 with `mv.t`.
 time = -mv.t.dual()                                                          # [] Point-
 
@@ -36,7 +41,8 @@ time = -mv.t.dual()                                                          # [
 # --- math -----------------------------------------------------------------------------
 def cartan_decomposition(corners: Point, corner_potentials: Plane,
                          corner_velocities: Point) -> tuple[Scalar, Scalar, Patch, Field]:
-    """A moving triangle's edge readings change by endpoint potential differences (`[3] Scalar+[1]`) plus world-sheet fluxes (`[3] Scalar+[1]`) from the world sheets (`[3] Patch-[1]`) and face field (`Field+[1]`)."""
+    """A moving triangle's edge readings change by endpoint potential differences plus world-sheet fluxes from the
+    world sheets and face field."""
     sides = triangle.boundary[2, 1] * (triangle.d[0] * corners)              # [3] Point-[1]
     patch = (sides[0] & sides[1]) / 2                                        # Patch-[1]
     # Each vertex function is constant in time, so its simplex gradient is the plane through the
@@ -55,17 +61,20 @@ def cartan_decomposition(corners: Point, corner_potentials: Plane,
     return endpoint_differences, swept_fluxes, world_sheets, face_field
 
 
-def vortex_streamfunction(vertices: Point, swirl_rate: float, ellipticity: float) -> Scalar:
-    """An elliptical shearing vortex has streamfunction (`Scalar+[V]`) vanishing smoothly in value and slope on the unit circle."""
+def vortex_streamfunction(vertices: Point, disk_radius: Scalar, swirl_rate: Scalar,
+                          ellipticity: float) -> Scalar:
+    """An elliptical shearing vortex has streamfunction vanishing smoothly in value and slope on the disk rim."""
     abscissa, ordinate = mv.x & vertices, mv.y & vertices                    # Scalar+[V], Scalar+[V]
-    radial_envelope = (1 - vertices.squared()).squared()                     # Scalar+[V]
-    quadrupole = 1 + ellipticity * (abscissa.squared() - ordinate.squared()) # Scalar+[V]
+    radius_squared = disk_radius.squared()                                   # [] Scalar+
+    radial_envelope = (1 - vertices.squared() / radius_squared).squared()    # Scalar+[V]
+    quadrupole = 1 + ellipticity * (abscissa.squared() - ordinate.squared()) / radius_squared  # Scalar+[V]
     return swirl_rate * radial_envelope * quadrupole                         # Scalar+[V]
 
 
 def initial_cochain(topology: Topology, vertices: Point, lobe_centres: Point,
-                    lobe_strengths: np.ndarray, lobe_radius: float) -> Scalar:
-    """Localized Gaussian magnetic potentials around `lobe_centres` pair with oriented edges to form the initial circulation cochain (`Scalar+[E]`)."""
+                    lobe_strengths: Scalar, lobe_radius: Scalar) -> Scalar:
+    """Localized Gaussian magnetic potentials around `lobe_centres` pair with oriented edges to form the initial
+    circulation cochain."""
     edges = topology.d[0] * vertices                                         # Point-[E]
     edge_midpoints = topology.incidence[1, 0].mean(axis=0) * vertices        # Point-[E]
     displacements = edge_midpoints - lobe_centres                            # [...] Point-[E]
@@ -76,7 +85,8 @@ def initial_cochain(topology: Topology, vertices: Point, lobe_centres: Point,
 
 
 def whitney_curl(topology: Topology, vertices: Point) -> CurlMap:
-    """Corner simplex gradients wedge in pairs across oriented edges to form the piecewise-constant Whitney magnetic 2-form curl (`(Magnetic+ <- Scalar+)[F <- E]`)."""
+    """Corner simplex gradients wedge in pairs across oriented edges to form the piecewise-constant Whitney
+    magnetic 2-form curl."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     prisms = time & ((sides[0] & sides[1]) / 2)                              # Scalar-[F]
     corner_gradients = (time & sides) / (2 * prisms)                         # [3] Plane+[F]
@@ -87,7 +97,7 @@ def whitney_curl(topology: Topology, vertices: Point) -> CurlMap:
 
 
 def swept_edge_patches(topology: Topology, vertices: Point, stream: Scalar) -> Patch:
-    """Fixed and comoving edge world sheets under `stream` differ by the swept spatial patches (`Patch-[E]`)."""
+    """Fixed and comoving edge world sheets under `stream` differ by the swept spatial patches."""
     edges = topology.d[0] * vertices                                         # Point-[E]
     sides = topology.boundary[2, 1] * edges                                  # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                      # Patch-[F]
@@ -108,7 +118,7 @@ def swept_edge_patches(topology: Topology, vertices: Point, stream: Scalar) -> P
 
 def advection_map(topology: Topology, vertices: Point, curl: CurlMap,
                   swept_patches: Patch) -> ScalarMap:
-    """Adjacent face magnetic fields average onto edges and pair with `swept_patches` to form the Lie advection map (`(Scalar+ <- Scalar+)[E <- E]`)."""
+    """Adjacent face magnetic fields average onto edges and pair with `swept_patches` to form the Lie advection map."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     areas = (time & ((sides[0] & sides[1]) / 2)).norm()                      # Scalar+[F]
     # Averaging adjacent face fields onto each edge preserves uniform fields and skew-symmetry in magnetic energy.
@@ -120,7 +130,7 @@ def advection_map(topology: Topology, vertices: Point, curl: CurlMap,
 
 
 def curl_stiffness_map(topology: Topology, vertices: Point, curl: CurlMap) -> StiffnessMap:
-    """Pulling the area-weighted vacuum duality map back through `curl` forms the magnetic stiffness (`(Antiscalar- <- Scalar+)[E <- E]`)."""
+    """Pulling the area-weighted vacuum duality map back through `curl` forms the magnetic stiffness."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     areas = (time & ((sides[0] & sides[1]) / 2)).norm()                      # Scalar+[F]
     vacuum = areas * Magnetic.dual()                                         # (Patch- <- Magnetic+)[F]
@@ -128,21 +138,21 @@ def curl_stiffness_map(topology: Topology, vertices: Point, curl: CurlMap) -> St
 
 
 def curl_laplacian_map(topology: Topology, curl_stiffness: StiffnessMap) -> ScalarMap:
-    """Restricting unit-resistance magnetic diffusion to interior edges keeps boundary circulation fixed (`(Scalar+ <- Scalar+)[E <- E]`)."""
+    """Restricting unit-resistance magnetic diffusion to interior edges keeps boundary circulation fixed."""
     interior = topology.reading(topology.interior[1], 1).adjugate() * Scalar # (Scalar+ <- Scalar+)[E <- E_interior]
     unit_resistance = Antiscalar.dual_inverse()                              # [] Scalar+ <- Antiscalar-
     return interior(unit_resistance(interior.adjugate()(curl_stiffness)))    # (Scalar+ <- Scalar+)[E <- E]
 
 
 def flux_density_map(topology: Topology, vertices: Point) -> ScalarMap:
-    """Dividing face boundary sums by triangle areas maps edge cochains to face magnetic flux densities (`(Scalar+ <- Scalar+)[F <- E]`)."""
+    """Dividing face boundary sums by triangle areas maps edge cochains to face magnetic flux densities."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     areas = (time & ((sides[0] & sides[1]) / 2)).norm()                      # Scalar+[F]
     return spdiag(1 / areas) * (topology.d[1] * Scalar)                      # (Scalar+ <- Scalar+)[F <- E]
 
 
-def cochain_trajectory(initial: Scalar, rate: ScalarMap, dt: float, n_steps: int) -> Iterator[Scalar]:
-    """Yields edge circulation cochains (`[...] Scalar+[E]`) across `n_steps` fourth-order Runge-Kutta steps."""
+def cochain_trajectory(initial: Scalar, rate: ScalarMap, dt: Scalar, n_steps: int) -> Iterator[Scalar]:
+    """Yields edge circulation cochains across `n_steps` fourth-order Runge-Kutta steps."""
     cochain = initial                                                        # [...] Scalar+[E]
     yield cochain
     for _ in range(n_steps):

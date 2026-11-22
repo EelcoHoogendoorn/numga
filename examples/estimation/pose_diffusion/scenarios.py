@@ -15,6 +15,7 @@ from examples.estimation.pose_diffusion.core import (
     Gusts,
     Line,
     Motor,
+    Scalar,
     Twist,
     fleet_diffusion,
     gust_covariance,
@@ -23,42 +24,49 @@ from examples.estimation.pose_diffusion.core import (
     position_spread,
     steady_covariance,
 )
-from numga import stack
+from numga import dim, stack
 
 # Controller relaxation gain (1/s) and body turning rates in each scene.
-relaxation_gain = 0.6
-turning_rates = {"still": mv.xy * 0.0, "turning": mv.xy * 2.0}
+relaxation_gain = mv.scalar(0.6, unit=1 / dim.time)                             # [] Scalar+
+turning_rates = {
+    "still": mv.xy * mv.scalar(0.0, unit=1 / dim.time),
+    "turning": mv.xy * mv.scalar(2.0, unit=1 / dim.time),
+}
 # Body-frame push directions (sideways, forward, and yaw) and standard deviations per square-root second.
-pushes = stack([mv.yw, mv.wx, mv.xy])                                           # [3] Twist+
-gust_strengths = np.array([0.35, 0.08, 0.15])
-gusts = (pushes * gust_strengths * (pushes & Line)).sum(axis=-1)                # [] Twist+ <- Line-
+sideways_gust = mv.scalar(0.35, unit=dim.length / dim.time.root(2))             # [] Scalar+
+forward_gust = mv.scalar(0.08, unit=dim.length / dim.time.root(2))              # [] Scalar+
+yaw_gust = mv.scalar(0.15, unit=1 / dim.time.root(2))                           # [] Scalar+
+gusts = (
+    mv.yw * (mv.yw & Line) * sideways_gust
+    + mv.wx * (mv.wx & Line) * forward_gust
+    + mv.xy * (mv.xy & Line) * yaw_gust
+)                                                                               # [] Twist+ <- Line-
 # Simulation duration and timestep in seconds, fleet size, striding per animation frame, and random seed.
-seconds = 8.0
-dt = 0.01
+seconds = mv.scalar(8.0, unit=dim.time)                                         # [] Scalar+
+dt = mv.scalar(0.01, unit=dim.time)                                             # [] Scalar+
 n_vessels = 3000
 n_steps_per_frame = 4
 seed = 0
 # Half-width of each square cloud panel in metres, confidence level, animation frame duration in ms, and gain sweep.
-extent = 1.6
+extent = mv.scalar(1.6, unit=dim.length)                                        # [] Scalar+
 sigmas = 2.0
 frame_duration_ms = 40
 n_gains = 60
-gains = np.linspace(0.02, 0.5, n_gains)
-tolerance = 2.0
+gains = mv.scalar(np.linspace(0.02, 0.5, n_gains)[:, None], unit=1 / dim.time)  # [n_gains] Scalar+
+tolerance = mv.scalar(2.0, unit=dim.length)                                     # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
 def scene_stream(
     rate: Twist,
     gusts: Gusts,
-    dt: float,
+    dt: Scalar,
     n_steps: int,
     n_stride: int,
     n_vessels: int,
     seed: int,
 ) -> Iterator[tuple[Motor, Covariance, Covariance]]:
-    """Yields `(poses, predicted, limit)` every `n_stride` steps for a fleet turning at `rate` (`[] Twist+`)
-    under `gusts` (`[] Twist+ <- Line-`)."""
+    """Yields `(poses, predicted, limit)` every `n_stride` steps for a fleet turning at `rate` under `gusts`."""
     # Steady turning rotates body-frame errors by `Twist.commutator(rate)` while control damps them at `relaxation_gain`.
     dynamics = Twist.commutator(rate) - relaxation_gain * Twist                 # [] Twist+ <- Twist+
     noise = gust_covariance(gusts)                                              # [] Twist+ <- Line-
@@ -87,7 +95,7 @@ def main() -> None:
     from examples.estimation.pose_diffusion import render
     from examples.util.animation import save_figure
 
-    n_steps = int(seconds / dt)
+    n_steps = int((seconds / dt).to_array())
     streams = [
         scene_stream(rate, gusts, dt, n_steps, n_steps_per_frame, n_vessels, seed + index)
         for index, rate in enumerate(turning_rates.values())
@@ -103,16 +111,16 @@ def main() -> None:
     )
     final_panels = list(frames[-1])
     save_figure(render.settled_figure(final_panels, extent, ellipsoid_of), "pose_diffusion")
-    gain_controllers = -mv.scalar(gains[:, None]) * Twist                       # [n_gains] Twist+ <- Twist+
+    gain_controllers = -gains * Twist                                           # [n_gains] Twist+ <- Twist+
     spreads = position_spread(steady_covariance(gain_controllers, gust_covariance(gusts)))   # [n_gains] Scalar+ <- (Plane+, Plane+)
     save_figure(render.envelope_figure(gains, spreads, tolerance), "pose_diffusion_gain")
 
     # checks
     # By the final frame the Euler-integrated covariance in each scene converges to its Lyapunov steady state.
-    frame = mv.bivector(np.eye(3)).dual()                                       # [3] Line-
+    frame = stack([mv.xy.dual(), mv.yw.dual() / dim.length, mv.wx.dual() / dim.length])  # [3] Line-
     for _, predicted, limit in final_panels:
-        residual = (frame[:, None] & (predicted - limit)(frame[None, :])).abs().max()   # [] Scalar+
-        scale = (frame[:, None] & limit(frame[None, :])).abs().max()                    # [] Scalar+
+        residual = (frame[:, None] & (predicted - limit)(frame[None, :])).abs().max()    # [] Scalar+
+        scale = (frame[:, None] & limit(frame[None, :])).abs().max()                     # [] Scalar+
         assert bool(residual < 0.05 * scale)
 
 

@@ -23,28 +23,30 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.geometry.scenegraph import core as arm
 
 ga = arm.ga
 mv = arm.mv
+Scalar = arm.Scalar
 Point, Plane, PointMap = arm.Point, arm.Plane, arm.PointMap
 # A joint's rate of turning about its axis in space.
 Twist = ga.gatype.bivector()                       # Bivector+
 # A point quadric maps each point to its polar plane; a dual quadric maps each plane to its pole.
 Quadric = ga.gatype((Plane, Point))                # Plane+ <- Point-
 DualQuadric = ga.gatype((Point, Plane))            # Point- <- Plane+
-# The plane at infinity and the three coordinate planes through the origin.
+# The plane at infinity, the three coordinate planes through the origin, and the unit sphere's reference radius.
 w = mv.w                                           # Plane+
 coordinate_planes = stack([mv.x, mv.y, mv.z])      # [3] Plane+
+unit_length = mv.scalar(1.0, unit=dim.length)      # [] Scalar+
 
 
 # --- math ----------------------------------------------------------------------------------------
 def arm_axes(joint_angles: tuple[float, float, float, float]) -> tuple[PointMap, Point, Twist]:
-    """Body placement maps (`[5] Point- <- Point-`), gripper tip (`[] Point-`), and world joint twists (`[4] Twist+`)."""
+    """Body placement maps, gripper tip, and world joint twists."""
     bodies, pivots = arm.robot_arm(joint_angles)
     wrist_pivot = pivots[-1]                                    # [] Motor+
-    tip = wrist_pivot >> mv.point([0.0, 0.0, 0.3])              # [] Point-
+    tip = wrist_pivot >> mv.point([0.0, 0.0, 0.3], unit=dim.length)  # [] Point-
     # The base turret yaws in xy while the shoulder, elbow, and wrist pitch in zx.
     joint_generators = stack([mv.xy, mv.zx, mv.zx, mv.zx])      # [4] Twist+
     axes = pivots >> joint_generators                           # [4] Twist+
@@ -52,23 +54,23 @@ def arm_axes(joint_angles: tuple[float, float, float, float]) -> tuple[PointMap,
 
 
 def velocity_ellipsoid(tip: Point, axes: Twist) -> DualQuadric:
-    """Dual quadric (`[] Point- <- Plane+`) of tip velocities reachable with unit joint rates."""
+    """Dual quadric of tip velocities reachable with unit joint rates."""
     # Each joint's commutator with the tip gives the ideal velocity direction per unit joint rate.
     velocities = axes.commutator(tip)                           # [...] Point-
     return (velocities * (Plane & velocities)).sum() - tip * (Plane & tip)
 
 
 def force_ellipsoid(tip: Point, axes: Twist) -> Quadric:
-    """Point quadric (`[] Plane+ <- Point-`) of tip forces resisted by unit joint torques."""
+    """Point quadric of tip forces resisted by unit joint torques."""
     # Joining each joint twist with the tip gives the plane of tip forces that produce zero torque on that joint.
     zero_torque_planes = axes & tip                             # [...] Plane+
-    return (zero_torque_planes * (zero_torque_planes & Point)).sum() - w * (w & Point)
+    return (zero_torque_planes * (zero_torque_planes & Point)).sum() - (unit_length ** 4) * w * (w & Point)
 
 
 def unit_sphere(centre: Point) -> Quadric:
-    """Unit sphere (`[] Plane+ <- Point-`) centred on `centre` as the sum of coordinate-plane dyads through it."""
+    """Unit sphere centred on `centre` as the sum of coordinate-plane dyads through it."""
     central_planes = coordinate_planes - w * (coordinate_planes & centre)   # [3] Plane+
-    return (central_planes * (central_planes & Point)).sum() - w * (w & Point)
+    return (central_planes * (central_planes & Point)).sum() - (unit_length ** 2) * w * (w & Point)
 
 
 def pose_ellipsoids(
@@ -76,7 +78,7 @@ def pose_ellipsoids(
     velocity_scale: float,
     force_scale: float,
 ) -> tuple[PointMap, Point, Quadric, Quadric]:
-    """Body maps (`[5] Point- <- Point-`), tip (`[] Point-`), and scaled velocity and force quadrics (`[] Plane+ <- Point-`)."""
+    """Body maps, tip, and scaled velocity and force quadrics."""
     bodies, tip, axes = arm_axes(joint_angles)
     # Invert the dual velocity quadric into a point quadric so both ellipsoids ray-trace as point surfaces.
     velocity = velocity_ellipsoid(tip, axes * velocity_scale).inverse()     # [] Plane+ <- Point-

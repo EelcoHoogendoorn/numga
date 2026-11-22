@@ -10,14 +10,16 @@ from functools import cache
 
 import numpy as np
 
-from numga import NumpyContext, stack
+from numga import NumpyContext, dim, stack
 from numga.algebras import VGA3D
 from numga.render import Camera, drawing, simplices
 from numga.topology import Topology
 from numga.wgsl import Shader, supersampled
 
 ga = VGA3D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                                     # Scalar+
+Plane = ga.gatype.vector()                                                      # Vector+
 Point = ga.gatype.antivector()                                                  # Antivector-
 Rotor = ga.gatype.rotor()                                                       # Rotor+
 
@@ -100,30 +102,36 @@ def ball_shader() -> Shader:
     )
 
 
-def table_background(path: Point, half_width: float) -> np.ndarray:
-    """The background pass draws the static table and loop within `half_width` of the origin (`[n_pixels, n_pixels, 3]`)."""
-    camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, np.zeros(2), np.full(2, half_width), n_pixels)
+def table_background(path: Point, half_width: Scalar) -> np.ndarray:
+    """The background pass draws the static table and loop within `half_width` of the origin."""
+    scale = mv.scalar(float(n_pixels), unit=dim.pixel) / (2 * half_width)       # [] Scalar+
+    across, up = scale * mv.x, scale * mv.y                                     # [] Plane+, [] Plane+
+    weight = mv.zeros(Plane.derive.unchecked)                                   # [] Plane+
+    middle = mv.scalar(0.0, unit=dim.pixel).broadcast_to((2,))                  # [2] Scalar+
+    half_px = mv.scalar(n_pixels / 2, unit=dim.pixel).broadcast_to((2,))        # [2] Scalar+
+    camera = Camera(across, up, 0 * across, weight, 1.0, middle, half_px)
     loop = drawing.composited([simplices.strokes(path, Topology.chains([len(path)]), loop_colour, loop_width, camera)])
     return table_colour * (1 - loop[..., 3:]) + loop[..., :3] * loop[..., 3:]
 
 
 def ball_frame(
     background: np.ndarray,
-    half_width: float,
+    half_width: Scalar,
     position: Point,
     turn: Rotor,
     trail: Point,
-    radius: float,
+    radius: Scalar,
 ) -> np.ndarray:
-    """Alpha compositing layers the shaded ball at `position` and `turn` with `trail` over `background` (`[n_pixels, n_pixels, 3]`)."""
+    """Alpha compositing layers the shaded ball at `position` and `turn` with `trail` over `background`."""
     indices = np.linspace(0, len(trail) - 1, min(len(trail), n_trail_segments + 1)).astype(int)
-    marks = trail[indices]                                                      # [...] Point-
+    # Normalize the contact trail onto the unit sphere to match the shader's unit `body_point`.
+    marks = trail[indices] / radius                                             # [...] Point-
     ball = ball_shader()(
         (n_pixels, n_pixels),
         turn=turn,
-        centre=position,
-        radius=radius,
-        half_width=half_width,
+        centre=position / dim.length,
+        radius=float((radius / dim.length).to_array()),
+        half_width=float((half_width / dim.length).to_array()),
         marks=marks,
     )["image"]
     composite = ball[..., :3] + (1 - ball[..., 3:]) * background
@@ -133,11 +141,11 @@ def ball_frame(
 def rolling_frames(
     path: Point,
     states: Iterator[tuple[Point, Rotor, Point]],
-    radius: float,
+    radius: Scalar,
 ) -> Iterator[np.ndarray]:
-    """Yields `[n_pixels, n_pixels, 3]` RGB frames as the ball rolls through `states` along `path`."""
+    """Yields RGB frames as the ball rolls through `states` along `path`."""
     # Pair the loop points with the horizontal coordinate planes to size the square view window.
-    half_width = float((axes[:, None] & path.reshape(-1)).abs().max().to_array()) + margin * radius
+    half_width = (axes[:, None] & path.reshape(-1)).abs().max() + margin * radius  # [] Scalar+
     background = table_background(path, half_width)
     for position, turn, trail in states:
         yield ball_frame(background, half_width, position, turn, trail, radius)

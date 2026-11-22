@@ -11,15 +11,14 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
-from numga.extensor import Extensor
+from numga import Algebra, NumpyContext, dim
 from numga.topology import Topology
 
 # The projective plane for spatial placement, joined with degenerate directions for mass and entropy.
 space = Algebra("x+y+w0")
 quantities = Algebra("m0s0")
 ga = space * quantities
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
 Plane = ga.gatype.vector()                                                    # Vector+
@@ -27,38 +26,46 @@ Plane = ga.gatype.vector()                                                    # 
 Upright = Plane.derive.within(Algebra("x+y+"))                                # Vector+
 State = Plane.derive.within(quantities).derive.dual                           # Antivector-
 Potential = Plane.derive.within(quantities)                                   # Vector+
+Stiffness = ga.gatype((Potential, State))                                     # Potential+ <- State-
 # Reference origin at unit projective weight, unit material quantities, and their joint complement for spatial areas.
 origin = mv.w.dual()                                                          # [] Point-
 mass = mv.m.dual()                                                            # [] State-
 entropy = mv.s.dual()                                                         # [] State-
 unread = mass & entropy                                                       # [] Antibivector-
+# Mechanical and thermodynamic compound dimensions shared across bulk speeds and cavity fields.
+energy_dim = dim.mass * dim.length**2 / dim.time**2
+entropy_dim = energy_dim / dim.temperature
+density_dim = dim.mass / dim.length**3
+specific_entropy_dim = entropy_dim / dim.mass
+speed_dim = dim.length / dim.time
+pressure_dim = energy_dim / dim.length**3
 
 
 # --- plumbing -------------------------------------------------------------------------
 def cavity(n_columns: int, n_rows: int, width: float, height: float) -> tuple[Topology, np.ndarray]:
-    """The cavity triangulation spans a `width` by `height` rectangle on an `n_rows` by `n_columns` grid of vertex coordinates (`[V, 2]`)."""
+    """The cavity triangulation spans a `width` by `height` rectangle on an `n_rows` by `n_columns` grid of vertex coordinates."""
     grid_axes = np.meshgrid(np.linspace(0, width, n_columns), np.linspace(0, height, n_rows))
     return Topology.grid(n_rows, n_columns), np.stack([grid_axis.ravel() for grid_axis in grid_axes], axis=-1)
 
 
 # --- math -----------------------------------------------------------------------------
 def thermodynamic_stiffness(
-    density: np.ndarray,
-    first_sound: np.ndarray,
-    temperature: np.ndarray,
-    entropy_per_mass: np.ndarray,
-    heat_capacity: np.ndarray,
-) -> Extensor:
-    """Compression at fixed specific entropy and heating at fixed density form the symmetric thermodynamic stiffness (`[...] Potential+ <- State-`) mapping mass and entropy per unit volume to chemical potential and temperature."""
+    density: Scalar,
+    first_sound: Scalar,
+    temperature: Scalar,
+    entropy_per_mass: Scalar,
+    heat_capacity: Scalar,
+) -> Stiffness:
+    """Compression at fixed specific entropy and heating at fixed density form the symmetric thermodynamic stiffness mapping mass and entropy per unit volume to chemical potential and temperature."""
     # Unit rise in entropy per unit mass measures entropy added beyond what incoming mass carries at fixed specific entropy.
     heating = mv.s - entropy_per_mass * mv.m                                  # [...] Potential+
-    return (first_sound ** 2 / density) * (mv.m * (mv.m & State)) + (
+    return (first_sound.squared() / density) * (mv.m * (mv.m & State)) + (
         temperature / (heat_capacity * density)
     ) * (heating * (heating & State))
 
 
-def sound_speeds(stiffness: Extensor, parcels: State, masses: np.ndarray) -> Scalar:
-    """Generalized eigenvalues of the parcel mobility form against the thermodynamic compliance give the squared sound speeds (`[..., 2] Scalar+`) in ascending order."""
+def sound_speeds(stiffness: Stiffness, parcels: State, masses: Scalar) -> Scalar:
+    """Generalized eigenvalues of the parcel mobility form against the thermodynamic compliance give the squared sound speeds in ascending order."""
     mobility_form = (parcels * (Potential & parcels) / masses).sum(axis=-1)   # [...] State- <- Potential+
     compliance = stiffness.inverse()                                          # [...] State- <- Potential+
     speeds_squared, modes = (Potential & mobility_form(Potential)).eigh(Potential & compliance(Potential))
@@ -66,7 +73,7 @@ def sound_speeds(stiffness: Extensor, parcels: State, masses: np.ndarray) -> Sca
 
 
 def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
-    """Projective vertex joins determine each triangle's area (`Scalar+[F]`), pure spatial simplex gradients (`[3] Plane+[F]`), and lumped vertex dual areas (`Scalar+[V]`)."""
+    """Projective vertex joins determine each triangle's area, pure spatial simplex gradients, and lumped vertex dual areas."""
     corners = topology.incidence[2, 0] * vertices                             # [3] Point-[F]
     facing = topology.off[2, 0] * vertices                                    # [2, 3] Point-[F]
     sides = facing[0] & facing[1]                                             # [3] Antibivector-[F]
@@ -81,22 +88,22 @@ def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Plan
 def cavity_states(
     topology: Topology,
     vertices: Point,
-    stiffness: Extensor,
+    stiffness: Stiffness,
     parcels: State,
-    masses: np.ndarray,
+    masses: Scalar,
     normal_clamp: Scalar,
     state: State,
     supply: State,
-    dt: float,
+    dt: Scalar,
     n_steps: int,
     stride: int,
 ) -> Iterator[State]:
-    """Yields the mass and entropy perturbations per unit volume (`State-[V]`) every `stride` steps of `dt` as potential drives accelerate the two fluid components and their flux redistributes state across dual cells."""
+    """Yields the mass and entropy perturbations per unit volume every `stride` steps of `dt` as potential drives accelerate the two fluid components and their flux redistributes state across dual cells."""
     incidence = topology.incidence[2, 0]                                      # [3] Scalar+[F <- V]
     areas, gradients, dual_areas = triangle_geometry(topology, vertices)
     # Superfluid moves freely everywhere while the normal fluid is immobilized where normal_clamp equals one.
     mobility = (1 - normal_clamp * np.array([0, 1])) / masses                 # [2] Scalar+[F]
-    velocities = 0 * ((mv.x + mv.y).dual() * mobility)                        # [2] Point-[F]
+    velocities = mv.zeros(Upright.derive.dual, shape=mobility.batch().shape).field()  # [2] Point-[F]
     for step in range(n_steps + 1):
         if step % stride == 0:
             yield state

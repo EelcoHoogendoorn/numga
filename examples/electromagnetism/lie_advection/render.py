@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.electromagnetism.lie_advection import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -42,22 +42,22 @@ triangulation_alpha = 0.16
 
 # --- plumbing -------------------------------------------------------------------------
 def rgb_colour(colour: str) -> np.ndarray:
-    """A named or hex `colour` string converts to an RGB float array (`[3]`)."""
+    """A named or hex `colour` string converts to an RGB float array."""
     return np.array(to_rgb(colour))
 
 
-def panel_viewport(ax: plt.Axes, points: core.Point, margin_ratio: float) -> None:
-    """Square equal-aspect limits around `points` frame `ax` with axes and ticks hidden."""
+def panel_camera(ax: plt.Axes, points: core.Point, margin_ratio: float) -> Camera:
+    """Square equal-aspect limits around `points` frame `ax` and return its pixel-mapped camera."""
     mv = points.context.multivector
     readings = stack((mv.x, mv.y))[:, None] & points.batch().reshape(-1)
-    low = readings.min(axis=-1)
-    high = readings.max(axis=-1)
-    centre = (low + high) / 2
-    spans = high - low
-    half_span = (1 + margin_ratio) * spans.max() / 2
-    limits = stack((centre - half_span, centre + half_span), axis=-1).to_array()
-    ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+    low = readings.min(axis=-1)                                                # [2] Scalar+
+    high = readings.max(axis=-1)                                               # [2] Scalar+
+    centre = (low + high) / 2                                                  # [2] Scalar+
+    half_span = (1 + margin_ratio) * (high - low).max() / 2                    # [] Scalar+
+    limits = stack((centre - half_span, centre + half_span), axis=-1)          # [2, 2] Scalar+
+    ax.set_aspect("equal")
     ax.set_axis_off()
+    return offset_panel(ax, mv.x, mv.y, xlim=limits[0], ylim=limits[1])
 
 
 def quantity_axes(ax: plt.Axes) -> None:
@@ -68,10 +68,10 @@ def quantity_axes(ax: plt.Axes) -> None:
 
 
 def vertex_averages(topology: core.Topology, areas: core.Scalar, face_field: core.Scalar) -> np.ndarray:
-    """Area-weighted face averages (`[..., V]`) interpolate `face_field` onto vertices of `topology` for smooth shading."""
+    """Area-weighted face averages interpolate `face_field` onto vertices of `topology` for smooth shading."""
     corner_mean = topology.incidence[2, 0].mean(axis=0)
     vertex_field = (corner_mean.adjugate() * (areas * face_field)) / (corner_mean.adjugate() * areas)
-    return np.asarray(vertex_field.batch().to_array())
+    return np.asarray((vertex_field.batch() / core.magnetic_dim).to_array())
 
 
 def disk_lines(topology: core.Topology, points: core.Point, camera: Camera) -> list[np.ndarray]:
@@ -83,7 +83,7 @@ def disk_lines(topology: core.Topology, points: core.Point, camera: Camera) -> l
 
 @charts.style()
 def cartan_ribbon_figure(corners: core.Point, corner_potentials: core.Plane,
-                         corner_velocities: core.Point, ribbon_step: float,
+                         corner_velocities: core.Point, ribbon_step: core.Scalar,
                          endpoint_differences: core.Scalar, swept_fluxes: core.Scalar) -> plt.Figure:
     """Swept edge parallelogram ribbons on a moving triangle stand beside a bar chart of the Cartan rate terms."""
     corner_points = corners.batch()                                             # [3] Point-
@@ -98,19 +98,19 @@ def cartan_ribbon_figure(corners: core.Point, corner_potentials: core.Plane,
     velocity_arrows = stack((corner_points, displaced_corners), axis=-1).reshape(-1)  # [6] Point-
     arrows = Topology.chains([2, 2, 2])
     ribbon = Topology(4, np.array([[0, 1, 2], [0, 2, 3]]))
-    endpoint_vals = np.asarray(endpoint_differences.batch()[:, 0].to_array())
-    swept_vals = np.asarray(swept_fluxes.batch()[:, 0].to_array())
+    endpoint_vals = np.asarray((endpoint_differences.batch()[:, 0] / dim.voltage).to_array())
+    swept_vals = np.asarray((swept_fluxes.batch()[:, 0] / dim.voltage).to_array())
     total_vals = endpoint_vals + swept_vals
 
     figure, (geom_ax, bar_ax) = charts.subplots(600, 270, ncols=2, width_ratios=(1, 1.2), layout="constrained")
 
-    panel_viewport(geom_ax, stack((corner_points, displaced_corners)), 0.16)
-    camera = offset_panel(geom_ax, core.mv.x, core.mv.y)
+    camera = panel_camera(geom_ax, stack((corner_points, displaced_corners)), 0.16)
     flux_scale = max(np.abs(swept_vals).max(), 1e-8)
     ribbon_colours = flux_colours(0.5 + 0.42 * swept_vals / flux_scale)[:, :3]  # [3, 3]
     # Streak length shows the potential's strength across the triangle from its linearly interpolated corner values.
-    directions = corner_potentials.batch().dual()                               # [3] Point-
-    peak_strength = float(directions.dual().norm().max().to_array())
+    spatial_potentials = corner_potentials.cast(core.Upright).batch()           # [3] Upright+
+    directions = spatial_potentials.dual()                                      # [3] Point-
+    peak_strength = (camera.across & (spatial_potentials.norm().max() * core.mv.x.dual())).abs()
     ribbon_pictures = [picture for index in range(3) for picture in (
         contours.picture(ribbons[index], ribbon, np.zeros(4), ribbon_colours[index], camera, opacity=ribbon_opacity),
         simplices.strokes(ribbons[index], ribbon.border, rgb_colour(wall_colour), charts.FRAME_PX, camera,
@@ -160,10 +160,9 @@ def flux_levels(flux_limit: float) -> tuple[contours.Level, ...]:
 
 @charts.style()
 def advection_comparison_figure(topology: core.Topology, vertices: core.Point,
-                                flux_density: core.Scalar, times: np.ndarray,
+                                flux_density: core.Scalar, times: core.Scalar,
                                 energies: core.Scalar, total_fluxes: core.Scalar) -> plt.Figure:
     """Final ideal and resistive magnetic flux densities stand beside relative energy and flux histories."""
-    V, E, F = topology.n_elements
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                # [3] Point-[F]
     areas = (core.time & ((sides[0] & sides[1]) / 2)).norm()                    # Scalar+[F]
     vertex_fluxes = vertex_averages(topology, areas, flux_density)
@@ -174,23 +173,21 @@ def advection_comparison_figure(topology: core.Topology, vertices: core.Point,
     left_ax, mid_ax = disks.subplots(1, 2)
     trace_ax = traces.subplots()
 
-    for ax in (left_ax, mid_ax):
-        panel_viewport(ax, vertices, 0.06)
-
-    energy_vals = np.asarray(energies.to_array())
-    flux_vals = np.asarray(total_fluxes.to_array())
-    trace_ax.plot(times, energy_vals[:, 0] / energy_vals[0, 0], color=ink_colour)
-    trace_ax.plot(times, energy_vals[:, 1] / energy_vals[0, 0], color=accent_colour)
-    trace_ax.plot(times, flux_vals[:, 1] / flux_vals[0, 1], color=teal_colour, linestyle="--")
-    trace_ax.set(xlim=(times[0], times[-1]), ylim=(0.0, 1.08),
-                 xticks=[0.0, round(float(times[-1]), 2)], yticks=[0.0, 1.0],
+    time_vals = np.asarray((times / dim.time).to_array())
+    relative_energies = np.asarray((energies / energies[0, 0]).to_array())
+    relative_flux = np.asarray((total_fluxes[:, 1] / total_fluxes[0, 1]).to_array())
+    trace_ax.plot(time_vals, relative_energies[:, 0], color=ink_colour)
+    trace_ax.plot(time_vals, relative_energies[:, 1], color=accent_colour)
+    trace_ax.plot(time_vals, relative_flux, color=teal_colour, linestyle="--")
+    trace_ax.set(xlim=(time_vals[0], time_vals[-1]), ylim=(0.0, 1.08),
+                 xticks=[0.0, round(float(time_vals[-1]), 2)], yticks=[0.0, 1.0],
                  xlabel="time", ylabel=r"relative $E_B(t),\, \Phi(t)$")
     quantity_axes(trace_ax)
 
     points = vertices.batch()                                                   # [V] Point-
     flux_scale = Normalize(-flux_limit, flux_limit)
     for ax, vertex_flux in zip((left_ax, mid_ax), vertex_fluxes):
-        camera = offset_panel(ax, core.mv.x, core.mv.y)
+        camera = panel_camera(ax, vertices, 0.06)
         colours = flux_colours(flux_scale(vertex_flux))[:, :3]
         overlay(ax, [contours.picture(points, topology, vertex_flux, colours, camera,
                                       levels=flux_levels(flux_limit)),
@@ -202,7 +199,6 @@ def advection_frames(topology: core.Topology, vertices: core.Point,
                      flux_density: core.ScalarMap,
                      cochains: Iterable[core.Scalar]) -> Iterator[np.ndarray]:
     """Yields side-by-side ideal and resistive magnetic flux density frames at a fixed colour scale."""
-    V, E, F = topology.n_elements
     cochains = iter(cochains)
     first_cochain = next(cochains)
     points = vertices.batch()                                                   # [V] Point-
@@ -217,9 +213,7 @@ def advection_frames(topology: core.Topology, vertices: core.Point,
     with charts.style():
         figure, axes = charts.subplots(612, 306, ncols=2)
         figure.subplots_adjust(left=0.015, right=0.985, bottom=0.02, top=0.98, wspace=0.04)
-        for ax in axes:
-            panel_viewport(ax, vertices, 0.06)
-        views = [offset_panel(ax, core.mv.x, core.mv.y) for ax in axes]
+        views = [panel_camera(ax, vertices, 0.06) for ax in axes]
         lines = [disk_lines(topology, points, view) for view in views]
         textures = [overlay(ax, panel_lines) for ax, panel_lines in zip(axes, lines)]
     for cochain in chain((first_cochain,), cochains):

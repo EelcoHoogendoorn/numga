@@ -9,19 +9,20 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext, stack, where
+from numga import NumpyContext, dim, stack, where
 from numga.algebras import PGA3D
 from numga.sparse import Sparse
 from numga.topology import Topology
 
 ga = PGA3D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Direction = Point.derive.degenerate                 # Antivector-
 Line = ga.gatype.antibivector()                     # Antibivector-
 Hinge = ga.gatype.bivector()                        # Bivector+
 Plane = ga.gatype.vector()                          # Vector+
-origin = mv.point([0, 0, 0])                        # [] Point-
+origin = mv.w.dual()                                # [] Point-
 
 PaperState = tuple[Point, np.ndarray, Direction, Plane]
 
@@ -44,7 +45,7 @@ def polygon_faces(counts: np.ndarray) -> tuple[np.ndarray, ...]:
 
 
 def split_polygons(points: Point, counts: np.ndarray, offsets: Direction, crease: Plane,
-                   selected: tuple[int, ...], tolerance: float) -> tuple[Point, np.ndarray, Direction, np.ndarray]:
+                   selected: tuple[int, ...], tolerance: Scalar) -> tuple[Point, np.ndarray, Direction, np.ndarray]:
     """Cutting `selected` faces along `crease` inserts edge intersections and duplicates crease corners into moving then stationary polygons."""
     faces = polygon_faces(counts)
     F = len(counts)
@@ -58,7 +59,7 @@ def split_polygons(points: Point, counts: np.ndarray, offsets: Direction, crease
 
     # Only crossing edges divide by their intersection weight, so edges parallel to the crease stay finite.
     cuts = (tails & heads) ^ crease                                             # Point-[E]
-    unit_weights = mv.scalar(np.ones((V, 1))).field()                           # Scalar+[V]
+    unit_weights = mv.scalar(np.ones((V, 1)), unit=dim.length).field()          # Scalar+[V]
     cut_points = where(crossing, cuts / where(crossing, mv.w & cuts, unit_weights), points)  # Point-[V]
     corners_and_cuts = stack([points, cut_points])                              # [2] Point-[V]
     vertex_mask = np.stack([np.ones_like(crossing), crossing], axis=-1)
@@ -113,7 +114,7 @@ def folded_state(points: Point, counts: np.ndarray, offsets: Direction, sheet: P
 
 
 def folding_states(initial_state: PaperState, creases: Plane, selections: tuple[tuple[int, ...], ...],
-                   peaks: np.ndarray, ends: np.ndarray, n_half_steps: int, tolerance: float) -> Iterator[PaperState]:
+                   peaks: np.ndarray, ends: np.ndarray, n_half_steps: int, tolerance: Scalar) -> Iterator[PaperState]:
     """Yields the paper state `(points, counts, offsets, sheet)` across every eased half-stage of the folding sequence."""
     points, counts, offsets, sheet = initial_state
     yield points, counts, offsets, sheet

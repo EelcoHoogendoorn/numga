@@ -21,10 +21,10 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 # Positions, displacements, velocities and accelerations are intrinsic antivectors; planes are extrinsic vectors.
 Point = ga.gatype.antivector()                              # Point-
@@ -33,25 +33,26 @@ Even = ga.gatype.even()                                     # Even+
 Tidal = ga.gatype((Plane, Point))                           # Plane+ <- Point-
 Deformation = ga.gatype((Point, Point))                     # Point- <- Point-
 Spread = ga.gatype((Point, Plane))                          # Point- <- Plane+
+gravitational_constant = mv.scalar(1.0, unit=dim.length**3 / (dim.mass * dim.time**2))  # [] Scalar+
 
 
 def gravitational_acceleration(
-    points: Point, centres: Point, masses: np.ndarray, core_radius: float
+    points: Point, centres: Point, masses: Scalar, core_radius: Scalar
 ) -> Point:
-    """Plummer spheres at `centres` pull each sample in `points` toward them (`[...] Point-`)."""
+    """Plummer spheres at `centres` pull each sample in `points` toward them."""
     source_offsets = centres - points[..., None]                             # [...] Point-
     softened_squares = source_offsets.scalar_norm_squared() + core_radius**2  # [...] Scalar+
-    pull_strength = masses / (softened_squares * softened_squares.square_root())  # [...] Scalar+
+    pull_strength = gravitational_constant * masses / (softened_squares * softened_squares.square_root())  # [...] Scalar+
     return (pull_strength * source_offsets).sum(axis=-1)                     # [...] Point-
 
 
 def tidal_map(
-    points: Point, centres: Point, masses: np.ndarray, core_radius: float
+    points: Point, centres: Point, masses: Scalar, core_radius: Scalar
 ) -> Tidal:
-    """Each Plummer sphere combines an isotropic squeeze with a radial stretch into the tidal map at `points` (`[...] Plane+ <- Point-`)."""
+    """Each Plummer sphere combines an isotropic squeeze with a radial stretch into the tidal map at `points`."""
     source_offsets = centres - points[..., None]                             # [...] Point-
     softened_squares = source_offsets.scalar_norm_squared() + core_radius**2  # [...] Scalar+
-    pull_strength = masses / (softened_squares * softened_squares.square_root())  # [...] Scalar+
+    pull_strength = gravitational_constant * masses / (softened_squares * softened_squares.square_root())  # [...] Scalar+
     pull_slope = -1.5 * pull_strength / softened_squares                     # [...] Scalar+
     # Each radial plane pairs with a displacement to read its component toward that mass.
     source_planes = source_offsets.dual_inverse()                            # [...] Plane+
@@ -61,17 +62,17 @@ def tidal_map(
 
 
 def gravity_derivative(tides: Tidal) -> Even:
-    """Tracing `Plane * tides(Point)` combines the scalar divergence and bivector curl of gravity (`[...] Even+`)."""
+    """Tracing `Plane * tides(Point)` combines the scalar divergence and bivector curl of gravity."""
     # Tracing pairs each factor of Plane with the displacement argument of tides.
     return (Plane * tides(Point)).trace(1, 2)                                # [...] Even+
 
 
 def sample_grid(
-    half_width: float, half_height: float, n_columns: int, n_rows: int
+    half_width: Scalar, half_height: Scalar, n_columns: int, n_rows: int
 ) -> Point:
-    """Cell centres span a `2 * half_width` by `2 * half_height` rectangle in the xy-plane (`[n_rows, n_columns] Point-`)."""
-    x_offsets = (np.arange(n_columns) + 0.5) / n_columns * 2 * half_width - half_width
-    y_offsets = (np.arange(n_rows) + 0.5) / n_rows * 2 * half_height - half_height
+    """Cell centres span a `2 * half_width` by `2 * half_height` rectangle in the xy-plane."""
+    x_offsets = half_width * ((np.arange(n_columns) + 0.5) / n_columns * 2 - 1)   # [n_columns] Scalar+
+    y_offsets = half_height * ((np.arange(n_rows) + 0.5) / n_rows * 2 - 1)        # [n_rows] Scalar+
     return (mv.x * x_offsets[None, :] + mv.y * y_offsets[:, None]).dual()    # [n_rows, n_columns] Point-
 
 
@@ -79,11 +80,11 @@ def star_step(
     positions: Point,
     velocities: Point,
     centres: Point,
-    masses: np.ndarray,
-    core_radius: float,
-    dt: float,
+    masses: Scalar,
+    core_radius: Scalar,
+    dt: Scalar,
 ) -> tuple[Point, Point]:
-    """Velocity Verlet advances star positions and velocities across one time step `dt` (`[...] Point-`, `[...] Point-`)."""
+    """Velocity Verlet advances star positions and velocities across one time step `dt`."""
     start_acceleration = gravitational_acceleration(positions, centres, masses, core_radius)  # [...] Point-
     next_positions = positions + velocities * dt + start_acceleration * (dt**2 / 2)           # [...] Point-
     end_acceleration = gravitational_acceleration(next_positions, centres, masses, core_radius)  # [...] Point-
@@ -97,11 +98,11 @@ def deformation_step(
     deformation: Deformation,
     deformation_rate: Deformation,
     centres: Point,
-    masses: np.ndarray,
-    core_radius: float,
-    dt: float,
+    masses: Scalar,
+    core_radius: Scalar,
+    dt: Scalar,
 ) -> tuple[Point, Point, Deformation, Deformation]:
-    """Velocity Verlet advances the guiding centre and its tidal deformation across `dt` (`[] Point-`, `[] Point- <- Point-`)."""
+    """Velocity Verlet advances the guiding centre and its tidal deformation across `dt`."""
     # Dualization turns the tidal map's plane reading into an intrinsic acceleration offset.
     start_acceleration = gravitational_acceleration(centre, centres, masses, core_radius)     # [] Point-
     start_tide = tidal_map(centre, centres, masses, core_radius)(deformation).dual()          # [] Point- <- Point-
@@ -115,7 +116,7 @@ def deformation_step(
 
 
 def cluster_moment(positions: Point, centre: Point) -> Spread:
-    """Star offsets around `centre` form the empirical second-moment map (`[...] Point- <- Plane+`)."""
+    """Star offsets around `centre` form the empirical second-moment map."""
     offsets = positions - centre[..., None]                                  # [...] Point-
     return (offsets * (Plane & offsets)).mean(axis=-1)                       # [...] Point- <- Plane+
 
@@ -126,10 +127,10 @@ def flyby_states(
     guiding_centre: Point,
     guiding_velocity: Point,
     centres: Point,
-    masses: np.ndarray,
-    core_radius: float,
-    cluster_radius: float,
-    dt: float,
+    masses: Scalar,
+    core_radius: Scalar,
+    cluster_radius: Scalar,
+    dt: Scalar,
     n_substeps: int,
     n_frames: int,
 ) -> Iterator[tuple[Point, Point, Spread]]:
@@ -137,7 +138,7 @@ def flyby_states(
     # Roundness enters through Plane.dual(), which maps each unit plane to the offset of equal length across it.
     start_spread = cluster_radius**2 * Plane.dual()                          # [] Point- <- Plane+
     deformation = Point                                                      # [] Point- <- Point-
-    deformation_rate = 0 * Point                                             # [] Point- <- Point-
+    deformation_rate = mv.scalar(0.0, unit=1 / dim.time) * Point             # [] Point- <- Point-
     for _ in range(n_frames):
         star_centre = positions.mean(axis=-1)                                # [] Point-
         predicted_spread = deformation(start_spread(deformation.adjugate()))  # [] Point- <- Plane+

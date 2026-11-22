@@ -15,16 +15,16 @@ def test_minimal_channel_flows_and_rendering():
         falls, heat, channel_fluxes, osmotic_force, electric_force, stripe_frames,
     ) = scenarios.channel_flows(n_stations, n_across)
     heat_power = (heat * dual_areas).sites.sum()
-    electric_power = (scenarios.battery & channel_fluxes) * scenarios.wavelength
+    electric_power = (scenarios.battery & channel_fluxes) * scenarios.wavelength_length
     assert ((heat_power - electric_power).abs() < 1e-10 * electric_power).all()
     assert (((core.mv.w & vertices.batch()) - 1).abs() < 1e-12).all()
     figure = render.flow_figure(
-        topology, vertices, n_across, scenarios.wavelength,
+        topology, vertices, n_across, scenarios.wavelength_length,
         density, speeds, drive_potentials, falls, wall_charges,
     )
     plt.close(figure)
     frame = next(render.pumping_animation(
-        topology, vertices, n_across, scenarios.wavelength,
+        topology, vertices, n_across, scenarios.wavelength_length,
         density, speeds, drive_potentials, falls, wall_charges, stripe_frames,
     ))
     assert frame.ndim == 3 and frame.shape[-1] == 3

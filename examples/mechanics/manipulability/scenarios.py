@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.mechanics.manipulability import core
 
 # Joint angles (base yaw, shoulder, elbow, and wrist pitch) for a comfortable reach and a nearly straight arm.
@@ -22,8 +22,8 @@ loop_frequencies = np.array([1, 1, 1, 2])
 loop_phases = np.array([0.0, 1.5, 0.3, 0.0])
 # Camera elevation/azimuth in degrees and fixed workspace view centre and half-width.
 view_degrees = (18, -60)
-workspace_centre = core.mv.point([-0.9, 0.25, 1.3])                         # Point-
-workspace_extent = 2.2
+workspace_centre = core.mv.point([-0.9, 0.25, 1.3], unit=dim.length)        # Point-
+workspace_extent = core.mv.scalar(2.2, unit=dim.length)                     # [] Scalar+
 n_pixels = 300
 n_frames = 144
 frame_duration_ms = 40
@@ -43,7 +43,7 @@ def main() -> None:
     ]
     save_figure(render.ellipsoids_figure(static_poses, view_degrees), "manipulability")
 
-    streamed_poses: list[tuple[core.PointMap, core.Point, core.Quadric, core.Quadric]] = []
+    streamed_poses = []
 
     def recorded_poses() -> Iterator[tuple[core.PointMap, core.Point, core.Quadric, core.Quadric]]:
         for pose in core.joint_loop_poses(
@@ -62,7 +62,8 @@ def main() -> None:
     save_animation(frames, "manipulability_sweep", frame_duration_ms)
 
     # checks
-    basis_points = stack([core.mv.w, core.mv.x, core.mv.y, core.mv.z]).dual()   # [4] Point-
+    R = core.unit_length
+    basis_points = stack([core.mv.w.dual(), core.mv.x.dual() * R, core.mv.y.dual() * R, core.mv.z.dual() * R])  # [4] Point-
     unit_directions = sample_directions / sample_directions.antinorm()          # [2] Point-
     for _, pose_tip, scaled_velocity, scaled_force in [*static_poses, streamed_poses[0], streamed_poses[n_frames // 2]]:
         # Removing the display scales recovers exact polar reciprocity in the unit sphere centred on the tip.
@@ -72,26 +73,26 @@ def main() -> None:
             - pose_tip * (core.Plane & pose_tip)
         )                                                                       # [] Point- <- Plane+
         unscaled_force = (
-            (scaled_force + core.w * (core.w & core.Point)) / (force_scale**2)
-            - core.w * (core.w & core.Point)
+            (scaled_force + (R**4) * core.w * (core.w & core.Point)) / (force_scale**2)
+            - (R**4) * core.w * (core.w & core.Point)
         )                                                                       # [] Plane+ <- Point-
         polar_residual = (unscaled_force - sphere(unscaled_velocity(sphere(core.Point))))(basis_points[None, :]) & basis_points[:, None]  # [4, 4] Scalar+
-        assert (polar_residual.abs() < 1e-8).all()
+        assert (polar_residual.abs() < core.mv.scalar(1e-8, unit=dim.length**4)).all()
 
     for angles in (reaching_angles, straight_angles):
         _, tip, axes = core.arm_axes(angles)
         unit_velocity = core.velocity_ellipsoid(tip, axes)                      # [] Point- <- Plane+
         unit_force = core.force_ellipsoid(tip, axes)                            # [] Plane+ <- Point-
         sphere = core.unit_sphere(tip)                                          # [] Plane+ <- Point-
-        # A unit tip force evaluates on the force quadric to `torque_norm_sq - 1`, vanishing when joint torques sum to 1.
+        # A unit tip force evaluates on the force quadric to `torque_norm_sq * R^2 - R^4`, vanishing when joint torques sum to `R`.
         torques = axes[:, None] & (tip & unit_directions)                       # [4, 2] Scalar+
         torque_norm_sq = torques.squared().sum(axis=0)                          # [2] Scalar+
-        loaded_points = tip + unit_directions                                   # [2] Point-
-        assert (((unit_force(loaded_points) & loaded_points) - (torque_norm_sq - 1)).abs() < 1e-8).all()
+        loaded_points = tip + unit_directions * R                               # [2] Point-
+        assert (((unit_force(loaded_points) & loaded_points) - (torque_norm_sq * R**2 - R**4)).abs() < core.mv.scalar(1e-8, unit=dim.length**4)).all()
         # Along each direction, the velocity ellipsoid's tangent plane sits at radius `sqrt(torque_norm_sq)` from the tip.
         reach_radii = torque_norm_sq.square_root()                              # [2] Scalar+
-        tangent_planes = sphere(tip + unit_directions / reach_radii)            # [2] Plane+
-        assert ((tangent_planes & unit_velocity(tangent_planes)).abs() < 1e-8).all()
+        tangent_planes = sphere(tip + unit_directions * (R**2 / reach_radii))   # [2] Plane+
+        assert ((tangent_planes & unit_velocity(tangent_planes)).abs() < core.mv.scalar(1e-8, unit=dim.length**4)).all()
 
 
 if __name__ == "__main__":

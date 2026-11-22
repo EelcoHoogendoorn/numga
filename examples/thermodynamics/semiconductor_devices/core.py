@@ -47,8 +47,9 @@ from operator import and_
 
 import numpy as np
 
-from numga import Algebra, stack
+from numga import Algebra, dim, stack
 from numga.backend.context import Context
+from numga.extensor import Extensor
 from numga.gatype import GAType
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
@@ -63,16 +64,24 @@ Point = ga.gatype.antivector()                                                # 
 Plane = ga.gatype.vector()                                                    # Vector+
 # Electric potential along t and carrier chemical potentials along n and p.
 Potentials = Plane.derive.within(Algebra("t-n0p0"))                           # Vector+
-# Unit charge along time, charged carrier parcels, and neutral heat and photon energy parcels.
+density_dim = 1 / dim.length**3
+voltage_dim = dim.energy / dim.charge
+mobility_dim = dim.length**2 / (voltage_dim * dim.time)
+permittivity_dim = dim.charge / (voltage_dim * dim.length)
+rate_dim = 1 / (density_dim * dim.time)
+generation_dim = density_dim / dim.time
+flow_dim = density_dim * dim.length / dim.time
+e_charge = mv.scalar(1.0, unit=dim.charge)                                    # [] Scalar+
+# Unit direction along time, charged carrier parcels, and neutral heat and photon energy parcels.
 time = -mv.t.dual()                                                           # [] Point-
-electron = mv.n.dual() - time                                                 # [] Point-
-hole = mv.p.dual() + time                                                     # [] Point-
+electron = mv.n.dual() - e_charge * time                                      # [] Point-
+hole = mv.p.dual() + e_charge * time                                          # [] Point-
 heat = mv.q.dual()                                                            # [] Point-
 light = mv.l.dual()                                                           # [] Point-
-pairs = electron + hole                                                       # [] Point-
-carriers = stack((electron, hole))                                            # [2] Point-
 counts = stack((mv.n.dual(), mv.p.dual()))                                    # [2] Point-
-charges = carriers - counts                                                   # [2] Point-
+pairs = counts.sum(axis=0)                                                    # [] Point-
+carriers = stack((electron, hole))                                            # [2] Point-
+charges = stack((-e_charge * time, e_charge * time))                          # [2] Point-
 count_planes = stack((mv.n, mv.p))                                            # [2] Plane+
 # Span of time and every material quantity along which purely spatial fields stay constant.
 unread = time & counts[0] & counts[1] & heat & light                          # [] Span-
@@ -80,10 +89,9 @@ unread = time & counts[0] & counts[1] & heat & light                          # 
 
 # --- math -----------------------------------------------------------------------------
 def simplex_maps(topology: Topology, vertices: Point, Space: GAType) -> tuple[Scalar, SparseExtensor]:
-    """Corner joins on `topology` determine the simplex measures (`Scalar+[N[-1]]`) and the simplex gradient operator
-    (`Plane+[N[-1] <- N[0]]`) over unit-weight `vertices` (`Point-[N[0]]`) projected onto `Space`."""
+    """Corner joins on `topology` determine the simplex measures and the simplex gradient operator over
+    unit-weight `vertices` projected onto `Space`."""
     n_dim = topology.n_dim
-    N = topology.n_elements
     corners = topology.incidence[-1, 0] * vertices                            # [n_dim + 1] Point-[N[-1]]
     # Joining the opposite corners with time and all quantities gives a hyperplane vanishing at those corners;
     # normalizing by its pairing with the corner itself and projecting onto Space extracts the simplex gradient.
@@ -94,55 +102,50 @@ def simplex_maps(topology: Topology, vertices: Point, Space: GAType) -> tuple[Sc
     return volumes, gradient
 
 
-def carrier_densities(potentials: Potentials, intrinsic: float) -> Scalar:
-    """Boltzmann's law relates the electron and hole densities (`[2] Scalar+[N[0]]`) to the chemical potentials."""
-    return intrinsic * (potentials & counts).exp()
+def carrier_densities(potentials: Potentials, intrinsic: Scalar, thermal_energy: Scalar) -> Scalar:
+    """Boltzmann's law relates the electron and hole densities to the chemical potentials."""
+    return intrinsic * ((potentials & counts) / thermal_energy).exp()
 
 
-def energy_plane(potentials: Potentials, gap: float) -> Plane:
-    """Electrostatic potential and half-gap offsets combine with thermal and photon directions into the energy covector
-    field (`Plane+[N[0]]`)."""
+def energy_plane(potentials: Potentials, gap: Scalar) -> Plane:
+    """Electrostatic potential and half-gap offsets combine with thermal and photon directions into the energy
+    covector field."""
     return (potentials & time) * mv.t + gap / 2 * (mv.n + mv.p) + mv.q + mv.l
 
 
-def band_energies(potentials: Potentials, gap: float) -> Scalar:
-    """Pairing the energy and potential planes with an electron and a hole gives the conduction band edge, valence band
-    edge, and electron and hole quasi-Fermi levels (`[4] Scalar+[N[0]]`)."""
-    N = potentials.gatype.site_shape
+def band_energies(potentials: Potentials, gap: Scalar) -> Scalar:
+    """Pairing the energy and potential planes with an electron and a hole gives the conduction band edge,
+    valence band edge, and electron and hole quasi-Fermi levels."""
     energies = energy_plane(potentials, gap)                                  # Plane+[N[0]]
     return stack((energies & electron, -(energies & hole), potentials & electron, -(potentials & hole)))
 
 
 def conductances(topology: Topology, gradient: SparseExtensor, semiconductor: Scalar, potentials: Potentials,
-                 intrinsic: float, mobilities: np.ndarray) -> SparseExtensor:
-    """Corner-mean carrier densities and `mobilities` (`[2]`) weight the isotropic drift-diffusion conductance map
-    (`(Flux- <- Drive+)[N[-1]]`) on each simplex where `semiconductor` (`Scalar+[N[-1]]`) is nonzero."""
-    N = topology.n_elements
+                 intrinsic: Scalar, thermal_energy: Scalar, mobilities: Scalar) -> Extensor:
+    """Corner-mean carrier densities and `mobilities` weight the isotropic drift-diffusion conductance map on
+    each simplex where `semiconductor` is nonzero."""
     Drive = ga.gatype(gradient.gatype ^ Potentials)
     corner_mean = topology.incidence[-1, 0].mean(axis=0)                      # Scalar+[N[-1] <- N[0]]
-    densities = corner_mean * carrier_densities(potentials, intrinsic)        # [2] Scalar+[N[-1]]
-    return (semiconductor * densities * mobilities * Drive.commutator(carriers).regressive(carriers)).sum(axis=0)
+    densities = corner_mean * carrier_densities(potentials, intrinsic, thermal_energy)   # [2] Scalar+[N[-1]]
+    return (semiconductor * densities * (mobilities / e_charge) * Drive.commutator(carriers).regressive(carriers)).sum(axis=0)
 
 
 def carrier_flows(topology: Topology, gradient: SparseExtensor, semiconductor: Scalar, potentials: Potentials,
-                  intrinsic: float, mobilities: np.ndarray) -> Point:
-    """The combined drive `-(gradient ^ potentials)` sweeps electrons and holes along each semiconductor simplex into
-    their flow vectors (`[2] Point-[N[-1]]`)."""
-    N = topology.n_elements
+                  intrinsic: Scalar, thermal_energy: Scalar, mobilities: Scalar) -> Point:
+    """The combined drive `-(gradient ^ potentials)` sweeps electrons and holes along each semiconductor
+    simplex into their flow vectors."""
     corner_mean = topology.incidence[-1, 0].mean(axis=0)                      # Scalar+[N[-1] <- N[0]]
-    densities = corner_mean * carrier_densities(potentials, intrinsic)        # [2] Scalar+[N[-1]]
-    return semiconductor * densities * mobilities * (-(gradient ^ potentials)).commutator(carriers)
+    densities = corner_mean * carrier_densities(potentials, intrinsic, thermal_energy)   # [2] Scalar+[N[-1]]
+    return semiconductor * densities * (mobilities / e_charge) * (-(gradient ^ potentials)).commutator(carriers)
 
 
 def potential_frames(topology: Topology, volumes: Scalar, gradient: SparseExtensor, permittivities: Scalar,
                      semiconductor: Scalar, dopants: Point, potentials: Potentials, held_reading: Sparse,
-                     free_reading: Sparse, contacts: Potentials, generations: Scalar, intrinsic: float,
-                     mobilities: np.ndarray, rate_constant: float, dt: float, limit: float,
-                     tolerance: float) -> Iterator[Potentials]:
-    """Yields the initial vertex potentials (`Potentials+[N[0]]`) and the implicit Newton solution after each step `dt`
-    under held contact potentials (`[n_frames] Potentials+[V_held]`) and optical pair generation
-    (`[n_frames] Scalar+[N[0]]`), solving directly for steady states when `dt` is infinite."""
-    N = topology.n_elements
+                     free_reading: Sparse, contacts: Potentials, generations: Scalar, intrinsic: Scalar,
+                     thermal_energy: Scalar, mobilities: Scalar, rate_constant: Scalar, dt: Scalar,
+                     limit: Scalar, tolerance: Scalar) -> Iterator[Potentials]:
+    """Yields the initial vertex potentials and the implicit Newton solution after each step `dt` under held
+    contact potentials and optical pair generation, solving directly for steady states when `dt` is infinite."""
     corner_mean = topology.incidence[-1, 0].mean(axis=0)                      # Scalar+[N[-1] <- N[0]]
     # Each vertex's dual cell holds an equal corner share of the surrounding semiconductor simplices.
     dual_volumes = corner_mean.adjugate() * (volumes * semiconductor)         # Scalar+[N[0]]
@@ -151,16 +154,17 @@ def potential_frames(topology: Topology, volumes: Scalar, gradient: SparseExtens
     # Pulling back across the regressive product satisfies `potentials & outflow(flux) == drive_map(potentials) & flux`
     # and gathers simplex fluxes into dual-cell outflows.
     outflow = drive_map.adjugate()                                            # (Point- <- Flux-)[N[0] <- N[-1]]
-    drift_sweeps = Drive.commutator(carriers).regressive(carriers)            # [2] Flux- <- Drive+
-    unit_conductances = (semiconductor * mobilities) * drift_sweeps           # [2] (Flux- <- Drive+)[N[-1]]
+    # Continuity balances electron and hole counts along n and p, while Gauss's law balances charge along time.
+    count_sweeps = Drive.commutator(carriers).regressive(counts)              # [2] Flux- <- Drive+
+    unit_conductances = (semiconductor * mobilities / e_charge) * count_sweeps   # [2] (Flux- <- Drive+)[N[-1]]
     displacement = permittivities * Drive.commutator(time).regressive(time)   # (Flux- <- Drive+)[N[-1]]
     yield potentials
     for contact, generation in zip(contacts, generations):
-        previous_parcels = (carrier_densities(potentials, intrinsic) * carriers).sum(axis=0)   # Point-[N[0]]
+        previous_counts = (carrier_densities(potentials, intrinsic, thermal_energy) * counts).sum(axis=0)   # Point-[N[0]]
         potentials = free_reading.adjugate() * (free_reading * potentials) + held_reading.adjugate() * contact
         while True:
-            densities = carrier_densities(potentials, intrinsic)              # [2] Scalar+[N[0]]
-            parcels = (densities * carriers).sum(axis=0)                      # Point-[N[0]]
+            densities = carrier_densities(potentials, intrinsic, thermal_energy)   # [2] Scalar+[N[0]]
+            count_parcels = (densities * counts).sum(axis=0)                  # Point-[N[0]]
             drive = drive_map(potentials)                                     # Drive+[N[-1]]
             conductance = ((corner_mean * densities) * unit_conductances).sum(axis=0)   # (Flux- <- Drive+)[N[-1]]
             rates = rate_constant * (densities[0] * densities[1] - intrinsic ** 2) - generation   # Scalar+[N[0]]
@@ -168,15 +172,15 @@ def potential_frames(topology: Topology, volumes: Scalar, gradient: SparseExtens
             # charge balance between electric displacement outflow and net dual-cell charge.
             charge = (densities * charges).sum(axis=0) + dopants              # Point-[N[0]]
             gauss = outflow(volumes * displacement(drive)) - dual_volumes * charge   # Point-[N[0]]
-            residual = (dual_volumes * (parcels - previous_parcels) / dt + outflow(volumes * conductance(drive))
+            residual = (dual_volumes * (count_parcels - previous_counts) / dt + outflow(volumes * conductance(drive))
                         + dual_volumes * rates * pairs + gauss)               # Point-[N[0]]
             # Linearizing storage, charge, simplex fluxes (both through the drive and through corner densities), and
             # mass-action recombination gives the exact tangent map on the potential plane.
-            capacitance = dual_volumes * (densities * (carriers / dt - charges) * (Potentials & counts)).sum(axis=0)
+            capacitance = dual_volumes * (densities * (counts / dt - charges) / thermal_energy * (Potentials & counts)).sum(axis=0)
             drive_response = (volumes * (conductance + displacement))(drive_map)
             density_response = (spdiag(volumes * unit_conductances(drive)) * corner_mean
-                                * spdiag(densities * (Potentials & counts))).sum(axis=0)
-            pair_response = dual_volumes * rate_constant * densities[0] * densities[1] * (pairs * (Potentials & pairs))
+                                * spdiag(densities / thermal_energy * (Potentials & counts))).sum(axis=0)
+            pair_response = dual_volumes * rate_constant * densities[0] * densities[1] / thermal_energy * (pairs * (Potentials & pairs))
             jacobian = capacitance + pair_response + outflow(drive_response + density_response)
             # Dividing each carrier balance by its local density keeps scarce minority carriers well conditioned beside
             # majority carriers many orders of magnitude denser.
@@ -193,37 +197,36 @@ def potential_frames(topology: Topology, volumes: Scalar, gradient: SparseExtens
 
 
 def terminal_readings(topology: Topology, volumes: Scalar, gradient: SparseExtensor, semiconductor: Scalar,
-                      high_contact: np.ndarray, low_contact: np.ndarray, potentials: Potentials, intrinsic: float,
-                      mobilities: np.ndarray) -> tuple[Scalar, Scalar]:
-    """Quasi-Fermi levels and dual-cell outflows determine the voltage drop (`[] Scalar+`) from `high_contact` to
-    `low_contact` and the terminal current (`[] Scalar+`) entering `low_contact`."""
-    N = topology.n_elements
+                      high_contact: np.ndarray, low_contact: np.ndarray, potentials: Potentials, intrinsic: Scalar,
+                      thermal_energy: Scalar, mobilities: Scalar) -> tuple[Scalar, Scalar]:
+    """Quasi-Fermi levels and dual-cell outflows determine the voltage drop from `high_contact` to `low_contact`
+    and the terminal current entering `low_contact`."""
     drive_map = -(gradient ^ Potentials)                                      # (Drive+ <- Potentials+)[N[-1] <- N[0]]
-    conductance = conductances(topology, gradient, semiconductor, potentials, intrinsic, mobilities)
+    conductance = conductances(topology, gradient, semiconductor, potentials, intrinsic, thermal_energy, mobilities)
     net_outflow = drive_map.adjugate()(volumes * conductance(drive_map(potentials)))   # Point-[N[0]]
     levels = potentials & electron                                            # Scalar+[N[0]]
     low_reading = topology.reading(low_contact, 0)                            # Scalar+[V_low <- N[0]]
     high_reading = topology.reading(high_contact, 0)                          # Scalar+[V_high <- N[0]]
-    voltage = (low_reading * levels).sites.mean() - (high_reading * levels).sites.mean()
+    voltage = ((low_reading * levels).sites.mean() - (high_reading * levels).sites.mean()) / e_charge
     return voltage, -(low_reading * (mv.t & net_outflow)).sites.sum()
 
 
 def entropy_production(topology: Topology, volumes: Scalar, gradient: SparseExtensor, semiconductor: Scalar,
-                       potentials: Potentials, generation: Scalar, intrinsic: float, mobilities: np.ndarray,
-                       rate_constant: float, gap: float, sun: float) -> tuple[Scalar, Scalar, Scalar]:
-    """Pairing transport drives with fluxes and pairing the thermodynamic entropy slope with reaction transitions gives
-    the entropy production rates (`Scalar+[N[-1]]`, `Scalar+[N[0]]`, `Scalar+[N[0]]`) from transport, recombination,
-    and solar absorption at relative solar temperature `sun`."""
-    N = topology.n_elements
+                       potentials: Potentials, generation: Scalar, intrinsic: Scalar, thermal_energy: Scalar,
+                       mobilities: Scalar, rate_constant: Scalar, gap: Scalar, temperature: Scalar,
+                       solar_temperature: Scalar) -> tuple[Scalar, Scalar, Scalar]:
+    """Pairing transport drives with fluxes and pairing the thermodynamic entropy slope with reaction
+    transitions gives the entropy production rates from transport, recombination, and solar absorption."""
     dual_volumes = topology.incidence[-1, 0].mean(axis=0).adjugate() * (volumes * semiconductor)   # Scalar+[N[0]]
-    densities = carrier_densities(potentials, intrinsic)                      # [2] Scalar+[N[0]]
-    conductance = conductances(topology, gradient, semiconductor, potentials, intrinsic, mobilities)
+    densities = carrier_densities(potentials, intrinsic, thermal_energy)      # [2] Scalar+[N[0]]
+    conductance = conductances(topology, gradient, semiconductor, potentials, intrinsic, thermal_energy, mobilities)
     drive = -(gradient ^ potentials)                                          # Drive+[N[-1]]
-    # Subtracting the potential plane and the solar Carnot loss `(1 - 1 / sun)` from the energy plane forms the
-    # thermodynamic entropy slope over parcel quantities in units of Boltzmann's constant.
-    entropy_slope = energy_plane(potentials, gap) - potentials - (1 - 1 / sun) * mv.l   # Plane+[N[0]]
+    # Subtracting the potential plane and the solar Carnot loss `(1 - temperature / solar_temperature)` from the
+    # energy plane and dividing by `temperature` forms the thermodynamic entropy slope over parcel quantities.
+    entropy_slope = (energy_plane(potentials, gap) - potentials - (1 - temperature / solar_temperature) * mv.l) / temperature   # Plane+[N[0]]
     recombination = gap * heat - pairs                                        # [] Point-
     absorption = pairs - gap * light                                          # [] Point-
     rates = rate_constant * (densities[0] * densities[1] - intrinsic ** 2)    # Scalar+[N[0]]
-    return (volumes * (drive & conductance(drive)), dual_volumes * rates * (entropy_slope & recombination),
+    return (volumes * (drive & conductance(drive)) / temperature,
+            dual_volumes * rates * (entropy_slope & recombination),
             dual_volumes * generation * (entropy_slope & absorption))

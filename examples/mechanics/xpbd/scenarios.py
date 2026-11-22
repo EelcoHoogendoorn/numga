@@ -7,7 +7,7 @@ from functools import partial
 
 import numpy as np
 
-from numga import Context, NumpyContext, concatenate, stack
+from numga import Context, NumpyContext, concatenate, dim, stack
 from examples.mechanics.lie_integrators import inertia_from_points
 from examples.mechanics.xpbd import core
 from examples.mechanics.xpbd.core import Inertia, InverseInertia, Motor, PairPartition, Point, Rate
@@ -40,24 +40,29 @@ def curved_chain(
     n_bodies = n_links + 1
 
     # Six unit masses placed along the principal axes reproduce the inertia tensor of a solid triaxial ellipsoid.
-    offsets = mv.direction(np.eye(3)) * (semi_axes * np.sqrt(3 / 5))            # [3] Point-
+    offsets = mv.direction(np.eye(3), unit=dim.length) * (semi_axes * np.sqrt(3 / 5))  # [3] Point-
     mass_points = concatenate([origin + offsets, origin - offsets])             # [6] Point-
-    inertia, inverse_inertia = inertia_from_points(mass_points)                 # [] Forque- <- Rate+, Rate+ <- Forque-
+    point_mass = mv.scalar(1.0, unit=dim.mass)                                  # [] Scalar+
+    inertia, inverse_inertia = inertia_from_points(mass_points, point_mass)     # [] Forque- <- Rate+, Rate+ <- Forque-
 
     # Zero mobility pins body 0 at the origin while leaving all moving links unconstrained.
     mobility = np.concatenate([[0], np.ones(n_links)])
-    half_shift = (mv.xw * (spacing / 4)).exp()                                  # [] Rotor+
+    half_shift = (mv.xw * mv.scalar(spacing / 4, unit=dim.length)).exp()        # [] Rotor+
     neighbour = half_shift * (mv.xy * (curl / 2)).exp() * half_shift            # [] Rotor+
     motors = (neighbour.log() * np.arange(n_bodies)).exp().retyped(Motor)       # [n_bodies] Rotor+
-    rates = mv.bivector().broadcast_to(n_bodies).retyped(Rate)                  # [n_bodies] Rate+
-    first_moments = mass_points.sum(axis=-1)[None].broadcast_to(n_bodies).retyped(Point)   # [n_bodies] Point-
+    zero_rate = (
+        (mv.xy + mv.yz + mv.zx) * mv.scalar(0.0, unit=1 / dim.time)
+        + (mv.xw + mv.yw + mv.zw) * mv.scalar(0.0, unit=dim.length / dim.time)
+    )                                                                           # [] Rate+
+    rates = zero_rate[None].broadcast_to(n_bodies)                              # [n_bodies] Rate+
+    first_moments = (mass_points * point_mass).sum(axis=-1)[None].broadcast_to(n_bodies).retyped(Point)  # [n_bodies] Point-
     inertias = inertia[None].broadcast_to(n_bodies)                             # [n_bodies] Forque- <- Rate+
     inverse_inertias = inverse_inertia[None].broadcast_to(n_bodies) * mobility  # [n_bodies] Rate+ <- Forque-
-    gravity = mv.direction([0, 0, -gravity_acceleration])                       # [] Point-
+    gravity = mv.direction([0, 0, -gravity_acceleration], unit=dim.length / dim.time ** 2)  # [] Point-
 
     link = np.arange(n_links)
     pairs = np.array([link, link + 1])
-    anchors = origin + mv.direction([1, 0, 0]) * (np.array([[0.5], [-0.5]]) * spacing * np.ones(n_links))   # [2, n_links] Point-
+    anchors = origin + mv.direction([1, 0, 0], unit=dim.length) * (np.array([[0.5], [-0.5]]) * spacing * np.ones(n_links))  # [2, n_links] Point-
     partitions = [(pairs[:, half], anchors[:, half]) for half in (slice(0, None, 2), slice(1, None, 2))]
     return motors, rates, first_moments, inertias, inverse_inertias, gravity, partitions
 
@@ -65,12 +70,14 @@ def curved_chain(
 def swinging_motors_jax(
     n_links: int, n_steps: int, n_substeps: int, dt: float,
 ) -> Iterator[Motor]:
-    """Yields the body poses (`[n_links + 1] Rotor+`) across `n_steps` steps compiled with `jax.jit`."""
+    """Yields the body poses across `n_steps` steps compiled with `jax.jit`."""
     import jax
     from numga.backend.jax import JaxContext
 
+    context = JaxContext(core.ga, units=True)
+    mv = context.multivector
     motors, rates, first_moments, inertias, inverse_inertias, gravity, partitions = curved_chain(
-        JaxContext(core.ga), n_links, spacing, semi_axes, curl, gravity_acceleration,
+        context, n_links, spacing, semi_axes, curl, gravity_acceleration,
     )
     compiled_step = jax.jit(
         partial(
@@ -79,11 +86,11 @@ def swinging_motors_jax(
             inertias=inertias,
             inverse_inertias=inverse_inertias,
             gravity=gravity,
-            compliance=compliance,
-            damping=damping,
+            compliance=mv.scalar(compliance, unit=dim.time ** 2 / dim.mass),
+            damping=mv.scalar(damping, unit=1 / dim.time),
             partitions=partitions,
             n_substeps=n_substeps,
-            dt=dt,
+            dt=mv.scalar(dt, unit=dim.time),
         )
     )
     yield motors
@@ -99,7 +106,7 @@ def save_states(
     """Streams `states` once through `animate(*arguments, states)` into `save_animation` and returns the collected states."""
     from examples.util.animation import save_animation
 
-    recorded: list[Motor] = []
+    recorded = []
 
     def passing() -> Iterator[Motor]:
         for state in states:
@@ -114,14 +121,17 @@ def main() -> None:
     """Runs the swinging XPBD chain, writes `plots/xpbd_chain.gif`, and checks joint closure and pin stationarity."""
     from examples.mechanics.xpbd import render
 
-    context = NumpyContext(core.ga)
+    context = NumpyContext(core.ga, units=True)
+    mv = context.multivector
     motors, rates, first_moments, inertias, inverse_inertias, gravity, partitions = curved_chain(
         context, n_links, spacing, semi_axes, curl, gravity_acceleration,
     )
     recorded = save_states(
         core.swing_motors(
             motors, rates, first_moments, inertias, inverse_inertias,
-            gravity, compliance, damping, partitions, n_steps, n_substeps, dt,
+            gravity, mv.scalar(compliance, unit=dim.time ** 2 / dim.mass),
+            mv.scalar(damping, unit=1 / dim.time), partitions, n_steps, n_substeps,
+            mv.scalar(dt, unit=dim.time),
         ),
         render.animate_chain,
         semi_axes,
@@ -132,11 +142,11 @@ def main() -> None:
     motor_history = stack(recorded)                                             # [n_steps + 1, ...] Rotor+
 
     # checks
-    origin = context.multivector.w.dual()                                       # [] Point-
+    origin = mv.w.dual()                                                        # [] Point-
     separations = core.joint_separations(motor_history, partitions)             # [n_steps + 1, ...] Scalar+
     pin_drift = ((motor_history[:, 0] >> origin) & origin).norm()               # [n_steps + 1] Scalar+
-    assert (separations < 0.1 * spacing).all()
-    assert (pin_drift < 1e-6).all()
+    assert (separations < mv.scalar(0.1 * spacing, unit=dim.length)).all()
+    assert (pin_drift < mv.scalar(1e-6, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

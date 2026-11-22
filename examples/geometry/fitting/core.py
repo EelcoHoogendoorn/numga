@@ -10,8 +10,9 @@ from numga.algebras import PGA3D
 
 
 ga = PGA3D
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
+Scalar = ga.gatype.scalar()                     # Scalar+
 Point = ga.gatype.antivector()                  # Antivector-
 # A line through points is their join, intrinsic like them.
 Line = ga.gatype.antibivector()                 # Antibivector-
@@ -19,7 +20,7 @@ Plane = ga.gatype.vector()                      # Vector+
 
 
 def fitted_primitive(Unknown: GAType, samples: Extensor) -> Extensor:
-    """The primitive of type `Unknown` fitted to `samples` (`[n_samples]`) is the flattest direction of their summed squared join residual."""
+    """The primitive of type `Unknown` fitted to `samples` is the flattest direction of their summed squared join residual."""
     samples = samples.normalized()
     # Joining each sample with the unknown measures its incidence error:
     # point & plane is a scalar, point & line a plane, point & point a line.

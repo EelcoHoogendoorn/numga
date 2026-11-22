@@ -23,17 +23,26 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.util import shapes
-from numga import NumpyContext, stack
+from numga import NumpyContext, dim, stack
 from numga.algebras import PGA3D as ga
 from numga.sparse import Sparse
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+force_dim = dim.mass * dim.length / dim.time ** 2
+energy_dim = force_dim * dim.length
+modulus_dim = force_dim / dim.length ** 2
+density_dim = dim.mass / dim.length ** 3
+unit_modulus = mv.scalar(1.0, unit=modulus_dim)
+unit_density = mv.scalar(1.0, unit=density_dim)
+unit_width = mv.scalar(1.0, unit=dim.length)
+
 Scalar = ga.gatype.scalar()                                                      # Scalar+
 Chiral = Scalar.derive.flipped_orientation                                       # Chiral-
 Plane = ga.gatype.vector()                                                       # Plane+
 Patch = ga.gatype.antitrivector()                                                # Patch-
 Point = ga.gatype.antivector()                                                   # Point-
+Direction = Point.derive.degenerate                                              # Direction-
 # Lines joining points: edges, hinges, and the action lines of vertex forces.
 Line = ga.gatype.antibivector()                                                  # Line-
 Motor = ga.gatype.rotor()                                                        # Motor+
@@ -43,13 +52,11 @@ Curvature = ga.gatype((Scalar, Line, Line))                                     
 
 # --- math -----------------------------------------------------------------------------
 def rest_geometry(
-    topology: Topology, points: Point, curvature: Curvature, top: Plane, thickness: float,
+    topology: Topology, points: Point, curvature: Curvature, top: Plane, thickness: Scalar,
 ) -> tuple[Sparse, Sparse, Chiral, Scalar, Scalar]:
-    """From a rest configuration (`Point-[V]`) of uniform `thickness`, unit modulus, and unit
-    density, `curvature` toward `top` determines the interior-hinge endpoint and opposite-corner
-    selectors (`[2] Scalar+[E_interior <- V]`), chiral rest dihedral angles
-    (`Chiral-[E_interior]`), hinge bending stiffnesses (`Scalar+[E_interior]`), and lumped vertex
-    masses (`Scalar+[V]`)."""
+    """From a rest configuration of uniform `thickness`, unit modulus, and unit density, `curvature`
+    toward `top` determines the interior-hinge endpoint and opposite-corner selectors, chiral rest
+    dihedral angles, hinge bending stiffnesses, and lumped vertex masses."""
     # Select each interior hinge's two endpoints in the +1 face's winding order and the opposite corners in both faces.
     hinge_ends = topology.reading(topology.interior[1], 1) * topology.incidence[1, 0]   # [2] Scalar+[E_interior <- V]
     hinge_corners = topology.reading(topology.facet_opposites.T, 0)              # [2] Scalar+[E_interior <- V]
@@ -65,9 +72,9 @@ def rest_geometry(
     # Pairing the face patches with `top` supplies the chiral orientation sign toward the chosen top side.
     facing = (patches | top).sites.sum()                                         # [] Chiral-
     angles = curvature(unit, unit) * spans * (facing / facing.norm())            # Chiral-[E_interior]
-    bending = thickness ** 3 / 2 * -(line | line) / (first.norm() + second.norm())   # Scalar+[E_interior]
+    bending = unit_modulus * thickness ** 3 / 2 * -(line | line) / (first.norm() + second.norm())  # Scalar+[E_interior]
     # Lumping one third of each triangle's mass onto each of its three corners gives the vertex masses.
-    masses = topology.incidence[2, 0].sum(axis=0).adjugate() * patches.norm() * (thickness / 6)   # Scalar+[V]
+    masses = topology.incidence[2, 0].sum(axis=0).adjugate() * patches.norm() * (unit_density * thickness / 6)  # Scalar+[V]
     return hinge_ends, hinge_corners, angles, bending, masses
 
 
@@ -77,13 +84,12 @@ def shell_energy(
     hinge_corners: Sparse,
     lengths: Scalar,
     angles: Chiral,
-    stretching: float,
+    stretching: Scalar,
     bending: Scalar,
     points: Point,
 ) -> Scalar:
-    """Edge stretching against `lengths` (`Scalar+[E]`) and interior-hinge bending against `angles`
-    (`Chiral-[E_interior]`) sum to the total elastic energy (`[] Scalar+`) at `points`
-    (`Point-[V]`)."""
+    """Edge stretching against `lengths` and interior-hinge bending against `angles` sum to the
+    total elastic energy at `points`."""
     tails, heads = topology.incidence[1, 0] * points                             # Point-[E], Point-[E]
     stretched = (tails & heads).norm() - lengths                                 # Scalar+[E]
     ends, tips = hinge_ends * points                                             # Point-[E_interior], Point-[E_interior]
@@ -105,29 +111,29 @@ def shell_forces(
     hinge_corners: Sparse,
     lengths: Scalar,
     angles: Chiral,
-    stretching: float,
+    stretching: Scalar,
     bending: Scalar,
     points: Point,
-) -> Point:
+) -> Direction:
     """Negative energy gradients on edges and interior hinges scatter back through the topological
-    adjugates to give the net internal force (`Point-[V]`) at `points` (`Point-[V]`)."""
+    adjugates to give the net internal force at `points`."""
     tails, heads = topology.incidence[1, 0] * points                             # Point-[E], Point-[E]
     current_lengths = (tails & heads).norm()                                     # Scalar+[E]
-    pull = (heads - tails) * (stretching * (current_lengths - lengths) / (lengths * current_lengths))   # Point-[E]
+    pull = (heads - tails).cast(Direction) * (stretching * (current_lengths - lengths) / (lengths * current_lengths))  # Direction-[E]
 
     ends, tips = hinge_ends * points                                             # Point-[E_interior], Point-[E_interior]
     across, opposite = hinge_corners * points                                    # Point-[E_interior], Point-[E_interior]
     line = ends & tips                                                           # Line-[E_interior]
     first, second = line & across, -(line & opposite)                            # Patch-[E_interior], Patch-[E_interior]
     motor = (second.normalized() * first.normalized()).square_root()             # Motor+[E_interior]
-    moment = line.norm() * bending * (-2 * (motor.log() | line.normalized()) - angles)   # Chiral-[E_interior]
+    moment = line.norm() * bending * (-2 * (motor.log() | line.normalized()) - angles)  # Chiral-[E_interior]
     # Each face pushes its opposite corner normal to its patch along `(patch | corner) ^ w`, scaled by inverse height.
     pushes = [((patch | corner) ^ mv.w) * (moment / patch.norm_squared())
-              for patch, corner in ((first, across), (second, opposite))]        # [2] Point-[E_interior]
+              for patch, corner in ((first, across), (second, opposite))]        # [2] Direction-[E_interior]
     # Divide the equal-and-opposite reaction between the hinge endpoints by where each opposite corner projects along the hinge.
-    shares = [((ends & corner) | line) / (line | line) for corner in (across, opposite)]   # [2] Scalar+[E_interior]
-    at_tips = -(pushes[0] * shares[0] + pushes[1] * shares[1])                   # Point-[E_interior]
-    at_ends = -(pushes[0] + pushes[1]) - at_tips                                 # Point-[E_interior]
+    shares = [((ends & corner) | line) / (line | line) for corner in (across, opposite)]  # [2] Scalar+[E_interior]
+    at_tips = -(pushes[0] * shares[0] + pushes[1] * shares[1])                   # Direction-[E_interior]
+    at_ends = -(pushes[0] + pushes[1]) - at_tips                                 # Direction-[E_interior]
 
     # Pull back edge tensions and hinge corner reactions onto vertices via the coboundary and reading adjugates.
     return (-(topology.d[0].adjugate() * pull)
@@ -141,32 +147,33 @@ def relax(
     hinge_corners: Sparse,
     lengths: Scalar,
     angles: Chiral,
-    stretching: float,
+    stretching: Scalar,
     bending: Scalar,
     masses: Scalar,
     points: Point,
-    step: float,
+    step: Scalar,
     damping: float,
     n_frames: int,
     n_steps_per_frame: int,
 ) -> Iterator[Point]:
-    """Yields `n_frames + 1` vertex configurations (`Point-[V]`) spaced `n_steps_per_frame` damped
+    """Yields `n_frames + 1` vertex configurations spaced `n_steps_per_frame` damped
     symplectic-Euler steps apart as the shell relaxes from rest at `points`."""
     import jax
     from numga.backend.jax import JaxContext
 
-    def substep(state: tuple[Point, Point], _) -> tuple[tuple[Point, Point], None]:
+    def substep(state: tuple[Point, Direction], _) -> tuple[tuple[Point, Direction], None]:
         current_points, velocity = state
         acceleration = shell_forces(
             topology, hinge_ends, hinge_corners, lengths, angles, stretching, bending, current_points,
-        ) / masses                                                               # Point-[V]
-        next_velocity = (velocity + acceleration * step) * (1 - damping)         # Point-[V]
+        ) / masses                                                               # Direction-[V]
+        next_velocity = (velocity + acceleration * step) * (1 - damping)         # Direction-[V]
         return (current_points + next_velocity * step, next_velocity), None
 
     # Compile one frame's worth of damped time steps into a single scanned loop.
     advance = jax.jit(lambda state: jax.lax.scan(substep, state, length=n_steps_per_frame)[0])
-    context = JaxContext(ga)
-    state = (points.materialize(context), (points - points).materialize(context))   # Point-[V], Point-[V]
+    context = JaxContext(ga, units=True)
+    zero_velocity = (points - points).cast(Direction) / dim.time                 # Direction-[V]
+    state = (points.materialize(context), zero_velocity.materialize(context))    # Point-[V], Direction-[V]
     for _ in range(n_frames):
         yield state[0].materialize(mv.context)
         state = advance(state)
@@ -175,18 +182,18 @@ def relax(
 
 # --- plumbing -------------------------------------------------------------------------
 def flat_triangulation(coordinates: np.ndarray, spacing: float) -> tuple[Topology, Point]:
-    """Delaunay triangulation of planar `coordinates` (`[V, 2]`) drops degenerate boundary slivers
-    smaller than `spacing` squared and embeds the vertices in the `z == 0` plane (`Point-[V]`)."""
-    points = mv.point(np.concatenate([coordinates, np.zeros((len(coordinates), 1))], axis=-1)).field()   # Point-[V]
+    """Delaunay triangulation of planar `coordinates` drops degenerate boundary slivers smaller than
+    `spacing` squared and embeds the vertices in the `z == 0` plane."""
+    points = mv.point(np.concatenate([coordinates, np.zeros((len(coordinates), 1))], axis=-1), unit=dim.length).field()  # Point-[V]
     delaunay, _ = shapes.delaunay(coordinates)
     corners = delaunay.incidence[2, 0] * points                                  # [3] Point-[F]
-    kept = (corners[0] & corners[1] & corners[2]).norm().batch() > 1e-6 * spacing ** 2
+    kept = (corners[0] & corners[1] & corners[2]).norm().batch() > mv.scalar(1e-6 * spacing ** 2, unit=dim.length ** 2)
     return delaunay.subset(kept, -1), points
 
 
 def triangular_lattice(spacing: float, radius: float) -> np.ndarray:
     """Equilateral triangular lattice points of step `spacing` span a region covering `radius`
-    around the origin (`[..., 2]`)."""
+    around the origin."""
     n_rings = int(radius / spacing) + 2
     rows, columns = np.meshgrid(
         np.arange(-2 * n_rings, 2 * n_rings + 1), np.arange(-n_rings - 1, n_rings + 2), indexing="ij",

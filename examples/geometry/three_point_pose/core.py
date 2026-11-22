@@ -13,7 +13,7 @@ from numga import NumpyContext, stack
 from numga.algebras import PGA3D
 
 ga = PGA3D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Point = ga.gatype.antivector()                      # Antivector-
 Motor = ga.gatype.rotor()                           # Rotor+
 

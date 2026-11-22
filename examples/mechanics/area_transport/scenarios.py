@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from numga import dim
 from examples.mechanics.area_transport import core
 
-side = 1.0
+side = core.mv.scalar(1.0, unit=dim.length)                                     # [] Scalar+
+projective_side = core.pga.scalar(1.0, unit=dim.length)                         # [] Scalar+
 n_frames = 36
 duration_ms = 40
 max_shear = 0.70
@@ -15,7 +17,7 @@ thicknesses = (1 + np.cos(np.linspace(0, np.pi, n_frames))) / 2
 shears = max_shear * (1 - thicknesses)
 sample_thickness = 0.35
 sample_shear = 0.45
-translation = 0.5
+translation = core.pga.scalar(0.5, unit=dim.length)                             # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -45,21 +47,21 @@ def main() -> None:
 
     placement = core.projective_placement(sample_thickness, sample_shear, translation)  # [] ProjectivePoint- <- ProjectivePoint-
     plane_pullback = placement.adjugate()                                       # [] ProjectivePlane+ <- ProjectivePlane+
-    corner_points, face_planes = core.projective_cube(side)                     # [8] ProjectivePoint-, [6] ProjectivePlane+
+    corner_points, face_planes = core.projective_cube(projective_side)          # [8] ProjectivePoint-, [6] ProjectivePlane+
     image_planes = plane_pullback.solve(face_planes)                            # [6] ProjectivePlane+
 
     # checks
     # Pulling horizontal flux back gives the same flux through every undeformed face as through the deformed face.
-    assert (((horizontal_flux[:, None] & rest_patches[None, :]) - (core.mv.xy & patches)).abs() < 1e-12).all()
+    assert (((horizontal_flux[:, None] & rest_patches[None, :]) - (core.mv.xy & patches)).abs() / dim.length**2 < 1e-12).all()
     # The deformation and its area map scale every face pyramid's volume by the determinant, including at zero volume.
-    assert (((centres & patches) - volumes[:, None] * (rest_centres & rest_patches)).norm() < 1e-12).all()
+    assert (((centres & patches) - volumes[:, None] * (rest_centres & rest_patches)).norm() / dim.length**3 < 1e-12).all()
     # At the flat sheet, the pulled-back horizontal flux vanishes on the collapsed patch that the area map crushes.
     assert (horizontal_flux[-1] & null_patch).abs() < 1e-12
     assert areas[-1](null_patch).norm() < 1e-12
     # Projective plane pullback preserves every face-corner incidence across shear, compression, and translation.
     rest_incidence = face_planes[:, None] & corner_points[None, :]              # [6, 8] Scalar+
     image_incidence = image_planes[:, None] & placement(corner_points)[None, :] # [6, 8] Scalar+
-    assert ((image_incidence - rest_incidence).abs() < 1e-12).all()
+    assert ((image_incidence - rest_incidence).abs() / dim.length < 1e-12).all()
 
 
 def pinned() -> None:

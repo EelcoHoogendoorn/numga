@@ -15,8 +15,8 @@ The staggered mass alone opens a trivial bulk gap. Where spin-orbit coupling out
 the bulk gap holds edge states around the flake's rim and the two spins circulate in opposite
 senses.
 
-Energies are measured in units of the nearest-neighbour hop, lengths in lattice constants, and
-times in inverse hop energies.
+Energies are scaled to the nearest-neighbour hopping, lengths to the lattice constant, and times
+through `hbar`.
 """
 
 from __future__ import annotations
@@ -25,13 +25,13 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 from numga.algebras import VGA3D as ga
 from numga.gatype import GAType
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Spin density on each atom is an intrinsic turning-plane patch, like every angular momentum.
 Spin = ga.gatype.antibivector()                                                # Antibivector-
@@ -43,13 +43,14 @@ Up = Even.derive.within(Algebra("x+y+"))                                       #
 Down = Even.derive.touching(Algebra("z+"))                                     # Even+
 # Reference spin patch of the unit spinor 1 (spin up in the xy plane).
 up_spin = mv.xy.dual()                                                         # [] Spin-
+hbar = mv.scalar(1.0, unit=dim.energy * dim.time)                              # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
 def hamiltonian(bonds: Topology, next_bonds: Topology, positions: Point, between: Point,
-                sublattice: Scalar, spin_orbit: float, mass: float) -> SparseExtensor:
+                sublattice: Scalar, hopping: Scalar, spin_orbit: Scalar, mass: Scalar) -> SparseExtensor:
     """Nearest-neighbour hops, second-neighbour turn planes, and the staggered sublattice mass sum
-    into the flake's sparse multivector Hamiltonian (`Up+[V <- V]`)."""
+    into the flake's sparse multivector Hamiltonian."""
     ends = bonds.incidence[1, 0]                                               # [2] Scalar+[E <- V]
     forward_hop = -(ends[0].adjugate() * ends[1])                              # Scalar+[V <- V]
     # A second-neighbour hop steps from the second endpoint through the intermediate lattice site
@@ -58,31 +59,30 @@ def hamiltonian(bonds: Topology, next_bonds: Topology, positions: Point, between
     near, far = next_ends * positions                                          # Point-[E_next], Point-[E_next]
     turns = (near - between).commutator(between - far).normalized()            # Bivector+[E_next]
     forward_turn = next_ends[0].adjugate() * spdiag(turns) * next_ends[1]      # Bivector+[V <- V]
-    return (forward_hop + forward_hop.adjugate()
+    return ((forward_hop + forward_hop.adjugate()) * hopping
             + (forward_turn + ~forward_turn) * spin_orbit + sublattice * mass)   # Up+[V <- V]
 
 
 def sector_levels(energy: SparseExtensor, sector: GAType, n_levels: int) -> tuple[Scalar, Even]:
-    """The `n_levels` eigenpairs nearest zero energy within `sector` give energies (`[n_levels] Scalar+`)
-    and orthonormal spinor fields (`[n_levels] Even+[V]`)."""
+    """The `n_levels` eigenpairs nearest zero energy within `sector` give energies and orthonormal spinor fields."""
     V = energy.shape[0]
     unit = Sparse.selection(np.arange(V), V) * sector                          # (Even+ <- Even+)[V <- V]
     return (energy * sector).eigh(unit, n_levels)                              # [n_levels] Scalar+, [n_levels] Even+[V]
 
 
 def rim_share(rim: Scalar, states: Even) -> Scalar:
-    """The fraction of each state's norm squared lying on the rim atoms (`[...] Scalar+`)."""
+    """The fraction of each state's norm squared lying on the rim atoms."""
     density = states.scalar_norm_squared()                                     # [...] Scalar+[V]
     return (density * rim).sites.sum() / density.sites.sum()                   # [...] Scalar+
 
 
 def spin_evolution(states: Even, energies: Scalar, start_site: Scalar, spinor: Even,
-                   times: np.ndarray) -> Iterator[Spin]:
-    """Yields the atomic spin density (`Spin-[V]`) at each step in `times` for an electron started
-    on `start_site` with `spinor` and projected onto `states`."""
+                   times: Scalar) -> Iterator[Spin]:
+    """Yields the atomic spin density at each step in `times` for an electron started on
+    `start_site` with `spinor` and projected onto `states`."""
     weights = (states * start_site).sites.sum().reverse().scalar_product(spinor)   # [...] Scalar+
     for time in times:
         # Each eigenstate turns on its right in the xy plane at the rate of its energy.
-        phases = (mv.xy * (-energies * time)).exp()                            # [...] Even+
+        phases = (mv.xy * (-energies * time / hbar)).exp()                     # [...] Even+
         state = (states * (weights * phases)).sum(axis=0)                      # Even+[V]
         yield state >> up_spin                                                 # Spin-[V]

@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import dim, stack
 from examples.util import charts
 from examples.util.animation import capture
 from examples.mechanics.stress import core
@@ -27,14 +27,15 @@ from numga.render.drawing import Draw
 edge_pairs = np.array([(0, 1), (1, 3), (3, 2), (2, 0), (4, 5), (5, 7), (7, 6), (6, 4), (0, 4), (1, 5), (2, 6), (3, 7)])
 face_quads = np.array([(4, 5, 7, 6), (0, 2, 3, 1), (2, 6, 7, 3), (0, 1, 5, 4), (1, 3, 7, 5), (0, 4, 6, 2)])
 # Arrow lengths per unit traction and frame diameter colours on Mohr's diagram.
-normal_scale, shear_scale = 0.4, 0.5
+normal_scale = core.mv.scalar(0.4, unit=dim.length / dim.pressure)            # [] Scalar+
+shear_scale = core.mv.scalar(0.5, unit=dim.length / dim.pressure)             # [] Scalar+
 frame_colours = ("#0284c7", "#10b981", "#e11d48")
 # Mohr circle inks, sample count around each circle, and inner-circle dot-gap dash pattern in pixels.
 outer_colour, inner_colour = np.array(to_rgb("#1e293b")), np.array(to_rgb("#94a3b8"))
 n_samples = 180
 circle_dots = (1.5, 2.0)
 # Half-length of principal-axis rods past the cube, and extra framing room for the rotating animation.
-principal_reach = 0.75
+principal_reach = core.mv.scalar(0.75, unit=dim.length)                       # [] Scalar+
 turning_room = 0.05
 # Colours of the deformed cube, its edges, the undeformed wireframe, the tractions, and the principal rods.
 cube_colour, edge_colour, ghost_colour = (np.array(to_rgb(colour)) for colour in ("#38bdf8", "#0f172a", "#94a3b8"))
@@ -60,18 +61,18 @@ def cube_view(corners: core.Point, centres: core.Point, normal: core.Point, shea
     points = [core.corners, corners, centres + normal * normal_scale, centres + shear * shear_scale,
               principal_reach * principal]
     # Embed Euclidean offsets from the cube centre as projective points around `solids.origin`.
-    framed = [solids.origin + solids.context.include_from_algebra(batch) for batch in points]
+    framed = [solids.origin + solids.context.include_from_algebra(batch / dim.length) for batch in points]
     return solids.view(framed, room, elevation, azimuth, margin, 1)
 
 
 def traction_arrows(starts: core.Point, offsets: core.Point, colour: np.ndarray, view: solids.View,
                     thickness: float) -> Draw:
-    """Chevron-tipped tube arrows from `starts` (`[6] Point-`) along `offsets` (`[6] Point-`),
-    omitting arrows shorter than one pixel."""
-    lengths = offsets.norm()                                                   # [6] Scalar+
+    """Chevron-tipped tube arrows from `starts` along `offsets`, omitting arrows shorter than one
+    pixel."""
+    lengths = (offsets / dim.length).norm()                                    # [6] Scalar+
     visible = lengths > view.pixel
-    tails = solids.origin + solids.context.include_from_algebra(starts[visible])   # [...] Point-
-    tips = tails + solids.context.include_from_algebra(offsets[visible])       # [...] Point-
+    tails = solids.origin + solids.context.include_from_algebra(starts[visible] / dim.length)   # [...] Point-
+    tips = tails + solids.context.include_from_algebra(offsets[visible] / dim.length)           # [...] Point-
     n_visible = tails.shape[0]
     return simplices.tubes(stack((tails, tips), axis=-1).reshape(-1), Topology.chains([2] * n_visible), colour,
                            thickness * arrow_width, view, gloss=solids.gloss, chevrons=np.ones(n_visible),
@@ -80,7 +81,7 @@ def traction_arrows(starts: core.Point, offsets: core.Point, colour: np.ndarray,
 
 def ghost_cube(view: solids.View, thickness: float) -> list[tuple[solids.Quadric, np.ndarray]]:
     """Pale wireframe rods and corner joints of the undeformed unit cube."""
-    corners = solids.origin + solids.context.include_from_algebra(core.corners)   # [8] Point-
+    corners = solids.origin + solids.context.include_from_algebra(core.corners / dim.length)   # [8] Point-
     edges, joints = solids.edges(corners[edge_pairs[:, 0]], corners[edge_pairs[:, 1]],
                                  thickness * ghost_radius * view.pixel)
     return [(edges, ghost_tint), (joints, ghost_tint)]
@@ -93,8 +94,8 @@ def deformed_cube(corners: core.Point, centres: core.Point, normal: core.Point, 
                                              list[tuple[Draw, float]]]:
     """Opaque edge and principal rods, translucent polyhedron faces, and normal/shear traction
     arrows for one cube frame."""
-    places = solids.origin + solids.context.include_from_algebra(corners)      # [8] Point-
-    directions = solids.context.include_from_algebra(principal_reach * principal)   # [3] Point-
+    places = solids.origin + solids.context.include_from_algebra(corners / dim.length)      # [8] Point-
+    directions = solids.context.include_from_algebra(principal_reach * principal / dim.length)   # [3] Point-
     tractions = [(traction_arrows(centres, normal * normal_scale, normal_colour, view, thickness), 1.0),
                  (traction_arrows(centres, shear * shear_scale, shear_colour, view, thickness), 1.0)]
     edges, joints = solids.edges(places[edge_pairs[:, 0]], places[edge_pairs[:, 1]],
@@ -123,28 +124,33 @@ def mohr_place(normal: core.Scalar, shear: core.Scalar) -> core.Point:
     return x.dual() * normal + y.dual() * shear
 
 
-def mohr_axes(ax, stresses: core.Scalar) -> None:
-    """Axis limits and principal-stress labels on `ax` framing the outer Mohr circle of `stresses`
-    (`[3] Scalar+`)."""
-    ordered = np.sort(stresses.to_array())
+def mohr_axes(ax, stresses: core.Scalar) -> tuple[core.Scalar, core.Scalar]:
+    """Axis limits and principal-stress labels on `ax` framing the outer Mohr circle of `stresses`."""
+    ordered_scalars = stresses[stresses.argsort()]                             # [3] Scalar+
+    ordered = (ordered_scalars / dim.pressure).to_array()
     # Place the outer two labels just outside the outer circle and the middle label below its marker.
     for stress, label, shift, align in zip(ordered, ["$\\sigma_1$", "$\\sigma_2$", "$\\sigma_3$"], (-5, 0, 5),
                                            ("right", "center", "left")):
         ax.annotate(label, (stress, 0), xytext=(shift / 2, -2), textcoords="offset points", ha=align, va="top",
                     color="#1e293b")
-    centre, radius = (ordered[0] + ordered[2]) / 2, (ordered[2] - ordered[0]) / 2
-    span = 1.3 * radius
-    ax.set_xlim(centre - span, centre + span)
-    ax.set_ylim(-span, span)
-    ax.text(centre + 0.95 * span, 0.04, "$\\sigma$", ha="right", va="bottom", color="#64748b")
-    ax.text(0.04, 0.95 * span, "$\\tau$", ha="left", va="top", color="#64748b")
+    centre, radius = (ordered_scalars[0] + ordered_scalars[2]) / 2, (ordered_scalars[2] - ordered_scalars[0]) / 2
+    span = 1.3 * radius                                                        # [] Scalar+
+    xlim = stack((centre - span, centre + span))                               # [2] Scalar+
+    ylim = stack((-span, span))                                                # [2] Scalar+
+    centre_value = float((centre / dim.pressure).to_array())
+    span_value = float((span / dim.pressure).to_array())
+    ax.set_xlim(centre_value - span_value, centre_value + span_value)
+    ax.set_ylim(-span_value, span_value)
+    ax.text(centre_value + 0.95 * span_value, 0.04, "$\\sigma$", ha="right", va="bottom", color="#64748b")
+    ax.text(0.04, 0.95 * span_value, "$\\tau$", ha="left", va="top", color="#64748b")
     ax.set_aspect("equal")
     ax.set_axis_off()
+    return xlim, ylim
 
 
-def mohr_backdrop(ax, stresses: core.Scalar, camera: Camera) -> list[np.ndarray]:
-    """Rendered RGBA layers for the three Mohr circles of `stresses` (`[3] Scalar+`), the origin
-    crosshairs, and the principal-stress markers."""
+def mohr_backdrop(xlim: core.Scalar, ylim: core.Scalar, stresses: core.Scalar, camera: Camera) -> list[np.ndarray]:
+    """Rendered RGBA layers for the three Mohr circles of `stresses`, the origin crosshairs, and
+    the principal-stress markers."""
     x, _, _ = core.axes
     ordered = stresses[stresses.argsort()]                                     # [3] Scalar+
     # Sample the outer circle and the two inner circles by turning radii around their midpoints on the normal-stress axis.
@@ -153,8 +159,8 @@ def mohr_backdrop(ax, stresses: core.Scalar, camera: Camera) -> list[np.ndarray]
     turns = (core.mv.xy * (-angles / 2)).exp()                                 # [n_samples] Rotor+
     radii = x.dual() * ((highs - lows) / 2)[:, None]                           # [3, 1] Point-
     rims = x.dual() * ((lows + highs) / 2)[:, None] + (turns >> radii)         # [3, n_samples] Point-
-    (left, right), (bottom, top) = ax.get_xlim(), ax.get_ylim()
-    cross = mohr_place(np.array([left, right, 0, 0]), np.array([0, 0, bottom, top]))   # [4] Point-
+    zero = core.mv.scalar(0.0, unit=dim.pressure)                              # [] Scalar+
+    cross = mohr_place(stack((xlim[0], xlim[1], zero, zero)), stack((zero, zero, ylim[0], ylim[1])))   # [4] Point-
     return [simplices.strokes(rims[0], Topology.loops([n_samples]), outer_colour, charts.LINE_PX, camera),
             simplices.strokes(rims[1:].reshape(-1), Topology.loops([n_samples] * 2), inner_colour,
                               charts.FRAME_PX, camera, dashes=circle_dots, cap=simplices.Cap.BUTT),
@@ -164,16 +170,16 @@ def mohr_backdrop(ax, stresses: core.Scalar, camera: Camera) -> list[np.ndarray]
 
 
 def frame_diameter(normal: core.Point, shear: core.Point) -> core.Point:
-    """Endpoints (`[2] Point-`) of one frame's Mohr diameter read from the `+x` and `+y` faces of
-    `normal` and `shear` (`[6] Point-`)."""
+    """Endpoints of one frame's Mohr diameter read from the `+x` and `+y` faces of `normal` and
+    `shear`."""
     x, y, _ = core.axes
     sliding = y & shear[0]                                                     # [] Scalar+
     return stack((mohr_place(x & normal[0], sliding), mohr_place(y & normal[1], -sliding)))
 
 
 def diameter_layers(ends: core.Point, colour: str, camera: Camera) -> list[np.ndarray]:
-    """Rendered RGBA layers for a diameter segment between `ends` (`[2] Point-`), with a filled dot
-    for the `+x` face and an open ring for the `+y` face."""
+    """Rendered RGBA layers for a diameter segment between `ends`, with a filled dot for the `+x`
+    face and an open ring for the `+y` face."""
     ink = np.array(to_rgb(colour))
     rim = charts.LINE_PX / 2
     return [simplices.strokes(ends, Topology.chains([2]), ink, charts.LINE_PX, camera),
@@ -192,7 +198,7 @@ def frames_figure(views: tuple[core.Point, core.Point, core.Point, core.Point, c
     figure, panels = charts.subplots(190 * (n_views + 1), 190, ncols=n_views + 1)
     cube_panels = panels[:n_views]
     circles = panels[n_views]
-    mohr_axes(circles, stresses)
+    xlim, ylim = mohr_axes(circles, stresses)
     for ax in cube_panels:
         ax.set_axis_off()
     figure.tight_layout()
@@ -201,8 +207,8 @@ def frames_figure(views: tuple[core.Point, core.Point, core.Point, core.Point, c
         show(ax, cube_image(corners[idx], centres[idx], normal[idx], shear[idx], principal[idx], shared_view),
              shared_view)
     x, y, _ = core.axes
-    camera = offset_panel(circles, x, y)
-    overlay(circles, mohr_backdrop(circles, stresses, camera) + [
+    camera = offset_panel(circles, x, y, xlim=xlim, ylim=ylim)
+    overlay(circles, mohr_backdrop(xlim, ylim, stresses, camera) + [
         layer for idx, colour in zip(range(n_views), frame_colours * n_views)
         for layer in diameter_layers(frame_diameter(normal[idx], shear[idx]), colour, camera)])
     return figure
@@ -221,9 +227,9 @@ def turning_frames(stresses: core.Scalar,
         shared_view = fitted(cube_view(*first, turning_room), cube_ax)
         scene = Scene(shared_view, background, ghost_cube(shared_view, turning_thickness), [], inks=[], translucent=[])
         picture = show(cube_ax, np.zeros((*shared_view.shape, 3), dtype=np.uint8), shared_view)
-        mohr_axes(circles, stresses)
-        camera = offset_panel(circles, x, y)
-        backdrop = mohr_backdrop(circles, stresses, camera)
+        xlim, ylim = mohr_axes(circles, stresses)
+        camera = offset_panel(circles, x, y, xlim=xlim, ylim=ylim)
+        backdrop = mohr_backdrop(xlim, ylim, stresses, camera)
         diagram = overlay(circles, backdrop)
     for corners, centres, normal, shear, principal in chain([first], iterator):
         parts, translucent, tractions = deformed_cube(corners, centres, normal, shear, principal, shared_view,

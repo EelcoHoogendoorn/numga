@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra
+from numga import Algebra, dim
 from numga.backend.context import Context
 
 
@@ -29,7 +29,15 @@ Camera = ga.gatype((Point, Point))                  # Point- <- Point-
 Quadric = ga.gatype((Plane, Point))                 # Plane+ <- Point-
 Information = ga.gatype((Scalar, Twist, Twist))     # Scalar+ <- (Twist+, Twist+)
 
-# Depth-independent uncertainty floor in depth units, added in quadrature with pixel noise that grows with depth.
+# Characteristic length scale weighting rotation against translation in unit-invariant twist solves.
+n_space = len(Direction.output_subspace)
+lever_points = mv.point(np.concatenate((np.eye(n_space), -np.eye(n_space))), unit=dim.length)  # [...] Point-
+basis_planes = mv.vector(np.eye(n_space + 1)[:n_space])                                        # [...] Plane+
+lever_readings = basis_planes[:, None] & Twist.commutator(lever_points)[None, :]               # [..., ...] Scalar+ <- Twist+
+twist_metric = (lever_readings * lever_readings).sum(axis=0).sum(axis=0)                       # [] Scalar+ <- (Twist+, Twist+)
+unit_length_squared = mv.scalar(1.0, unit=dim.length**2)                                       # [] Scalar+
+
+# Depth-independent uncertainty floor in focal lengths, added in quadrature with pixel noise that grows with depth.
 depth_floor = 0.1
 # Fixed-point updates refreshing landmark depths when weighting sight cones into pixel units.
 n_reweights = 3
@@ -37,28 +45,28 @@ n_reweights = 3
 
 # --- math -----------------------------------------------------------------------------
 def sensor_balls(pixels: Point) -> Quadric:
-    """Planar sensor quadrics (`[...] Plane+ <- Point-`) measure squared transverse distance on the sensor plane from each pixel in `pixels` (`[...] Point-`)."""
+    """Planar sensor quadrics measure squared transverse distance on the sensor plane from each pixel in `pixels`."""
     pixel_planes = mv.x - mv.w * (mv.x & pixels)                         # [...] Plane+
     return pixel_planes * (pixel_planes & Point)                         # [...] Plane+ <- Point-
 
 
 def shifted_sensor_balls(pixels: Point, principal_point: Point, ball: Quadric) -> Quadric:
-    """Translation motors (`[...] Motor+`), formed as the square root of the point ratio from `principal_point` to `pixels`, carry the principal-point quadric `ball` to each pixel (`[...] Plane+ <- Point-`)."""
+    """Translation motors, formed as the square root of the point ratio from `principal_point` to `pixels`, carry the principal-point quadric `ball` to each pixel."""
     translations = (pixels / principal_point).square_root()              # [...] Motor+
     return translations >> ball(translations << Point)                   # [...] Plane+ <- Point-
 
 
 def triangulation(poses: Motor, cones: Quadric) -> tuple[Point, Quadric]:
-    """Carrying local sight `cones` (`[..., ...] Plane+ <- Point-`) into the world by camera `poses` (`[...] Motor+`) and summing across views forms fused splats (`[...] Plane+ <- Point-`) whose centres (`[...] Point-`) reconstruct the landmarks."""
+    """Carrying local sight `cones` into the world by camera `poses` and summing across views forms fused splats whose centres reconstruct the landmarks."""
     splats = (poses >> cones(poses << Point)).sum(axis=-1)               # [...] Plane+ <- Point-
     # Each splat's spatial slope vanishes at its centre, and adding the dyad of the plane at infinity makes the centre its pole.
-    centres = (splats + mv.w * (mv.w & Point)).solve(mv.w).normalized()  # [...] Point-
+    centres = (splats + unit_length_squared * mv.w * (mv.w & Point)).solve(unit_length_squared * mv.w).normalized()  # [...] Point-
     return centres, splats
 
 
 def alignment_steps(
     poses: Motor, cones: Quadric, pinhole: Point, free_cameras: np.ndarray,
-    stretch: float, step_cap: float, landmark_depth: float,
+    stretch: float, step_cap: Scalar, landmark_depth: Scalar,
 ) -> Iterator[tuple[Motor, Quadric, Quadric, Point, Information]]:
     """Yields camera poses, world sight cones, fused splats, triangulated landmarks, and single-camera cost curvature across step-capped alternating Gauss-Newton iterations."""
     while True:
@@ -79,9 +87,9 @@ def alignment_steps(
 
 def pose_uncertainties(
     poses: Motor, curvature: Information, pinhole: Point, transverse_plane: Plane,
-    optical_axis: Direction, pixel_noise: float, n_sigmas: float,
+    optical_axis: Direction, pixel_noise: Scalar, n_sigmas: float,
 ) -> tuple[Quadric, Scalar]:
-    """Position uncertainty quadrics (`[...] Plane+ <- Point-`) and angular heading spreads (`[...] Scalar+`) at `n_sigmas` standard deviations come from pushing the inverse single-camera `curvature` through pinhole motion and heading rate."""
+    """Position uncertainty quadrics and angular heading spreads at `n_sigmas` standard deviations come from pushing the inverse single-camera `curvature` through pinhole motion and heading rate."""
     information = curvature / pixel_noise**2                             # [...] Scalar+ <- (Twist+, Twist+)
     pinholes = poses >> pinhole                                          # [...] Point-
     pinhole_motion = poses >> Twist.commutator(pinhole)                  # [...] Point- <- Twist+
@@ -97,7 +105,7 @@ def pose_uncertainties(
 def alternating_alignment(
     poses: Motor, cones: Quadric, n_steps: int, damping: float, free_cameras: np.ndarray,
 ) -> tuple[Motor, Point, Quadric]:
-    """Aligned camera poses (`[...] Motor+`), landmark centres (`[...] Point-`), and fused splats (`[...] Plane+ <- Point-`) result from `n_steps` alternating triangulation and damped Gauss-Newton camera steps.
+    """Aligned camera poses, landmark centres, and fused splats result from `n_steps` alternating triangulation and damped Gauss-Newton camera steps.
 
     Entries of `free_cameras` equal `1` for moving cameras and `0` for anchored cameras that fix the scene gauge.
     """
@@ -108,14 +116,14 @@ def alternating_alignment(
         motion = -Twist.commutator(local_centres)                        # [..., ...] Point- <- Twist+
         curvature = (cones(motion) & motion).sum(axis=0)                 # [...] Scalar+ <- (Twist+, Twist+)
         slope = (cones(local_centres) & motion).sum(axis=0)              # [...] Scalar+ <- Twist+
-        step = curvature.lstsq(-slope, rcond=1e-4) * free_cameras        # [...] Twist+
+        step = curvature.lstsq(-slope, twist_metric, rcond=1e-4) * free_cameras  # [...] Twist+
         poses = poses * (step * (0.5 * damping)).exp()                   # [...] Motor+
     centres, splats = triangulation(poses, cones)
     return poses, centres, splats
 
 
 def depth_weighted_cones(cameras: Camera, poses: Motor, cones: Quadric) -> Quadric:
-    """Sight cones (`[..., ...] Plane+ <- Point-`) rescale into pixel units when divided by the squared landmark depth in each camera plus `depth_floor**2`."""
+    """Sight cones rescale into pixel units when divided by the squared landmark depth in each camera plus `depth_floor**2`."""
     weighted_cones = cones                                               # [..., ...] Plane+ <- Point-
     for _ in range(n_reweights):
         centres, _ = triangulation(poses, weighted_cones)
@@ -128,11 +136,12 @@ def depth_weighted_cones(cameras: Camera, poses: Motor, cones: Quadric) -> Quadr
 def joint_alignment(
     cameras: Camera, poses: Motor, cones: Quadric, n_steps: int, damping: float, free_cameras: np.ndarray,
 ) -> tuple[Motor, Point, Quadric, Information]:
-    """Aligned camera poses, landmark centres, fused splats, and the coupled pose information form (`Scalar+ <- (Twist+[n_cameras], Twist+[n_cameras])`) result from `n_steps` joint Gauss-Newton steps on depth-weighted sight cones.
+    """Aligned camera poses, landmark centres, fused splats, and the coupled pose information form result from `n_steps` joint Gauss-Newton steps on depth-weighted sight cones.
 
     Eliminating landmark displacements against their cross-curvature with camera twists folds each shared landmark's compliance into the joint camera information form, coupling every pair of cameras that view the same point while zeroing anchored cameras to fix the gauge.
     """
     n_cameras = len(free_cameras)
+    field_metric = (twist_metric[None, None] * np.eye(n_cameras)).field(1, 2)  # [] Scalar+ <- (Twist+[n_cameras], Twist+[n_cameras])
     for _ in range(n_steps):
         weighted_cones = depth_weighted_cones(cameras, poses, cones)
         centres, _ = triangulation(poses, weighted_cones)
@@ -151,7 +160,7 @@ def joint_alignment(
         information = ((diagonal_curvature - compliance) * (free_cameras[:, None] * free_cameras)).field(1, 2)  # [] Scalar+ <- (Twist+[n_cameras], Twist+[n_cameras])
 
         slope = ((weighted_cones(local_centres) & camera_motion).sum(axis=0) * free_cameras).field(1)  # [] Scalar+ <- Twist+[n_cameras]
-        step = information.lstsq(-slope, rcond=1e-4).batch()             # [n_cameras] Twist+
+        step = information.lstsq(-slope, field_metric, rcond=1e-4).batch()  # [n_cameras] Twist+
         poses = poses * (step * (0.5 * damping)).exp()                   # [n_cameras] Motor+
 
     centres, splats = triangulation(poses, depth_weighted_cones(cameras, poses, cones))
@@ -162,7 +171,7 @@ def ray_splat_alignment(
     poses: Motor, cones: Quadric, pinhole: Point, pixels: Point, n_steps: int,
     damping: float, free_cameras: np.ndarray,
 ) -> tuple[Motor, Quadric]:
-    """Aligned camera poses (`[...] Motor+`) and fused world splats (`[...] Plane+ <- Point-`) result from `n_steps` Gauss-Newton iterations that minimize each pixel ray's miss against the other cameras' fused splat without instantiating landmarks.
+    """Aligned camera poses and fused world splats result from `n_steps` Gauss-Newton iterations that minimize each pixel ray's miss against the other cameras' fused splat without instantiating landmarks.
 
     Minimizing each leave-one-out splat along the sight line from `pinhole` through `pixels` (both in camera coordinates) penalizes misses in proportion to transverse belief sharpness, while the minimizing depth along each ray weights the sight cones into pixel units for the next step.
     """
@@ -187,7 +196,7 @@ def ray_splat_alignment(
 
         slope = ((polar & ray_motion) / stiffness).sum(axis=0)           # [...] Scalar+ <- Twist+
         curvature = ((polar_motion & ray_motion) / stiffness).sum(axis=0)  # [...] Scalar+ <- (Twist+, Twist+)
-        step = curvature.lstsq(-slope, rcond=1e-4) * free_cameras        # [...] Twist+
+        step = curvature.lstsq(-slope, twist_metric, rcond=1e-4) * free_cameras  # [...] Twist+
         poses = poses * (step * (0.5 * damping)).exp()                   # [...] Motor+
 
         depths = -(polar_pinhole & headings) / stiffness                 # [..., ...] Scalar+

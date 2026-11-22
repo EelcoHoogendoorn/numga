@@ -10,8 +10,8 @@ import numpy as np
 
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack
-from examples.geometry.projection.core import Line, Motor, Point, mv
+from numga import concatenate, dim, stack
+from examples.geometry.projection.core import Line, Motor, Point, Scalar, mv
 from numga.topology import Topology
 from numga.render import simplices, solids
 from examples.util.panels import fitted, overlay, panel, show
@@ -22,7 +22,8 @@ subject_width, epipolar_width, corner_radius = 3.0, 1.3, 3.5
 epipolar_opacity = 0.8
 
 body_colour, light_colour, sun_colour = (np.array(to_rgb(colour)) for colour in ("#38bdf8", "#fbbf24", "#a855f7"))
-sun_arrow_start = mv.point([-2, 2, 4])                                         # [] Point-
+sun_arrow_start = mv.point([-2, 2, 4], unit=dim.length)                        # [] Point-
+sun_arrow_length = mv.scalar(1.0, unit=dim.length)
 background = np.ones(3)
 
 elevation, azimuth = np.radians([30.0, -60.0 + 90.0])
@@ -44,22 +45,26 @@ def render_shadow_scene(
     light_corners, sun_corners, trail = cast                                   # [...] Point-, [...] Point-, [...] Point-
     ends = np.asarray(edges)                                                   # [..., 2]
     # A direction's Euclidean norm equals the norm of its dual plane through the origin.
-    arrow_end = sun_arrow_start + sun / sun.dual().norm()                      # [] Point-
-    view = fitted(solids.view([body, light_corners, sun_corners, trail, point_light, sun_arrow_start, arrow_end],
+    arrow_end = sun_arrow_start + sun / sun.dual().norm() * sun_arrow_length   # [] Point-
+    scene_body, scene_light, scene_sun, scene_trail, scene_lamp, scene_start, scene_end = (
+        solids.context.include_from_algebra(points)
+        for points in (body, light_corners, sun_corners, trail, point_light, sun_arrow_start, arrow_end)
+    )
+    view = fitted(solids.view([scene_body, scene_light, scene_sun, scene_trail, scene_lamp, scene_start, scene_end],
                               0.0, elevation, azimuth, scene_margin, 1), ax)
     pixel = view.pixel
-    arrow = simplices.tubes(stack((sun_arrow_start, arrow_end)), Topology.chains([2]), sun_colour, arrow_width,
+    arrow = simplices.tubes(stack((scene_start, scene_end)), Topology.chains([2]), sun_colour, arrow_width,
                             view, gloss=solids.gloss, chevrons=np.ones(1), chevron=arrow_chevron)
-    rods, joints = solids.edges(body[ends[:, 0]], body[ends[:, 1]], body_radius * pixel)
+    rods, joints = solids.edges(scene_body[ends[:, 0]], scene_body[ends[:, 1]], body_radius * pixel)
     parts = [(rods, body_colour), (joints, body_colour),
-             (solids.rods(light_corners[ends[:, 0]], light_corners[ends[:, 1]], shadow_radius * pixel), light_colour),
-             (solids.rods(sun_corners[ends[:, 0]], sun_corners[ends[:, 1]], shadow_radius * pixel), sun_colour),
-             (solids.ball(trail, bead_radius * pixel)[:, None], light_colour),
-             (solids.ball(point_light, light_radius * pixel)[None, None], light_colour)]
+             (solids.rods(scene_light[ends[:, 0]], scene_light[ends[:, 1]], shadow_radius * pixel), light_colour),
+             (solids.rods(scene_sun[ends[:, 0]], scene_sun[ends[:, 1]], shadow_radius * pixel), sun_colour),
+             (solids.ball(scene_trail, bead_radius * pixel)[:, None], light_colour),
+             (solids.ball(scene_lamp, light_radius * pixel)[None, None], light_colour)]
     show(ax, solids.draw(parts, view, background, inks=[], translucent=[], meshes=[(arrow, 1.0)]), view)
 
 
-def screen_line_ends(rig: Motor, lines: Line, half_width: float) -> Point:
+def screen_line_ends(rig: Motor, lines: Line, half_width: Scalar) -> Point:
     """Meeting `lines` on `rig`'s screen with its left and right border planes at `±half_width` gives segment endpoints (`[..., 2] Point-`)."""
     return stack([lines ^ (rig >> (mv.x - mv.w * x)) for x in (-half_width, half_width)], axis=-1)
 
@@ -81,14 +86,14 @@ def render_stereo_scene(
     padding = margin * spans.max()
     low, high = low - padding, high + padding
     widths = stack((low[0], high[0])).abs()
-    limits = stack((low, high), axis=-1).to_array()
+    xlim, ylim = stack((low[0], high[0])), stack((low[1], high[1]))
     for ax in (ax_1, ax_2):
-        ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+        ax.set(aspect="equal")
         ax.set_axis_off()
     subject = Topology(len(image_1), np.asarray(edges))
     # Each rig's panel camera pairs image points directly with the rig's own x and y planes over their weight.
-    camera_1 = panel(ax_1, rig_1 >> mv.x, rig_1 >> mv.y, mv.w)
-    camera_2 = panel(ax_2, rig_2 >> mv.x, rig_2 >> mv.y, mv.w)
+    camera_1 = panel(ax_1, rig_1 >> mv.x, rig_1 >> mv.y, mv.w, xlim=xlim, ylim=ylim)
+    camera_2 = panel(ax_2, rig_2 >> mv.x, rig_2 >> mv.y, mv.w, xlim=xlim, ylim=ylim)
     overlay(ax_1, [simplices.strokes(image_1, subject, subject_colour, subject_width, camera_1)])
     epipolar_ends = screen_line_ends(rig_2, epipolar_lines_2, widths.max())   # [..., 2] Point-
     overlay(ax_2, [

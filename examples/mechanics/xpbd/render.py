@@ -128,13 +128,13 @@ def shader() -> Shader:
 
 
 def framing(points: Point, floor: Plane, clearance: float) -> solids.View:
-    """Orthographic camera view frames `points` (`[...] Point-`) together with their shadows cast onto `floor`."""
+    """Orthographic camera view frames `points` together with their shadows cast onto `floor`."""
     shadows = (points & lamp) ^ floor                                           # [...] Point-
     return solids.view([points, shadows], clearance, elevation, azimuth, margin, pixels)
 
 
 def animate_chain(semi_axes: np.ndarray, spacing: float, motors: Iterable) -> Iterator[np.ndarray]:
-    """Yields one RGB frame per body-motor state (`[...] Rotor+`) for the swinging chain over a tiled floor."""
+    """Yields one RGB frame per body-motor state for the swinging chain over a tiled floor."""
     stream = (solids.context.include_from_algebra(state) for state in motors)
     first = next(stream)                                                        # [...] Rotor+
     centres = first >> origin                                                   # [...] Point-

@@ -31,12 +31,12 @@ edge_width, dash_width, dash_period, marker_radius = 5.0, 4.5, 18.0, 10.0
 
 # --- plumbing -------------------------------------------------------------------------
 def framing(points: list[core.Point]) -> solids.View:
-    """A shared camera view frames every marker triple (`[3] Point-`) in `points`."""
-    return solids.view(points, 0.0, elevation, azimuth, margin, n_pixels)
+    """A shared camera view frames every marker triple in `points`."""
+    return solids.view([solids.context.include_from_algebra(triple) for triple in points], 0.0, elevation, azimuth, margin, n_pixels)
 
 
-def dashes(tails: core.Point, heads: core.Point, period: float) -> tuple[core.Point, core.Point]:
-    """Dash start and end points (`[...] Point-`) alternate one dash and one gap per `period` along each edge from `tails` to `heads` (`[3] Point-`)."""
+def dashes(tails: solids.Point, heads: solids.Point, period: float) -> tuple[solids.Point, solids.Point]:
+    """Dash start and end points alternate one dash and one gap per `period` along each edge from `tails` to `heads`."""
     pieces = []
     for start, end in zip(tails.normalized(), heads.normalized()):
         # The Euclidean length of a segment is the norm of the line joining its unit-weight endpoints.
@@ -47,20 +47,22 @@ def dashes(tails: core.Point, heads: core.Point, period: float) -> tuple[core.Po
 
 
 def target_markers(target: core.Point, view: solids.View) -> list[tuple[solids.Quadric, np.ndarray]]:
-    """Solid quadric balls and dashed outline rods represent the measured `target` markers (`[3] Point-`)."""
-    tails, heads = (outline.incidence[1, 0] * target.field()).batch()        # [3] Point-, Point-
+    """Solid quadric balls and dashed outline rods represent the measured `target` markers."""
+    scene_target = solids.context.include_from_algebra(target)
+    tails, heads = (outline.incidence[1, 0] * scene_target.field()).batch()  # [3] Point-, Point-
     starts, ends = dashes(tails, heads, dash_period * view.pixel)            # [...] Point-, Point-
-    return [(solids.ball(target, marker_radius * view.pixel)[:, None], target_colour),
+    return [(solids.ball(scene_target, marker_radius * view.pixel)[:, None], target_colour),
             (solids.rods(starts, ends, dash_width / 2 * view.pixel), target_colour)]
 
 
 def triangle(current: core.Point, view: solids.View) -> tuple[list[tuple[solids.Quadric, np.ndarray]],
                                                               list[tuple[solids.Quadric, np.ndarray, float]]]:
-    """Solid edge quadrics and a one-pixel-thick translucent plate represent the `current` marker triple (`[3] Point-`)."""
-    tails, heads = (outline.incidence[1, 0] * current.field()).batch()       # [3] Point-, Point-
+    """Solid edge quadrics and a one-pixel-thick translucent plate represent the `current` marker triple."""
+    scene_current = solids.context.include_from_algebra(current)
+    tails, heads = (outline.incidence[1, 0] * scene_current.field()).batch()  # [3] Point-, Point-
     rods, joints = solids.edges(tails, heads, edge_width / 2 * view.pixel)
     # Represent the interior as a translucent plate one pixel thick.
-    plate = solids.plates(current[None], view.pixel)                         # [1, 5] Plane+
+    plate = solids.plates(scene_current[None], view.pixel)                   # [1, 5] Plane+
     return [(rods, colour), (joints, colour)], [(plate, colour, triangle_opacity)]
 
 

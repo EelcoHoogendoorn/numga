@@ -15,11 +15,17 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, Extensor, NumpyContext, concatenate
+from numga import Algebra, Extensor, NumpyContext, concatenate, dim
 
 ga = Algebra("x+y+z+")
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
+field_dim = dim.temperature / dim.length
+conductivity_dim = dim.power / (dim.length * dim.temperature)
+flux_dim = conductivity_dim * field_dim
+modulus_dim = dim.force / dim.length ** 2
+rotary_dim = 1 / dim.length
+
 Scalar = ga.gatype.scalar()                                                     # Scalar+
 # Driving fields (such as a temperature slope) and planes that read bond stretch or light directions are
 # extrinsic planes; heat flows, bonds, and light paths are intrinsic directions.
@@ -39,21 +45,21 @@ ImproperRotation = ga.gatype.odd()                                              
 
 # --- math -----------------------------------------------------------------------------
 def turns(plane: TurningPlane, n_turns: int) -> Rotor:
-    """The cyclic group of `n_turns` equal rotations (`[n_turns] Rotor+`) in `plane` starts at the identity."""
+    """The cyclic group of `n_turns` equal rotations in `plane` starts at the identity."""
     # A rotor turns by twice its bivector angle, so `pi * k / n_turns` turns by `2 * pi * k / n_turns`.
     return (plane * (np.pi * np.arange(n_turns) / n_turns)).exp()               # [n_turns] Rotor+
 
 
 def cube_rotations() -> Rotor:
-    """The 24 proper rotations of a cube (`[24] Rotor+`) bring each of the six faces to the top before four quarter turns."""
+    """The 24 proper rotations of a cube bring each of the six faces to the top before four quarter turns."""
     tilt = np.pi / 4 * np.array([0, 1, 2, 3, 0, 0])
     roll = np.pi / 4 * np.array([0, 0, 0, 0, 1, -1])
     faces = (mv.yz * tilt + mv.zx * roll).exp()                                 # [6] Rotor+
-    return (faces[:, None] * turns(mv.xy, 4)[None, :]).reshape(-1)              # [24] Rotor+
+    return (faces[:, None] * turns(mv.xy, 4)[None, :]).reshape(-1)              # [...] Rotor+
 
 
-def conductivities(axes: Direction, gains: np.ndarray, groups: list[Rotor]) -> Conductivity:
-    """A positive conductivity along `axes` and its Reynolds averages over `groups` form `[1 + len(groups)]` maps (`Direction- <- Field+`).
+def conductivities(axes: Direction, gains: Scalar, groups: list[Rotor]) -> Conductivity:
+    """A positive conductivity along `axes` and its Reynolds averages over `groups`.
 
     Conductivity maps a driving field to a heat flow that need not align with the field in an anisotropic crystal.
     Averaging `rotor >> conductivity(rotor << Field)` over a finite rotation group projects onto the closest
@@ -82,13 +88,13 @@ def lattice_responses(seed_bonds: Direction, cube: Rotor) -> tuple[Conductivity,
     stretch_readings = Plane & bonds                                            # [..., 2] Scalar+ <- Plane+
 
     # Averaging over the group and summing the two families makes conduction isotropic while keeping cubic elasticity.
-    conductivity = (bonds * (Field & bonds)).mean(axis=0).sum(axis=0)           # [] Direction- <- Field+
-    elasticity = (stretch_readings * stretch_readings * stretch_readings * stretch_readings).mean(axis=0).sum(axis=0)  # [] Scalar+ <- (Plane+, Plane+, Plane+, Plane+)
+    conductivity = (bonds * (Field & bonds)).mean(axis=0).sum(axis=0) * conductivity_dim  # [] Direction- <- Field+
+    elasticity = (stretch_readings * stretch_readings * stretch_readings * stretch_readings).mean(axis=0).sum(axis=0) * modulus_dim  # [] Scalar+ <- (Plane+, Plane+, Plane+, Plane+)
     return conductivity, elasticity
 
 
 def rotary_powers(planes: Plane, powers: RotaryPower, groups: list[tuple[Rotor, ImproperRotation]]) -> Gyration:
-    """A candidate gyration map on `planes` and its point-group averages over `groups` form `[1 + len(groups)]` maps (`RotaryPower- <- (Direction-, Direction-)`).
+    """A candidate gyration map on `planes` and its point-group averages over `groups`.
 
     Light travelling along a unit direction `d` has its polarization plane turned per unit distance by `gyration(d, d)`.
     Because rotary power is an intrinsic scalar, improper rotations reverse its sense when carrying the output back,

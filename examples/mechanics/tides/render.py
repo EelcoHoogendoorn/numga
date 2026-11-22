@@ -9,7 +9,7 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.colors import LogNorm, to_rgb, to_rgba
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Topology
 from examples.mechanics.tides import core
@@ -26,22 +26,28 @@ rim_width = 1.6
 wide_star_radius, near_star_radius = 1.0, 1.5
 # Faintest density drawn as a fraction of the peak.
 density_floor = 1e-4
+density_unit = dim.mass / dim.length**3
 
 
-def density_picture(ax: Axes, points: core.Point, mass_density: core.Scalar) -> np.ndarray:
-    """Logarithmic blue shading maps `mass_density` across the cell grid `points` into an RGBA image."""
+def density_picture(ax: Axes, points: core.Point, mass_density: core.Scalar) -> tuple[np.ndarray, Camera]:
+    """Logarithmic blue shading maps `mass_density` across the cell grid `points` into an RGBA image and camera."""
     corners = points[[0, -1], [0, -1]]                                       # [2] Point-
-    values = mass_density.to_array()
+    xlim, ylim = core.mv.x & corners, core.mv.y & corners                    # [2] Scalar+, [2] Scalar+
+    values = (mass_density / density_unit).to_array()
     colours = plt.get_cmap("Blues")(LogNorm(values.max() * density_floor, values.max())(values))[..., :3]
-    ax.set(xlim=(core.mv.x & corners).to_array(), ylim=(core.mv.y & corners).to_array(), xticks=[], yticks=[])
+    ax.set(xticks=[], yticks=[])
     ax.set_aspect("equal")
+    camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=xlim, ylim=ylim)
     places = points.reshape(-1)                                              # [...] Point-
-    return contours.picture(
-        places,
-        Topology.grid(*values.shape),
-        values.reshape(-1),
-        colours.reshape(-1, 3),
-        offset_panel(ax, core.mv.x, core.mv.y),
+    return (
+        contours.picture(
+            places,
+            Topology.grid(*values.shape),
+            values.reshape(-1),
+            colours.reshape(-1, 3),
+            camera,
+        ),
+        camera,
     )
 
 
@@ -82,13 +88,14 @@ def flyby_frames(
     figure = plt.figure(figsize=(11, 4.4), dpi=80, layout="constrained")
     whole_axes, near_axes = figure.subplots(1, 2, gridspec_kw={"width_ratios": (1.5, 1)})
     # Both panels start bare of ticks before either image is fitted to its layout box.
-    near_axes.set(xlim=(-1, 1), ylim=(-1, 1), xticks=[], yticks=[])
+    unit_bounds = core.mv.scalar([[-1.0], [1.0]], unit=dim.length)           # [2] Scalar+
+    near_axes.set(xticks=[], yticks=[])
     near_axes.set_aspect("equal")
-    background = density_picture(whole_axes, points, mass_density)
-    whole_camera = offset_panel(whole_axes, core.mv.x, core.mv.y)
+    background, whole_camera = density_picture(whole_axes, points, mass_density)
     star_overlay = overlay(whole_axes, [background])
     whole_axes.set_axis_on()
-    rim_overlay = pinned(near_axes, np.zeros(offset_panel(near_axes, core.mv.x, core.mv.y).shape + (4,)), (-1, 1, -1, 1))
+    initial_near = offset_panel(near_axes, core.mv.x, core.mv.y, xlim=unit_bounds, ylim=unit_bounds)
+    rim_overlay = pinned(near_axes, np.zeros(initial_near.shape + (4,)), (-1, 1, -1, 1))
     near_axes.set_axis_on()
     rim_grid = Topology.grid(n_rim_pixels, n_rim_pixels)
     planes = stack((core.mv.x, core.mv.y))                                   # [2] Plane+
@@ -100,10 +107,10 @@ def flyby_frames(
         spans = (planes & (positions - centre)[..., None]).abs().reshape(-1)
         half_size = spans.max() * zoom_factor                                # [] Scalar+
         middle = planes & centre                                             # [2] Scalar+
-        window = stack([middle - half_size, middle + half_size], axis=-1).to_array().reshape(-1)
-        rim_overlay.set_extent(window)
-        near_axes.set(xlim=window[:2], ylim=window[2:])
-        near_camera = offset_panel(near_axes, core.mv.x, core.mv.y)
+        xlim = stack((middle[0] - half_size, middle[0] + half_size))         # [2] Scalar+
+        ylim = stack((middle[1] - half_size, middle[1] + half_size))         # [2] Scalar+
+        near_camera = offset_panel(near_axes, core.mv.x, core.mv.y, xlim=xlim, ylim=ylim)
+        rim_overlay.set_extent((*near_axes.get_xlim(), *near_axes.get_ylim()))
         rim_overlay.set_data(
             drawing.composited([
                 rim_picture(centre, predicted_spread, half_size, rim_grid, near_camera),

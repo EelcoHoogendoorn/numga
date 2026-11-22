@@ -41,7 +41,7 @@ drawing_turn = (core.down.commutator(core.north - core.east).normalized() * (np.
 
 
 def lambert_projection(directions: core.Point) -> core.Point:
-    """Projecting unit `directions` (`[...] Point-`) onto the level ground by the Lambert equal-area formula maps upper-hemisphere directions antipodally and shrinks horizontal reach by `sqrt(1 + depth)`."""
+    """Projecting unit `directions` onto the level ground by the Lambert equal-area formula maps upper-hemisphere directions antipodally and shrinks horizontal reach by `sqrt(1 + depth)`."""
     # Level ground faces up, so pairing with `ground` is positive on the upper hemisphere.
     lower = where((core.ground & directions) > 0, -directions, directions)    # [...] Point-
     depth = -(core.ground & lower)                                            # [...] Scalar+
@@ -49,14 +49,14 @@ def lambert_projection(directions: core.Point) -> core.Point:
 
 
 def ball_grid(directions: core.Point) -> tuple[core.Point, Topology]:
-    """Projecting a `[n_polar, n_azimuths]` hemisphere grid onto the drawing plane forms a flat vertex array and quad topology."""
+    """Projecting a hemisphere grid onto the drawing plane forms a flat vertex array and quad topology."""
     places = drawing_turn >> lambert_projection(directions).reshape(-1)       # [...] Point-
     return places, Topology.grid(*directions.shape)
 
 
 def shade_ball(places: core.Point, grid: Topology, push: core.Scalar, camera_view: Camera) -> np.ndarray:
     """Shading positive `push` regions and zero-crossing nodal contours over `grid` produces an RGBA beachball image."""
-    values = push.to_array().reshape(-1)
+    values = (push / core.moment_dim).to_array().reshape(-1)
     bound = 2 * np.abs(values).max()
     sides = contours.Bands(-bound, bound, np.array([to_rgba(pull_colour), to_rgba(push_colour)]))
     nodal = contours.Level(0.0, np.array(to_rgba(nodal_colour)), nodal_width)
@@ -87,7 +87,8 @@ def ball_pictures(places: core.Point, grid: Topology, push: core.Scalar, axes: c
 def pin_ball(ax, places: core.Point, grid: Topology, push: core.Scalar,
              axes: core.Point) -> tuple[AxesImage, Camera]:
     """Pins a composited beachball into `ax` and returns its image artist and camera for animation updates."""
-    camera_view = offset_panel(ax, core.mv.x, core.mv.y)
+    ball_bounds = core.mv.scalar([[-1.12], [1.12]])                           # [2] Scalar+
+    camera_view = offset_panel(ax, core.mv.x, core.mv.y, xlim=ball_bounds, ylim=ball_bounds)
     return overlay(ax, ball_pictures(places, grid, push, axes, camera_view)), camera_view
 
 
@@ -106,12 +107,12 @@ def draw_mechanisms(directions: core.Point, push: core.Scalar, axes: core.Point)
 
 
 def lobe_surface(directions: core.Point, push: core.Scalar) -> core.Point:
-    """Scaling unit `directions` by `push.abs()` and rotating into screen space places the P-wave radiation surface (`[...] Point-`)."""
-    return drawing_turn >> (directions * push.abs())                          # [...] Point-
+    """Scaling unit `directions` by `push.abs()` over unit moment and rotating into screen space places the P-wave radiation surface."""
+    return drawing_turn >> (directions * (push.abs() / core.moment_dim))      # [...] Point-
 
 
 def slip_arrows(normal: core.Point, slip: core.Point) -> tuple[core.Point, core.Point]:
-    """Offsetting above and below the fault plane along `normal` places opposing arrow shafts along `slip` (`[..., 2] Point-`)."""
+    """Offsetting above and below the fault plane along `normal` places opposing arrow shafts along `slip`."""
     sides = np.array([1.0, -1.0])                                             # [2]
     normal, slip = drawing_turn >> normal, drawing_turn >> slip               # [...] Point-, [...] Point-
     starts = (normal * arrow_offset - slip * arrow_behind) * sides            # [..., 2] Point-
@@ -126,13 +127,13 @@ def scene_view(surfaces: core.Point, ends: core.Point) -> solids.View:
 
 def draw_fault(directions: core.Point, push: core.Scalar, normal: core.Point, slip: core.Point,
                fault_view: solids.View) -> np.ndarray:
-    """Renders the translucent fault disc, opposing slip arrows, and lit P-wave lobes (`[n_polar, n_azimuths]`) from `fault_view`."""
+    """Renders the translucent fault disc, opposing slip arrows, and lit P-wave lobes from `fault_view`."""
     n_polar, n_azimuths = push.shape
     surface = lobe_surface(directions, push).reshape(-1)                      # [n_polar * n_azimuths] Point-
     # Split each grid quad into two triangles and colour it by the mean P-wave sign at its four corners.
     index = np.arange(n_polar * n_azimuths).reshape(n_polar, n_azimuths)      # [n_polar, n_azimuths]
     quads = np.stack([index[:-1, :-1], index[1:, :-1], index[1:, 1:], index[:-1, 1:]], axis=-1)   # [n_polar - 1, n_azimuths - 1, 4]
-    values = push.to_array()
+    values = (push / core.moment_dim).to_array()
     middle = values[1:, 1:] + values[:-1, :-1] + values[1:, :-1] + values[:-1, 1:]
     colours = np.where(middle[..., None] > 0, to_rgb(push_lobe_colour), to_rgb(pull_lobe_colour))   # [n_polar - 1, n_azimuths - 1, 3]
     triangles = quads[..., [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)             # [...]

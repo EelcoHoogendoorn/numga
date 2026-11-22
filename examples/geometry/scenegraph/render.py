@@ -48,19 +48,20 @@ half_turn_about_x = mv.yz                                                    # [
 
 
 # --- 3D scene view ----------------------------------------------------------------------
-def floor_grid() -> Point:
-    """Fourteen endpoint pairs (`[14, 2] Point-`) form the seven-by-seven floor grid in the plane `z == 0`."""
-    along_x = mv.point(np.stack(np.broadcast_arrays(floor_lines[None, [0, -1]], floor_lines[:, None], 0.0), axis=-1))  # [7, 2] Point-
-    quarter_turn = (mv.xy * (-np.pi / 4)).exp()                              # [] Motor+
+def floor_grid() -> solids.Point:
+    """Fourteen endpoint pairs form the seven-by-seven floor grid in the plane `z == 0`."""
+    along_x = solids.mv.point(np.stack(np.broadcast_arrays(floor_lines[None, [0, -1]], floor_lines[:, None], 0.0), axis=-1))  # [7, 2] Point-
+    quarter_turn = (solids.mv.xy * (-np.pi / 4)).exp()                       # [] Motor+
     along_y = quarter_turn >> along_x                                        # [7, 2] Point-
-    return concatenate([along_x, along_y])                                   # [14, 2] Point-
+    return concatenate([along_x, along_y])                                   # [..., 2] Point-
 
 
-def camera_optics(camera_pose: Motor) -> tuple[Point, Point]:
-    """Front and rear lens rims (`[2, n_rim] Point-`) and sensor chip corners (`[4] Point-`) stand in the world under `camera_pose`."""
-    rims = meshes.circles(mv.point([[0.0, 0.3, 0.0], [0.0, 0.25, -0.3]]), mv.xy, n_rim)  # [2, n_rim] Point-
-    sensor = mv.point([[-0.8, -0.6, -1.25], [0.8, -0.6, -1.25], [0.8, 0.6, -1.25], [-0.8, 0.6, -1.25]])  # [4] Point-
-    return camera_pose >> rims, camera_pose >> sensor
+def camera_optics(camera_pose: Motor) -> tuple[solids.Point, solids.Point]:
+    """Front and rear lens rims and sensor chip corners stand in the world under `camera_pose`."""
+    pose = solids.context.include_from_algebra(camera_pose)                  # [] Motor+
+    rims = meshes.circles(solids.mv.point([[0.0, 0.3, 0.0], [0.0, 0.25, -0.3]]), solids.mv.xy, n_rim)  # [2, n_rim] Point-
+    sensor = solids.mv.point([[-0.8, -0.6, -1.25], [0.8, -0.6, -1.25], [0.8, 0.6, -1.25], [-0.8, 0.6, -1.25]])  # [4] Point-
+    return pose >> rims, pose >> sensor
 
 
 def scene_framing(scenes: list[tuple[Point, Motor, tuple]]) -> solids.View:
@@ -68,7 +69,8 @@ def scene_framing(scenes: list[tuple[Point, Motor, tuple]]) -> solids.View:
     points = [floor_grid()]
     for world_vertices, camera_pose, rays in scenes:
         rims, sensor = camera_optics(camera_pose)
-        points += [world_vertices, rims, sensor, *rays]
+        scene_rays = [solids.context.include_from_algebra(r) for r in rays]
+        points += [solids.context.include_from_algebra(world_vertices), rims, sensor, *scene_rays]
     return solids.view(points, 0.0, elevation, azimuth, margin, n_pixels)
 
 
@@ -77,7 +79,7 @@ def camera_and_floor(camera_pose: Motor, view: solids.View, thickness: float) ->
     rims, sensor = camera_optics(camera_pose)
     chip = solids.plates(sensor[None], view.pixel)                            # [1, 6] Plane+
     edge, edge_joints = solids.edges(sensor, sensor[[1, 2, 3, 0]], thickness * ray_width / 2 * view.pixel)
-    grid_lines = floor_grid()                                                 # [14, 2] Point-
+    grid_lines = floor_grid()                                                 # [..., 2] Point-
     grid = solids.rods(grid_lines[:, 0], grid_lines[:, 1], thickness * floor_width / 2 * view.pixel)
     rim_colours = np.repeat([mcolors.to_rgb(front_lens_color), mcolors.to_rgb(rear_lens_color)], n_rim, axis=0)
     lenses = simplices.tubes(
@@ -96,16 +98,18 @@ def arm_and_rays(
 ) -> list[tuple[solids.Quadric, np.ndarray]]:
     """Solid polyhedra for the five robot-arm links and cylinder-and-sphere quadrics for the traced rays."""
     _, faces = unit_box_topology()
-    arm = solids.polyhedra(world_vertices, faces)                             # [5, 6] Plane+
+    vertices = solids.context.include_from_algebra(world_vertices)            # [5, 8] Point-
+    scene_rays = tuple(solids.context.include_from_algebra(r) for r in rays)
+    arm = solids.polyhedra(vertices, faces)                                   # [5, 6] Plane+
     body_colours = np.array([mcolors.to_rgb(color) for color in body_colors])
-    n_rays = rays[0].shape[0]
-    paths = stack(rays, axis=-1)                                              # [n_rays, 4] Point-
+    n_rays = scene_rays[0].shape[0]
+    paths = stack(scene_rays, axis=-1)                                        # [n_rays, 4] Point-
     n_segments = paths.shape[1] - 1
     ray_colours = np.array([mcolors.to_rgb(color) for color in ray_colors[:n_rays]])
     beams, beam_joints = solids.edges(
         paths[:, :-1].reshape(-1), paths[:, 1:].reshape(-1), thickness * ray_width / 2 * view.pixel,
     )
-    hits = solids.ball(rays[3], thickness * hit_radius * view.pixel)[:, None]  # [n_rays, 1] Plane+ <- Point-
+    hits = solids.ball(scene_rays[3], thickness * hit_radius * view.pixel)[:, None]  # [n_rays, 1] Plane+ <- Point-
     return [
         (arm, body_colours),
         (beams, np.repeat(ray_colours, n_segments, axis=0)),
@@ -136,7 +140,7 @@ border_colour, border_width = "#4A5568", 1.2
 def sensor_view(ax: plt.Axes) -> solids.View:
     """Orthographic view aimed squarely at the `sensor_pixels` raster grid with fractional margin `sensor_margin`."""
     ax.set_axis_off()
-    middle = mv.point([sensor_pixels[0] / 2, -sensor_pixels[1] / 2, 0.0])
+    middle = solids.mv.point([sensor_pixels[0] / 2, -sensor_pixels[1] / 2, 0.0])
     return fitted(
         solids.View(solids.aim(middle, np.pi / 2, 0.0), (1 + sensor_margin) * sensor_pixels / 2, sensor_pixels[0]),
         ax,
@@ -144,7 +148,7 @@ def sensor_view(ax: plt.Axes) -> solids.View:
 
 
 def point_spread(points: Point, planes: Plane) -> Scalar:
-    """Maximum coordinate span (`[5] Scalar+`) of each body's vertices in `points` (`[5, 8] Point-`) across `planes`."""
+    """Maximum coordinate span of each body's vertices in `points` across `planes`."""
     readings = planes[None, :, None] & points.normalized()[:, None, :]       # [5, ..., 8] Scalar+
     spans = readings.max(axis=-1) - readings.min(axis=-1)
     return spans.max(axis=-1)
@@ -162,7 +166,7 @@ def photograph_image(
     scale = (ordered[(len(ordered) - 1) // 2] + ordered[len(ordered) // 2]) / 2
     on_sensor = projected_pixels - mv.z.dual() * (mv.z & projected_pixels)    # [5, 8] Point-
     relief = on_sensor + mv.z.dual() * ((depth - depth.mean()) * scale)       # [5, 8] Point-
-    corners = (half_turn_about_x >> relief).reshape(-1)                       # [40] Point-
+    corners = solids.context.include_from_algebra((half_turn_about_x >> relief).reshape(-1))  # [...] Point-
     body_vertices = np.arange(np.prod(relief.shape)).reshape(relief.shape)    # [5, 8]
     triangles = body_vertices[:, faces][..., [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3)
     colours = np.repeat([mcolors.to_rgb(colour) for colour in body_colors], 2 * len(faces), axis=0)[:, None]
@@ -178,7 +182,7 @@ def framed_photograph(
     """RGBA sensor photograph composited with a rectangular frame border of pixel `width`."""
     photograph = photograph_image(world_vertices, projected_pixels, camera_pose, view) / 255
     width_px, height_px = sensor_pixels
-    corners = mv.point([[0, 0, 0], [width_px, 0, 0], [width_px, -height_px, 0], [0, -height_px, 0]])  # [4] Point-
+    corners = solids.mv.point([[0, 0, 0], [width_px, 0, 0], [width_px, -height_px, 0], [0, -height_px, 0]])  # [4] Point-
     border = simplices.strokes(
         corners, Topology.loops([4]), np.array(mcolors.to_rgb(border_colour)), width, simplices.view_camera(view),
     )

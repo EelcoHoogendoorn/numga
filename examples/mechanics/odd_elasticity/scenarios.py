@@ -6,48 +6,53 @@ from collections.abc import Iterable, Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.mechanics.odd_elasticity import core
 from numga.topology import Topology
 
 mv = core.mv
 Scalar, Displacement, Force, Shear = core.Scalar, core.Displacement, core.Force, core.Shear
 x, y = core.x, core.y
+stiffness_dim = dim.force / dim.length
+drag_dim = dim.force * dim.time / dim.length
+energy_dim = dim.force * dim.length
 
 # Bond parameters shared by the single-bond and shear-cycle demonstrations.
-stiffness = 1
-activity = 3
+stiffness = mv.scalar(1.0, unit=stiffness_dim)                                # [] Scalar+
+activity = mv.scalar(3.0, unit=stiffness_dim)                                 # [] Scalar+
 actuation_plane = mv.xy                                                       # Bivector+
 n_cycle_steps = 126
 
 # Single-bond elliptical endpoint excursion.
-rest_length = 1
-parallel_radius = 0.25
-transverse_radius = 0.18
+rest_length = mv.scalar(1.0, unit=dim.length)                                 # [] Scalar+
+parallel_radius = mv.scalar(0.25, unit=dim.length)                            # [] Scalar+
+transverse_radius = mv.scalar(0.18, unit=dim.length)                          # [] Scalar+
 
 # Finite triangular patch driven through a circle of pure shears.
-spacing = 1
+spacing = mv.scalar(1.0, unit=dim.length)                                     # [] Scalar+
 shear_amplitude = 0.14
 n_patch_columns, n_patch_rows = 7, 7
 
 # Overdamped wavepacket released on a wider free triangular lattice.
-wave_stiffness = 0.2
-wave_activity = 4
-drag = 1
-wave_amplitude = 0.15
-wave_width = 2.5
-wave_number = 1.2
+wave_stiffness = mv.scalar(0.2, unit=stiffness_dim)                           # [] Scalar+
+wave_activity = mv.scalar(4.0, unit=stiffness_dim)                            # [] Scalar+
+drag = mv.scalar(1.0, unit=drag_dim)                                          # [] Scalar+
+wave_amplitude = mv.scalar(0.15, unit=dim.length)                             # [] Scalar+
+wave_width = mv.scalar(2.5, unit=dim.length)                                  # [] Scalar+
+wave_number = mv.scalar(1.2, unit=1 / dim.length)                             # [] Scalar+
 n_wave_columns, n_wave_rows = 21, 11
 n_wave_frames = 180
 n_wave_steps_per_frame = 2
-time_step = 1 / 60
+time_step = mv.scalar(1 / 60, unit=dim.time)                                  # [] Scalar+
 
 
 # --- plumbing -------------------------------------------------------------------------
-def triangular_patch(n_columns: int, n_rows: int, grid_spacing: float) -> tuple[Topology, np.ndarray]:
-    """An `n_columns` by `n_rows` triangular grid defines the free-boundary lattice topology and `[V, 2]` vertex coordinates."""
+def triangular_patch(n_columns: int, n_rows: int, grid_spacing: Scalar) -> tuple[Topology, np.ndarray]:
+    """An `n_columns` by `n_rows` triangular grid defines the free-boundary lattice topology and vertex coordinates."""
+    spacing_value = float((grid_spacing / dim.length).to_array())
     columns, rows = np.meshgrid(np.arange(n_columns), np.arange(n_rows))
-    horizontal = grid_spacing * (columns + (rows % 2) / 2 - (n_columns - 1) / 2)
-    vertical = grid_spacing * (rows - (n_rows - 1) / 2) * np.sqrt(3) / 2
+    horizontal = spacing_value * (columns + (rows % 2) / 2 - (n_columns - 1) / 2)
+    vertical = spacing_value * (rows - (n_rows - 1) / 2) * np.sqrt(3) / 2
     coordinates = np.stack((horizontal, vertical), axis=-1).reshape(-1, 2)   # [V, 2]
 
     # Adjacent rows bound two counter-clockwise triangles per quad; alternating half-step row offsets flip the shared diagonal.
@@ -70,7 +75,7 @@ def streamed(states: Iterable, recorded: list) -> Iterator:
 
 # --- math -----------------------------------------------------------------------------
 def unit_circle(n_steps: int) -> Displacement:
-    """Uniform rotor phases sample `[n_steps + 1]` unit displacements counter-clockwise around `actuation_plane`."""
+    """Uniform rotor phases sample unit displacements counter-clockwise around `actuation_plane`."""
     phases = np.linspace(0, 2 * np.pi, n_steps + 1)
     turns = (-actuation_plane * (phases / 2)).exp()                          # [n_steps + 1] Rotor+
     return turns >> x                                                        # [n_steps + 1] Displacement-
@@ -79,7 +84,7 @@ def unit_circle(n_steps: int) -> Displacement:
 def bond_cycle(n_steps: int) -> tuple[Displacement, Displacement, Displacement, Iterator[tuple[Displacement, Force, Scalar]]]:
     """An elliptical endpoint excursion around a single active bond defines the anchor, rest point, path, and `(position, force, work)` stream."""
     direction = x                                                            # Displacement-
-    anchor = 0 * direction                                                   # Displacement-
+    anchor = (0 * rest_length) * direction                                   # Displacement-
     reference = rest_length * direction                                      # Displacement-
     response = core.bond_response(direction, actuation_plane, stiffness, activity)  # Force+ <- Displacement-
     across = direction | actuation_plane                                     # Displacement-
@@ -99,7 +104,7 @@ def bond_cycle(n_steps: int) -> tuple[Displacement, Displacement, Displacement, 
 def shear_cycle(n_steps: int) -> tuple[Displacement, Topology, Iterator[tuple[Displacement, Force, Scalar]]]:
     """A circle of pure shears on a finite triangular patch defines the reference lattice and `(positions, forces, cell_work)` stream."""
     topology, coordinates = triangular_patch(n_patch_columns, n_patch_rows, spacing)
-    reference = mv.vector(coordinates).dual().field()                        # Displacement-[V]
+    reference = mv.vector(coordinates, unit=dim.length).dual().field()       # Displacement-[V]
 
     # One bond from each of the three lattice families in a unit cell.
     bond_angles = np.arange(3) * np.pi / 3
@@ -124,14 +129,14 @@ def shear_cycle(n_steps: int) -> tuple[Displacement, Topology, Iterator[tuple[Di
     return reference, topology, states
 
 
-def lattice_wave(n_frames: int, n_steps_per_frame: int, dt: float) -> tuple[Displacement, Topology, Iterator[tuple[Displacement, Scalar]]]:
+def lattice_wave(n_frames: int, n_steps_per_frame: int, dt: Scalar) -> tuple[Displacement, Topology, Iterator[tuple[Displacement, Scalar]]]:
     """A Gaussian-modulated wavepacket on a free triangular lattice defines the reference lattice and `(positions, extensions)` stream."""
     topology, coordinates = triangular_patch(n_wave_columns, n_wave_rows, spacing)
     V, E, F = topology.n_elements
-    reference = mv.vector(coordinates).dual().field()                        # Displacement-[V]
+    reference = mv.vector(coordinates, unit=dim.length).dual().field()       # Displacement-[V]
     bond_directions = (topology.d[0] * reference).normalized()               # Displacement-[E]
     response = core.bond_response(bond_directions, actuation_plane, wave_stiffness, wave_activity)  # (Force+ <- Displacement-)[E]
-    drags = mv.scalar([[drag]] * V).field()                                  # Scalar+[V]
+    drags = drag.broadcast_to((V,)).field()                                  # Scalar+[V]
     velocities = core.velocity_map(topology.d[0], response, drags)           # (Displacement- <- Displacement-)[V <- V]
     envelope = (-reference.scalar_norm_squared() / (2 * wave_width**2)).exp()  # Scalar+[V]
     initial = wave_amplitude * x * envelope * (wave_number * (mv.x & reference)).cos()  # Displacement-[V]
@@ -144,23 +149,23 @@ def main() -> None:
     from examples.util.animation import save_animation
 
     frame_duration_ms = 40
-    force_scale = 0.55
-    patch_force_scale = 1.3
+    force_scale = mv.scalar(0.55, unit=dim.length / dim.force)               # [] Scalar+
+    patch_force_scale = mv.scalar(1.3, unit=dim.length / dim.force)          # [] Scalar+
     displacement_scale = 4
-    extension_scale = 0.04
+    extension_scale = mv.scalar(0.04, unit=dim.length)                       # [] Scalar+
     tracked_index = (n_wave_rows // 2) * n_wave_columns + n_wave_columns // 2
 
-    bond_records: list[tuple[Displacement, Force, Scalar]] = []
+    bond_records = []
     anchor, reference, loop, bond_stream = bond_cycle(n_cycle_steps)
     save_animation(render.bond_frames(anchor, reference, loop, force_scale, streamed(bond_stream, bond_records)),
                    "odd_elasticity_bond", frame_duration_ms)
 
-    shear_records: list[tuple[Displacement, Force, Scalar]] = []
+    shear_records = []
     patch, patch_topology, shear_stream = shear_cycle(n_cycle_steps)
     save_animation(render.patch_frames(patch, patch_topology, patch_force_scale, streamed(shear_stream, shear_records)),
                    "odd_elasticity_shear", frame_duration_ms)
 
-    wave_records: list[tuple[Displacement, Scalar]] = []
+    wave_records = []
     wave_reference, wave_topology, wave_stream = lattice_wave(n_wave_frames, n_wave_steps_per_frame, time_step)
     save_animation(render.wave_frames(wave_reference, wave_topology, displacement_scale, extension_scale,
                                       tracked_index, streamed(wave_stream, wave_records)),
@@ -172,12 +177,12 @@ def main() -> None:
     shear_loop = shear_amplitude * unit_circle(n_cycle_steps)                # [n_cycle_steps + 1] Shear-
     shear_area = (shear_loop[:-1] ^ shear_loop[1:]).sum(axis=0) / 2          # Bivector+
     bond_work = -activity * actuation_plane.scalar_product(ellipse_area)     # Scalar+
-    shear_work = -3 * activity * actuation_plane.scalar_product(shear_area)  # Scalar+
-    assert ((bond_records[-1][2] - bond_work).abs() < 1e-12).all()
-    assert ((shear_records[-1][2] - shear_work).abs() < 1e-12).all()
+    shear_work = -3 * activity * spacing**2 * actuation_plane.scalar_product(shear_area)  # Scalar+
+    assert ((bond_records[-1][2] - bond_work).abs() / energy_dim < 1e-12).all()
+    assert ((shear_records[-1][2] - shear_work).abs() / energy_dim < 1e-12).all()
     initial_centre = (wave_records[0][0] - wave_reference).batch().sum(axis=0)   # Displacement-
     final_centre = (wave_records[-1][0] - wave_reference).batch().sum(axis=0)    # Displacement-
-    assert ((final_centre - initial_centre).norm() < 1e-12).all()
+    assert ((final_centre - initial_centre).norm() / dim.length < 1e-12).all()
     assert (wave_records[-1][1].scalar_norm_squared().batch().sum()
             < wave_records[0][1].scalar_norm_squared().batch().sum()).all()
 

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext, stack
+from numga import NumpyContext, dim, stack
 from examples.mechanics.xpbd import core, render, scenarios
 
-context = NumpyContext(core.ga)
+context = NumpyContext(core.ga, units=True)
 mv = context.multivector
 
 
@@ -16,17 +16,19 @@ def test_position_projection_closes_displaced_joint():
         context, 1, 0.1, scenarios.semi_axes, 0.0, 0.5,
     )
     pairs, anchors = partitions[0]
-    assert (core.joint_separations(motors, partitions) < 1e-8).all()
+    assert (core.joint_separations(motors, partitions) < mv.scalar(1e-8, unit=dim.length)).all()
 
-    shift = ((mv.xw * 0.001 - mv.yw * 0.0005 + mv.zw * 0.0015) * np.array([0, 1])).exp()   # [2] Rotor+
+    shift = ((mv.xw * mv.scalar(0.001, unit=dim.length) - mv.yw * mv.scalar(0.0005, unit=dim.length) + mv.zw * mv.scalar(0.0015, unit=dim.length)) * np.array([0, 1])).exp()  # [2] Rotor+
     displaced = motors * shift                                                  # [2] Rotor+
-    assert (core.joint_separations(displaced, partitions) > 0.003).all()
+    assert (core.joint_separations(displaced, partitions) > mv.scalar(0.003, unit=dim.length)).all()
 
     pair_motors = displaced[pairs]                                              # [2, 1] Rotor+
+    zero_compliance = mv.scalar(0.0, unit=dim.time ** 2 / dim.mass)
+    step = mv.scalar(0.01, unit=dim.time)
     for _ in range(30):
-        pair_motors = core.position_projection(pair_motors, anchors, inverse_inertias[pairs], 0.0, 0.01)
+        pair_motors = core.position_projection(pair_motors, anchors, inverse_inertias[pairs], zero_compliance, step)
     world_anchors = pair_motors >> anchors                                      # [2, 1] Point-
-    assert ((world_anchors[0] & world_anchors[1]).norm() < 1e-4).all()
+    assert ((world_anchors[0] & world_anchors[1]).norm() < mv.scalar(1e-4, unit=dim.length)).all()
     np.testing.assert_allclose(pair_motors[0, 0].kernel, displaced[0].kernel)
 
 
@@ -36,7 +38,7 @@ def test_velocity_projection_cancels_relative_anchor_velocity():
     )
     pairs, anchors = partitions[0]
     pair_motors = motors[pairs]                                                 # [2, 1] Rotor+
-    pair_rates = rates[pairs] + (mv.xw * 0.5 + mv.yz * 0.3) * np.array([[0], [1]])   # [2, 1] Rate+
+    pair_rates = rates[pairs] + (mv.xw * mv.scalar(0.5, unit=dim.length / dim.time) + mv.yz * mv.scalar(0.3, unit=1 / dim.time)) * np.array([[0], [1]])  # [2, 1] Rate+
 
     anchor_velocity = anchors.regressive(anchors.commutator(core.Rate))
 
@@ -44,9 +46,9 @@ def test_velocity_projection_cancels_relative_anchor_velocity():
         velocities = pair_motors >> anchor_velocity(current_rates)              # [2, 1] Forque-
         return (velocities[1] - velocities[0]).scalar_norm_squared().square_root()
 
-    assert (relative_speed(pair_rates) > 0.01).all()
+    assert (relative_speed(pair_rates) > mv.scalar(0.01, unit=dim.length / dim.time)).all()
     resolved = core.velocity_projection(pair_motors, pair_rates, anchors, inverse_inertias[pairs])
-    assert (relative_speed(resolved) < 1e-6).all()
+    assert (relative_speed(resolved) < mv.scalar(1e-6, unit=dim.length / dim.time)).all()
 
 
 def test_one_link_steps_on_numpy_and_jax_and_renders():
@@ -57,7 +59,9 @@ def test_one_link_steps_on_numpy_and_jax_and_renders():
         list(
             core.swing_motors(
                 motors, rates, first_moments, inertias, inverse_inertias,
-                gravity, scenarios.compliance, scenarios.damping, partitions, 1, 1, scenarios.dt,
+                gravity, mv.scalar(scenarios.compliance, unit=dim.time ** 2 / dim.mass),
+                mv.scalar(scenarios.damping, unit=1 / dim.time), partitions, 1, 1,
+                mv.scalar(scenarios.dt, unit=dim.time),
             )
         )
     )

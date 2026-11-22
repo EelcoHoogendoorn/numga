@@ -13,7 +13,7 @@ from examples.mechanics.earthquake import core
 strikes = np.array([30.0, 30.0, 30.0, 30.0])
 dips = np.array([90.0, 60.0, 30.0, 50.0])
 rakes = np.array([0.0, -90.0, 90.0, 45.0])
-seismic_moment = 1.0
+seismic_moment = core.mv.scalar(1.0, unit=core.moment_dim)                    # [] Scalar+
 # Rake-sweep parameters: fixed strike and dip in degrees, frame count, and frame duration in milliseconds.
 sweep_strike, sweep_dip = 30.0, 50.0
 n_frames = 144
@@ -24,14 +24,14 @@ n_spokes = 120
 
 
 def fault_mechanisms(fault_strikes: np.ndarray, fault_dips: np.ndarray, fault_rakes: np.ndarray) -> tuple[core.Plane, core.Plane, core.Moment]:
-    """Orienting faults by `fault_strikes`, `fault_dips` and `fault_rakes` (`[...]`, in radians) gives their fault planes, auxiliary planes (`[...] Plane+`), and double-couple moments (`[...] Plane+ <- Point-`)."""
+    """Orienting faults by `fault_strikes`, `fault_dips` and `fault_rakes` (in radians) gives their fault planes, auxiliary planes, and double-couple moments."""
     frames = core.fault_frame(fault_strikes, fault_dips, fault_rakes)         # [...] Rotor+
     planes, auxiliaries = frames >> core.ground, frames >> core.prime_vertical   # [...] Plane+, [...] Plane+
     return planes, auxiliaries, core.double_couple(planes, auxiliaries, seismic_moment)
 
 
 def beachballs(moment: core.Moment) -> tuple[core.Scalar, core.Point]:
-    """Evaluating `moment` (`[...] Plane+ <- Point-`) over the lower hemisphere yields P-wave amplitudes (`[..., n_rings, n_spokes + 1] Scalar+`) and principal axes (`[..., 3] Point-`)."""
+    """Evaluating `moment` over the lower hemisphere yields P-wave amplitudes and principal axes."""
     _, axes = core.principal_axes(moment)                                     # [..., 3] Point-
     push, _ = core.radiation(moment[..., None, None], hemisphere())           # [..., n_rings, n_spokes + 1] Scalar+
     return push, axes
@@ -57,12 +57,12 @@ def rake_sweep(n_frames: int) -> Iterator[tuple[core.Point, core.Point, core.Poi
 
 # --- plumbing -------------------------------------------------------------------------
 def hemisphere() -> core.Point:
-    """Samples unit directions (`[n_rings, n_spokes + 1] Point-`) over the lower hemisphere."""
+    """Samples unit directions over the lower hemisphere."""
     return core.sphere_directions(np.linspace(0.0, np.pi / 2, n_rings), np.linspace(0.0, 2 * np.pi, n_spokes + 1))   # [n_rings, n_spokes + 1] Point-
 
 
 def sphere() -> core.Point:
-    """Samples unit directions (`[2 * n_rings - 1, n_spokes + 1] Point-`) over the full sphere with a ring on the equator."""
+    """Samples unit directions over the full sphere with a ring on the equator."""
     return core.sphere_directions(np.linspace(0.0, np.pi, 2 * n_rings - 1), np.linspace(0.0, 2 * np.pi, n_spokes + 1))   # [2 * n_rings - 1, n_spokes + 1] Point-
 
 
@@ -87,25 +87,25 @@ def main() -> None:
 
     # checks
     # Pure shear slip neither dilates nor compresses the rock and leaves the null axis unstressed, so eigenvalues are (-M_0, 0, M_0).
-    expected_values = np.array([-seismic_moment, 0.0, seismic_moment])
-    assert ((values - expected_values).abs() < 1e-12).all()
-    assert ((moment(core.Point) & core.Point).det(core.Point.dot(core.Point)).abs() < 1e-12).all()
+    expected_values = seismic_moment * np.array([-1.0, 0.0, 1.0])             # [3] Scalar+
+    assert ((values - expected_values).abs() / core.moment_dim < 1e-12).all()
+    assert ((moment(core.Point) & core.Point).det(core.Point.dot(core.Point)).abs() / core.moment_dim**3 < 1e-12).all()
     # A single couple exerts net shear torque `planes ^ auxiliaries`, whereas the double couple is curl-free.
-    single = auxiliaries * (planes & core.Point)                              # [4] Plane+ <- Point-
-    assert ((core.curl(single) - (planes ^ auxiliaries)).norm() < 1e-12).all()
-    assert (core.curl(moment).norm() < 1e-12).all()
+    single = seismic_moment * auxiliaries * (planes & core.Point)             # [4] Plane+ <- Point-
+    assert ((core.curl(single) - seismic_moment * (planes ^ auxiliaries)).norm() / core.moment_dim < 1e-12).all()
+    assert (core.curl(moment).norm() / core.moment_dim < 1e-12).all()
     # Exchanging the fault and auxiliary planes leaves the moment unchanged, and bisecting P and T axes recovers both planes.
     swapped = core.double_couple(auxiliaries, planes, seismic_moment)         # [4] Plane+ <- Point-
-    assert ((swapped - moment).svdvals() < 1e-12).all()
+    assert ((swapped - moment).svdvals() / core.moment_dim < 1e-12).all()
     found, found_auxiliaries = core.fault_planes(moment)                      # [4, 2] Plane+, [4, 2] Plane+
     rebuilt = core.double_couple(found, found_auxiliaries, seismic_moment)    # [4, 2] Plane+ <- Point-
-    assert ((rebuilt - moment[:, None]).svdvals() < 1e-12).all()
+    assert ((rebuilt - moment[:, None]).svdvals() / core.moment_dim < 1e-12).all()
     assert ((found.dot(planes[:, None]).abs().max(axis=-1) - 1.0).abs() < 1e-12).all()
     # P-wave motion equals the principal values along the principal axes and vanishes along the slip direction.
     axis_push, _ = core.radiation(moment[:, None], axes)                      # [4, 3] Scalar+
-    assert ((axis_push - values).abs() < 1e-12).all()
+    assert ((axis_push - values).abs() / core.moment_dim < 1e-12).all()
     silent, _ = core.radiation(moment, auxiliaries.dual())                    # [4] Scalar+
-    assert (silent.abs() < 1e-12).all()
+    assert (silent.abs() / core.moment_dim < 1e-12).all()
     # Across the streamed rake sweep, the fault normal stays fixed, slip stays in the fault plane, and half a turn flips the moment.
     sweep_normals = stack([state[0] for state in states])                     # [n_frames] Point-
     sweep_slips = stack([state[1] for state in states])                       # [n_frames] Point-
@@ -113,7 +113,7 @@ def main() -> None:
     assert ((sweep_normals - sweep_normals[0]).norm() < 1e-12).all()
     assert (sweep_normals.dot(sweep_slips).abs() < 1e-12).all()
     half = n_frames // 2
-    assert ((sweep_moments[half:] + sweep_moments[:half]).svdvals() < 1e-12).all()
+    assert ((sweep_moments[half:] + sweep_moments[:half]).svdvals() / core.moment_dim < 1e-12).all()
 
 
 if __name__ == "__main__":

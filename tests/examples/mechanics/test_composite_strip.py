@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from numga import dim
 from examples.mechanics.composite_strip import core, render
 
 
@@ -48,25 +49,31 @@ def laminate_response(angles: np.ndarray, thickness: float, longitudinal: float,
 
 def test_tension_response_and_strip_frame():
     longitudinal, transverse, poisson, shear = 130000.0, 10000.0, 0.3, 5000.0
-    thickness, tension = 1.0, 30.0
+    thickness_value, tension_value = 1.0, 30.0
+    modulus_dim = dim.force / dim.length**2
+    longitudinal_modulus = core.mv.scalar([longitudinal], unit=modulus_dim)
+    transverse_modulus = core.mv.scalar([transverse], unit=modulus_dim)
+    shear_modulus = core.mv.scalar([shear], unit=modulus_dim)
+    thickness = core.mv.scalar([thickness_value], unit=dim.length)
+    tension = core.mv.scalar([tension_value], unit=dim.force / dim.length)
     angles = np.deg2rad([[-45, -45, 45, 45], [-45, 45, 45, -45]])
     angles = np.concatenate((angles, angles[:, ::-1]), axis=0)                  # [4, 4]
     n_plies, n_nodes = angles.shape[-1], 2
-    nodes, weights = np.polynomial.legendre.leggauss(n_nodes)
-    edges = np.linspace(-thickness / 2, thickness / 2, n_plies + 1)
-    half_height = thickness / (2 * n_plies)
+    nodes, gauss_weights = np.polynomial.legendre.leggauss(n_nodes)
+    edges = np.linspace(-0.5, 0.5, n_plies + 1) * thickness                     # [n_plies + 1] Scalar+
+    half_height = thickness / (2 * n_plies)                                     # [] Scalar+
     heights = core.unit_z * ((edges[:-1] + edges[1:])[:, None] / 2 + nodes * half_height)  # [n_plies, n_nodes] Direction-
-    weights = np.broadcast_to(weights * half_height, (n_plies, n_nodes))        # [n_plies, n_nodes]
+    weights = np.broadcast_to(gauss_weights, (n_plies, n_nodes)) * half_height  # [n_plies, n_nodes] Scalar+
     ply_rotors = (core.mv.xy * (-angles[..., None] / 2)).exp()                  # [4, n_plies, 1] Rotor+
     fibres = ply_rotors >> core.unit_x                                          # [4, n_plies, 1] Direction-
 
     state, width_strain = core.tension_response(
         fibres, heights, weights, thickness,
-        longitudinal, transverse, poisson, shear, tension,
-    )                                                                           # [4] State+, [4] Scalar+
-    reference = laminate_response(angles, thickness, longitudinal, transverse, poisson, shear, tension)
+        longitudinal_modulus, transverse_modulus, poisson, shear_modulus, tension,
+    )                                                                           # [4] State+, Scalar+
+    reference = laminate_response(angles, thickness_value, longitudinal, transverse, poisson, shear, tension_value)
     extension = core.extension(state).to_array()
-    twist = core.twist(state).to_array() / thickness
+    twist = (core.twist(state) / thickness).to_array()
 
     np.testing.assert_allclose(extension, reference[:, 0], atol=1e-12)
     np.testing.assert_allclose(width_strain.to_array(), reference[:, 1], atol=1e-12)
@@ -78,17 +85,18 @@ def test_tension_response_and_strip_frame():
     assert core.twist(state[0]) > 1e-3
 
     # Exercise midsurface deformation and a single rendered frame on a tiny 4x3 grid.
+    length_unit = core.mv.scalar([1.0], unit=dim.length)                        # [] Scalar+
     grid = (
-        core.unit_x * np.linspace(0.0, 20.0, 4)[:, None]
-        + core.unit_y * np.linspace(-5.0, 5.0, 3)[None, :]
+        core.unit_x * (length_unit * np.linspace(0.0, 20.0, 4)[:, None])
+        + core.unit_y * (length_unit * np.linspace(-5.0, 5.0, 3)[None, :])
     )                                                                           # [4, 3] Direction-
-    placement = core.unit_y * np.array([-8.0, 8.0])[:, None, None]              # [2, 1, 1] Direction-
+    placement = core.unit_y * (length_unit * np.array([-8.0, 8.0])[:, None, None])  # [2, 1, 1] Direction-
     rest = grid + placement                                                     # [2, 4, 3] Direction-
     peak = core.midsurface_points(grid, state[:2], width_strain[:2], thickness) + placement  # [2, 4, 3] Direction-
     top_normal = ply_rotors[:2, -1, 0] >> core.mv.y                             # [2] Plane+
     across_fibres = top_normal[:, None, None] & grid                            # [2, 4, 3] Scalar+
     frames = core.pull_frames(grid, placement, state[:2], width_strain[:2], thickness, np.array([1.0]))
-    frame = next(render.animate_strips(rest, peak, across_fibres, 4.0, frames))
+    frame = next(render.animate_strips(rest, peak, across_fibres, 4.0 * length_unit, frames))
     assert frame.ndim == 3 and frame.shape[2] == 3
     assert max(frame.shape[:2]) == render.n_pixels
     assert frame.dtype == np.uint8

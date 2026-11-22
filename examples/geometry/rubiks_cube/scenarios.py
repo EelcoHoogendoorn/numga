@@ -61,10 +61,11 @@ def main() -> None:
 
     # checks
     # Every turn permutes the 54 sticker positions, and the streamed scramble-then-solution restores all sticker corners.
-    matches = (scrambled_stickers[:, None] - solved_stickers[None, :]).scalar_norm_squared() < 1e-12
+    tolerance = 1e-12 * core.half_cubie**2
+    matches = (scrambled_stickers[:, None] - solved_stickers[None, :]).scalar_norm_squared() < tolerance
     assert (matches.sum(axis=1) == 1).all() and (matches.sum(axis=0) == 1).all()
     final_corners, _ = recorded_states[-1]
-    assert ((final_corners - solved_corners).scalar_norm_squared() < 1e-12).all()
+    assert ((final_corners - solved_corners).scalar_norm_squared() < tolerance).all()
     assert len(solution) <= n_scramble
 
 

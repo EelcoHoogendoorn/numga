@@ -9,26 +9,28 @@ from math import comb
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 # A point of the plane is a ray from the origin of space, and a line of the plane is a plane through the origin.
+Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Plane = ga.gatype.vector()                          # Vector+
 Conic = ga.gatype((Plane, Point))                   # Plane+ <- Point-
+unit_length = mv.scalar(1.0, unit=dim.length)       # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
 def bernstein_basis(n_degree: int, parameters: np.ndarray) -> np.ndarray:
-    """The Bernstein polynomials of degree `n_degree` at each parameter form an array of shape `[..., n_degree + 1]`."""
+    """The Bernstein polynomials of degree `n_degree` at each parameter."""
     indices = np.arange(n_degree + 1)
     binomials = np.array([comb(n_degree, index) for index in indices])
     return binomials * parameters[..., None] ** indices * (1 - parameters[..., None]) ** (n_degree - indices)  # [..., n_degree + 1]
 
 
 def bezier_curve(controls: Point, weights: np.ndarray, parameters: np.ndarray) -> Point:
-    """A rational Bézier curve sums its control points weighted by their weights and Bernstein polynomials (`[...] Point-`)."""
+    """A rational Bézier curve sums its control points weighted by their weights and Bernstein polynomials."""
     n_degree = controls.shape[-1] - 1
     basis = bernstein_basis(n_degree, parameters) * weights[..., None, :]                # [..., n_degree + 1]
     return (controls[..., None, :] * basis).sum(axis=-1)                                 # [...] Point-
@@ -41,7 +43,7 @@ def complementary_weights(weights: np.ndarray) -> np.ndarray:
 
 
 def curve_conic(controls: Point, weights: np.ndarray) -> Conic:
-    """The cone swept by a quadratic curve's rays is a symmetric duality map (`[...] Plane+ <- Point-`) built from the three sides of the control triangle."""
+    """The cone swept by a quadratic curve's rays is a symmetric duality map built from the three sides of the control triangle."""
     start, middle, end = controls[..., 0], controls[..., 1], controls[..., 2]      # [...] Point-, Point-, Point-
     first, inner, last = weights[..., 0], weights[..., 1], weights[..., 2]
     # A line of the plane is a plane through the origin, the meet of two control points.

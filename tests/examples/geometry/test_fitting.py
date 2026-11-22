@@ -5,7 +5,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.geometry.fitting import render, scenarios
 from examples.geometry.fitting.core import Line, Plane, Point, ctx, fitted_primitive, mv
 from examples.geometry.fitting.render import euclidean_coordinates
@@ -38,9 +38,10 @@ def test_unit_forms_are_degenerate_on_the_free_coefficients():
 
 
 def test_exact_samples_recover_line_and_plane_exactly():
-    assert projective_match(fitted_primitive(Line, pose >> line_segment(12, 2.0)), pose >> mv.xz, atol=1e-10)
+    span = mv.scalar(2.0, unit=dim.length)
+    assert projective_match(fitted_primitive(Line, pose >> line_segment(12, span)), pose >> mv.xz, atol=1e-10)
     assert projective_match(
-        fitted_primitive(Plane, pose >> planar_patch(16, 2.0, np.random.default_rng(1))),
+        fitted_primitive(Plane, pose >> planar_patch(16, span, np.random.default_rng(1))),
         pose >> mv.z,
         atol=1e-10,
     )
@@ -48,7 +49,7 @@ def test_exact_samples_recover_line_and_plane_exactly():
 
 def test_point_fit_is_the_centroid():
     rng = np.random.default_rng(2)
-    points = noisy_points(pose >> point_cloud(30, 0.5, rng), 0.05, rng)
+    points = noisy_points(pose >> point_cloud(30, mv.scalar(0.5, unit=dim.length), rng), mv.scalar(0.05, unit=dim.length), rng)
     centroid = fitted_primitive(Point, points)
     np.testing.assert_allclose(euclidean_coordinates(centroid), euclidean_coordinates(points).mean(axis=0), atol=1e-10)
     assert projective_match(centroid, points.sum(), atol=1e-10)
@@ -56,13 +57,14 @@ def test_point_fit_is_the_centroid():
 
 def test_line_fit_matches_principal_axis_and_is_a_line():
     rng = np.random.default_rng(3)
-    points = noisy_points(pose >> line_segment(30, 2.0), 0.05, rng)
+    span = mv.scalar(2.0, unit=dim.length)
+    points = noisy_points(pose >> line_segment(30, span), mv.scalar(0.05, unit=dim.length), rng)
     line = fitted_primitive(Line, points)
-    assert (line & line).abs() < 1e-10
+    assert (line & line).abs() < mv.scalar(1e-10, unit=dim.length)
 
     xyz = euclidean_coordinates(points)
     _, _, vt = np.linalg.svd(xyz - xyz.mean(axis=0))
-    ends = euclidean_coordinates(line ^ (pose >> segment_end_planes(2.0)))
+    ends = euclidean_coordinates(line ^ (pose >> segment_end_planes(span)))
     axis = ends[1] - ends[0]
     axis = axis / np.linalg.norm(axis)
     assert np.isclose(abs(axis @ vt[0]), 1.0, atol=1e-6)
@@ -70,22 +72,22 @@ def test_line_fit_matches_principal_axis_and_is_a_line():
 
 def test_plane_fit_matches_svd_normal_through_centroid():
     rng = np.random.default_rng(4)
-    points = noisy_points(pose >> planar_patch(30, 2.0, rng), 0.05, rng)
+    points = noisy_points(pose >> planar_patch(30, mv.scalar(2.0, unit=dim.length), rng), mv.scalar(0.05, unit=dim.length), rng)
     plane = fitted_primitive(Plane, points)
     xyz = euclidean_coordinates(points)
     _, _, vt = np.linalg.svd(xyz - xyz.mean(axis=0))
     normal = (stack((mv.x, mv.y, mv.z)) & plane.dual()).to_array()
     normal = normal / np.linalg.norm(normal)
     assert np.isclose(abs(normal @ vt[-1]), 1.0, atol=1e-6)
-    assert (plane & mv.point(xyz.mean(axis=0))).abs() < 1e-10
+    assert (plane & mv.point(xyz.mean(axis=0), unit=dim.length)).abs() < mv.scalar(1e-10, unit=dim.length)
 
 
 def test_point_fitted_to_a_bundle_is_the_point_of_closest_approach():
     rng = np.random.default_rng(5)
-    exact = pose >> ray_bundle(10, 0.0, rng)
+    exact = pose >> ray_bundle(10, mv.scalar(0.0, unit=dim.length), rng)
     assert projective_match(fitted_primitive(Point, exact), pose >> origin, atol=1e-10)
 
-    rays = pose >> ray_bundle(16, 0.05, rng)
+    rays = pose >> ray_bundle(16, mv.scalar(0.05, unit=dim.length), rng)
     meet = fitted_primitive(Point, rays)
     directions = (stack((mv.x, mv.y, mv.z)) & (rays ^ mv.w)[..., None]).to_array()
     directions = directions / np.linalg.norm(directions, axis=1, keepdims=True)

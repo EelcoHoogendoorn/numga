@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, concatenate
+from numga import Algebra, concatenate, stack
 from numga.backend.context import Context
 
 # Supplied by examples.instantiate.
 ga: Algebra
 ctx: Context
 mv = ctx.multivector
+Scalar = ga.gatype.scalar()                         # Scalar+
 Plane = ga.gatype.vector()                          # Plane+
 Point = ga.gatype.antivector()                      # Point-
 # Intersection of two hyperplanes: a point in the plane, or a vertical line in space.
@@ -28,8 +29,8 @@ Motor = ga.gatype.rotor()                           # Motor+
 
 
 # --- math -----------------------------------------------------------------------------
-def axles(wheelbase: float, steering: np.ndarray) -> tuple[Plane, Plane, Motor]:
-    """Steering angles `steering` (`[...]`) turn the front axle `wheelbase` ahead of the rear axle about the frame's steering axis, yielding the rear axle (`[] Plane+`), the steered front axle (`[...] Plane+`), and the steering motor (`[...] Motor+`)."""
+def axles(wheelbase: Scalar, steering: np.ndarray) -> tuple[Plane, Plane, Motor]:
+    """Steering angles `steering` turn the front axle `wheelbase` ahead of the rear axle about the frame's steering axis, yielding the rear axle, the steered front axle, and the steering motor."""
     rear = mv.x                                                                 # [] Plane+
     rest = mv.x - wheelbase * mv.w                                              # [] Plane+
     axis = rest ^ mv.y                                                          # [] Meet+
@@ -38,24 +39,28 @@ def axles(wheelbase: float, steering: np.ndarray) -> tuple[Plane, Plane, Motor]:
 
 
 def drive(rear: Plane, front: Plane, step: float) -> Motor:
-    """Exponentiating each step's turning centre `rear ^ front` (`[n_steps] Meet+`) in the body frame and accumulating on the right gives the tricycle's world-frame poses (`[n_steps] Motor+`)."""
+    """Exponentiating each step's turning centre `rear ^ front` in the body frame and accumulating on the right gives the tricycle's world-frame poses."""
     steps = ((rear ^ front) * (-step / 2)).exp()                                # [n_steps] Motor+
     # Body-frame steps compose on the right; reversing the cumulative left product of reverses gives the cumulative right product.
     return steps.reverse().cumprod(axis=0).reverse()                            # [n_steps] Motor+
 
 
-def wheels(wheelbase: float, track: float, steer: Motor) -> tuple[Point, Point]:
-    """Track width `track`, `wheelbase`, and steering motor `steer` (`[...] Motor+`) place the three ground contacts (`[3] Point-`) and a point slightly ahead along each wheel's rolling heading (`[..., 3] Point-`) in the body frame."""
-    ahead = 0.1 * wheelbase
-    contacts = ground_point([[0, -track / 2], [0, track / 2], [wheelbase, 0]])  # [3] Point-
-    rear_ahead = ground_point([[ahead, -track / 2], [ahead, track / 2]])        # [2] Point-
-    front_ahead = steer >> ground_point([wheelbase + ahead, 0])                 # [...] Point-
+def wheels(wheelbase: Scalar, track: Scalar, steer: Motor) -> tuple[Point, Point]:
+    """Track width `track`, `wheelbase`, and steering motor `steer` place the three ground contacts and a point slightly ahead along each wheel's rolling heading in the body frame."""
+    zero = 0 * wheelbase                                                        # [] Scalar+
+    ahead = 0.1 * wheelbase                                                     # [] Scalar+
+    contacts = stack([
+        ground_point(zero, -track / 2),
+        ground_point(zero, track / 2),
+        ground_point(wheelbase, zero),
+    ])                                                                          # [3] Point-
+    rear_ahead = stack([ground_point(ahead, -track / 2), ground_point(ahead, track / 2)])  # [2] Point-
+    front_ahead = steer >> ground_point(wheelbase + ahead, zero)                # [...] Point-
     forward = concatenate([rear_ahead.broadcast_to(steer.shape + (2,)), front_ahead[..., None]], axis=-1)
     return contacts, forward                                                    # [3] Point-, [..., 3] Point-
 
 
 # --- plumbing -------------------------------------------------------------------------
-def ground_point(coordinates) -> Point:
-    """Ground coordinates `coordinates` (`[..., 2]`) along `x` and `y` dualize to unit-weight ground points (`[...] Point-`)."""
-    xy = np.asarray(coordinates)
-    return (mv.x * xy[..., 0] + mv.y * xy[..., 1] + mv.w).dual()               # [...] Point-
+def ground_point(x: Scalar, y: Scalar) -> Point:
+    """Ground coordinates `x` and `y` dualize to unit-weight ground points."""
+    return (mv.x * x + mv.y * y + mv.w).dual()                                  # [...] Point-
