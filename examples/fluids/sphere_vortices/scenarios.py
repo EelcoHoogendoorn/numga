@@ -7,23 +7,25 @@ from collections.abc import Callable
 import jax
 import numpy as np
 
-from numga import concatenate
+from numga import concatenate, dim
 from numga.backend.jax import JaxContext
 from examples.fluids.sphere_vortices import core
 
 mv = core.mv
+circulation_unit = mv.scalar(1.0, unit=core.circulation_dim)
+sphere_radius = core.sphere_radius
 # Rings of equal vortices around the pole: their sizes, the angle from the pole to the ring, and the
 # vortices' core, small against the ring.
 n_ring_vortices = (5, 6, 7)
 ring_angle = np.radians(25.0)
-ring_core = 0.02
+ring_core = 0.02 * sphere_radius
 # A dipole and two leapfrogging pairs on the equator's first meridian, each vortex an angle from the
 # equator, positive vortices to the north; the vortices' core.
 dipole_angles = np.array([0.3, -0.3])
-dipole_circulations = np.array([1, -1])
+dipole_circulations = circulation_unit * np.array([1.0, -1.0])
 leapfrog_angles = np.array([0.5, -0.5, 0.275, -0.275])
-leapfrog_circulations = np.array([1, -1, 1, -1])
-pair_core = 0.05
+leapfrog_circulations = circulation_unit * np.array([1.0, -1.0, 1.0, -1.0])
+pair_core = 0.05 * sphere_radius
 # The view of each animation as (elevation, azimuth) in degrees: the rings from above the pole, the
 # travelling pairs from just above the equator.
 ring_view, travel_view = (70.0, -60.0), (20.0, 0.0)
@@ -32,7 +34,7 @@ disturbance = 1e-4
 seed = 0
 # The time step, the midpoint step's fixed-point sweeps, the steps of the rings and of the travelling pairs and the
 # steps between their frames, the steps compared between the two time steps, and the duration of a frame.
-dt = 0.05
+dt = mv.scalar(0.05, unit=dim.time)
 n_sweeps = 3
 n_ring_steps, ring_stride = 320, 1
 n_travel_steps, travel_stride = 640, 2
@@ -48,7 +50,7 @@ def history(vortices: core.Pivot, step: Callable[[core.Pivot], core.Pivot], n_st
         return successor, successor
 
     # The vortices carried into JAX for the loop, and the history back.
-    start = vortices.materialize(JaxContext(core.ga))                                # [...] Pivot+
+    start = vortices.materialize(JaxContext(core.ga, units=True))                    # [...] Pivot+
     _, successors = jax.lax.scan(advance, start, length=n_steps)                     # [n_steps, ...] Pivot+
     return concatenate([start[None], successors]).materialize(mv.context)            # [n_steps + 1, ...] Pivot+
 
@@ -67,7 +69,8 @@ def rings() -> list[core.Pivot]:
     for n_vortices in n_ring_vortices:
         places = sphere_points(np.full(n_vortices, ring_angle), 2 * np.pi * np.arange(n_vortices) / n_vortices)   # [n_vortices] Pivot+
         nudges = (mv.bivector(rng.normal(size=(n_vortices, 3))).normalized() * disturbance).exp()   # [n_vortices] Rotor+
-        histories.append(history(nudges >> places, lambda current: core.midpoint_step(current, ring_core, dt, n_sweeps),
+        histories.append(history((nudges >> places) * circulation_unit,
+                                 lambda current: core.midpoint_step(current, ring_core, dt, n_sweeps),
                                  n_ring_steps))                                      # [n_ring_steps + 1, n_vortices] Pivot+
     return histories
 
@@ -125,7 +128,8 @@ def main() -> None:
     # breaks up on the sphere.
     changes = []
     for places in ring_histories:
-        chords = (places[:, :, None] - places[:, None, :]).norm_squared()             # [n_ring_steps + 1, ...] Scalar+
+        unit_places = places.normalized()
+        chords = (unit_places[:, :, None] - unit_places[:, None, :]).norm_squared()   # [n_ring_steps + 1, ...] Scalar+
         changes.append((chords - chords[0]).abs().max())
     assert changes[0] < 0.01 and changes[1] < 0.05 and changes[2] > 0.2
     # The dipole keeps the angle between its vortices, closely: two vortices alone turn rigidly about their sum,
@@ -134,12 +138,12 @@ def main() -> None:
     assert ((squared_sines / squared_sines[0] - 1).abs() < 1e-2).all()
     # The mirror in the equator takes each positive vortex onto the negative vortex beside it.
     mirror_images = mv.z >> frogs[:, ::2]                                             # [n_travel_steps + 1, 2] Pivot+
-    assert ((mirror_images - frogs[:, 1::2]).norm() < 1e-8).all()
+    assert ((mirror_images - frogs[:, 1::2]).norm() < 1e-8 * circulation_unit).all()
     # The pairs keep the impulse to round-off; the midpoint turns, each vortex by its own rotor, only closely;
     # and both steps agree closely, being of second order.
     for vortices, tolerance in ((pair_frogs, 1e-10), (midpoint_frogs, 1e-2)):
         impulses = vortices.sum(axis=-1)                                              # [n_compared_steps + 1] Pivot+
-        assert ((impulses - impulses[0]).norm() < tolerance).all()
+        assert ((impulses - impulses[0]).norm() < tolerance * circulation_unit).all()
     assert (pair_frogs[-1] - midpoint_frogs[-1]).norm().max() < 0.05 * (midpoint_frogs[-1] - midpoint_frogs[0]).norm().max()
 
 

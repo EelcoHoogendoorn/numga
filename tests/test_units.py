@@ -548,6 +548,15 @@ def test_pga3d_geometry_and_simplex_gradient():
     moved = translator >> origin
     assert moved.gatype == target.gatype
     np.testing.assert_allclose(moved.kernel, target.kernel)
+    # Inverting an intrinsic heterogeneous point preserves its orientation and projective blade units.
+    target_inv = target.inverse()
+    assert target_inv.gatype.derive.structural == target.gatype
+    np.testing.assert_allclose((target * target_inv - 1).kernel, 0.0, atol=1e-12)
+    weighted = target * mv.scalar(2.5, unit=dim.mass)
+    assert _blade_units(weighted.inverse().gatype) == {
+        "wxy": dim.length / dim.mass, "wxz": dim.length / dim.mass,
+        "wyz": dim.length / dim.mass, "xyz": 1 / dim.mass,
+    }
 
     line = origin & p
     assert set(_blade_units(line.gatype).values()) == {dim.length}
@@ -1413,6 +1422,8 @@ def test_all_escape_laws_commute_with_passive_rescaling():
 
     # 2. inverse, solve, adjugate, det, trace (1-arg and 3-arg), outermorphism
     _assert_passive_law(lambda a: a.inverse(), (inertia,), scales)
+    _assert_passive_law(lambda a: a.inverse(), (pts[0],), scales)
+    _assert_passive_law(lambda a: a.inverse(), (pts[0] * mv.scalar(2.0, unit=dim.mass),), scales)
     _assert_passive_law(lambda a, b: a.solve(b), (inertia, momentum), scales)
     _assert_passive_law(lambda a: a.adjugate(), (inertia,), scales)
     _assert_passive_law(lambda k, m: k.det(m), (K_form, M_form), scales)

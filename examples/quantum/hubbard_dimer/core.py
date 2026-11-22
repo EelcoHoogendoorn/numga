@@ -21,16 +21,17 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 
 ga = Algebra("a+b+c+d+")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                     # Scalar+
 Orbital = ga.gatype.vector()                                    # Vector+
 Pair = ga.gatype.bivector()                                     # Bivector+
 Complement = ga.gatype.antivector()                             # Antivector-
 Hopping = ga.gatype((Orbital, Orbital))
 Hamiltonian = ga.gatype((Pair, Pair))
+hbar = mv.scalar(1.0, unit=dim.energy * dim.time)               # [] Scalar+, energy*time
 
 # Orbitals within each site are ordered spin up then spin down.
 left = stack([mv.a, mv.b])                                      # [2] Vector+
@@ -71,18 +72,18 @@ field_difference = pair_extension((field_signs * (orbitals * (orbitals | Orbital
 site_difference = pair_extension((site_signs * (orbitals * (orbitals | Orbital))).sum(axis=0) / 2)   # [] Bivector+ <- Bivector+
 
 
-def hamiltonian(strength: float, repulsion: np.ndarray) -> Hamiltonian:
+def hamiltonian(strength: Scalar, repulsion: Scalar) -> Hamiltonian:
     """Two-electron hopping at `strength` competes with on-site `repulsion` (`[...] Bivector+ <- Bivector+`)."""
     return -strength * pair_hop + repulsion * double_occupancy  # [...] Bivector+ <- Bivector+
 
 
-def block_rate(strength: float, repulsion: np.ndarray) -> np.ndarray:
+def block_rate(strength: Scalar, repulsion: Scalar) -> Scalar:
     """Applying the Hamiltonian minus half `repulsion` twice on the singlet block multiplies by the
-    square of this rate (`[...]`)."""
-    return np.sqrt((repulsion / 2) ** 2 + 4 * strength**2)
+    square of this energy scale (`[...] Scalar+`)."""
+    return ((repulsion / 2).squared() + 4 * strength.squared()).square_root()
 
 
-def ground_state(strength: float, repulsion: np.ndarray) -> Pair:
+def ground_state(strength: Scalar, repulsion: Scalar) -> Pair:
     """Subtracting the offset Hamiltonian from `block_rate` projects the singlet onto the normalized
     ground state (`[...] Bivector+`)."""
     offset_singlet = hamiltonian(strength, repulsion)(singlet) - repulsion / 2 * singlet   # [...] Bivector+
@@ -90,34 +91,35 @@ def ground_state(strength: float, repulsion: np.ndarray) -> Pair:
     return lower / lower.scalar_norm_squared().square_root()    # [...] Bivector+
 
 
-def exchange_parts(strength: float, repulsion: np.ndarray, times: np.ndarray) -> tuple[Pair, Pair]:
+def exchange_parts(strength: Scalar, repulsion: Scalar, times: Scalar) -> tuple[Pair, Pair]:
     """Starting from spin up on the left and spin down on the right, time evolution over `times` yields
     the cosine and sine state parts (`[...] Bivector+`, `[...] Bivector+`). The zero-energy triplet stays
     in the cosine part while the singlet rotates at `block_rate` and mixes under half `repulsion`."""
-    rate = block_rate(strength, repulsion)
+    rate = block_rate(strength, repulsion)                      # [...] Scalar+
     offset_singlet = hamiltonian(strength, repulsion)(singlet) - repulsion / 2 * singlet   # [...] Bivector+
-    singlet_cosine = np.cos(rate * times) * singlet             # [...] Bivector+
-    singlet_sine = np.sin(rate * times) / rate * offset_singlet   # [...] Bivector+
-    half_phase = repulsion * times / 2
-    cosine_part = (zero_triplet + np.cos(half_phase) * singlet_cosine - np.sin(half_phase) * singlet_sine) / np.sqrt(2)   # [...] Bivector+
-    sine_part = (np.sin(half_phase) * singlet_cosine + np.cos(half_phase) * singlet_sine) / np.sqrt(2)   # [...] Bivector+
+    block_phase = rate * times / hbar                           # [...] Scalar+
+    singlet_cosine = block_phase.cos() * singlet                # [...] Bivector+
+    singlet_sine = block_phase.sin() / rate * offset_singlet    # [...] Bivector+
+    half_phase = repulsion * times / (2 * hbar)                 # [...] Scalar+
+    cosine_part = (zero_triplet + half_phase.cos() * singlet_cosine - half_phase.sin() * singlet_sine) / np.sqrt(2)   # [...] Bivector+
+    sine_part = (half_phase.sin() * singlet_cosine + half_phase.cos() * singlet_sine) / np.sqrt(2)   # [...] Bivector+
     return cosine_part, sine_part
 
 
-def exchange_states(strength: float, repulsion: np.ndarray, exchange_phase: np.ndarray) -> Iterator[tuple[Pair, Pair]]:
+def exchange_states(strength: Scalar, repulsion: Scalar, exchange_phase: np.ndarray) -> Iterator[tuple[Pair, Pair]]:
     """Yields `(cosine_part, sine_part)` (`[...] Bivector+`, `[...] Bivector+`) step by step along
     `exchange_phase`, with each regime scaled to its own singlet-triplet gap."""
-    gap = block_rate(strength, repulsion) - repulsion / 2       # [...]
+    gap = block_rate(strength, repulsion) - repulsion / 2       # [...] Scalar+
     for step_phase in exchange_phase:
-        yield exchange_parts(strength, repulsion, step_phase / gap)
+        yield exchange_parts(strength, repulsion, hbar * step_phase / gap)
 
 
-def mode_evolution(energies: Scalar, modes: Pair, start: Pair, times: np.ndarray) -> Iterator[tuple[Pair, Pair]]:
+def mode_evolution(energies: Scalar, modes: Pair, start: Pair, times: Scalar) -> Iterator[tuple[Pair, Pair]]:
     """Yields `(cosine_part, sine_part)` (`[...] Bivector+`, `[...] Bivector+`) along `times` as each
     eigenmode in `modes` (`[..., 6] Bivector+`) turns its share of `start` at its energy in `energies`."""
     shares = modes * modes.reverse().scalar_product(start)      # [..., 6] Bivector+
     for step_time in times:
-        angles = energies * step_time                           # [..., 6] Scalar+
+        angles = energies * step_time / hbar                    # [..., 6] Scalar+
         cosine_part = (shares * angles.cos()).sum(axis=-1)      # [...] Bivector+
         sine_part = (shares * angles.sin()).sum(axis=-1)        # [...] Bivector+
         yield cosine_part, sine_part

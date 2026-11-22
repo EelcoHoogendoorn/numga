@@ -7,9 +7,10 @@ import numpy as np
 import pytest
 
 from examples.quantum.hubbard_dimer import core, render, scenarios
-from numga import stack
+from numga import dim, stack
 
 round_off_tolerance = 1e-10
+energy_tolerance = core.mv.scalar(round_off_tolerance, unit=dim.energy)
 strong_charge_limit = 0.025
 strong_swap_error = 0.025
 exchange_relative_error = 0.011
@@ -22,41 +23,42 @@ def exchange_history() -> tuple[core.Pair, core.Pair]:
 
 def test_hopping_product_rule_exclusion_and_interacting_spin_sectors():
     strength = scenarios.hopping
-    zero_repulsion = np.zeros(())
+    zero_repulsion = core.mv.scalar(0.0, unit=dim.energy)
     first, second = core.orbitals[:, None], core.orbitals[None, :]
     single = -strength * core.hop
     two_electron_hop = core.hamiltonian(strength, zero_repulsion)
     product_rule = (single(first) ^ second) + (first ^ single(second))
-    assert ((two_electron_hop(first ^ second) - product_rule).scalar_norm_squared().square_root() < round_off_tolerance).all()
+    assert ((two_electron_hop(first ^ second) - product_rule).scalar_norm_squared().square_root() < energy_tolerance).all()
 
     # Equal-spin hops into occupied orbitals vanish, and the opposite-spin triplet
     # cancels by exchange signs. Repulsion leaves all three triplets untouched.
     hamiltonians = core.hamiltonian(strength, scenarios.repulsions)
-    assert (hamiltonians[..., None](core.triplets).scalar_norm_squared().square_root() < round_off_tolerance).all()
-    assert ((hamiltonians(core.singlet) + 2 * strength * core.symmetric_double).scalar_norm_squared().square_root() < round_off_tolerance).all()
+    assert (hamiltonians[..., None](core.triplets).scalar_norm_squared().square_root() < energy_tolerance).all()
+    assert ((hamiltonians(core.singlet) + 2 * strength * core.symmetric_double).scalar_norm_squared().square_root() < energy_tolerance).all()
     assert ((hamiltonians(core.symmetric_double)
              - scenarios.repulsions * core.symmetric_double
-             + 2 * strength * core.singlet).scalar_norm_squared().square_root() < round_off_tolerance).all()
+             + 2 * strength * core.singlet).scalar_norm_squared().square_root() < energy_tolerance).all()
 
 
 def test_spectrum_and_ground_state_match_the_two_site_solution():
     strength, repulsion = scenarios.hopping, scenarios.sweep
-    separation = np.sqrt(repulsion**2 + 16 * strength**2)
-    exact_gap = 8 * strength**2 / (separation + repulsion)
-    zero = np.zeros_like(repulsion)
-    expected_energies = np.stack(
-        [-exact_gap, zero, zero, zero, repulsion, repulsion + exact_gap], axis=-1,
+    separation = (repulsion.squared() + 16 * strength.squared()).square_root()
+    exact_gap = 8 * strength.squared() / (separation + repulsion)
+    zero_energy = core.mv.scalar(0.0, unit=dim.energy).broadcast_to(repulsion.shape)
+    expected_energies = stack(
+        [-exact_gap, zero_energy, zero_energy, zero_energy, repulsion, repulsion + exact_gap], axis=-1,
     )
     expected_doubles = (1 - repulsion / separation) / 2
-    expected_probabilities = np.stack([
-        expected_doubles / 2, zero, (1 - expected_doubles) / 2,
-        (1 - expected_doubles) / 2, zero, expected_doubles / 2,
+    zero_prob = core.mv.scalar(0.0).broadcast_to(repulsion.shape)
+    expected_probabilities = stack([
+        expected_doubles / 2, zero_prob, (1 - expected_doubles) / 2,
+        (1 - expected_doubles) / 2, zero_prob, expected_doubles / 2,
     ], axis=-1)
 
     energies, gap = scenarios.spectrum(repulsion)
     probabilities, doubles, alignment = scenarios.ground_states(repulsion)
-    assert ((energies - expected_energies).abs() < round_off_tolerance).all()
-    assert np.all(np.abs(gap - exact_gap) < round_off_tolerance)
+    assert ((energies - expected_energies).abs() < energy_tolerance).all()
+    assert ((gap - exact_gap).abs() < energy_tolerance).all()
     assert ((probabilities - expected_probabilities).abs() < round_off_tolerance).all()
     assert ((doubles - expected_doubles).abs() < round_off_tolerance).all()
     assert ((alignment - (-3 * (1 - expected_doubles) / 4)).abs() < round_off_tolerance).all()
@@ -76,15 +78,16 @@ def test_exchange_matches_free_hopping_and_interacting_charge_dynamics(exchange_
 
     # The singlet mixes with the symmetric double occupancy while the triplet stays fixed;
     # their relative phase governs the spin-swap probability.
-    separation = np.sqrt(repulsion**2 + 16 * strength**2)
-    exact_gap = 8 * strength**2 / (separation + repulsion)
-    times = phase / exact_gap[:, None]
-    charge_phase = separation[:, None] * times / 2
-    expected_doubles = 8 * strength**2 / separation[:, None]**2 * np.sin(charge_phase)**2
-    singlet_amplitude = np.exp(-1j * repulsion[:, None] * times / 2) * (
-        np.cos(charge_phase) + 1j * repulsion[:, None] / separation[:, None] * np.sin(charge_phase)
-    )
-    expected_swap = np.abs((1 - singlet_amplitude) / 2)**2
+    separation = (repulsion.squared() + 16 * strength.squared()).square_root()
+    exact_gap = 8 * strength.squared() / (separation + repulsion)
+    times = core.hbar * phase / exact_gap[:, None]
+    charge_phase = separation[:, None] * times / (2 * core.hbar)
+    half_phase = repulsion[:, None] * times / (2 * core.hbar)
+    expected_doubles = 8 * strength.squared() / separation[:, None].squared() * charge_phase.sin().squared()
+    ratio = repulsion[:, None] / separation[:, None]
+    singlet_real = half_phase.cos() * charge_phase.cos() + half_phase.sin() * ratio * charge_phase.sin()
+    singlet_imag = half_phase.cos() * ratio * charge_phase.sin() - half_phase.sin() * charge_phase.cos()
+    expected_swap = ((1 - singlet_real).squared() + singlet_imag.squared()) / 4
     total_doubles = core.expectation(cosine_part, core.double_occupancy) + core.expectation(sine_part, core.double_occupancy)
     assert ((total_doubles - expected_doubles).abs() < round_off_tolerance).all()
     assert ((probabilities[..., 3] - expected_swap).abs() < round_off_tolerance).all()
@@ -95,8 +98,8 @@ def test_large_repulsion_approaches_localized_spin_exchange(exchange_history):
     doubles = core.expectation(cosine_part, core.double_occupancy) + core.expectation(sine_part, core.double_occupancy)
     swapped = (core.probabilities(cosine_part) + core.probabilities(sine_part))[..., 3]
     _, gaps = scenarios.spectrum(scenarios.repulsions)
-    perturbative_gap = 4 * scenarios.hopping**2 / scenarios.repulsions[-1]
-    relative_gap_error = abs(perturbative_gap / gaps[-1] - 1)
+    perturbative_gap = 4 * scenarios.hopping.squared() / scenarios.repulsions[-1]
+    relative_gap_error = (perturbative_gap / gaps[-1] - 1).abs()
 
     assert (doubles[-1] < strong_charge_limit).all()
     assert ((swapped[-1] - scenarios.spin_only).abs() < strong_swap_error).all()
@@ -117,7 +120,7 @@ def test_a_field_difference_keeps_up_down_and_freezes_the_swap():
 
 def test_strong_repulsion_holds_one_electron_per_site_until_the_asymmetry_outweighs_it():
     strong = scenarios.repulsions[-1]
-    asymmetry = np.array([0.0, 0.5, 2.0]) * strong
+    asymmetry = strong * np.array([0.0, 0.5, 2.0])
     charge_differences = scenarios.charge_transfer(scenarios.repulsions, asymmetry)
     assert (charge_differences[:, 0].abs() < round_off_tolerance).all()
     assert charge_differences[0, 1] > 1.9

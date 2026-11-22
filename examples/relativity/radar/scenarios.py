@@ -4,18 +4,23 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.relativity.radar.core import (
-    Event, across, boosted_frames, echo_maps, incoming, mv, origin, outgoing, radar_assignment, reflector_motion, time,
+    Event, across, boosted_frames, echo_maps, incoming, light_speed, mv, origin, outgoing, radar_assignment,
+    reflector_motion, time,
 )
 
 # The reflector's distance at the clock's zero and its velocity; the pulses, the time between them, and how long the
 # worldlines run on past the last echo.
-distance, velocity = 2, 0.25
-n_pulses, pulse_spacing = 3, 0.75
-end_margin = 0.5
+distance = mv.scalar(2.0, unit=dim.length)
+velocity = 0.25 * light_speed
+n_pulses = 3
+pulse_spacing = mv.scalar(0.75, unit=dim.time)
+end_margin = mv.scalar(0.5, unit=dim.time)
 # The moving frames: the peak rapidity of the boost and its shifts in space and time.
-final_rapidity, spatial_shift, time_shift = -0.65, 0.3, 0.2
+final_rapidity = -0.65
+spatial_shift = mv.scalar(0.3, unit=dim.length)
+time_shift = mv.scalar(0.2, unit=dim.time)
 # The frames of the animations, and the duration of a frame.
 n_echo_frames = 99
 n_boost_frames = 196
@@ -25,15 +30,17 @@ frame_duration_ms = 40
 # --- math -----------------------------------------------------------------------------
 def pulse_exchange() -> tuple[Event, Event, Event, Event]:
     """Transmitter and reflector worldline segments (`[2, 2] Event-`) pair with the emitted, reflected, and received events (`[n_pulses] Event-`)."""
-    # xt squares to +1 and generates boosts; arctanh(velocity) is the reflector's rapidity.
+    # xt squares to +1 and generates boosts; atanh(v/c) is the reflector's rapidity.
     # xw squares to zero and generates the spatial translation, applied after the boost.
-    placement = (mv.xw * (distance / 2)).exp() * (mv.xt * (np.arctanh(velocity) / 2)).exp()  # [] Motor+
+    beta = velocity / light_speed
+    rapidity = ((1 + beta) / (1 - beta)).log() / 2
+    placement = (mv.xw * (distance / 2)).exp() * (mv.xt * (rapidity / 2)).exp()              # [] Motor+
     target = placement >> mv.x                                                               # [] Plane+
-    emitted = origin + time * (np.arange(n_pulses) * pulse_spacing)                          # [n_pulses] Event-
+    emitted = origin + time * (light_speed * (np.arange(n_pulses) * pulse_spacing))          # [n_pulses] Event-
     reflection, echo = echo_maps(mv.x, target, outgoing, incoming, origin)
     reflected, received = reflection(emitted), echo(emitted)                                 # [n_pulses] Event-, Event-
 
-    finish = (mv.t & received[-1]) + end_margin                                              # [] Scalar+
+    finish = (mv.t & received[-1]) + light_speed * end_margin                                # [] Scalar+, length
     target_end = target ^ (mv.t - mv.w * finish)                                             # [] Event-
     target_end = target_end / (mv.w & target_end)                                            # [] Event-
     target_start = placement >> origin                                                       # [] Event-
@@ -69,15 +76,18 @@ def main() -> None:
 
     # checks
     # Outbound and return light lines are null, located events match actual reflections, and radar invariants hold across frames.
-    assert (((emitted & reflected).squared()).abs() < 1e-10).all()
-    assert (((reflected & received).squared()).abs() < 1e-10).all()
-    assert ((mv.x & (located - reflected)).abs() < 1e-10).all()
-    assert ((mv.t & (located - reflected)).abs() < 1e-10).all()
-    assert (inferred_velocity - velocity).abs() < 1e-10
-    assert (initial_range - distance).abs() < 1e-10
+    length_tol = mv.scalar(1e-10, unit=dim.length)
+    area_tol = mv.scalar(1e-10, unit=dim.length ** 2)
+    time_tol = mv.scalar(1e-10, unit=dim.time)
+    assert (((emitted & reflected).squared()).abs() < area_tol).all()
+    assert (((reflected & received).squared()).abs() < area_tol).all()
+    assert ((mv.x & (located - reflected)).abs() < length_tol).all()
+    assert ((mv.t & (located - reflected)).abs() < length_tol).all()
+    assert (inferred_velocity - velocity).abs() < 1e-10 * light_speed
+    assert (initial_range - distance).abs() < length_tol
     peak_state = streamed[n_boost_frames // 2]
-    assert ((peak_state[6] - radar_time).abs() < 1e-10).all()
-    assert ((peak_state[7] - radar_range).abs() < 1e-10).all()
+    assert ((peak_state[6] - radar_time).abs() < time_tol).all()
+    assert ((peak_state[7] - radar_range).abs() < length_tol).all()
 
 
 if __name__ == "__main__":

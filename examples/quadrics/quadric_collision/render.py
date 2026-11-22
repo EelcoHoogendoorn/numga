@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgba
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Topology
 from examples.quadrics.quadric_collision.core import (
@@ -92,9 +92,10 @@ def collision_animation(
     low = readings.min(axis=-1)                                                # [2] Scalar+
     high = readings.max(axis=-1)                                               # [2] Scalar+
     view_centre = origin + (stack((mv.x, mv.y)).dual() * ((low + high) / 2)).sum()   # [] Point-
+    length = mv.scalar(1.0, unit=dim.length)
     widths = (high - low).to_array() / np.array([1.0, aspect])
     half_width = margin * widths.max() / 2
-    across = half_width * np.linspace(-1.0, 1.0, n_grid)
+    across = length * (half_width * np.linspace(-1.0, 1.0, n_grid))
     up = across * aspect
     grid = (view_centre + mv.x.dual() * across[None, :] + mv.y.dual() * up[:, None]).reshape(-1)   # [n_grid * n_grid] Point-
     topology = Topology.grid(n_grid, n_grid)
@@ -117,7 +118,7 @@ def collision_animation(
         figure.tight_layout()
         figure.set_layout_engine("none")
 
-        camera = panel(ax_pair, mv.x, mv.y, infinity)
+        camera = panel(ax_pair, mv.x, mv.y, infinity, xlim=length * xlim, ylim=length * ylim)
         pair_layer = pinned(ax_pair, np.zeros(camera.shape + (4,)), (*ax_pair.get_xlim(), *ax_pair.get_ylim()))
         # Twice the farthest panel corner's distance from the origin guarantees every line's segment clears the frame.
         panel_corners = grid[[0, n_grid - 1, -n_grid, -1]]                     # [4] Point-
@@ -136,9 +137,10 @@ def collision_animation(
         first_guide = simplices.strokes(plane_segment(first_tangent, reach), segment_chain, first_ink[:3],
                                         charts.FRAME_PX, camera, dashes=tangent_dashes, cap=simplices.Cap.BUTT)
 
+        zero_det = 0.0 * length ** 4
         for (placed_second, second_tangent, midplane, peak_polarity, det_values, peak_share,
              peak_det) in chain([first_state], states):
-            line_colour, edge_colour, fill_colour, fill_alpha = apart_colours if peak_det > 0 else overlap_colours
+            line_colour, edge_colour, fill_colour, fill_alpha = apart_colours if peak_det > zero_det else overlap_colours
             second_form = ellipsoid_field(placed_second, grid)                 # [n_grid * n_grid]
             second_fill = contours.picture(grid, topology, second_form, np.zeros(3), camera,
                                            bands=(interior_band(second_colours[0], ellipsoid_opacity),), opacity=0.0)

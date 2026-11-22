@@ -34,12 +34,15 @@ def styled_axes(ax: plt.Axes, xlabel: str, ylabel: str) -> None:
 
 
 @charts.style()
-def spectrum_figure(repulsion: np.ndarray, hopping: float, energies: core.Scalar, exchange_gap: np.ndarray,
-                    perturbative: np.ndarray, strong_repulsion: np.ndarray) -> plt.Figure:
+def spectrum_figure(repulsion: core.Scalar, hopping: core.Scalar, energies: core.Scalar, exchange_gap: core.Scalar,
+                    perturbative: core.Scalar, strong_repulsion: core.Scalar) -> plt.Figure:
     """Six two-electron energy levels appear beside the singlet-triplet gap across repulsion strength."""
     figure, (levels, gap) = charts.subplots(charts.DESIGN_WIDTH, 340, ncols=2, layout="constrained")
-    ratios = repulsion / hopping
-    energy_values = energies.to_array() / hopping                                                          # [..., 6]
+    ratios = (repulsion / hopping).to_array()
+    energy_values = (energies / hopping).to_array()                                                        # [..., 6]
+    gap_values = (exchange_gap / hopping).to_array()
+    strong_ratios = (strong_repulsion / hopping).to_array()
+    perturbative_values = (perturbative / hopping).to_array()
 
     ground_line, = levels.plot(ratios, energy_values[:, 0], color=colours[0])
     triplet_lines = levels.plot(ratios, energy_values[:, 1:4], color=colours[1])
@@ -52,9 +55,9 @@ def spectrum_figure(repulsion: np.ndarray, hopping: float, energies: core.Scalar
     levels.legend((ground_line, triplet_lines[0], charge_lines[0]),
                   ("singlet ground state", "three triplets", "two excited singlets"), loc="upper left", frameon=False)
 
-    gap.plot(ratios, exchange_gap / hopping, color=colours[0], label="from the singlet block")
-    gap.plot(strong_repulsion / hopping, perturbative / hopping, "--", color="0.5", label=r"$4t^2/U$")
-    gap.set(xlim=(ratios[0], ratios[-1]), ylim=(0, exchange_gap[0] / hopping * 1.05), xticks=[], yticks=[],
+    gap.plot(ratios, gap_values, color=colours[0], label="from the singlet block")
+    gap.plot(strong_ratios, perturbative_values, "--", color="0.5", label=r"$4t^2/U$")
+    gap.set(xlim=(ratios[0], ratios[-1]), ylim=(0, gap_values[0] * 1.05), xticks=[], yticks=[],
             xlabel=r"repulsion / hopping, $U/t$", ylabel=r"singlet-triplet gap / hopping, $J/t$")
     gap.spines[["top", "right"]].set_visible(False)
     gap.legend(loc="upper right", frameon=False)
@@ -62,14 +65,15 @@ def spectrum_figure(repulsion: np.ndarray, hopping: float, energies: core.Scalar
 
 
 @charts.style()
-def ground_states_figure(names: tuple[str, ...], repulsion_ratios: np.ndarray, probabilities: core.Scalar) -> plt.Figure:
+def ground_states_figure(names: tuple[str, ...], repulsion_ratios: core.Scalar, probabilities: core.Scalar) -> plt.Figure:
     """Ground-state configuration probabilities form a six-column heatmap with one row per regime."""
     figure, ax = charts.subplots(480, 210, layout="constrained")
+    ratio_values = repulsion_ratios.to_array()
     heatmap = ax.pcolormesh(probabilities.to_array(), cmap="Purples", vmin=0, vmax=0.5)
     ax.invert_yaxis()
     ax.set(xticks=np.arange(len(configuration_labels)) + 0.5, yticks=np.arange(len(names)) + 0.5)
     ax.set_xticklabels(configuration_labels)
-    ax.set_yticklabels([f"{name}\n$U/t = {ratio:g}$" for name, ratio in zip(names, repulsion_ratios)])
+    ax.set_yticklabels([f"{name}\n$U/t = {ratio:g}$" for name, ratio in zip(names, ratio_values)])
     ax.set_xlabel("electron configuration")
     ax.tick_params(length=0)
     bar = figure.colorbar(heatmap, ax=ax, shrink=0.85, pad=0.02, ticks=[0, 0.25, 0.5])
@@ -97,12 +101,14 @@ def exchange_figure(phase: np.ndarray, probabilities: core.Scalar, spin_only: np
 
 
 @charts.style()
-def transfer_figure(asymmetries: np.ndarray, charge_differences: core.Scalar, names: tuple[str, ...], repulsion_ratios: np.ndarray) -> plt.Figure:
+def transfer_figure(asymmetries: core.Scalar, charge_differences: core.Scalar, names: tuple[str, ...], repulsion_ratios: core.Scalar) -> plt.Figure:
     """Ground-state occupation difference rises toward two electrons as site asymmetry outweighs repulsion."""
     figure, ax = charts.subplots(440, 280, layout="constrained")
-    for curve, name, ratio, colour in zip(charge_differences.to_array(), names, repulsion_ratios, colours):
-        ax.plot(asymmetries, curve, color=colour, label=f"{name}, $U/t = {ratio:g}$")
-    ax.set(xlim=(asymmetries[0], asymmetries[-1]), ylim=(0, 2.05), xticks=repulsion_ratios, yticks=[0, 1, 2])
+    asymmetry_values = asymmetries.to_array()
+    ratio_values = repulsion_ratios.to_array()
+    for curve, name, ratio, colour in zip(charge_differences.to_array(), names, ratio_values, colours):
+        ax.plot(asymmetry_values, curve, color=colour, label=f"{name}, $U/t = {ratio:g}$")
+    ax.set(xlim=(asymmetry_values[0], asymmetry_values[-1]), ylim=(0, 2.05), xticks=ratio_values, yticks=[0, 1, 2])
     styled_axes(ax, r"site asymmetry / hopping, $\Delta v/t$", r"occupation difference, $n_L - n_R$")
     ax.legend(frameon=False, loc="lower right")
     return figure

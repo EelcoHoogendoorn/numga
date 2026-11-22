@@ -107,13 +107,14 @@ def frames(parts: solids.Quadric, mass: solids.Point, first_frame: int, n_frames
 
 
 @charts.style()
-def inclination_figure(times: np.ndarray, vertical: solids.Scalar) -> plt.Figure:
-    """Plots the stem's vertical component (`[n_states, 2] Scalar+`) across `times` for both spin directions."""
+def inclination_figure(times: solids.Scalar, vertical: solids.Scalar) -> plt.Figure:
+    """Plots the stem's vertical component (`[n_states, 2] Scalar+`) across `times` (`[n_states] Scalar+`) for both spin directions."""
     figure, ax = charts.subplots(450, 180)
+    time_values = times.to_array()
     for values, colour in zip(vertical.to_array().T, curve_colours):
-        ax.plot(times, values, color=colour)
+        ax.plot(time_values, values, color=colour)
     ax.axhline(0, color="#99958e", linewidth=charts.FRAME_WIDTH)
-    ax.set(xlim=(times[0], times[-1]), ylim=(-1.08, 1.08),
+    ax.set(xlim=(time_values[0], time_values[-1]), ylim=(-1.08, 1.08),
            xlabel="time", ylabel="vertical axis", xticks=(), yticks=(-1, 0, 1))
     ax.spines[["top", "right"]].set_visible(False)
     figure.tight_layout()

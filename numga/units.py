@@ -1016,13 +1016,12 @@ def invert_unit_law(operand: GAType) -> UnitGrid | _OnSubspaces:
     if grid.uniform is not None:
         return grid.scale(grid.uniform.inverse() ** 2)
     from numga.binding import BindingPlan
-    from numga.gatype import Orientation
 
     algebra = operand.algebra
     sub_type = operand.derive.minimal_subalgebra
     sub_space = sub_type.output_subspace
     prod_op = algebra.operator.geometric_product(
-        algebra.gatype(operand.output_subspace, orientation=Orientation.extrinsic), sub_type,
+        algebra.gatype(operand.output_subspace, orientation=operand.orientation), sub_type,
     )
     plan = BindingPlan.from_types(prod_op.gatype, ((0, operand),))
     aligned = remap_grid_subspaces(plan.result_unit, plan.result_subspaces, (sub_space, sub_space))

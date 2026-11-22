@@ -5,11 +5,11 @@ A dual ellipsoid maps planes to points: a plane is tangent where `plane & dual(p
 
 from __future__ import annotations
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import PGA2D
 
 ga = PGA2D
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 
 Scalar = ga.gatype.scalar()                                                    # Scalar+
@@ -28,16 +28,24 @@ direction_x, direction_y = mv.direction([1, 0]), mv.direction([0, 1])          #
 
 
 # --- math -----------------------------------------------------------------------------
-def rest_ellipsoid(semi_x: float, semi_y: float) -> Quadric:
+def rest_ellipsoid(semi_x: Scalar, semi_y: Scalar) -> Quadric:
     """An origin-centred dual ellipsoid (`[] Point- <- Plane+`) combines the two axis direction dyads weighted by their squared semi-axes, minus the origin dyad."""
     return direction_x * (Plane & direction_x) * semi_x**2 + direction_y * (Plane & direction_y) * semi_y**2 - origin * (Plane & origin)
 
 
-def placement_motor(shift_x: float, shift_y: float, angle: float) -> Motor:
+def placement_motor(shift_x: Scalar, shift_y: Scalar, angle: float) -> Motor:
     """A rigid motion (`[] Motor+`) turns about the origin by `angle` and translates by `(shift_x, shift_y)`."""
     translator = ((infinity ^ (mv.x * shift_x + mv.y * shift_y)) * -0.5).exp()   # [] Motor+
     rotor = (mv.xy * (-angle / 2)).exp()                                         # [] Motor+
     return translator * rotor
+
+
+def null_plane(dual: Quadric, length_scale: Scalar) -> Plane:
+    """Pulling singular `dual` (`[] Point- <- Plane+`) back onto a unit-length frame before SVD recovers its null `Plane+` cleanly at any scale."""
+    frame = (mv.x * (Plane & direction_x) + mv.y * (Plane & direction_y)
+             + (infinity * length_scale) * (Plane & origin))                   # [] Plane+ <- Plane+
+    _, _, planes = frame.adjugate()(dual(frame)).dual().svd()
+    return frame(planes[-1]).normalized()
 
 
 def tangent_plane(dual: Quadric, normal: Plane) -> Plane:
