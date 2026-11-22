@@ -13,7 +13,7 @@ from functools import partial
 import jax
 import numpy as np
 
-from numga import Extensor, where
+from numga import Extensor, dim, where
 from numga.algebras import PGA3D as ga
 from numga.backend.jax import JaxContext
 from numga.sparse import Sparse, SparseExtensor, spdiag
@@ -21,7 +21,7 @@ from numga.topology import Topology
 from examples.mechanics.spinning_top import core as contact
 
 jax.config.update("jax_enable_x64", True)
-mv = JaxContext(ga, dtype=np.float64).multivector
+mv = JaxContext(ga, dtype=np.float64, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Point = ga.gatype.antivector()                                               # Antivector-
 Plane = ga.gatype.vector()                                                   # Vector+
@@ -35,6 +35,11 @@ Force = ga.gatype.antiscalar()                                               # A
 Inertia = ga.gatype((Forque, Rate))                                          # Forque- <- Rate+
 Hinge = ga.gatype((Force, Scalar))                                           # Force- <- Scalar+
 Quadric = ga.gatype((Plane, Point))                                          # Plane+ <- Point-
+
+force_dim = dim.mass * dim.length / dim.time**2
+energy_dim = force_dim * dim.length
+WorldMotor = Motor.derive.projective(dim.length)                             # Rotor+, 1 | length
+WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)     # Bivector+, 1/time | length/time
 
 Tree = tuple[Sparse, Sparse, Sparse, Sparse, Sparse, int]
 State = tuple[Motor, Rate, Scalar, Scalar]
@@ -135,7 +140,7 @@ def forward_dynamics(
 ) -> tuple[Rate, Scalar]:
     """Root angular-linear acceleration (`[...] Rate+`) and joint accelerations (`[...] Scalar+[E]`) solve the mass matrix against `(forces, external_forques)` minus zero-acceleration bias loads."""
     root_bias, joint_bias = inverse_dynamics(
-        tree, home_axes, inertias, motors, rate, speeds, rate * 0, speeds * 0, external_forques
+        tree, home_axes, inertias, motors, rate, speeds, (rate * 0) / dim.time, (speeds * 0) / dim.time, external_forques
     )
     return coupled_rates(*mass_matrix(tree, home_axes, inertias, motors), -root_bias, forces - joint_bias)
 
@@ -145,8 +150,8 @@ def ground_contact(
     ground: Plane,
     surfaces: Quadric,
     contact_stiffness: Scalar,
-    contact_damping: float,
-    friction: float,
+    contact_damping: Scalar,
+    friction: Scalar,
     motors: Motor,
     rates: Rate,
 ) -> tuple[Forque, Inertia, Inertia]:
@@ -163,7 +168,7 @@ def ground_contact(
     pushes = (depths * contact_stiffness * (1 + contact_damping * sinking_speeds)).clip(0, np.inf)   # [...] Scalar+[n_balls]
     forces = up_direction * pushes - (velocities - normal_part(velocities)) * (pushes * friction)    # [...] Point-[n_balls]
     dampers = normal_part * (depths * contact_stiffness * contact_damping) + (Point - normal_part) * (pushes * friction)
-    springs = normal_part * where(depths > 0, contact_stiffness, 0)          # [...] (Point- <- Point-)[n_balls]
+    springs = normal_part * where(depths > 0 * depths, contact_stiffness, 0 * contact_stiffness)   # [...] (Point- <- Point-)[n_balls]
     damping_maps = bottoms.regressive(dampers(bottoms.commutator(Rate)))     # [...] (Forque- <- Rate+)[n_balls]
     stiffness_maps = bottoms.regressive(springs(bottoms.commutator(Rate)))   # [...] (Forque- <- Rate+)[n_balls]
     return balls.adjugate() * (forces & bottoms), balls.adjugate() * damping_maps, balls.adjugate() * stiffness_maps
@@ -178,7 +183,7 @@ def free_step(
     hinge_stiffness: Hinge,
     hinge_damping: Hinge,
     state: State,
-    dt: float,
+    dt: Scalar,
 ) -> State:
     """Linearly implicit Euler advances `state` by `dt` in free flight under gravity and passive hinge springs and dampers."""
     _, tails, _, paths, _, _ = tree
@@ -189,7 +194,7 @@ def free_step(
     weights = gravity & (motors >> mass_points)                              # [...] Forque-[V]
     drives = -(hinge_stiffness(angles + speeds * dt) + hinge_damping(speeds))   # [...] Force-[E]
     root_bias, joint_bias = inverse_dynamics(
-        tree, home_axes, inertias, motors, rate, speeds, rate * 0, speeds * 0, weights
+        tree, home_axes, inertias, motors, rate, speeds, (rate * 0) / dt, (speeds * 0) / dt, weights
     )
     root_block, coupling, joint_block = rate_pullback(joint_rates, motors >> inertias(motors << Rate))
     hinge_maps = hinge_damping * dt + hinge_stiffness * dt**2                # [...] (Force- <- Scalar+)[E]
@@ -215,10 +220,10 @@ def drop_step(
     ground: Plane,
     surfaces: Quadric,
     contact_stiffness: Scalar,
-    contact_damping: float,
-    friction: float,
+    contact_damping: Scalar,
+    friction: Scalar,
     state: State,
-    dt: float,
+    dt: Scalar,
 ) -> State:
     """Linearly implicit Euler advances `state` by `dt` under gravity, hinge springs and dampers, one-sided joint stops, and ground contact."""
     _, tails, _, paths, balls, _ = tree
@@ -234,11 +239,11 @@ def drop_step(
     # Shift ground spring forces to end-of-step positions predicted from current link rates.
     external_forques = weights + pushes - contact_stiffness_maps(rates) * dt   # [...] Forque-[V]
     overruns = (angles - high_stops).clip(0, np.inf) + (angles - low_stops).clip(-np.inf, 0)   # [...] Scalar+[E]
-    active_stops = where(overruns.abs() > 0, stop_stiffness, 0)              # [...] (Force- <- Scalar+)[E]
+    active_stops = where(overruns.abs() > 0, stop_stiffness, 0 * stop_stiffness)   # [...] (Force- <- Scalar+)[E]
     angle_steps = speeds * dt                                                # [...] Scalar+[E]
     drives = -(hinge_stiffness(angles + angle_steps) + active_stops(overruns + angle_steps) + hinge_damping(speeds))
     root_bias, joint_bias = inverse_dynamics(
-        tree, home_axes, inertias, motors, rate, speeds, rate * 0, speeds * 0, external_forques
+        tree, home_axes, inertias, motors, rate, speeds, (rate * 0) / dt, (speeds * 0) / dt, external_forques
     )
     link_maps = (motors >> inertias(motors << Rate)) + contact_damping_maps * dt + contact_stiffness_maps * dt**2
     root_block, coupling, joint_block = rate_pullback(joint_rates, link_maps)
@@ -252,19 +257,24 @@ def drop_step(
 
 
 @partial(jax.jit, static_argnames=("step_fn", "n_steps"))
-def advance(step_fn, state: State, dt: float, n_steps: int) -> State:
+def advance(step_fn, state: State, dt: Scalar, n_steps: int) -> State:
     """Repeated `step_fn` application advances `state` across `n_steps` substeps of `dt` inside a single compiled loop."""
-    joint_type = state[2].gatype
+    angle_type, speed_type = state[2].gatype, state[3].gatype
 
     def retyped_state(current: State) -> State:
         """Full carry types stay invariant across `fori_loop` iterations."""
         motor, rate, angles, speeds = current
-        return motor.retyped(Motor), rate.retyped(Rate), angles.retyped(joint_type), speeds.retyped(joint_type)
+        return (
+            motor.retyped(WorldMotor),
+            rate.retyped(WorldRate),
+            angles.retyped(angle_type),
+            speeds.retyped(speed_type),
+        )
 
     return jax.lax.fori_loop(0, n_steps, lambda _, current: retyped_state(step_fn(current, dt)), retyped_state(state))
 
 
-def trajectory(step_fn, state: State, dt: float, n_steps: int, n_frames: int) -> Iterator[State]:
+def trajectory(step_fn, state: State, dt: Scalar, n_steps: int, n_frames: int) -> Iterator[State]:
     """Yields `n_frames` robot states (`State`) spaced by `n_steps` substeps of `dt` starting from `state`."""
     for _ in range(n_frames):
         yield state

@@ -24,13 +24,15 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
 # The trap's plane joined with the condensate's internal phase plane.
 ga = Algebra("x+y+") * Algebra("a+b+")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+energy_dim = dim.mass * dim.length**2 / dim.time**2
+action_dim = energy_dim * dim.time
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Plane = ga.gatype.vector()                                                    # Vector+
 Point = ga.gatype.antivector()                                                # Antivector-
@@ -76,11 +78,13 @@ def condensate_states(
     gradients: Plane,
     dual_areas: Scalar,
     trap_potential: Scalar,
-    repulsion: float,
-    rotation: float,
+    atom_mass: Scalar,
+    hbar: Scalar,
+    repulsion: Scalar,
+    rotation: Scalar,
     damping: float,
     wave: Wave,
-    time_step: float,
+    time_step: Scalar,
     n_steps: int,
     stride: int,
 ) -> Iterator[Wave]:
@@ -89,17 +93,17 @@ def condensate_states(
     Crank-Nicolson and contact repulsion less the instantaneous chemical potential explicitly."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     # Pairwise coupling of corner simplex gradients through the inverse-mass mobility over each triangle.
-    kinetic = (gradients[:, None] & mobility(gradients[None, :])) * (areas / 2)   # [3, 3] Scalar+[F]
+    kinetic = (hbar**2 / atom_mass) * (gradients[:, None] & mobility(gradients[None, :])) * (areas / 2)   # [3, 3] Scalar+[F]
     # Quarter-turn velocity of each triangle centroid in the rotating frame, paired extrinsic-first with the gradients.
-    drag_velocities = (corners.mean(axis=0) * vertices).commutator(mv.xy)     # Point-[F]
+    drag_velocities = rotation * (corners.mean(axis=0) * vertices).commutator(mv.xy)   # Point-[F]
     advection = (areas / 3) * (gradients & drag_velocities)[None, :]          # [1, 3] Scalar+[F]
-    local_energy = kinetic * Wave - rotation * advection * (Wave * mv.ab)     # [3, 3] (Wave+ <- Wave+)[F]
+    local_energy = kinetic * Wave - hbar * advection * (Wave * mv.ab)         # [3, 3] (Wave+ <- Wave+)[F]
     linear_energy = dual_areas * trap_potential * Wave + corner_assembly(topology, local_energy)   # (Wave+ <- Wave+)[V <- V]
     # Single even phase-response element combining thermal dissipation and real-time phase precession.
     phase_response = (damping - mv.ab) / (1 + damping ** 2)                   # [] Even+
     energy_rate = (dual_areas * trap_potential * (Wave * phase_response) +
                    corner_assembly(topology, local_energy * phase_response))   # (Wave+ <- Wave+)[V <- V]
-    mass = dual_areas / time_step * Wave                                      # (Wave+ <- Wave+)[V <- V]
+    mass = hbar * dual_areas / time_step * Wave                               # (Wave+ <- Wave+)[V <- V]
     implicit = mass + 0.5 * energy_rate                                       # (Wave+ <- Wave+)[V <- V]
     explicit = mass - 0.5 * energy_rate                                       # (Wave+ <- Wave+)[V <- V]
     yield wave
@@ -124,10 +128,10 @@ def triangle_windings(topology: Topology, wave: Wave) -> Turn:
     return (topology.boundary[2, 1] * edge_turns).sum(axis=0) / (2 * np.pi)   # Turn+[F]
 
 
-def vortex_counts(topology: Topology, vertices: Point, wave: Wave, radii: np.ndarray,
+def vortex_counts(topology: Topology, vertices: Point, wave: Wave, radii: Scalar,
                   vortex_threshold: float) -> np.ndarray:
     """Triangles whose phase winding exceeds `vortex_threshold` accumulate by centroid distance into enclosed vortex
-    counts (`[n_radii]`) across `radii` (`[n_radii]`)."""
+    counts (`[n_radii]`) across `radii` (`[n_radii] Scalar+`)."""
     centroids = topology.incidence[2, 0].mean(axis=0) * vertices              # Point-[F]
     turns = triangle_windings(topology, wave).scalar_product(~mv.ab)          # Scalar+[F]
     vortices = (turns > vortex_threshold) | (turns < -vortex_threshold)       # [F]

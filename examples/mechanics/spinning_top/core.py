@@ -72,13 +72,14 @@ def ground_normal(ground: Quadric, points: Point) -> Direction:
 
 def lowest_point(surface: Quadric, normal: Direction) -> Point:
     """The pole of each quadric's tangent plane facing against `normal` locates its lowest point (`[...] Point-`)."""
+    infinity = surface.context.multivector.w
     # Inverting the quadric maps planes to their poles; the pole of the plane at infinity is the quadric's centre.
     dual_quadric = surface.inverse()                                           # [...] Point- <- Plane+
-    centre = dual_quadric(w) / (w & dual_quadric(w))                           # [...] Point-
+    centre = dual_quadric(infinity) / (infinity & dual_quadric(infinity))      # [...] Point-
     # The polar of the central plane perpendicular to `normal` is the conjugate direction toward the tangent point.
-    central_plane = normal.dual() - w * (normal.dual() & centre)               # [...] Plane+
+    central_plane = normal.dual() - infinity * (normal.dual() & centre)        # [...] Plane+
     conjugate = dual_quadric(central_plane)                                    # [...] Antivector-
-    return centre + conjugate / (-(central_plane & conjugate) * (w & dual_quadric(w))).square_root()
+    return centre + conjugate / (-(central_plane & conjugate) * (infinity & dual_quadric(infinity))).square_root()
 
 
 def contact_state(motor: Motor, parts: Quadric, ground: Quadric) -> tuple[Point, Direction, Scalar]:

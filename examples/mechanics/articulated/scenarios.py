@@ -6,7 +6,7 @@ from functools import partial
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.sparse import Sparse
 from numga.topology import Topology
 from examples.mechanics.articulated import core
@@ -21,6 +21,10 @@ from examples.mechanics.articulated.core import (
     Scalar,
     State,
     Tree,
+    WorldMotor,
+    WorldRate,
+    energy_dim,
+    force_dim,
     mv,
 )
 
@@ -127,10 +131,12 @@ sphere_centres = np.array([[0, 0, 0.19], [0, 0, 0.1], [0, 0, 0.1], [0.18, 0.18, 
 sphere_radii = np.array([0.09, 0.075, 0.075, 0.04, 0.04])
 density = 1000.0
 limit_stiffness = 2500.0
-gravity_strength = 9.81
-contact_stiffness_value, contact_damping, friction = 3e4, 3.0, 30.0
+gravity_strength = mv.scalar(9.81, unit=dim.length / dim.time**2)
+contact_stiffness_value = 3e4
+contact_damping = mv.scalar(3.0, unit=dim.time / dim.length)
+friction = mv.scalar(30.0, unit=dim.time / dim.length)
 drop_height, drop_tilt, drop_spin = 1.45, 0.15, 1.0
-dt = 0.01
+dt = mv.scalar(0.01, unit=dim.time)
 n_steps = 4
 n_frames = 60
 frame_duration_ms = 40
@@ -183,15 +189,15 @@ def principal_samples(reaches: np.ndarray) -> np.ndarray:
     return np.concatenate([offsets, -offsets], axis=-2)
 
 
-def home_pose() -> tuple[Rate, Point, np.ndarray, Point, np.ndarray]:
-    """Home-pose hinge axes (`Rate+[E]`), six-point mass samples (`[n_parts, 6] Point-`) and sample masses (`[n_parts, 1]`), and contact ball centres (`[n_balls] Point-`) and radii (`[n_balls]`) describe the standing humanoid."""
+def home_pose() -> tuple[Rate, Point, Scalar, Point, Scalar]:
+    """Home-pose hinge axes (`Rate+[E]`), six-point mass samples (`[n_parts, 6] Point-`) and sample masses (`[n_parts, 1] Scalar+`), and contact ball centres (`[n_balls] Point-`) and radii (`[n_balls] Scalar+`) describe the standing humanoid."""
     _, _, origins, _ = humanoid()
     n_joints = len(joint_bodies)
     n_capsules = len(capsule_bodies)
     n_parts = n_capsules + len(sphere_bodies)
     n_balls = 2 * n_capsules + len(sphere_bodies)
     planes = stack((mv.x, mv.y, mv.z))                                         # [3] Plane+
-    pivots = mv.point(origins[joint_bodies] + joint_pivots)                    # [n_joints] Point-
+    pivots = mv.point(origins[joint_bodies] + joint_pivots, unit=dim.length)   # [n_joints] Point-
     directions = mv.direction(joint_directions / np.linalg.norm(joint_directions, axis=-1, keepdims=True))
     axes = ((directions & pivots) * flip).field()                              # Rate+[E]
     part_bodies = np.concatenate([capsule_bodies, sphere_bodies])
@@ -214,11 +220,13 @@ def home_pose() -> tuple[Rate, Point, np.ndarray, Point, np.ndarray]:
     normals = np.where(lengths[:, None] > 0, upward_axes, [[0, 0, 1]])
     facing_planes = (planes * normals).sum(axis=-1).normalized()               # [n_parts] Plane+
     part_turns = (1 + facing_planes * mv.z).normalized()                       # [n_parts] Motor+
-    part_shifts = ((mv.w ^ (mv.point((starts + ends) / 2) - origin).dual()) / 2).exp()   # [n_parts] Motor+
+    part_shifts = ((mv.w ^ (mv.point((starts + ends) / 2, unit=dim.length) - origin).dual()) / 2).exp()   # [n_parts] Motor+
     part_motors = (part_shifts * part_turns)[:, None]                          # [n_parts, 1] Motor+
-    samples = part_motors >> mv.point(principal_samples(reaches))              # [n_parts, 6] Point-
-    centres = mv.point(np.concatenate([starts[:n_capsules], ends[:n_capsules], starts[n_capsules:]]))   # [n_balls] Point-
-    return axes, samples, masses[:, None] / 6, centres, np.concatenate([radii[:n_capsules], radii])
+    samples = part_motors >> mv.point(principal_samples(reaches), unit=dim.length)   # [n_parts, 6] Point-
+    centres = mv.point(np.concatenate([starts[:n_capsules], ends[:n_capsules], starts[n_capsules:]]), unit=dim.length)   # [n_balls] Point-
+    sample_masses = mv.scalar(1.0, unit=dim.mass) * (masses[:, None] / 6)      # [n_parts, 1] Scalar+
+    ball_radii = mv.scalar(1.0, unit=dim.length) * np.concatenate([radii[:n_capsules], radii])   # [n_balls] Scalar+
+    return axes, samples, sample_masses, centres, ball_radii
 
 
 def humanoid_tree() -> tuple[Tree, Sparse]:
@@ -233,7 +241,6 @@ def humanoid_model() -> tuple[Tree, Rate, Inertia, Point]:
     """Kinematic `Tree`, home-pose hinge `axes` (`Rate+[E]`), link `inertias` (`(Forque- <- Rate+)[V]`), and weighted link `mass_points` (`Point-[V]`) define the standing humanoid."""
     tree, part_reading = humanoid_tree()
     axes, samples, masses, _, _ = home_pose()
-    n_parts = len(samples)
     part_inertias = (masses * samples).regressive(samples.commutator(Rate)).sum(axis=-1)   # [n_parts] Forque- <- Rate+
     inertias = part_reading.adjugate() * part_inertias.field()                             # (Forque- <- Rate+)[V]
     mass_points = part_reading.adjugate() * (masses * samples).sum(axis=-1).field()        # Point-[V]
@@ -242,16 +249,19 @@ def humanoid_model() -> tuple[Tree, Rate, Inertia, Point]:
 
 def hinge_parameters() -> tuple[Scalar, Scalar]:
     """Passive hinge spring stiffness (`Scalar+[E]`) and damping (`Scalar+[E]`) pull the joints toward the home pose."""
-    return mv.scalar(joint_stiffness[:, None]).field(), mv.scalar(joint_damping[:, None]).field()
+    return (
+        mv.scalar(joint_stiffness[:, None], unit=energy_dim).field(),
+        mv.scalar(joint_damping[:, None], unit=energy_dim * dim.time).field(),
+    )
 
 
 def stop_parameters() -> tuple[Scalar, Scalar, Scalar]:
     """Lower stop angles (`Scalar+[E]`), upper stop angles (`Scalar+[E]`), and one-sided stop stiffness (`Scalar+[E]`) bound the hinge ranges in radians."""
     low_stops, high_stops = (mv.scalar(np.radians(bound)[:, None]).field() for bound in joint_ranges.T)
-    return low_stops, high_stops, mv.scalar(np.full((len(joint_bodies), 1), limit_stiffness)).field()
+    return low_stops, high_stops, mv.scalar(np.full((len(joint_bodies), 1), limit_stiffness), unit=energy_dim).field()
 
 
-def ground_parameters() -> tuple[Plane, Quadric, Scalar, float, float]:
+def ground_parameters() -> tuple[Plane, Quadric, Scalar, Scalar, Scalar]:
     """Upward ground plane (`Plane+`), home-pose contact ball quadrics (`[n_balls] Plane+ <- Point-`), contact stiffness (`Scalar+[n_balls]`), damping, and friction parameterize level-ground contact."""
     _, _, _, centres, radii = home_pose()
     n_balls = len(radii)
@@ -259,17 +269,19 @@ def ground_parameters() -> tuple[Plane, Quadric, Scalar, float, float]:
     unit_balls = (planes * (planes & Point)).sum(axis=-1) / radii**2 - mv.w * (mv.w & Point)   # [n_balls] Plane+ <- Point-
     ball_shifts = ((mv.w ^ (centres - origin).dual()) / 2).exp()               # [n_balls] Motor+
     surfaces = ball_shifts >> unit_balls(ball_shifts << Point)                 # [n_balls] Plane+ <- Point-
-    stiffness = mv.scalar(np.full((n_balls, 1), contact_stiffness_value)).field()   # Scalar+[n_balls]
+    stiffness = mv.scalar(np.full((n_balls, 1), contact_stiffness_value), unit=force_dim / dim.length).field()   # Scalar+[n_balls]
     return mv.z, surfaces, stiffness, contact_damping, friction
 
 
 def drop_state(heights: np.ndarray, tilts: np.ndarray, spins: np.ndarray) -> State:
     """Initial `State` places `n_robots` humanoids at `heights` above the ground with roll `tilts` and vertical angular `spins`."""
     n_robots = len(heights)
-    lifts = (mv.zw * (heights / 2)).exp()                                      # [n_robots] Motor+
+    lifts = (mv.zw * (mv.scalar(1.0, unit=dim.length) * (heights / 2))).exp()  # [n_robots] Motor+
     tilts_motor = (mv.yz * (tilts / 2)).exp()                                  # [n_robots] Motor+
     angles = mv.scalar(np.zeros((n_robots, len(joint_bodies), 1))).field()     # [n_robots] Scalar+[E]
-    return (lifts * tilts_motor).retyped(Motor), (mv.xy * spins).retyped(Rate), angles, angles * 0
+    speeds = mv.scalar(np.zeros((n_robots, len(joint_bodies), 1)), unit=1 / dim.time).field()   # [n_robots] Scalar+[E]
+    spin_rates = mv.xy * (mv.scalar(1.0, unit=1 / dim.time) * spins)           # [n_robots] Rate+
+    return (lifts * tilts_motor).retyped(WorldMotor), spin_rates.retyped(WorldRate), angles, speeds
 
 
 def initial_drop_state() -> State:
@@ -284,10 +296,12 @@ def flight_speeds() -> np.ndarray:
 
 def flight_state(n_robots: int) -> State:
     """Initial `State` places `n_robots` humanoids at `flight_height` with zero root rate and shared `flight_speeds()`."""
-    lifts = (mv.zw * (np.full(n_robots, flight_height) / 2)).exp()             # [n_robots] Motor+
+    lifts = (mv.zw * (mv.scalar(1.0, unit=dim.length) * (np.full(n_robots, flight_height) / 2))).exp()   # [n_robots] Motor+
     angles = mv.scalar(np.zeros((n_robots, len(joint_names), 1))).field()      # [n_robots] Scalar+[E]
-    speeds = mv.scalar(np.broadcast_to(flight_speeds()[:, None], (n_robots, len(joint_names), 1))).field()
-    return lifts.retyped(Motor), mv.bivector(np.zeros((n_robots, 6))).retyped(Rate), angles, speeds
+    speeds = mv.scalar(
+        np.broadcast_to(flight_speeds()[:, None], (n_robots, len(joint_names), 1)), unit=1 / dim.time
+    ).field()
+    return lifts.retyped(WorldMotor), mv(WorldRate, np.zeros((n_robots, 6))), angles, speeds
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -367,14 +381,15 @@ def main() -> None:
     motor, rate, angles, speeds = states[-1]
     motors = forward_fn(motor, angles)
     weights = gravity & (motors >> mass_points)                                # [1] Forque-[V]
+    test_acceleration, test_accelerations = rate / dt, speeds / dt
     forque, forces = core.inverse_dynamics(
-        tree, home_axes, inertias, motors, rate, speeds, rate, speeds, weights
+        tree, home_axes, inertias, motors, rate, speeds, test_acceleration, test_accelerations, weights
     )
     loaded = weights + tree[0].adjugate() * forque[..., None].field()          # [1] Forque-[V]
     recovered_accelerations = core.forward_dynamics(
         tree, home_axes, inertias, motors, rate, speeds, forces, loaded
     )[1]
-    assert ((recovered_accelerations - speeds).norm() < 1e-8).all()
+    assert ((recovered_accelerations - test_accelerations).norm() < mv.scalar(1e-8, unit=1 / dim.time**2)).all()
 
     energies = stack([
         core.mechanical_energy(

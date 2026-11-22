@@ -14,7 +14,7 @@ from matplotlib.figure import Figure
 
 from examples.quantum.condensate import core
 from examples.util.charts import style, subplots
-from numga import concatenate
+from numga import concatenate, dim, stack
 from numga.render import Camera, contours, drawing
 from numga.topology import Topology
 
@@ -22,7 +22,8 @@ mv = core.mv
 count_colour = np.array(to_rgb("#1d4ed8"))                                    # [3]
 feynman_colour = np.array(to_rgb("#c2410c"))                                  # [3]
 # Pixel width and half-width in oscillator lengths for the wave animation.
-n_pixels, half_width = 300, 7.5
+n_pixels = 300
+half_width = mv.scalar(7.5, unit=dim.length)
 # Regular octagonal viewport mask: inner corner radius share of `half_width` and outer skirt past the frame corners.
 n_viewport_sides = 8
 viewport_share, viewport_outer_scale = 0.98, 2.0
@@ -32,7 +33,7 @@ swing = 0.75
 # oscillator lengths, times a rim curve on that background over its peak.
 core_curve = (0.0, 0.8)
 rim_curve = (0.0, 0.4)
-smoothing_length = 1.2
+smoothing_length = mv.scalar(1.2, unit=dim.length)
 chart_width, chart_height = 300, 220
 
 
@@ -65,11 +66,20 @@ def viewport_annulus() -> tuple[Topology, core.Point]:
     return Topology(2 * n_viewport_sides, faces), concatenate((inner_corners, outer_corners))
 
 
-def wave_animation(topology: Topology, vertices: core.Point, rotation: float, frame_time: float,
+def wave_animation(topology: Topology, vertices: core.Point, rotation: core.Scalar, frame_time: core.Scalar,
                    states: Iterable[core.Wave]) -> Iterator[np.ndarray]:
     """Yields RGB frames (`[n_pixels, n_pixels, 3]`) of the condensate wave in the rotating trap frame inside a
     physically counter-rotating octagonal laboratory viewport."""
-    camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, np.zeros(2), np.array([half_width, half_width]), n_pixels)
+    scale = mv.scalar(n_pixels / 2, unit=dim.pixel) / half_width              # [] Scalar+ (pixel / length)
+    camera = Camera(
+        scale * mv.x,
+        scale * mv.y,
+        0 * scale * mv.x,
+        mv.zeros(mv.x.gatype.derive.unchecked),
+        1.0,
+        mv.scalar(np.zeros((2, 1)), unit=dim.pixel),
+        scale * stack((half_width, half_width)),
+    )
     points = vertices.batch()                                                 # [V] Point-
     viewport_topology, viewport_points = viewport_annulus()
     viewport_values = np.ones(viewport_topology.n_vertices, dtype=np.float32)   # [2 * n_viewport_sides]
@@ -83,8 +93,8 @@ def wave_animation(topology: Topology, vertices: core.Point, rotation: float, fr
     ends = topology.incidence[1, 0].sum(axis=0)                               # Scalar+[E <- V]
     gathering = ends.adjugate() * ends                                        # Scalar+[V <- V]
     neighbourhoods = gathering(np.ones(topology.n_vertices))                  # [V]
-    spacing = (topology.d[0] * vertices).antinorm().to_array().mean()
-    n_smoothing_steps = round(2 * (smoothing_length / spacing) ** 2)
+    spacing = (topology.d[0] * vertices).antinorm().sites.mean()              # [] Scalar+
+    n_smoothing_steps = round(float((2 * (smoothing_length / spacing) ** 2).to_array()))
     for frame_index, wave in enumerate(states):
         density = wave.scalar_norm_squared()                                  # Scalar+[V]
         densities = backgrounds = density.to_array()                          # [V]
@@ -100,7 +110,7 @@ def wave_animation(topology: Topology, vertices: core.Point, rotation: float, fr
         strengths = cores * rims                                              # [V]
         colours = strengths[:, None] * hues                                   # [V, 3]
         # In the trap's rotating frame, the stationary laboratory chamber turns opposite to the trap's spin.
-        lab_angle = -rotation * frame_index * frame_time
+        lab_angle = -(rotation * frame_index * frame_time)                    # [] Scalar+
         viewport_rotor = (mv.xy * (-lab_angle / 2)).exp()                     # [] Even+
         lab_viewport = viewport_rotor >> viewport_points                      # [2 * n_viewport_sides] Point-
         cloud_draw = contours.picture(points, topology, strengths, colours, camera)
@@ -109,13 +119,16 @@ def wave_animation(topology: Topology, vertices: core.Point, rotation: float, fr
 
 
 @style()
-def count_figure(radii: np.ndarray, counts: np.ndarray, feynman_counts: np.ndarray) -> Figure:
+def count_figure(radii: core.Scalar, counts: np.ndarray, feynman_counts: core.Scalar,
+                 length_scale: core.Scalar) -> Figure:
     """The radial chart compares the enclosed vortex staircase (`[n_radii]`) against Feynman's uniform-vorticity curve
-    (`[n_radii]`)."""
+    (`[n_radii] Scalar+`)."""
+    radii_values = (radii / length_scale).to_array()
+    feynman_values = feynman_counts.to_array()
     figure, ax = subplots(chart_width, chart_height)
-    ax.plot(radii, feynman_counts, color=feynman_colour)
-    ax.plot(radii, counts, color=count_colour, drawstyle="steps-post")
-    ax.set_xlim(0, radii.max())
+    ax.plot(radii_values, feynman_values, color=feynman_colour)
+    ax.plot(radii_values, counts, color=count_colour, drawstyle="steps-post")
+    ax.set_xlim(0, radii_values.max())
     ax.set_ylim(0, None)
     ax.set_xlabel("radius / oscillator length")
     ax.set_ylabel("vortices within")

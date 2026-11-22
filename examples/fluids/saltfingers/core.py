@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
@@ -21,7 +21,10 @@ plane = Algebra("x+y+")
 space = Algebra("x+y+w0")
 quantities = Algebra("v0m0s0n0")
 ga = space * quantities
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+density_dim = dim.mass / dim.length**3
+diffusivity_dim = dim.length**2 / dim.time
+viscosity_dim = dim.mass / (dim.length * dim.time)
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Antiscalar = ga.gatype.antiscalar()                                           # Antiscalar-
 Point = ga.gatype.antivector()                                                # Antivector-
@@ -70,9 +73,10 @@ def tank_operators(
     closed: Topology,
     opened: Topology,
     vertices: Point,
-    density: float,
-    viscosity: float,
-    salt_diffusivity: float,
+    density: Scalar,
+    viscosity: Scalar,
+    thermal_diffusivity: Scalar,
+    salt_diffusivity: Scalar,
 ) -> TankOperators:
     """Flow, advection, inertia, viscosity, heat-conduction and salt-diffusion operators assembled from the opened geometry onto the closed tank."""
     opened_corners = opened.incidence[2, 0] * vertices                        # [3] Point-[F]
@@ -102,7 +106,7 @@ def tank_operators(
     viscous = (viscosity / density) * kinetic * vorticity                     # Scalar+[V <- V]
     # Thermal and haline drives on each corner's simplex gradient, mapped to entropy and salt fluxes along the tank directions.
     heat_drives, salt_drives = -(gradients ^ mv.s), -(gradients ^ mv.n)       # [3] Drive+[F], [3] Drive+[F]
-    conductivity = ((directions & entropy) * ((directions & entropy) & Drive)).sum(axis=0)  # [] Flux- <- Drive+
+    conductivity = thermal_diffusivity * ((directions & entropy) * ((directions & entropy) & Drive)).sum(axis=0)  # [] Flux- <- Drive+
     diffusivity = salt_diffusivity * ((directions & salt) * ((directions & salt) & Drive)).sum(axis=0)  # [] Flux- <- Drive+
     local = areas * (mv.s & (gradients[:, None] ^ conductivity(heat_drives[None, :])))  # [3, 3] Scalar+[F]
     conduction = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)  # Scalar+[V <- V]
@@ -114,13 +118,13 @@ def tank_operators(
 def fingering(
     operators: TankOperators,
     interior: Sparse,
-    density: float,
-    expansion: float,
-    contraction: float,
-    gravity: float,
+    density: Scalar,
+    expansion: Scalar,
+    contraction: Scalar,
+    gravity: Scalar,
     temperature: Scalar,
     salinity: Scalar,
-    dt: float,
+    dt: Scalar,
     n_steps: int,
     n_stride: int,
 ) -> Iterator[tuple[Scalar, Scalar, Scalar]]:
@@ -131,7 +135,7 @@ def fingering(
     wall_temperature = temperature - interior.adjugate() * (interior * temperature)  # [...] Scalar+[V]
     wall_salinity = salinity - interior.adjugate() * (interior * salinity)    # [...] Scalar+[V]
     pull = -(gravity * mv.ym)                                                 # [] Drive+
-    stream = 0 * temperature                                                  # [...] Scalar+[V]
+    stream = 0 * (operators.dual_areas / dt)                                  # [...] Scalar+[V]
     for step in range(n_steps + 1):
         if step % n_stride == 0:
             yield stream, temperature, salinity

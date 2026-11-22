@@ -5,7 +5,8 @@ import pytest
 
 jax = pytest.importorskip("jax")
 
-from examples.optics.specular_caustics import render, scenarios
+from numga import dim
+from examples.optics.specular_caustics import core, render, scenarios
 
 n_pixels, blur_pixels, exposure = 16, 0.95, 0.3
 
@@ -21,7 +22,11 @@ def test_caustics_folds_and_paths():
         surface_profile, fan_surface, fan_landing, path_surface, receiver_target, path_residuals
     ) = coarse_scene()
 
-    assert (path_residuals.scalar_norm_squared().abs() < 1e-12).all()
+    assert ray_area.unit == dim.length**2
+    assert landings.unit == dim.length
+    assert area_ratios.unit == dim.none
+    assert path_residuals.unit == dim.length
+    assert (path_residuals.scalar_norm_squared().abs() < core.mv.scalar(1e-12, unit=dim.length**2)).all()
     frame = next(render.caustics_animation(scenarios.receiver_halfwidth, ray_area, n_pixels, blur_pixels, exposure,
                                            [landings]))
     assert frame.shape == (n_pixels, n_pixels, 3)

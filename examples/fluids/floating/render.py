@@ -212,7 +212,7 @@ def draw_curves(heels: np.ndarray, couples: core.Forque, weight: core.Scalar, st
 
 
 @charts.style()
-def draw_cubes(densities: np.ndarray, heels: np.ndarray, couples: core.Forque, fluid_weight: float,
+def draw_cubes(densities: np.ndarray, heels: np.ndarray, couples: core.Forque, fluid_weight: core.Scalar,
                topology: core.Topology, vertices: core.Point, placements: core.Motor,
                shown_densities: list[float], rest_heels: core.Scalar) -> plt.Figure:
     """Equilibrium floating cubes above a contour map of the cube's righting couple over relative density and heel."""

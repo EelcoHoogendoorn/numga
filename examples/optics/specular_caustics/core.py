@@ -5,13 +5,11 @@ Three-dimensional geometric algebra models spatial displacements and ray directi
 
 from __future__ import annotations
 
-import numpy as np
-
 from numga import Algebra
 from numga.algebras import VGA3D as ga
 from numga.backend.jax import JaxContext
 
-mv = JaxContext(ga).multivector
+mv = JaxContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 # Spatial displacements and ray directions are intrinsic antivectors; planes and wavevectors are extrinsic vectors.
 Direction = ga.gatype.antivector()                                                # Antivector-
@@ -25,8 +23,8 @@ up = mv.z.dual()                                                                
 
 # --- math -----------------------------------------------------------------------------
 def refracted_rays(
-    position: Horizontal, wavevectors: Wavevector, amplitudes: np.ndarray,
-    phases: np.ndarray, index_ratio: float,
+    position: Horizontal, wavevectors: Wavevector, amplitudes: Scalar,
+    phases: Scalar, index_ratio: float,
 ) -> tuple[Direction, Plane, Direction]:
     """Vertical illumination hitting the rippled surface at horizontal `position` (`[...] Horizontal-`)
     refracts across unit surface planes (`[...] Plane+`) from surface points (`[...] Direction-`) into
@@ -47,8 +45,8 @@ def refracted_rays(
 
 
 def receiver_landing(
-    position: Horizontal, wavevectors: Wavevector, amplitudes: np.ndarray,
-    phases: np.ndarray, depth: float, index_ratio: float,
+    position: Horizontal, wavevectors: Wavevector, amplitudes: Scalar,
+    phases: Scalar, depth: Scalar, index_ratio: float,
 ) -> Horizontal:
     """Tracing refracted rays from horizontal `position` (`[...] Horizontal-`) down to `z = -depth`
     yields their horizontal landing positions (`[...] Horizontal-`) on the receiver plane."""

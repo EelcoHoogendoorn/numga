@@ -51,34 +51,36 @@ def picture(centres: solids.Point, radii: np.ndarray, n_capsules: int) -> np.nda
     )
 
 
-def pose(centres: core.Point, radii: np.ndarray, n_capsules: int) -> plt.Figure:
+def pose(centres: core.Point, radii: core.Scalar, n_capsules: int) -> plt.Figure:
     """Single-robot figure renders the static home or initial pose from ball `centres` (`[n_balls] Point-`)."""
     scene_centres = solids.context.include_from_algebra(centres)[None]                  # [1, ...] Point-
-    return image_figure(picture(scene_centres, radii, n_capsules))
+    return image_figure(picture(scene_centres, np.asarray(radii.to_array()), n_capsules))
 
 
 def animate_states(
     forward_kinematics_fn: Callable[[core.Motor, core.Scalar], core.Motor],
     balls: Sparse,
     centres: core.Point,
-    radii: np.ndarray,
+    radii: core.Scalar,
     n_capsules: int,
     states: Iterable[core.State],
 ) -> Iterator[np.ndarray]:
     """Yields one ray-traced RGB frame per robot state in `states` after carrying home-pose ball `centres` to their world positions."""
+    ball_radii = np.asarray(radii.to_array())
     for motor, _, angles, _ in states:
         ball_motors = (balls * forward_kinematics_fn(motor, angles)).batch()            # [...] Motor+
         placed_centres = ball_motors >> centres                                         # [...] Point-
-        yield picture(solids.context.include_from_algebra(placed_centres), radii, n_capsules)
+        yield picture(solids.context.include_from_algebra(placed_centres), ball_radii, n_capsules)
 
 
 @charts.style()
-def throughput(counts: np.ndarray, steps_per_second: np.ndarray, real_time: float) -> plt.Figure:
+def throughput(counts: np.ndarray, steps_per_second: np.ndarray, real_time: core.Scalar) -> plt.Figure:
     """Log-log figure plots `steps_per_second` against batch size `counts` alongside the `real_time` dashed reference line."""
+    real_time_rate = float(real_time.to_array())
     figure, axes = charts.subplots(*chart_px)
-    axes.loglog(counts, counts * real_time, color=real_time_colour, linestyle="--")
+    axes.loglog(counts, counts * real_time_rate, color=real_time_colour, linestyle="--")
     axes.loglog(counts, steps_per_second, color=throughput_colour, marker="o")
-    axes.text(counts[1], counts[1] * real_time, " real time", color=real_time_colour, ha="left", va="top")
+    axes.text(counts[1], counts[1] * real_time_rate, " real time", color=real_time_colour, ha="left", va="top")
     axes.set_xlabel("humanoids")
     axes.set_ylabel("humanoid steps per second")
     axes.spines[["top", "right"]].set_visible(False)

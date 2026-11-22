@@ -1074,10 +1074,11 @@ class Compiler:
         return self.text(value)
 
     def cast(self, extensor: Extensor, target: GAType) -> Extensor:
-        """Casting `extensor` to `target` re-wraps the kernel directly in the cast type so traits
-        dropped by `.cast()` do not linger."""
+        """Casting `extensor` to `target` re-wraps the kernel in `target` (keeping casted units when
+        unit-checked) so traits dropped by `.cast()` do not linger."""
         casted = extensor.cast(target)
-        return extensor.context.extensor(casted.gatype, casted.kernel)
+        result_type = target.derive.unit(casted.gatype.units) if self.units else target
+        return extensor.context.extensor(result_type, casted.kernel)
 
     def embeds(self, source: GAType, target: GAType) -> bool:
         if not (source.arity == target.arity and source.orientation is target.orientation

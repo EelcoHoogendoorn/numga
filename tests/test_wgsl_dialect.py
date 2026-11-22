@@ -321,3 +321,49 @@ fn main() {{
 """
         with pytest.raises(SyntaxError, match="line"):
             Shader(bad_source, PGA3D, unit_types, {}, units=True)
+
+
+def test_cast_drops_narrow_traits_for_function_arguments():
+    # Embedding a degenerate direction (which carries ReverseProductZero) into a Point argument must emit
+    # the declared `Point` struct, not a separate trait-carrying struct, in both unchecked and checked shaders.
+    unchecked_source = """
+var<uniform> camera: Motor;
+var<storage, read_write> out: array<f32>;
+
+fn read_z(p: Point) -> f32 {
+    return mv.z & p;
+}
+
+@compute @workgroup_size(1)
+fn main() {
+    let direction = camera >> -mv.z.dual();
+    out[0] = read_z(direction);
+}
+"""
+    shader = Shader(unchecked_source, PGA3D, dict(Point=PGA3D.gatype.antivector(), Motor=PGA3D.gatype.rotor()), {})
+    out = shader((1,), camera=NumpyContext(PGA3D).multivector.rotor())
+    assert np.allclose(out["out"], [-1.0])
+
+    Point = PGA3D.gatype.antivector().derive.projective(dim.length)
+    Motor = PGA3D.gatype.rotor().derive.projective(dim.length)
+    Length = PGA3D.gatype.scalar().derive.unit(dim.length)
+    checked_source = """
+var<uniform> camera: Motor;
+var<uniform> step: Length;
+var<storage, read_write> out: array<Length>;
+
+fn read_z(p: Point) -> Length {
+    return mv.z & p;
+}
+
+@compute @workgroup_size(1)
+fn main() {
+    let direction = camera >> (-mv.z.dual() * step);
+    out[0] = read_z(direction);
+}
+"""
+    mv = NumpyContext(PGA3D, units=True).multivector
+    checked = Shader(checked_source, PGA3D, dict(Point=Point, Motor=Motor, Length=Length), {}, units=True)
+    out = checked((1,), camera=mv.rotor().retyped(Motor), step=mv.scalar(2.0, unit=dim.length))
+    assert np.allclose(out["out"].to_array(), [-2.0])
+    assert out["out"].unit == dim.length

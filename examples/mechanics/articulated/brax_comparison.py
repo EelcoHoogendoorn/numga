@@ -107,12 +107,12 @@ def brax_sweep(counts: np.ndarray) -> dict[str, list[float]]:
 
 def numga_sweep(execution: str, counts: np.ndarray) -> dict[str, list[float]]:
     """Step throughput, lowering time, and compilation time sweep across batch sizes `counts` for `numga` in `execution` mode (`'dense'` or `'sparse'`)."""
-    from numga import Extensor
+    from numga import Extensor, dim
     from numga.algebras import PGA3D
     from numga.backend.jax import JaxContext
     from examples.mechanics.articulated import core, scenarios
 
-    context = JaxContext(PGA3D, dtype=np.float64, execution=execution)
+    context = JaxContext(PGA3D, dtype=np.float64, execution=execution, units=True)
 
     def materialized_parts(record):
         """Tuple or value with every `Extensor` moved into `context`."""
@@ -126,6 +126,7 @@ def numga_sweep(execution: str, counts: np.ndarray) -> dict[str, list[float]]:
     stiffness, damping = scenarios.hinge_parameters()
     hinge_stiffness = materialized_parts(stiffness * core.Scalar.dual())
     hinge_damping = materialized_parts(damping * core.Scalar.dual())
+    step_dt = context.multivector.scalar(dt, unit=dim.time)
     step_fn = partial(
         core.free_step, tree, home_axes, inertias, mass_points, gravity, hinge_stiffness, hinge_damping
     )
@@ -133,7 +134,7 @@ def numga_sweep(execution: str, counts: np.ndarray) -> dict[str, list[float]]:
     for n_robots in counts:
         initial = materialized_parts(scenarios.flight_state(int(n_robots)))
         lowering, compiling, call_seconds, state = compiled_run(
-            lambda current: core.advance(step_fn, current, dt, n_steps), initial, n_timed
+            lambda current: core.advance(step_fn, current, step_dt, n_steps), initial, n_timed
         )
         assert state[3].isfinite().all()
         sweep["rates"].append(float(n_robots * n_steps / call_seconds))
