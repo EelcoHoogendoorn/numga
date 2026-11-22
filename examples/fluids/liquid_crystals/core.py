@@ -20,13 +20,13 @@ from collections.abc import Iterable, Iterator
 import jax
 import numpy as np
 
-from numga import Algebra
+from numga import Algebra, dim
 from numga.backend.jax import JaxContext
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+y+")
-mv = JaxContext(ga).multivector
+mv = JaxContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                      # Scalar+
 Point = ga.gatype.antivector()                                   # Antivector-
 Plane = ga.gatype.vector()                                       # Vector+
@@ -35,6 +35,8 @@ Couple = ga.gatype.antibivector()                                # Antibivector-
 Order = ga.gatype((Point, Point))                                # Point- <- Point-
 Slope = ga.gatype((Scalar, Turn))                                # Scalar+ <- Turn+
 work = Couple & Turn                                             # [] Scalar+ <- (Couple-, Turn+)
+# Rotational viscosity sets the dissipation rate linking molecular torque density to angular velocity.
+rotational_viscosity = mv.scalar(1.0, unit=dim.energy * dim.time / dim.length ** 2)
 
 
 # --- math -----------------------------------------------------------------------------
@@ -44,7 +46,7 @@ def alignment(directors: Point, strength: Scalar) -> Order:
     return strength * (directors * (directors.dual_inverse() & Point) - Point / 2)
 
 
-def defect_pair(vertices: Point, centres: Point, core_radius: float, bearing: Turn) -> Order:
+def defect_pair(vertices: Point, centres: Point, core_radius: Scalar, bearing: Turn) -> Order:
     """Two opposite half-charge defects at `centres` (`[2] Point-`) set an alignment field
     (`(Point- <- Point-)[V]`) whose order vanishes smoothly within `core_radius` of each core."""
     positive_offset, negative_offset = vertices - centres[0], vertices - centres[1]  # Point-[V], Point-[V]
@@ -53,7 +55,7 @@ def defect_pair(vertices: Point, centres: Point, core_radius: float, bearing: Tu
     relative_rotor = positive_offset.normalized().dual_inverse() * negative_offset.normalized().dual_inverse()
     rotor = (relative_rotor.log() / 4 - bearing / 2).exp()
     directors = rotor >> mv.x.dual()                             # Point-[V]
-    radii = positive_offset.norm() * negative_offset.norm()      # Scalar+[V]
+    radii = positive_offset.norm() * negative_offset.norm()      # Scalar+[V], length^2
     strength = radii / ((positive_offset.scalar_norm_squared() + core_radius ** 2) *
                         (negative_offset.scalar_norm_squared() + core_radius ** 2)).square_root()
     return alignment(directors, strength)
@@ -73,11 +75,11 @@ def disordered_alignment(vertices: Point, wavevectors: Plane, phases: np.ndarray
 def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
     """Triangle geometry on `vertices` (`Point-[V]`) gives the triangle areas (`Scalar+[F]`),
     simplex gradients (`[3] Plane+[F]`), and lumped dual-cell areas (`Scalar+[V]`)."""
-    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)  # [3] Point-[F]
-    double_areas = sides[0] & sides[1]                            # Scalar-[F]
-    gradients = sides / double_areas                              # [3] Plane+[F]
-    areas = double_areas.norm() / 2                               # Scalar+[F]
-    dual_areas = (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)  # Scalar+[V]
+    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)  # [3] Point-[F], length
+    double_areas = sides[0] & sides[1]                            # Scalar-[F], length^2
+    gradients = sides / double_areas                              # [3] Plane+[F], 1/length
+    areas = double_areas.norm() / 2                               # Scalar+[F], length^2
+    dual_areas = (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)  # Scalar+[V], length^2
     return areas, gradients, dual_areas
 
 
@@ -89,17 +91,17 @@ def elasticity(topology: Topology, areas: Scalar, gradients: Plane) -> SparseExt
     return (corners[:, None].adjugate() * spdiag(local_stiffness) * corners[None, :]).sum(axis=0).sum(axis=0)
 
 
-def free_energy(stiffness: SparseExtensor, dual_areas: Scalar, elastic: float, bulk: float, order: Order) -> Scalar:
+def free_energy(stiffness: SparseExtensor, dual_areas: Scalar, elastic: Scalar, bulk: Scalar, order: Order) -> Scalar:
     """Bulk order preference and elastic distortion integrate over `dual_areas` (`Scalar+[V]`) into the
     Landau–de Gennes free energy (`[...] Scalar+`)."""
     # Trace each local alignment map at its vertex without contracting across spatial sites.
     squared_order = order(order).batch().trace().field()          # [...] Scalar+[V]
-    well = bulk * (squared_order - 0.5) ** 2 / 2                  # [...] Scalar+[V]
+    well = bulk * (squared_order - 0.5) ** 2 / 2                  # [...] Scalar+[V], energy/length^2
     distortion = order(stiffness * order).batch().trace().field()  # [...] Scalar+[V]
     return (dual_areas * well + elastic * distortion / 2).sites.sum()
 
 
-def molecular_field(stiffness: SparseExtensor, dual_areas: Scalar, elastic: float, bulk: float,
+def molecular_field(stiffness: SparseExtensor, dual_areas: Scalar, elastic: Scalar, bulk: Scalar,
                     order: Order) -> Order:
     """Minus the free-energy slope per unit area defines the symmetric traceless molecular field
     (`[...] (Point- <- Point-)[V]`)."""
@@ -149,13 +151,14 @@ def with_defects(topology: Topology, vertices: Point, states: Iterable[Order],
         yield order, [defects(topology, vertices, film, reference) for film in order]
 
 
-def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: Scalar, elastic: float, bulk: float,
-                    initial: Order, time_step: float, n_frames: int, n_substeps: int) -> Iterator[Order]:
+def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: Scalar, elastic: Scalar, bulk: Scalar,
+                    initial: Order, time_step: Scalar, n_frames: int, n_substeps: int,
+                    viscosity: Scalar = rotational_viscosity) -> Iterator[Order]:
     """Yields `n_frames` alignment states (`[...] (Point- <- Point-)[V]`) as rotational friction relaxes
     the molecular orientation at fixed order strength."""
-    # Unit rotational friction is a positive form on bivectors. Solving it against the negative derivative
+    # Rotational friction is a positive form on bivectors. Solving it against the negative derivative
     # gives the angular velocity whose dissipated power is the couple's work.
-    friction = -Turn.scalar_product(Turn)                         # [] Scalar+ <- (Turn+, Turn+)
+    friction = -viscosity * Turn.scalar_product(Turn)             # [] Scalar+ <- (Turn+, Turn+), energy*time/length^2
     boundary = topology.reading(topology.exterior[0], 0)          # Scalar+[V_exterior <- V]
 
     def step(order: Order, _) -> tuple[Order, None]:
@@ -169,7 +172,7 @@ def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: S
     def advance(order: Order) -> Order:
         return jax.lax.scan(step, order, None, length=n_substeps)[0]
 
-    order = initial
+    order = initial.cast(Order.derive.unit(dim.none))
     yield order
     for _ in range(n_frames - 1):
         order = advance(order)
@@ -177,28 +180,29 @@ def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: S
 
 
 def active_velocity(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar,
-                    activity: np.ndarray, order: Order) -> Point:
-    """Active stress divergence balanced against unit substrate drag drives the interior film velocity
+                    activity: Scalar, order: Order) -> Point:
+    """Active stress divergence balanced against substrate drag drives the interior film velocity
     (`[...] Point-[V]`)."""
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]
     face_order = corners * order[..., None]                       # [..., 3] (Point- <- Point-)[F]
     # Isotropic substrate drag turns the stress divergence into a velocity along its force.
-    divergence = face_order(gradients.dual()).sum(axis=-1)        # [...] Point-[F]
+    divergence = face_order(gradients.dual()).sum(axis=-1)        # [...] Point-[F], 1/length
     velocity = -activity * (corners.adjugate() * (areas * divergence / 3)[..., None]).sum(axis=-1) / dual_areas
     boundary = topology.reading(topology.exterior[0], 0)          # Scalar+[V_exterior <- V]
     return velocity - boundary.adjugate() * (boundary * velocity)
 
 
 def rate(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar, stiffness: SparseExtensor,
-         elastic: float, bulk: float, activity: np.ndarray, order: Order) -> Order:
+         elastic: Scalar, bulk: Scalar, activity: Scalar, order: Order,
+         viscosity: Scalar = rotational_viscosity) -> Order:
     """Molecular relaxation, active advection, and vorticity corotation sum into the interior alignment
     rate (`[...] (Point- <- Point-)[V]`)."""
     molecular = molecular_field(stiffness, dual_areas, elastic, bulk, order)
     velocity = active_velocity(topology, areas, gradients, dual_areas, activity, order)
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]
     local_order = corners * order[..., None]                      # [..., 3] (Point- <- Point-)[F]
-    local_velocity = corners * velocity[..., None]                # [..., 3] Point-[F]
-    face_velocity = local_velocity.mean(axis=-1)                  # [...] Point-[F]
+    local_velocity = corners * velocity[..., None]                # [..., 3] Point-[F], length/time
+    face_velocity = local_velocity.mean(axis=-1)                  # [...] Point-[F], length/time
     advection = (local_order * (gradients & face_velocity[..., None])).sum(axis=-1)
     velocity_gradient = (local_velocity * (gradients & Point)).sum(axis=-1)
     # Half the curl is the plane and rate of the fluid's rotation.
@@ -206,28 +210,28 @@ def rate(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar
     face_order = local_order.mean(axis=-1)
     corotation = face_order.commutator(rotation_rate) - face_order(Point.commutator(rotation_rate))
     transport = (corners.adjugate() * (areas * (corotation - advection) / 3)[..., None]).sum(axis=-1) / dual_areas
-    total_rate = molecular + transport
+    total_rate = molecular / viscosity + transport
     boundary = topology.reading(topology.exterior[0], 0)          # Scalar+[V_exterior <- V]
     return total_rate - boundary.adjugate() * (boundary * total_rate)
 
 
 def evolution(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar, stiffness: SparseExtensor,
-              elastic: float, bulk: float, activity: np.ndarray, initial: Order, time_step: float,
-              n_frames: int, n_substeps: int) -> Iterator[Order]:
+              elastic: Scalar, bulk: Scalar, activity: Scalar, initial: Order, time_step: Scalar,
+              n_frames: int, n_substeps: int, viscosity: Scalar = rotational_viscosity) -> Iterator[Order]:
     """Yields `n_frames` alignment states (`[...] (Point- <- Point-)[V]`) advanced by explicit midpoint
     substeps."""
     def step(order: Order, _) -> tuple[Order, None]:
         midpoint_order = order + time_step / 2 * rate(topology, areas, gradients, dual_areas, stiffness,
-                                                      elastic, bulk, activity, order)
+                                                      elastic, bulk, activity, order, viscosity)
         next_order = order + time_step * rate(topology, areas, gradients, dual_areas, stiffness,
-                                              elastic, bulk, activity, midpoint_order)
+                                              elastic, bulk, activity, midpoint_order, viscosity)
         return next_order, None
 
     @jax.jit
     def advance(order: Order) -> Order:
         return jax.lax.scan(step, order, None, length=n_substeps)[0]
 
-    order = initial
+    order = initial.cast(Order.derive.unit(dim.none))
     yield order
     for _ in range(n_frames - 1):
         order = advance(order)

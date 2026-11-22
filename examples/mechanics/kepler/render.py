@@ -10,7 +10,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import NullLocator
 import numpy as np
 
-from numga import stack
+from numga import Unit, dim, stack
 
 from examples.util import charts
 from examples.util.animation import capture
@@ -53,22 +53,24 @@ def panel_camera(ax: plt.Axes, path: core.Point, panel_margin: float) -> Camera:
     """Equal-scale bounds around `path` and the attracting origin frame `ax` with `panel_margin` padding and configure its planar `Camera`."""
     # Stretch the path extent to include the attracting centre at the origin, where both readings vanish.
     readings = plane_readings(path)                                           # [2, ...] Scalar+
-    lower_corner = readings.min(axis=-1).clip(-np.inf, 0).to_array()
-    upper_corner = readings.max(axis=-1).clip(0, np.inf).to_array()
+    unit = readings.unit
+    lower_corner = np.minimum(readings.min(axis=-1).to_array(), 0.0)
+    upper_corner = np.maximum(readings.max(axis=-1).to_array(), 0.0)
     spans = (1 + 2 * panel_margin) * (upper_corner - lower_corner)
     panel_shape = np.array(room(ax))
     # Fit both coordinate spans into the panel's pixel room at equal horizontal and vertical scales.
     half_span = panel_shape * (spans / panel_shape).max() / 2
     box_centre = (lower_corner + upper_corner) / 2
-    ax.set(xlim=(box_centre[0] - half_span[0], box_centre[0] + half_span[0]),
-           ylim=(box_centre[1] - half_span[1], box_centre[1] + half_span[1]),
-           aspect="equal")
-    return offset_panel(ax, core.mv.x, core.mv.y)
+    unit_scale = core.mv.scalar(1.0, unit=unit)
+    xlim = unit_scale * np.array([box_centre[0] - half_span[0], box_centre[0] + half_span[0]])
+    ylim = unit_scale * np.array([box_centre[1] - half_span[1], box_centre[1] + half_span[1]])
+    ax.set_aspect("equal")
+    return offset_panel(ax, core.mv.x, core.mv.y, xlim=xlim, ylim=ylim)
 
 
-def centre_markers(radius: float, camera: Camera) -> list[np.ndarray]:
+def centre_markers(radius: float, camera: Camera, unit: Unit) -> list[np.ndarray]:
     """Concentric disc layers draw the white-rimmed attracting centre marker at the origin."""
-    origin = (0 * core.mv.x.dual())[None]                                     # [1] Point-
+    origin = (core.mv.scalar(0.0, unit=unit) * core.mv.x.dual())[None]         # [1] Point-
     return [simplices.markers(origin, np.ones(3), radius + rim_width, camera),
             simplices.markers(origin, np.array(to_rgb(centre_colour)), radius, camera)]
 
@@ -82,28 +84,31 @@ def origin_labels(ax: plt.Axes, horizontal_label: str, vertical_label: str) -> N
     ax.set_axis_off()
 
 
-def planar_points(x_coordinates: np.ndarray, y_coordinates: np.ndarray) -> core.Point:
-    """Dualized basis combinations construct planar `Point-` extensors from `x_coordinates` and `y_coordinates` arrays."""
-    return (core.mv.x * x_coordinates + core.mv.y * y_coordinates).dual()
+def planar_points(x_coordinates: np.ndarray, y_coordinates: np.ndarray, unit: Unit) -> core.Point:
+    """Dualized basis combinations construct planar `Point-` extensors from `x_coordinates` and `y_coordinates` arrays in `unit`."""
+    scale = core.mv.scalar(1.0, unit=unit)
+    return ((core.mv.x * x_coordinates + core.mv.y * y_coordinates) * scale).dual()
 
 
-def origin_cross(box: tuple[float, float, float, float], camera: Camera) -> np.ndarray:
+def origin_cross(box: tuple[float, float, float, float], camera: Camera, unit: Unit) -> np.ndarray:
     """Two orthogonal strokes render thin origin crosshairs spanning `box` in `camera`."""
     left_edge, right_edge, bottom_edge, top_edge = box
     endpoints = planar_points(
         np.array([left_edge, right_edge, 0.0, 0.0]),
         np.array([0.0, 0.0, bottom_edge, top_edge]),
+        unit,
     )                                                                         # [4] Point-
     return simplices.strokes(endpoints, Topology.chains([2, 2]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
                              camera, cap=simplices.Cap.BUTT)
 
 
-def box_frame(box: tuple[float, float, float, float], camera: Camera) -> np.ndarray:
+def box_frame(box: tuple[float, float, float, float], camera: Camera, unit: Unit) -> np.ndarray:
     """A closed four-segment loop renders a thin rectangular border around `box` in `camera`."""
     left_edge, right_edge, bottom_edge, top_edge = box
     corners = planar_points(
         np.array([left_edge, right_edge, right_edge, left_edge]),
         np.array([bottom_edge, bottom_edge, top_edge, top_edge]),
+        unit,
     )                                                                         # [4] Point-
     return simplices.strokes(corners, Topology.loops([4]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
                              camera)
@@ -123,12 +128,14 @@ def lift_figure(positions: core.Point, spinors: core.Spinor) -> plt.Figure:
     axis_labels = (("x", "y"), ("scalar", "xy"))
     for ax, path, (horizontal_label, vertical_label) in zip(panels, (positions, spinor_points(spinors)), axis_labels):
         camera = panel_camera(ax, path, label_room)
+        unit = plane_readings(path).unit
+        box = (*ax.get_xlim(), *ax.get_ylim())
         origin_labels(ax, horizontal_label, vertical_label)
         sample_colours = plt.get_cmap("viridis")(np.linspace(0, 1, len(path)))[:, :3]
-        overlay(ax, [origin_cross(camera.extent, camera),
+        overlay(ax, [origin_cross(box, camera, unit),
                      path_stroke(path, regularized_colour, charts.LINE_PX, 1.0, camera),
                      simplices.markers(path, sample_colours, charts.MARKER_PX / 2, camera),
-                     *centre_markers(centre_radius, camera)])
+                     *centre_markers(centre_radius, camera, unit)])
     return figure
 
 
@@ -138,6 +145,8 @@ def passage_figure(reference_positions: core.Point, physical_positions: core.Poi
     """Two-row orbital panels show full ellipses and magnified periapsis passages for physical-clock and spinor-clock Verlet steps."""
     n_samples, n_cases = reference_positions.shape
     exact_readings = plane_readings(reference_positions)                      # [2, n_samples, n_cases] Scalar+
+    unit = exact_readings.unit
+    unit_scale = core.mv.scalar(1.0, unit=unit)
     lower_bounds = exact_readings.min(axis=1).to_array()
     upper_bounds = exact_readings.max(axis=1).to_array()
     # Three quarters of the column fits a full path and its periapsis detail per case above the shared legend.
@@ -169,12 +178,16 @@ def passage_figure(reference_positions: core.Point, physical_positions: core.Poi
     figure.legend(handles=handles, loc="outside lower center", ncol=3, frameon=False)
     for case_index in range(n_cases):
         for row_index, ax in enumerate(panels[:, case_index]):
-            camera = offset_panel(ax, core.mv.x, core.mv.y)
-            border = [box_frame(boxes[row_index, case_index], camera)] if row_index == 1 else []
-            overlay(ax, [origin_cross(boxes[row_index, case_index], camera)]
+            camera = offset_panel(
+                ax, core.mv.x, core.mv.y,
+                xlim=unit_scale * np.array(ax.get_xlim()),
+                ylim=unit_scale * np.array(ax.get_ylim()),
+            )
+            border = [box_frame(boxes[row_index, case_index], camera, unit)] if row_index == 1 else []
+            overlay(ax, [origin_cross(boxes[row_index, case_index], camera, unit)]
                         + [path_stroke(positions[:, case_index], colour, width, opacity, camera)
                            for positions, colour, width, opacity, _ in styles]
-                        + centre_markers(centre_radius, camera) + border)
+                        + centre_markers(centre_radius, camera, unit) + border)
     return figure
 
 
@@ -211,8 +224,10 @@ def lift_frames(states: Iterable[tuple[core.Point, core.Spinor]]) -> Iterator[np
     cameras = [panel_camera(ax, path, margin) for ax, path in zip(panels, paths)]
     figure.canvas.draw()
     figure.set_layout_engine("none")
+    units = [plane_readings(path).unit for path in paths]
     backdrops = [[path_stroke(path, regularized_colour, animation_width, 1.0, camera),
-                  *centre_markers(animation_centre_radius, camera)] for path, camera in zip(paths, cameras)]
+                  *centre_markers(animation_centre_radius, camera, unit)]
+                 for path, camera, unit in zip(paths, cameras, units)]
     images = [overlay(ax, backdrop) for ax, backdrop in zip(panels, backdrops)]
     for frame_index in range(n_samples):
         for image, backdrop, path, camera in zip(images, backdrops, paths, cameras):

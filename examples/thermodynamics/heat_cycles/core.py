@@ -18,15 +18,21 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 from numga.topology import Topology
 
 ga = Algebra("s0v0")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 State = ga.gatype.antivector()                              # Antivector-
 Potential = ga.gatype.vector()                              # Vector+
 AreaForm = ga.gatype.bivector()                             # Bivector+
+
+entropy_dim = dim.energy / dim.temperature
+pressure_dim = dim.energy / dim.volume
+gas_constant = mv.scalar(1.0, unit=entropy_dim)             # [] Scalar+, energy/temperature
+reference_temperature = mv.scalar(1.0, unit=dim.temperature)   # [] Scalar+, temperature
+reference_volume = mv.scalar(1.0, unit=dim.volume)          # [] Scalar+, volume
 
 entropy = mv.s.dual()                                       # [] State-
 volume = mv.v.dual()                                        # [] State-
@@ -34,62 +40,131 @@ unit_patch = entropy & volume                               # [] Antibivector-
 
 
 # --- math -----------------------------------------------------------------------------
-def energy(state: State, capacity: float) -> Scalar:
+def energy(
+    state: State,
+    capacity: Scalar,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> Scalar:
     """Internal energy of an ideal gas with constant heat capacity at fixed volume."""
-    return capacity * (((mv.s & state) - (mv.v & state).log()) / capacity).exp()
+    return capacity * reference_temperature * (
+        ((mv.s & state) - gas_constant * ((mv.v & state) / reference_volume).log()) / capacity
+    ).exp()
 
 
-def temperature_of(state: State, capacity: float) -> Scalar:
+def temperature_of(
+    state: State,
+    capacity: Scalar,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> Scalar:
     """Absolute temperature of the ideal gas at each state."""
-    return energy(state, capacity) / capacity
+    return energy(state, capacity, gas_constant, reference_temperature, reference_volume) / capacity
 
 
-def pressure_of(state: State, capacity: float) -> Scalar:
+def pressure_of(
+    state: State,
+    capacity: Scalar,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> Scalar:
     """Pressure of the ideal gas at each state."""
-    return temperature_of(state, capacity) / (mv.v & state)
+    return gas_constant * temperature_of(
+        state, capacity, gas_constant, reference_temperature, reference_volume
+    ) / (mv.v & state)
 
 
-def equilibrium_states(entropies: Scalar, temperatures: Scalar, capacity: float) -> State:
+def equilibrium_states(
+    entropies: Scalar,
+    temperatures: Scalar,
+    capacity: Scalar,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> State:
     """Equilibrium states of the ideal gas at the given entropies and temperatures."""
-    return entropy * entropies + volume * (entropies - capacity * temperatures.log()).exp()
+    volumes = reference_volume * (
+        (entropies - capacity * (temperatures / reference_temperature).log()) / gas_constant
+    ).exp()                                                                               # [...] Scalar+, volume
+    return entropy * entropies + volume * volumes
 
 
-def stroke_samples(fractions: Scalar, around: Topology, corner_entropy: Scalar, corner_temperature: Scalar,
-                   capacity: float, n_steps: int) -> tuple[State, State]:
+def stroke_samples(
+    fractions: Scalar,
+    around: Topology,
+    corner_entropy: Scalar,
+    corner_temperature: Scalar,
+    capacity: Scalar,
+    n_steps: int,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> tuple[State, State]:
     """States and stroke tangents at the given step fractions around the closed loop of corners."""
     V, E = around.n_elements
     by_stroke = around.reading(np.repeat(np.arange(E), n_steps), 1)                       # Scalar+[E * n_steps <- E]
-    entropy_starts = by_stroke * (around.incidence[1, 0][0] * corner_entropy)             # Scalar+[E * n_steps]
-    entropy_steps = by_stroke * (around.d[0] * corner_entropy)                            # Scalar+[E * n_steps]
-    temperature_starts = by_stroke * (around.incidence[1, 0][0] * corner_temperature)     # Scalar+[E * n_steps]
-    temperature_steps = by_stroke * (around.d[0] * corner_temperature)                    # Scalar+[E * n_steps]
-    entropies = entropy_starts + entropy_steps * fractions                                # Scalar+[E * n_steps]
-    temperatures = temperature_starts + temperature_steps * fractions                     # Scalar+[E * n_steps]
-    states = equilibrium_states(entropies, temperatures, capacity)                        # State-[E * n_steps]
-    # Differentiating V = exp(S - c ln T) along the linear (S, T) stroke gives dV = V * (dS - c dT / T).
-    volumes = mv.v & states                                                               # Scalar+[E * n_steps]
-    tangents = entropy * entropy_steps + volume * volumes * (entropy_steps - capacity * temperature_steps / temperatures)
+    entropy_starts = by_stroke * (around.incidence[1, 0][0] * corner_entropy)             # Scalar+[E * n_steps], energy/temperature
+    entropy_steps = by_stroke * (around.d[0] * corner_entropy)                            # Scalar+[E * n_steps], energy/temperature
+    temperature_starts = by_stroke * (around.incidence[1, 0][0] * corner_temperature)     # Scalar+[E * n_steps], temperature
+    temperature_steps = by_stroke * (around.d[0] * corner_temperature)                    # Scalar+[E * n_steps], temperature
+    entropies = entropy_starts + entropy_steps * fractions                                # Scalar+[E * n_steps], energy/temperature
+    temperatures = temperature_starts + temperature_steps * fractions                     # Scalar+[E * n_steps], temperature
+    states = equilibrium_states(
+        entropies, temperatures, capacity, gas_constant, reference_temperature, reference_volume
+    )                                                                                     # State-[E * n_steps]
+    # Differentiating V = V_0 exp((S - C_V ln(T / T_0)) / nR) along a linear (S, T) stroke gives dV = V (dS - C_V dT / T) / nR.
+    volumes = mv.v & states                                                               # Scalar+[E * n_steps], volume
+    volume_steps = volumes * ((entropy_steps - capacity * temperature_steps / temperatures) / gas_constant)
+    tangents = entropy * entropy_steps + volume * volume_steps
     return states, tangents
 
 
-def exchanges(states: State, tangents: State, capacity: float) -> tuple[Scalar, Scalar]:
+def exchanges(
+    states: State,
+    tangents: State,
+    capacity: Scalar,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> tuple[Scalar, Scalar]:
     """Heat absorbed and work done along each state tangent."""
-    heat_form = temperature_of(states, capacity) * mv.s                                   # [...] Potential+
-    work_form = pressure_of(states, capacity) * mv.v                                      # [...] Potential+
+    heat_form = temperature_of(
+        states, capacity, gas_constant, reference_temperature, reference_volume
+    ) * mv.s                                                                              # [...] Potential+
+    work_form = pressure_of(
+        states, capacity, gas_constant, reference_temperature, reference_volume
+    ) * mv.v                                                                              # [...] Potential+
     return heat_form & tangents, work_form & tangents
 
 
-def potential_slopes(state: State, capacity: float) -> tuple[Potential, Potential]:
+def potential_slopes(
+    state: State,
+    capacity: Scalar,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> tuple[Potential, Potential]:
     """State gradients of temperature and pressure across entropy and volume."""
-    temperatures = temperature_of(state, capacity)                                        # [...] Scalar+
-    volumes = mv.v & state                                                                # [...] Scalar+
-    pressures = temperatures / volumes                                                    # [...] Scalar+
-    temperature_slope = (temperatures / capacity) * (mv.s - mv.v / volumes)               # [...] Potential+
-    pressure_slope = (pressures / capacity) * mv.s - (pressures * (1 + 1 / capacity) / volumes) * mv.v  # [...] Potential+
+    temperatures = temperature_of(state, capacity, gas_constant, reference_temperature, reference_volume)
+    volumes = mv.v & state                                                                # [...] Scalar+, volume
+    pressures = gas_constant * temperatures / volumes                                     # [...] Scalar+, energy/volume
+    temperature_slope = (temperatures / capacity) * (mv.s - (gas_constant / volumes) * mv.v)
+    pressure_slope = (pressures / capacity) * mv.s - (pressures * (1 + gas_constant / capacity) / volumes) * mv.v
     return temperature_slope, pressure_slope
 
 
-def circulations(state: State, capacity: float) -> tuple[AreaForm, AreaForm]:
+def circulations(
+    state: State,
+    capacity: Scalar,
+    gas_constant: Scalar = gas_constant,
+    reference_temperature: Scalar = reference_temperature,
+    reference_volume: Scalar = reference_volume,
+) -> tuple[AreaForm, AreaForm]:
     """Heat and work two-forms circulated per oriented patch of state space."""
-    temperature_slope, pressure_slope = potential_slopes(state, capacity)                 # [...] Potential+, Potential+
+    temperature_slope, pressure_slope = potential_slopes(
+        state, capacity, gas_constant, reference_temperature, reference_volume
+    )                                                                                     # [...] Potential+, Potential+
     return temperature_slope ^ mv.s, pressure_slope ^ mv.v

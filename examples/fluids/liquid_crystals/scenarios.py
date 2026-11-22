@@ -6,30 +6,38 @@ import numpy as np
 
 from examples.fluids.liquid_crystals import core
 from examples.util import shapes
+from numga import dim, stack
 from numga.topology import Topology
 
 mv = core.mv
-half_width, n_side = 6.0, 49
-separation, core_radius = 2.4, 0.45
-elastic, bulk = 0.6, 3.0
-activities = np.array([0.0, 0.4, -0.4])
-time_step, n_substeps, n_frames = 0.015, 2, 91
+length_unit = mv.scalar(1.0, unit=dim.length)
+activity_unit = mv.scalar(1.0, unit=dim.length ** 2 / dim.time)
+
+half_width, n_side = 6.0 * length_unit, 49
+separation, core_radius = 2.4 * length_unit, 0.45 * length_unit
+elastic = mv.scalar(0.6, unit=dim.energy)
+bulk = mv.scalar(3.0, unit=dim.energy / dim.length ** 2)
+activities = activity_unit * np.array([0.0, 0.4, -0.4])
+time_step = mv.scalar(0.015, unit=dim.time)
+n_substeps, n_frames = 2, 91
 frame_duration_ms = 40
-probe_width, imposed_turn, turn_span, n_turn_frames = 0.8, 1.0, 0.25, 61
+probe_width = 0.8 * length_unit
+imposed_turn, turn_span, n_turn_frames = 1.0, 0.25, 61
 rotation_step = time_step / 2
 n_relaxation_frames, n_relaxation_substeps = 61, 2
-dense_half_width, n_dense_side = 8.0, 65
-n_waves, wave_number, softness, seed = 32, 1.8, 0.2, 7
-dense_activities = np.array([1.2])
+dense_half_width, n_dense_side = 8.0 * length_unit, 65
+n_waves, softness, seed = 32, 0.2, 7
+wave_number = mv.scalar(1.8, unit=1 / dim.length)
+dense_activities = activity_unit * np.array([1.2])
 n_dense_substeps = 2
 
 
-def film(n_side: int, half_width: float) -> tuple[Topology, core.Point]:
+def film(n_side: int, half_width: core.Scalar) -> tuple[Topology, core.Point]:
     """Regular grid triangulation builds a square film of `n_side` points per side (`Point-[V]`) across
     `[-half_width, half_width]`."""
-    axis = np.linspace(-half_width, half_width, n_side)
+    axis = np.linspace(-1.0, 1.0, n_side)
     topology, coordinates = shapes.box([axis, axis])
-    return topology, mv.vector(coordinates).dual().field()
+    return topology, (mv.vector(coordinates) * half_width).dual().field()
 
 
 def dense() -> None:
@@ -37,11 +45,10 @@ def dense() -> None:
     figure, animations, and free-energy trace."""
     from examples.fluids.liquid_crystals import render
     from examples.util.animation import save_animation, save_figure
-    from numga import stack
 
     topology, vertices = film(n_dense_side, dense_half_width)
     rng = np.random.default_rng(seed)
-    wavevectors = mv.vector(rng.normal(size=(n_waves, 2)) * wave_number)    # [n_waves] Plane+
+    wavevectors = mv.vector(rng.normal(size=(n_waves, 2))) * wave_number    # [n_waves] Plane+, 1/length
     phases = rng.uniform(0, 2 * np.pi, n_waves)
     bearings = mv.xy * rng.uniform(0, np.pi, n_waves)                       # [n_waves] Turn+
     directors = (-bearings / 2).exp() >> mv.x.dual()                        # [n_waves] Point-
@@ -83,7 +90,11 @@ def main() -> None:
     from numga import stack
 
     topology, vertices = film(n_side, half_width)
-    centres = mv.vector([[-separation / 2 + 0.03, 0.07], [separation / 2 + 0.03, 0.07]]).dual()  # [2] Point-
+    offset_x, offset_y = 0.03 * length_unit, 0.07 * length_unit
+    centres = stack((
+        mv.x.dual() * (-separation / 2 + offset_x) + mv.y.dual() * offset_y,
+        mv.x.dual() * (separation / 2 + offset_x) + mv.y.dual() * offset_y,
+    ))                                                                       # [2] Point-, length
     initial = core.defect_pair(vertices, centres, core_radius, mv.xy * 0)
     areas, gradients, dual_areas = core.triangles(topology, vertices)
     stiffness = core.elasticity(topology, areas, gradients)
@@ -159,7 +170,7 @@ def pinned() -> None:
 
     topology, vertices = film(n_dense_side, dense_half_width)
     rng = np.random.default_rng(seed)
-    wavevectors = mv.vector(rng.normal(size=(n_waves, 2)) * wave_number)
+    wavevectors = mv.vector(rng.normal(size=(n_waves, 2))) * wave_number
     phases = rng.uniform(0, 2 * np.pi, n_waves)
     bearings = mv.xy * rng.uniform(0, np.pi, n_waves)
     directors = (-bearings / 2).exp() >> mv.x.dual()

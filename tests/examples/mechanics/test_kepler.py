@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from examples.mechanics.kepler import core, render, scenarios
+from numga import dim
 
 
 def test_tilted_orbit_lift_gauge_invariance_and_clock_inversion():
@@ -11,43 +12,50 @@ def test_tilted_orbit_lift_gauge_invariance_and_clock_inversion():
     tilt_angles = np.array([0.2, 0.5, -0.3])
     n_tilts = len(tilt_angles)
     n_samples = 5
+    gravity = core.mv.scalar(1.0, unit=dim.length ** 3 / dim.time ** 2)
+    speed_unit = core.mv.scalar(1.0, unit=dim.length / dim.time)
     rotation = (core.mv.yz * tilt_angles).exp() * (core.mv.xy * (tilt_angles / 2)).exp()  # [n_tilts] Spinor+
-    spinor = rotation * np.sqrt(1.8)                                     # [n_tilts] Spinor+
-    velocity = rotation >> (core.mv.x * 0.13 + core.mv.y * 0.3).dual()   # [n_tilts] Point-
-    initial_position = spinor >> core.mv.x.dual()                        # [n_tilts] Point-
-    energy = velocity.scalar_norm_squared() / 2 - 1.0 / initial_position.norm()  # [n_tilts] Scalar+
-    rate = core.velocity_lift(velocity, spinor)                          # [n_tilts] Spinor+
-    frequency = (-energy / 2).square_root()                              # [n_tilts] Scalar+
+    spinor = rotation * core.mv.scalar(1.8, unit=dim.length).square_root()                # [n_tilts] Spinor+, length^(1/2)
+    velocity = rotation >> ((core.mv.x * 0.13 + core.mv.y * 0.3) * speed_unit).dual()     # [n_tilts] Point-, length/time
+    initial_position = spinor >> core.mv.x.dual()                                         # [n_tilts] Point-, length
+    energy = velocity.scalar_norm_squared() / 2 - gravity / initial_position.norm()       # [n_tilts] Scalar+, length^2/time^2
+    rate = core.velocity_lift(velocity, spinor)                                           # [n_tilts] Spinor+, length^(3/2)/time
+    frequency = (-energy / 2).square_root()                                               # [n_tilts] Scalar+, length/time
 
-    reconstructed_position, reconstructed_velocity = core.physical_state(spinor, rate)  # [n_tilts] Point-, Point-
-    parameter = np.linspace(0, np.pi, n_samples)[:, None] / frequency    # [n_samples, n_tilts] Scalar+
-    times, positions, velocities = core.exact_orbit(spinor, rate, frequency, parameter)  # [n_samples, n_tilts] Scalar+, Point-, Point-
-    semimajor = -1.0 / (2 * energy)                                      # [n_tilts] Scalar+
-    period = 2 * np.pi * (semimajor ** 3).square_root()                  # [n_tilts] Scalar+
-    trajectory_energies = velocities.scalar_norm_squared() / 2 - 1.0 / positions.norm()  # [n_samples, n_tilts] Scalar+
+    reconstructed_position, reconstructed_velocity = core.physical_state(spinor, rate)    # [n_tilts] Point-, Point-
+    parameter = np.linspace(0, np.pi, n_samples)[:, None] / frequency                     # [n_samples, n_tilts] Scalar+, time/length
+    times, positions, velocities = core.exact_orbit(spinor, rate, frequency, parameter)   # [n_samples, n_tilts] Scalar+, Point-, Point-
+    semimajor = -gravity / (2 * energy)                                                   # [n_tilts] Scalar+, length
+    period = 2 * np.pi * (semimajor ** 3 / gravity).square_root()                         # [n_tilts] Scalar+, time
+    trajectory_energies = velocities.scalar_norm_squared() / 2 - gravity / positions.norm()  # [n_samples, n_tilts] Scalar+
 
-    gauge_rotor = (core.mv.yz * np.array([0.3, -0.5, 0.7])).exp()        # [n_tilts] Spinor+
+    gauge_rotor = (core.mv.yz * np.array([0.3, -0.5, 0.7])).exp()                         # [n_tilts] Spinor+
     gauged_times, gauged_positions, gauged_velocities = core.exact_orbit(
-        spinor * gauge_rotor, rate * gauge_rotor, frequency, parameter)  # [n_samples, n_tilts] Scalar+, Point-, Point-
+        spinor * gauge_rotor, rate * gauge_rotor, frequency, parameter)                   # [n_samples, n_tilts] Scalar+, Point-, Point-
 
     inverted_times, inverted_positions, inverted_velocities = core.state_at_time(
-        spinor, rate, frequency, times[1:-1], scenarios.n_clock_iterations)  # [3, n_tilts] Scalar+, Point-, Point-
+        spinor, rate, frequency, times[1:-1], scenarios.n_clock_iterations)               # [3, n_tilts] Scalar+, Point-, Point-
 
     # checks
-    assert ((reconstructed_position - initial_position).norm() < 1e-10).all()
-    assert ((reconstructed_velocity - velocity).norm() < 1e-10).all()
-    assert ((core.placement(rate, spinor) - core.placement(spinor, rate)).norm() < 1e-10).all()
-    assert ((positions[-1] - initial_position).norm() < 1e-10).all()
-    assert ((velocities[-1] - velocity).norm() < 1e-10).all()
-    assert ((times[-1] - period).abs() < 1e-9).all()
-    assert ((trajectory_energies - energy).abs() < 1e-9).all()
-    assert (((positions & velocities) - (initial_position & velocity)).norm() < 1e-10).all()
-    assert ((gauged_positions - positions).norm() < 1e-10).all()
-    assert ((gauged_velocities - velocities).norm() < 1e-9).all()
-    assert ((gauged_times - times).abs() < 1e-9).all()
-    assert ((inverted_times - times[1:-1]).abs() < 1e-9).all()
-    assert ((inverted_positions - positions[1:-1]).norm() < 1e-9).all()
-    assert ((inverted_velocities - velocities[1:-1]).norm() < 1e-9).all()
+    length_tol = core.mv.scalar(1e-10, unit=dim.length)
+    velocity_tol = core.mv.scalar(1e-10, unit=dim.length / dim.time)
+    time_tol = core.mv.scalar(1e-9, unit=dim.time)
+    energy_tol = core.mv.scalar(1e-9, unit=dim.length ** 2 / dim.time ** 2)
+    momentum_tol = core.mv.scalar(1e-10, unit=dim.length ** 2 / dim.time)
+    assert ((reconstructed_position - initial_position).norm() < length_tol).all()
+    assert ((reconstructed_velocity - velocity).norm() < velocity_tol).all()
+    assert ((core.placement(rate, spinor) - core.placement(spinor, rate)).norm() < momentum_tol).all()
+    assert ((positions[-1] - initial_position).norm() < length_tol).all()
+    assert ((velocities[-1] - velocity).norm() < velocity_tol).all()
+    assert ((times[-1] - period).abs() < time_tol).all()
+    assert ((trajectory_energies - energy).abs() < energy_tol).all()
+    assert (((positions & velocities) - (initial_position & velocity)).norm() < momentum_tol).all()
+    assert ((gauged_positions - positions).norm() < length_tol).all()
+    assert ((gauged_velocities - velocities).norm() < 10 * velocity_tol).all()
+    assert ((gauged_times - times).abs() < time_tol).all()
+    assert ((inverted_times - times[1:-1]).abs() < time_tol).all()
+    assert ((inverted_positions - positions[1:-1]).norm() < 10 * length_tol).all()
+    assert ((inverted_velocities - velocities[1:-1]).norm() < 10 * velocity_tol).all()
 
 
 def test_kepler_verlet_and_views():

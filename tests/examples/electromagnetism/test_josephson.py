@@ -13,12 +13,12 @@ def test_josephson_scenarios_and_render():
     assert frame.ndim == 3 and frame.shape[-1] == 3
 
     speeds, initial_strengths, final_strengths = scenarios.lorentz_contraction(n_columns=41, n_steps=1)
-    assert (initial_strengths.batch() >= 0).all()
+    assert (initial_strengths.batch() >= 0 * initial_strengths.batch()).all()
     plt.close(render.contraction_figure(speeds, initial_strengths, final_strengths))
 
     ring_topology, ring_vertices, ring_stream = scenarios.collapsing_ring(n_side=9)
     areas, _ = core.simplex_gradients(ring_topology, ring_vertices)
-    assert (areas.batch() > 0).all()
+    assert (areas.batch() > 0 * core.penetration_depth.squared()).all()
     next(render.current_frames(ring_topology, ring_vertices, ring_stream))
 
     wide_topology, wide_vertices, line_stream = scenarios.edge_reflection(n_columns=9, n_rows=5)

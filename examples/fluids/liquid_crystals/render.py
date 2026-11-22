@@ -12,8 +12,9 @@ from PIL import Image
 from examples.fluids.liquid_crystals import core
 from examples.util import charts
 from examples.util.panels import image_figure
+from numga import dim, stack
 from numga.render import contours, flow, simplices
-from numga.render.camera import Camera, placing
+from numga.render.camera import Camera, check_projection, placing
 from numga.render.drawing import Draw, composited, drawn
 from numga.topology import Topology
 from numga.wgsl import Shader, samples_per_side
@@ -33,15 +34,23 @@ grain_pixels, speck_pixels, streak_pixels = 11.0, 1.1, 64.0
 ink = np.array([0.10, 0.20, 0.28])
 colours = ("#274d70", "#c46a30", "#40836e")
 mv = core.mv
-setup_camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0,
-                      np.array([0.03, 0.07]), np.array([2.7, 1.4]), 280)
-turn_camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0,
-                     np.array([-1.15, 0.6]), np.array([1.65, 1.65]), 280)
+
+
+def film_camera(centre: tuple[float, float], half_extents: tuple[float, float], pixels: int) -> Camera:
+    """Top-down pixel-mapped `Camera` over a 2D nematic film framed around `centre` and `half_extents` in length units."""
+    length = mv.scalar(1.0, unit=dim.length)
+    scale = mv.scalar(float(pixels), unit=dim.pixel) / (2 * half_extents[0] * length)
+    zero_plane = mv.zeros(core.Plane)
+    middle = stack((scale * (centre[0] * length), scale * (centre[1] * length)))
+    half = stack((scale * (half_extents[0] * length), scale * (half_extents[1] * length)))
+    return Camera(scale * mv.x, scale * mv.y, zero_plane, zero_plane, 1.0, middle, half)
+
+
+setup_camera = film_camera((0.03, 0.07), (2.7, 1.4), 280)
+turn_camera = film_camera((-1.15, 0.6), (1.65, 1.65), 280)
 # The same fixed window in every case keeps translation visible, with room for the driven pair's whole path.
-defect_camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0,
-                       np.array([-0.5, 0.05]), np.array([2.6, 1.35]), 300)
-dense_camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0,
-                      np.zeros(2), np.full(2, 7.8), 300)
+defect_camera = film_camera((-0.5, 0.05), (2.6, 1.35), 300)
+dense_camera = film_camera((0.0, 0.0), (7.8, 7.8), 300)
 
 
 alignment_source = """
@@ -88,9 +97,12 @@ def alignment_shader() -> Shader:
 def texture(topology: Topology, points: core.Point, camera: Camera, order: core.Order) -> np.ndarray:
     """Symmetric line-integral convolution traces fixed grain along `order` into an RGBA overlay
     (`[rows, columns, 4]`)."""
+    check_projection(points, camera)
     V, E, F = topology.n_elements
+    # One horizontal pixel step in scene length units pairs back through `camera.across` to 1 pixel.
+    across_step = camera.across.dual() / camera.across.scalar_norm_squared() * mv.scalar(1.0, unit=dim.pixel)
     surface, flow_field, grains = drawn([Draw(alignment_shader(), camera.shape, 3 * F, dict(
-        points=points, faces=topology.elements[2], alignment=order, across_direction=camera.across.dual(),
+        points=points, faces=topology.elements[2], alignment=order, across_direction=across_step,
         noise_scale=camera.pixel * grain_pixels, speck=speck_pixels / grain_pixels, **camera.uniforms(1.0)))],
         flow.seeding, samples_per_side())
     result = flow.trace_shader(True)(
@@ -150,14 +162,15 @@ def draw_dense_setup(topology: Topology, vertices: core.Point, order: core.Order
 
 
 @charts.style()
-def draw_energy(times: np.ndarray, energies: core.Scalar) -> Figure:
+def draw_energy(times: core.Scalar, energies: core.Scalar) -> Figure:
     """Free-energy trajectories (`[n_frames, n_films] Scalar+`) trace passive relaxation and active
-    driving over `times` (`[n_frames]`)."""
+    driving over `times` (`[n_frames] Scalar+`)."""
+    time_values = times.to_array()
     figure, axis = charts.subplots(360, 190, layout="constrained")
     for values, colour in zip(energies.to_array().T, colours):
-        axis.plot(times, values, color=colour)
+        axis.plot(time_values, values, color=colour)
     axis.axhline(0, color="0.55", linewidth=charts.FRAME_WIDTH)
-    axis.set(xlim=(times[0], times[-1]), ylim=(0, None), xticks=[], yticks=[], xlabel="time", ylabel="free energy")
+    axis.set(xlim=(time_values[0], time_values[-1]), ylim=(0, None), xticks=[], yticks=[], xlabel="time", ylabel="free energy")
     axis.spines[["top", "right", "bottom"]].set_visible(False)
     return figure
 
@@ -177,12 +190,13 @@ def draw_derivative(angles: np.ndarray, energies: core.Scalar, baseline: core.Sc
 
 
 @charts.style()
-def draw_release(times: np.ndarray, energies: core.Scalar) -> Figure:
+def draw_release(times: core.Scalar, energies: core.Scalar) -> Figure:
     """Orientational relaxation traces the cumulative free energy released (`[n_frames] Scalar+`) from
-    the initial state over `times` (`[n_frames]`)."""
+    the initial state over `times` (`[n_frames] Scalar+`)."""
+    time_values = times.to_array()
     figure, axis = charts.subplots(300, 180, layout="constrained")
-    axis.plot(times, (energies[0] - energies).to_array(), color=colours[0])
+    axis.plot(time_values, (energies[0] - energies).to_array(), color=colours[0])
     axis.axhline(0, color="0.55", linewidth=charts.FRAME_WIDTH)
-    axis.set(xlim=(times[0], times[-1]), ylim=(0, None), xticks=[], yticks=[], xlabel="time", ylabel="energy released")
+    axis.set(xlim=(time_values[0], time_values[-1]), ylim=(0, None), xticks=[], yticks=[], xlabel="time", ylabel="energy released")
     axis.spines[["top", "right", "bottom"]].set_visible(False)
     return figure

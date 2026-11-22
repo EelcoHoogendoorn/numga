@@ -111,24 +111,29 @@ def whole(element: Extensor, algebra: Algebra) -> GAType:
 
 
 def check_projection(points: Extensor, camera: Camera) -> None:
-    """Verify that checked `camera` planes map checked `points` into `dim.pixel` with dimensionless weight."""
+    """Verify that checked `camera` planes map checked `points` into `dim.pixel` after homogeneous weighting."""
     if not (points.has_units and camera.has_units):
         return
     # Validate framing pairs carry pixel units.
     _ = camera._middle_array, camera._half_array
+    weight_unit = dim.none
+    if not camera.weight.units.is_zero and np.any(camera.weight.kernel):
+        weighted = read(camera.weight, points)
+        if not weighted.units.is_zero:
+            if camera.unit != 0:
+                if weighted.unit != dim.none:
+                    raise GATypeError(
+                        f"camera.weight must map points to dimensionless weight when camera.unit != 0; got {weighted.gatype.signature}"
+                    )
+            else:
+                weight_unit = weighted.unit
     for name, plane in (("across", camera.across), ("up", camera.up)):
         if plane.units.is_zero:
             continue
         projected = read(plane, points)
-        if not projected.units.is_zero and projected.unit != dim.pixel:
+        if not projected.units.is_zero and projected.unit / weight_unit != dim.pixel:
             raise GATypeError(
-                f"camera.{name} must map points to pixel units; got {projected.gatype.signature}"
-            )
-    if not camera.weight.units.is_zero and np.any(camera.weight.kernel):
-        weighted = read(camera.weight, points)
-        if not weighted.units.is_zero and weighted.unit != dim.none:
-            raise GATypeError(
-                f"camera.weight must map points to dimensionless weight; got {weighted.gatype.signature}"
+                f"camera.{name} must map points to pixel units; got {projected.unit / weight_unit}"
             )
 
 

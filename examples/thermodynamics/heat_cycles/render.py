@@ -26,12 +26,12 @@ n_rows, n_columns = 300, 320
 volume_range, pressure_range = (0.0, 3.2), (0.0, 3.2)
 entropy_range, temperature_range = (-0.6, 1.6), (0.0, 2.0)
 # Reference curve levels and the state grid sampled to contour them.
-isochores = np.array([0.5, 1.0, 1.5, 2.0, 3.0])
+isochores = core.reference_volume * np.array([0.5, 1.0, 1.5, 2.0, 3.0])
 isobars = np.array([0.4, 0.7, 1.0, 1.5, 2.2, 3.0])
 isotherms = np.array([0.5, 1.0, 1.5, 2.0, 2.5])
-adiabats = np.array([-1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0])
-state_entropies = np.linspace(-2.5, 3.0, 120)
-state_volumes = np.geomspace(0.2, 5.0, 120)
+adiabats = core.gas_constant * np.array([-1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0])
+state_entropies = core.gas_constant * np.linspace(-2.5, 3.0, 120)
+state_volumes = core.reference_volume * np.geomspace(0.2, 5.0, 120)
 # Stroke colours (heated, insulated, cooled, insulated), enclosed area tint, and interior grid row count.
 stroke_colours = np.stack([art.orange, art.grey, art.blue, art.grey])
 enclosed_colour = art.rgb("#c5d9a7")
@@ -121,14 +121,16 @@ def animate_cycle(temperature_of: StateFunction, pressure_of: StateFunction, cyc
     """Yield side-by-side cylinder and chart frames as the gas traverses the cycle."""
     cycle_batch = cycle.batch()                                                           # [...] State-
     charts = Charts(temperature_of, pressure_of, cycle_batch)
-    volumes = mv.v & cycle_batch                                                          # [...] Scalar+
-    largest = solids.context.include_from_algebra(volumes.max())
-    temperatures = temperature_of(cycle_batch)                                            # [...] Scalar+
+    volumes = mv.v & cycle_batch                                                          # [...] Scalar+, volume
+    largest = solids.context.include_from_algebra(volumes.max() / core.reference_volume)
+    temperatures = temperature_of(cycle_batch)                                            # [...] Scalar+, temperature
     cold, hot = temperatures.min(), temperatures.max()
     for travelled, state in enumerate(states):
         warmth = float(((temperature_of(state) - cold) / (hot - cold)).to_array())
-        piston = art.gas_cylinder(solids.context.include_from_algebra(mv.v & state) * height_per_volume, warmth, False,
-                                  largest * height_per_volume, cylinder_pixels)
+        piston = art.gas_cylinder(
+            solids.context.include_from_algebra((mv.v & state) / core.reference_volume) * height_per_volume,
+            warmth, False, largest * height_per_volume, cylinder_pixels,
+        )
         yield art.beside([piston] + charts.pictures(travelled))
 
 

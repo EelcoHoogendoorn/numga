@@ -18,21 +18,24 @@ from examples.optics.thin_lens.core import (
     thin_lens_map,
     train_elements,
 )
-from numga import stack
+from numga import dim, stack
 
 # Axial stations and focal lengths of the two static lenses, plus object position and pupil ray count.
-first_station, first_focal = 1.5, 1.0
-second_station, second_focal = 2.1, 0.5
-subject = mv.point([-2.0, 0.5])                                                 # [] Point-
-pupil_height = 0.8
+first_station = mv.scalar(1.5, unit=dim.length)                                 # [] Scalar+, length
+first_focal = mv.scalar(1.0, unit=dim.length)                                   # [] Scalar+, length
+second_station = mv.scalar(2.1, unit=dim.length)                                # [] Scalar+, length
+second_focal = mv.scalar(0.5, unit=dim.length)                                  # [] Scalar+, length
+subject = mv.point([-2.0, 0.5], unit=dim.length)                                # [] Point-
+pupil_height = mv.scalar(0.8, unit=dim.length)                                  # [] Scalar+, length
 n_rays = 9
 # Moving-train object, aim point, fan ray count, axial element stations, motion amplitudes, and loop frame count.
-train_subject = mv.point([-1.0, 0.5])                                           # [] Point-
-aim = mv.point([1.0, 0.0])                                                      # [] Point-
-fan_height = 0.6
+train_subject = mv.point([-1.0, 0.5], unit=dim.length)                          # [] Point-
+aim = mv.point([1.0, 0.0], unit=dim.length)                                     # [] Point-
+fan_height = mv.scalar(0.6, unit=dim.length)                                    # [] Scalar+, length
 n_fan_rays = 7
-stations = np.array([1.0, 1.9, 2.2, 3.2])
-slide_amplitude, lens_tilt_amplitude, rock_amplitude = 0.3, 0.3, 0.1
+stations = mv.scalar(1.0, unit=dim.length) * np.array([1.0, 1.9, 2.2, 3.2])     # [4] Scalar+, length
+slide_amplitude = mv.scalar(0.3, unit=dim.length)                               # [] Scalar+, length
+lens_tilt_amplitude, rock_amplitude = 0.3, 0.1
 mirror_tilt = np.pi / 4
 n_frames = 108
 frame_duration_ms = 40
@@ -47,7 +50,7 @@ def static_lens_systems() -> tuple[Line, Crossing, Line, Crossing, Plane]:
 
     # Join the subject with pupil points along the first lens plane; any two refracted rays meet at the image.
     axis = origin & mv.direction([1, 0])                                        # [] Line-
-    pupil = (first_plane ^ axis) + mv.direction([0, 1]) * np.linspace(-pupil_height, pupil_height, n_rays)  # [n_rays] Point-
+    pupil = (first_plane ^ axis) + mv.direction([0, 1]) * (pupil_height * np.linspace(-1.0, 1.0, n_rays))  # [n_rays] Point-
     rays = subject & pupil                                                      # [n_rays] Line-
     refracted = first_lens(rays)                                                # [n_rays] Line-
     image = refracted[0] ^ refracted[1]                                         # [] Crossing+
@@ -66,7 +69,7 @@ def static_lens_systems() -> tuple[Line, Crossing, Line, Crossing, Plane]:
 
 def moving_train_states(n_frames: int) -> Iterator[tuple[Point, Plane, Line, LineMap, Crossing]]:
     """Yields `(train_subject, planes, legs, composed, picture)` across `n_frames` phases as the first lens slides and tilts and the mirror rocks."""
-    fan = train_subject & (aim + mv.direction([0, 1]) * np.linspace(-fan_height, fan_height, n_fan_rays))  # [n_fan_rays] Line-
+    fan = train_subject & (aim + mv.direction([0, 1]) * (fan_height * np.linspace(-1.0, 1.0, n_fan_rays)))  # [n_fan_rays] Line-
     stops = (mv.wx * (-stations / 2)).exp()                                     # [4] Rotor+
     for phase in np.linspace(0.0, 2 * np.pi, n_frames, endpoint=False):
         lens_slide = (mv.wx * (-slide_amplitude * np.sin(phase) / 2)).exp()     # [] Rotor+
@@ -111,20 +114,20 @@ def main() -> None:
     # and the moving train keeps all outgoing rays concurrent at the image in every recorded frame.
     first_plane, second_plane = planes[0], planes[1]                            # [] Plane+, Plane+
     axis = origin & mv.direction([1, 0])                                        # [] Line-
-    assert bool(((focus & axis).abs() < 1e-12).all())
-    assert bool(((image & imaging[1]).abs() < 1e-11).all())
+    assert bool(((focus & axis).abs() < mv.scalar(1e-12, unit=dim.length)).all())
+    assert bool(((image & imaging[1]).abs() < mv.scalar(1e-11, unit=dim.length ** 4)).all())
 
-    object_distance = -(first_plane & subject) / (mv.w & subject)               # [] Scalar+
-    image_distance = (first_plane & image) / (mv.w & image)                     # [] Scalar+
-    assert bool(((1 / object_distance + 1 / image_distance - 1 / first_focal).abs() < 1e-12).all())
+    object_distance = -(first_plane & subject) / (mv.w & subject)               # [] Scalar+, length
+    image_distance = (first_plane & image) / (mv.w & image)                     # [] Scalar+, length
+    assert bool(((1 / object_distance + 1 / image_distance - 1 / first_focal).abs() < mv.scalar(1e-12, unit=dim.length ** -1)).all())
 
-    gap = (first_plane - second_plane) & origin                                 # [] Scalar+
-    effective = 1 / (1 / first_focal + 1 / second_focal - gap / (first_focal * second_focal))  # [] Scalar+
-    back_focal = effective * (first_focal - gap) / first_focal                  # [] Scalar+
-    assert bool((((second_plane & focus) / (mv.w & focus) - back_focal).abs() < 1e-12).all())
+    gap = (first_plane - second_plane) & origin                                 # [] Scalar+, length
+    effective = 1 / (1 / first_focal + 1 / second_focal - gap / (first_focal * second_focal))  # [] Scalar+, length
+    back_focal = effective * (first_focal - gap) / first_focal                  # [] Scalar+, length
+    assert bool((((second_plane & focus) / (mv.w & focus) - back_focal).abs() < mv.scalar(1e-12, unit=dim.length)).all())
 
     for _, _, legs, composed, picture in recorded:
-        assert bool(((picture & composed(legs[0])).abs() < 1e-10).all())
+        assert bool(((picture & composed(legs[0])).abs() < mv.scalar(1e-10, unit=dim.length ** 4)).all())
 
 
 if __name__ == "__main__":

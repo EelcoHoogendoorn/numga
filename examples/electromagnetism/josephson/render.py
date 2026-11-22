@@ -14,7 +14,7 @@ from matplotlib.figure import Figure
 
 from examples.electromagnetism.josephson import core
 from examples.util.charts import style, subplots
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Topology
@@ -26,7 +26,8 @@ measured_colour, lorentz_colour = np.array(to_rgb("#1d4ed8")), np.array(to_rgb("
 n_pixels, current_share = 300, 0.9
 chart_width, chart_height = 300, 220
 # Pendulum rod length, oblique camera skew, pixel width, stroke widths, and axis colour.
-pendulum_length, skew, pendulum_pixels = 3.0, 0.5, 320
+pendulum_length = 3.0 * core.penetration_depth                                # [] Scalar+, length
+skew, pendulum_pixels = 0.5, 320
 pendulum_width, axis_width = 1.5, 1.2
 axis_colour = np.array(to_rgb("#6b7280"))
 
@@ -39,11 +40,14 @@ def white_canvas(picture: np.ndarray) -> np.ndarray:
 
 def junction_camera(vertices: Extensor) -> Camera:
     """A top-down camera frames the triangulated junction (`Point-[V]`) with `n_pixels` across its longer side."""
-    points = vertices.batch()                                                 # [...] Point-
-    coordinates = (stack((mv.x, mv.y)) & points[..., None]).to_array()
-    half_extents = np.abs(coordinates).max(axis=0)
-    width_pixels = round(n_pixels * half_extents[0] / half_extents.max())
-    return Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, np.zeros(2), half_extents, width_pixels)
+    points = vertices.batch()                                                 # [...] Point-, length
+    half_extents = (stack((mv.x, mv.y)) & points[..., None]).abs().max(axis=0)  # [2] Scalar+, length
+    width_pixels = round(n_pixels * float((half_extents[0] / half_extents.max()).to_array()))
+    scale = mv.scalar(float(width_pixels), unit=dim.pixel) / (2 * half_extents[0])  # [] Scalar+, pixel/length
+    zero_plane = mv.zeros(core.Plane)
+    zero_pixel = mv.scalar(0.0, unit=dim.pixel)
+    return Camera(scale * mv.x, scale * mv.y, zero_plane, zero_plane, 1.0,
+                  stack((zero_pixel, zero_pixel)), scale * half_extents)
 
 
 def current_frames(topology: Topology, vertices: Extensor, currents: Iterable[Extensor]) -> Iterator[np.ndarray]:
@@ -79,10 +83,14 @@ def contraction_figure(speeds: np.ndarray, initial_strengths: Extensor, final_st
 def pendulum_frames(pivots: Extensor, phases_stream: Iterable[Extensor]) -> Iterator[np.ndarray]:
     """Yields oblique RGB frames of pendula (`[n_pendula] Phase+`) swinging from `pivots` (`[n_pendula] Point-`) and coloured by tunnelling current."""
     n_pendula = len(pivots)
-    x_positions = (mv.x & pivots).to_array()
-    half_extents = np.array([np.ptp(x_positions) / 2 + skew * pendulum_length, pendulum_length * 1.1])
-    camera = Camera(mv.x + skew * mv.b, -mv.a, 0 * mv.x, 0 * mv.x, 1.0,
-                    np.array([x_positions.mean(), 0.0]), half_extents, pendulum_pixels)
+    x_positions = mv.x & pivots                                               # [n_pendula] Scalar+, length
+    half_x = (x_positions.max() - x_positions.min()) / 2 + skew * pendulum_length  # [] Scalar+, length
+    half_y = pendulum_length * 1.1                                            # [] Scalar+, length
+    scale = mv.scalar(float(pendulum_pixels), unit=dim.pixel) / (2 * half_x)  # [] Scalar+, pixel/length
+    zero_plane = mv.zeros(core.Plane)
+    zero_pixel = mv.scalar(0.0, unit=dim.pixel)
+    camera = Camera(scale * (mv.x + skew * mv.b), scale * (-mv.a), zero_plane, zero_plane, 1.0,
+                    stack((scale * x_positions.mean(), zero_pixel)), stack((scale * half_x, scale * half_y)))
     rod_topology = Topology(2 * n_pendula, np.stack([np.arange(n_pendula), n_pendula + np.arange(n_pendula)], axis=-1))
     axis_stroke = simplices.strokes(pivots, Topology.chains([n_pendula]), axis_colour, axis_width, camera)
     for phases in phases_stream:

@@ -8,13 +8,14 @@ from __future__ import annotations
 from functools import reduce
 from itertools import accumulate
 
-from numga import NumpyContext, stack
+from numga import NumpyContext, dim, stack
 from numga.algebras import PGA2D
 
 ga = PGA2D
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 # Rays are joins of points, and element planes are vectors.
+Scalar = ga.gatype.scalar()                                                     # Scalar+
 Line = ga.gatype.antibivector()                                                 # Antibivector-
 Plane = ga.gatype.vector()                                                      # Vector+
 Point = ga.gatype.antivector()                                                  # Antivector-
@@ -23,13 +24,13 @@ Crossing = ga.gatype.bivector()                                                 
 LineMap = ga.gatype((Line, Line))                                               # Line- <- Line-
 Motor = ga.gatype.rotor()                                                       # Rotor+
 
-origin = mv.point([0, 0])                                                       # [] Point-
+origin = mv.point([0, 0], unit=dim.length)                                      # [] Point-
 # Every optical element is defined in the home plane x == 0.
 home = mv.x                                                                     # [] Plane+
 
 
 # --- math -----------------------------------------------------------------------------
-def thin_lens_map(plane: Plane, focal: float) -> LineMap:
+def thin_lens_map(plane: Plane, focal: Scalar) -> LineMap:
     """Translating the home-plane shear `Line - (Line & origin) * (home / focal)` onto vertical `plane` forms the thin-lens ray map (`[] Line- <- Line-`)."""
     shear = Line - (Line & origin) * (home / focal)                             # [] Line- <- Line-
     shift = (mv.wx * (plane & origin) * 0.5).exp()                              # [] Rotor+
@@ -37,10 +38,13 @@ def thin_lens_map(plane: Plane, focal: float) -> LineMap:
 
 
 # Four optical elements defined in the home plane: converging lens, thin prism, diverging lens, and flat mirror.
+converging_focal = mv.scalar(1.0, unit=dim.length)                              # [] Scalar+, length
+diverging_focal = mv.scalar(-2.0, unit=dim.length)                              # [] Scalar+, length
+prism_deflection = 0.15
 train_elements = (
-    Line - (Line & origin) * (home / 1.0),                                      # [] Line- <- Line-
-    Line - (Line & mv.direction([0, 1])) * home * 0.15,                         # [] Line- <- Line-
-    Line - (Line & origin) * (home / -2.0),                                     # [] Line- <- Line-
+    Line - (Line & origin) * (home / converging_focal),                         # [] Line- <- Line-
+    Line - (Line & mv.direction([0, 1])) * home * prism_deflection,             # [] Line- <- Line-
+    Line - (Line & origin) * (home / diverging_focal),                          # [] Line- <- Line-
     home.normalized() >> Line,                                                  # [] Line- <- Line-
 )
 

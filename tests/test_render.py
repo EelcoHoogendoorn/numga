@@ -133,6 +133,8 @@ def test_units_checked_solids_meshes_and_2d_render():
         contours.picture(pts2, topo2, np.array([0.0, 1.0, 2.0]), np.ones((3, 3)) * 0.5, cam2),
         simplices.strokes(pts2, topo2, np.array([0.1, 0.2, 0.3]), mv2.scalar(2.0, unit=dim.pixel), cam2),
         simplices.markers(pts2, np.array([0.8, 0.1, 0.1]), mv2.scalar(4.0, unit=dim.pixel), cam2),
+        # Projective points carrying a homogeneous scale factor (such as line-line crossings) divide out weight units.
+        simplices.markers(pts2 * r2**2, np.array([0.8, 0.1, 0.1]), mv2.scalar(4.0, unit=dim.pixel), cam2),
         quadrics.regions(q2[None, None], np.array([0.3, 0.5, 0.7]), cam2),
         quadrics.curves(q2[None], mv2.scalar(2.0, unit=dim.pixel), np.array([0.0, 0.0, 0.0]), cam2),
         quadrics.flats((mv2.x - mv2.w * r2)[None], 2.0, np.array([0.0, 0.0, 0.0]), cam2),
@@ -155,6 +157,7 @@ def test_units_checked_solids_meshes_and_2d_render():
     q_bad = (mv2.x * (mv2.x & Point2) + mv2.y * (mv2.y & Point2)) / mv2.scalar(0.5, unit=dim.time)**2 - mv2.w * (mv2.w & Point2)
     for bad in (
         lambda: simplices.strokes(pts_time, topo2, np.zeros(3), 2.0, cam2),
+        lambda: simplices.markers(pts_time * r2**2, np.zeros(3), 2.0, cam2),
         lambda: simplices.strokes(pts2, topo2, np.zeros(3), 2.0, bad_cam),
         lambda: simplices.markers(pts2, np.zeros(3), mv2.scalar(4.0, unit=dim.length), cam2),
         lambda: contours.picture(pts_time, topo2, np.zeros(3), np.zeros((3, 3)), cam2),

@@ -8,17 +8,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from examples.optics.thin_lens.core import Crossing, Line, LineMap, Plane, Point
+from examples.optics.thin_lens.core import Crossing, Line, LineMap, Plane, Point, Scalar, mv as core_mv
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.render import Camera, drawing, simplices
 from numga.topology import Topology
 
 # Colours for ray segments before, between, and after lenses, plus lead-in and run-out distances.
 leg_colours = ("tab:orange", "tab:green", "tab:blue")
-lead_distance, past_distance = 1.0, 0.5
-onward_distance = 2.5
+lead_distance = core_mv.scalar(1.0, unit=dim.length)                            # [] Scalar+, length
+past_distance = core_mv.scalar(0.5, unit=dim.length)                            # [] Scalar+, length
+onward_distance = core_mv.scalar(2.5, unit=dim.length)                          # [] Scalar+, length
 # Figure dimensions in inches at 100 dpi, stroke widths and marker radius in pixels, and element-plane colour.
 lenses_size, train_size, dpi = (4.2, 3.3), (3.2, 2.5), 100
 ray_width, plane_width = 1.0, 1.5
@@ -28,17 +29,21 @@ plane_colour = to_rgb("gray")
 
 # --- plumbing -------------------------------------------------------------------------
 def segment_topology(starts: Point, stops: Point) -> tuple[Point, Topology]:
-    """Pairs `starts` and `stops` (`[...] Point-`) into concatenated endpoints and a 1-simplex segment `Topology`."""
+    """Normalizes `starts` and `stops` (`[...] Point-`) to unit weight and pairs them into a 1-simplex segment `Topology`."""
+    mv = starts.context.multivector
+    starts, stops = starts / (mv.w & starts), stops / (mv.w & stops)
     n_segments = len(starts)
     edges = np.stack([np.arange(n_segments), n_segments + np.arange(n_segments)], axis=-1)
     return concatenate([starts, stops]), Topology(2 * n_segments, edges)
 
 
-def plane_endpoints(planes: Plane, half_height: float) -> tuple[Point, Point]:
+def plane_endpoints(planes: Plane, half_height: Scalar) -> tuple[Point, Point]:
     """Intersects `planes` (`[...] Plane+`) with horizontal lines at `+half_height` and `-half_height` (`[...] Point-`)."""
     mv = planes.context.multivector
+    origin = mv.point([0, 0], unit=dim.length)                                  # [] Point-
     along = mv.direction([1, 0])                                                # [] Point-
-    return planes ^ (mv.point([0, half_height]) & along), planes ^ (mv.point([0, -half_height]) & along)
+    up = mv.direction([0, 1])                                                   # [] Point-
+    return planes ^ ((origin + up * half_height) & along), planes ^ ((origin - up * half_height) & along)
 
 
 def lenses_figure(
@@ -61,6 +66,7 @@ def lenses_figure(
     )
     fig, axes = plt.subplots(2, 1, figsize=lenses_size, dpi=dpi, sharex=True)
     drawn = []
+    half_lens = mv.scalar(1.0, unit=dim.length)                                 # [] Scalar+, length
     for ax, (bundles, lens_planes, start, stop) in zip(axes, systems):
         limits = [start, *lens_planes, stop]
         colours = leg_colours[:len(lens_planes)] + leg_colours[-1:]
@@ -68,17 +74,22 @@ def lenses_figure(
             (segment_topology(bundles[leg] ^ limits[leg], bundles[leg] ^ limits[leg + 1]), colour)
             for leg, colour in enumerate(colours)
         ]
-        elements = [segment_topology(*plane_endpoints(plane[None], 1.0)) for plane in lens_planes]
+        elements = [segment_topology(*plane_endpoints(plane[None], half_lens)) for plane in lens_planes]
         endpoints = concatenate([pts for (pts, _), _ in legs] + [pts for pts, _ in elements])  # [...] Point-
-        readings = (stack((mv.x, mv.y))[:, None] & endpoints) / (mv.w & endpoints)  # [2, ...] Scalar+
+        readings = (stack((mv.x, mv.y))[:, None] & endpoints) / (mv.w & endpoints)  # [2, ...] Scalar+, length
         ax.update_datalim(stack((readings.min(axis=-1), readings.max(axis=-1))).to_array())
         drawn.append((legs, elements))
         ax.set_axis_off()
         ax.set_aspect("equal")
     for ax in axes:
         ax.autoscale_view()
+    unit_length = mv.scalar(1.0, unit=dim.length)                               # [] Scalar+, length
     for ax, (legs, elements) in zip(axes, drawn):
-        camera = panel(ax, mv.x, mv.y, mv.w)
+        camera = panel(
+            ax, mv.x, mv.y, mv.w,
+            xlim=unit_length * np.array(ax.get_xlim()),
+            ylim=unit_length * np.array(ax.get_ylim()),
+        )
         overlay(
             ax,
             [simplices.strokes(*leg, to_rgb(colour), ray_width, camera) for leg, colour in legs]
@@ -95,7 +106,7 @@ def bundle_segments(subject: Point, planes: Plane, legs: Line, train: LineMap) -
     stops = [legs[stage] ^ planes[stage] for stage in range(n_elements)]
     starts, stops = ([pt / (mv.w & pt) for pt in pts] for pts in (starts, stops))
     # Orientation-reversing reflections flip `train.det()` sign, reversing ray propagation relative to line orientation.
-    agreement = (starts[0] & stops[0]).scalar_product(legs[0])                  # [...] Scalar+
+    agreement = (starts[0] & stops[0]).scalar_product(legs[0])                  # [...] Scalar+, length^2
     heading = np.asarray(agreement > 0, dtype=int) - np.asarray(agreement < 0, dtype=int)
     determinant = train.det()                                                   # [] Scalar+
     handedness = heading * (np.asarray(determinant > 0, dtype=int) - np.asarray(determinant < 0, dtype=int))
@@ -107,8 +118,9 @@ def train_composite(
     camera: Camera, subject: Point, planes: Plane, legs: Line, train: LineMap, picture: Crossing,
 ) -> np.ndarray:
     """Composites the coloured ray stages, element planes, subject dot, and image dot for one train frame."""
+    mv = subject.context.multivector
     n_elements = planes.shape[0]
-    tops, bottoms = plane_endpoints(planes, 0.8)                                # [n_elements] Point-, Point-
+    tops, bottoms = plane_endpoints(planes, mv.scalar(0.8, unit=dim.length))    # [n_elements] Point-, Point-
     layers = []
     for stage, (start, stop) in enumerate(bundle_segments(subject, planes, legs, train)):
         layers.append(simplices.strokes(*segment_topology(start, stop), to_rgb(f"C{stage}"), ray_width, camera))
@@ -134,13 +146,16 @@ def train_animation(
     fig = plt.figure(figsize=train_size, dpi=dpi)
     ax = fig.add_axes((0, 0, 1, 1))
     ax.set_axis_off()
-    ax.set_xlim(-1.3, 4.7)
-    ax.set_ylim(-1.5, 3.2)
     ax.set_aspect("equal")
     iterator = iter(states)
     first = next(iterator)
     mv = first[0].context.multivector
-    camera = panel(ax, mv.x, mv.y, mv.w)
+    unit_length = mv.scalar(1.0, unit=dim.length)                               # [] Scalar+, length
+    camera = panel(
+        ax, mv.x, mv.y, mv.w,
+        xlim=unit_length * np.array([-1.3, 4.7]),
+        ylim=unit_length * np.array([-1.5, 3.2]),
+    )
     image = overlay(ax, [train_composite(camera, *first)])
     yield capture(fig)
     for state in iterator:
