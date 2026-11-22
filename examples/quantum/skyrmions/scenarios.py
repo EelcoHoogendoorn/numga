@@ -8,37 +8,44 @@ import numpy as np
 
 from examples.quantum.skyrmions import core
 from examples.util import shapes
-from numga import Algebra, stack
+from numga import Algebra, dim, stack
 from numga.topology import Topology
 
 mv = core.mv
 Upright = core.ga.gatype.vector().derive.within(Algebra("x+y+"))              # Vector+
+unit_length = mv.scalar(1.0, unit=dim.length)
+unit_time = mv.scalar(1.0, unit=dim.time)
+unit_energy = mv.scalar(1.0, unit=dim.energy)
+unit_temperature = mv.scalar(1.0, unit=dim.temperature)
+unit_speed = unit_length / unit_time
 n_sites = 48
+bond_length = 1.0 * unit_length
 twist_angle = 0.55
-damping, time_step, n_substeps = 0.5, 0.2, 12
+damping, time_step, n_substeps = 0.5, 0.2 * unit_time, 12
 frame_duration_ms = 40
 n_gallery_colours = 32
 
 # Crystallization uses geometrically growing time steps so early aggregation and late lattice relaxation advance evenly across frames.
-crystal_field, n_crystal_frames, first_time_step = 0.4, 140, 0.014
+crystal_field, n_crystal_frames, first_time_step = 0.4 * unit_energy, 140, 0.014 * unit_time
 n_smoothing, seed = 1, 2
-crystal_time_steps = np.geomspace(first_time_step, time_step, n_crystal_frames)
+crystal_time_steps = unit_time * np.geomspace(0.014, 0.2, n_crystal_frames)
 
 # Side-by-side regimes compare zero field, the skyrmion-crystal field, and a field above collapse from identical initial spins.
-regime_fields = np.array([0.0, crystal_field, 1.0])
+regime_fields = unit_energy * np.array([0.0, 0.4, 1.0])
 
 # Field sweep lowers the field, raises it past skyrmion collapse, and drops to zero with weak thermal kicks that nucleate stripes.
 sweep_turning_frames = np.array([0, 20, 55, 67, 99])
 sweep_turning_fields = np.array([0.4, 0.15, 0.95, 0.0, 0.0])
 n_sweep_frames = int(sweep_turning_frames[-1]) + 1
-sweep_schedule = np.interp(np.arange(n_sweep_frames), sweep_turning_frames, sweep_turning_fields)
-sweep_temperature = 0.02
+sweep_schedule = unit_energy * np.interp(np.arange(n_sweep_frames), sweep_turning_frames, sweep_turning_fields)
+sweep_temperature = 0.02 * unit_temperature
+zero_temperature = 0.0 * unit_temperature
 
 # Current drive holds the crystal still briefly before switching on a rightward spin-polarized drift velocity.
 current_direction = mv.x.dual()                                               # [] Point-
-drift_speed, n_still_frames, n_driven_frames = 0.2, 10, 90
+drift_speed, n_still_frames, n_driven_frames = 0.2 * unit_speed, 10, 90
 n_drive_frames = n_still_frames + n_driven_frames
-drive_speeds = np.concatenate([np.zeros(n_still_frames), np.full(n_driven_frames, drift_speed)])
+drive_speeds = unit_speed * np.concatenate([np.zeros(n_still_frames), np.full(n_driven_frames, 0.2)])
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -54,12 +61,12 @@ def smoothed_noise(topology: Topology, n_rounds: int, noise_seed: int) -> core.S
 
 # --- math -----------------------------------------------------------------------------
 def torus_lattice(n_axis_sites: int) -> tuple[Topology, core.Point, core.Point, core.Point, core.Rotor]:
-    """A flat-torus triangular lattice of `n_axis_sites` sites per period carries site positions (`Point-[V]`), bond steps (`Point-[E]`), periods (`[2] Point-`), and chiral bond rotors (`Rotor+[E]`)."""
+    """A flat-torus triangular lattice of `n_axis_sites` sites per period carries site positions (`Point-[V], length`), bond steps (`Point-[E], length`), periods (`[2] Point-, length`), and chiral bond rotors (`Rotor+[E]`)."""
     topology, coordinates, steps, spans = shapes.flat_torus(n_axis_sites, n_axis_sites)
-    vertices = mv(Upright, coordinates).dual().field()                        # Point-[V]
-    bonds = mv(Upright, steps).dual().field()                                 # Point-[E]
-    periods = mv(Upright, spans).dual()                                       # [2] Point-
-    twist = twist_angle * mv.xyz.dual()                                       # [] Scalar-
+    vertices = (mv(Upright, coordinates).dual() * bond_length).field()        # Point-[V], length
+    bonds = (mv(Upright, steps).dual() * bond_length).field()                 # Point-[E], length
+    periods = mv(Upright, spans).dual() * bond_length                         # [2] Point-, length
+    twist = (twist_angle / bond_length) * mv.xyz.dual()                       # [] Scalar-, 1/length
     twists = twist * bonds                                                    # Field+[E]
     carriers = (twists * (-1 / 2)).exp()                                      # Rotor+[E]
     return topology, vertices, bonds, periods, carriers
@@ -70,12 +77,12 @@ def trajectory(
     bonds: core.Point,
     carriers: core.Rotor,
     spins: core.Spin,
-    field_strengths: np.ndarray,
-    speeds: np.ndarray,
-    time_steps: np.ndarray,
-    temperature: float,
+    field_strengths: core.Scalar,
+    speeds: core.Scalar,
+    time_steps: core.Scalar,
+    temperature: core.Scalar,
 ) -> Iterator[core.Spin]:
-    """Yields lattice spins (`Spin-[V]`) across frames for scalar schedules of perpendicular `field_strengths`, current `speeds`, and `time_steps`."""
+    """Yields lattice spins (`Spin-[V]`) across frames for scalar schedules of perpendicular `field_strengths` (`energy`), current `speeds` (`length/time`), and `time_steps` (`time`)."""
     return core.dynamics(
         topology,
         bonds,
@@ -98,10 +105,10 @@ def crystallization(topology: Topology, bonds: core.Point, carriers: core.Rotor)
         bonds,
         carriers,
         smoothed_noise(topology, n_smoothing, seed),
-        np.full(n_crystal_frames, crystal_field),
-        np.zeros(n_crystal_frames),
+        crystal_field * np.ones(n_crystal_frames),
+        unit_speed * np.zeros(n_crystal_frames),
         crystal_time_steps,
-        0.0,
+        zero_temperature,
     )
 
 
@@ -114,10 +121,10 @@ def regime_comparison(topology: Topology, bonds: core.Point, carriers: core.Roto
             bonds,
             carriers,
             initial_spins,
-            np.full(n_crystal_frames, field_strength),
-            np.zeros(n_crystal_frames),
+            field_strength * np.ones(n_crystal_frames),
+            unit_speed * np.zeros(n_crystal_frames),
             crystal_time_steps,
-            0.0,
+            zero_temperature,
         )
         for field_strength in regime_fields
     ))
@@ -131,8 +138,8 @@ def field_sweep(topology: Topology, bonds: core.Point, carriers: core.Rotor, cry
         carriers,
         crystal,
         sweep_schedule,
-        np.zeros(n_sweep_frames),
-        np.full(n_sweep_frames, time_step),
+        unit_speed * np.zeros(n_sweep_frames),
+        time_step * np.ones(n_sweep_frames),
         sweep_temperature,
     )
 
@@ -144,14 +151,14 @@ def current_drive(topology: Topology, bonds: core.Point, carriers: core.Rotor, c
         bonds,
         carriers,
         crystal,
-        np.full(n_drive_frames, crystal_field),
+        crystal_field * np.ones(n_drive_frames),
         drive_speeds,
-        np.full(n_drive_frames, time_step),
-        0.0,
+        time_step * np.ones(n_drive_frames),
+        zero_temperature,
     )
 
 
-def transient_preview(time_steps: np.ndarray, noise_seed: int) -> None:
+def transient_preview(time_steps: core.Scalar, noise_seed: int) -> None:
     """A crystallization preview run from `noise_seed` writes its spin animation alongside a transient chart of charge, energy, and step change."""
     from examples.quantum.skyrmions import render
     from examples.util.animation import save_animation, save_figure
@@ -167,10 +174,10 @@ def transient_preview(time_steps: np.ndarray, noise_seed: int) -> None:
             bonds,
             carriers,
             smoothed_noise(topology, n_smoothing, noise_seed),
-            np.full(n_frames, crystal_field),
-            np.zeros(n_frames),
+            crystal_field * np.ones(n_frames),
+            unit_speed * np.zeros(n_frames),
             time_steps,
-            0.0,
+            zero_temperature,
         )
     )
     save_animation(
@@ -179,9 +186,9 @@ def transient_preview(time_steps: np.ndarray, noise_seed: int) -> None:
         frame_duration_ms,
         colors=render.n_animation_colours,
     )
-    times = n_substeps * np.cumsum(time_steps) - n_substeps * time_steps
+    times = n_substeps * time_steps.cumsum(axis=0) - n_substeps * time_steps
     frame_charges = stack([core.charges(topology, spins).sites.sum() for spins in states])   # [n_frames] Scalar+
-    frame_energies = stack([core.energy(topology, carriers, crystal_field * core.film, spins) for spins in states]) / V   # [n_frames] Scalar+
+    frame_energies = stack([core.energy(topology, carriers, crystal_field * core.film, spins) for spins in states]) / V   # [n_frames] Scalar+, energy
     frame_changes = stack([
         (after - before).scalar_norm_squared().sites.mean().square_root()
         for before, after in zip(states[:-1], states[1:])
@@ -236,7 +243,7 @@ def main() -> None:
     # Cold, undriven Gilbert damping decreases the total energy monotonically across crystallization frames.
     crystal_energies = stack([
         core.energy(topology, carriers, crystal_field * core.film, spins) for spins in crystal_states
-    ])                                                                        # [n_crystal_frames] Scalar+
+    ])                                                                        # [n_crystal_frames] Scalar+, energy
     assert bool(((crystal_energies[1:] - crystal_energies[:-1]) <= 1e-10 * crystal_energies[0].abs()).all())
     # Rotor updates preserve unit spin norm across every run.
     for final_spins in (sweep_states[-1], drive_states[-1]):
@@ -251,13 +258,13 @@ def main() -> None:
     assert bool((plateau_charges.abs() < 1e-7).all())
     # Rotor-transported bond exchange equals Heisenberg exchange plus Dzyaloshinskii-Moriya twist plus second-order bond anisotropy.
     tail_spins, head_spins = topology.incidence[1, 0] * crystal               # Spin-[E], Spin-[E]
-    twist_planes = ((twist_angle * mv.xyz.dual()) * bonds).normalized()       # Field+[E]
-    heisenberg = -np.cos(twist_angle) * (core.exchange(tail_spins) & head_spins).sites.sum()   # [] Scalar+
-    dzyaloshinskii_moriya = np.sin(twist_angle) * ((head_spins ^ tail_spins) & twist_planes.dual()).sites.sum()   # [] Scalar+
-    anisotropy = -(1 - np.cos(twist_angle)) * ((twist_planes & tail_spins) * (twist_planes & head_spins)).sites.sum()   # [] Scalar+
-    zeeman = -(crystal_field * core.film & crystal).sites.sum()               # [] Scalar+
-    total_energy = core.energy(topology, carriers, crystal_field * core.film, crystal)   # [] Scalar+
-    decomposed_energy = heisenberg + dzyaloshinskii_moriya + anisotropy + zeeman         # [] Scalar+
+    twist_planes = (((twist_angle / bond_length) * mv.xyz.dual()) * bonds).normalized()   # Field+[E]
+    heisenberg = -np.cos(twist_angle) * (core.exchange(tail_spins) & head_spins).sites.sum()   # [] Scalar+, energy
+    dzyaloshinskii_moriya = core.exchange_coupling * np.sin(twist_angle) * ((head_spins ^ tail_spins) & twist_planes.dual()).sites.sum()   # [] Scalar+, energy
+    anisotropy = -core.exchange_coupling * (1 - np.cos(twist_angle)) * ((twist_planes & tail_spins) * (twist_planes & head_spins)).sites.sum()   # [] Scalar+, energy
+    zeeman = -(crystal_field * core.film & crystal).sites.sum()               # [] Scalar+, energy
+    total_energy = core.energy(topology, carriers, crystal_field * core.film, crystal)   # [] Scalar+, energy
+    decomposed_energy = heisenberg + dzyaloshinskii_moriya + anisotropy + zeeman         # [] Scalar+, energy
     assert bool((total_energy - decomposed_energy).abs() < 1e-9 * total_energy.abs())
 
 

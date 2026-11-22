@@ -12,9 +12,9 @@ def test_one_step_runs_and_draws():
     V, E, F = topology.n_elements
     spins = scenarios.smoothed_noise(topology, scenarios.n_smoothing, scenarios.seed)   # Spin-[V]
     n_frames = 2
-    applied_fields = core.film * np.full(n_frames, scenarios.crystal_field)   # [n_frames] Field+
-    drifts = scenarios.current_direction * np.full(n_frames, scenarios.drift_speed)   # [n_frames] Point-
-    time_steps = np.full(n_frames, scenarios.time_step)
+    applied_fields = core.film * (scenarios.crystal_field * np.ones(n_frames))   # [n_frames] Field+, energy
+    drifts = scenarios.current_direction * (scenarios.drift_speed * np.ones(n_frames))   # [n_frames] Point-, length/time
+    time_steps = scenarios.time_step * np.ones(n_frames)
     states = list(core.dynamics(
         topology,
         bonds,
@@ -29,7 +29,7 @@ def test_one_step_runs_and_draws():
         scenarios.seed,
     ))
     assert ((states[-1].norm().batch() - 1).abs() < 1e-10).all()
-    frame_energies = stack([core.energy(topology, carriers, applied_fields[0], state) for state in states]) / V   # [n_frames] Scalar+
+    frame_energies = stack([core.energy(topology, carriers, applied_fields[0], state) for state in states]) / V   # [n_frames] Scalar+, energy
     frame_charges = stack([core.charges(topology, state).sites.sum() for state in states])   # [n_frames] Scalar+
     assert frame_energies.isfinite().all()
     assert ((frame_charges * np.pi).sin().abs() < 1e-7).all()
@@ -38,4 +38,4 @@ def test_one_step_runs_and_draws():
     next(render.spin_frames(topology, vertices, bonds, periods, states))
     next(render.comparison_frames(topology, vertices, bonds, periods, [(states[-1],) * 3]))
     plt.close(render.lattice_figure(topology, vertices, bonds, periods))
-    plt.close(render.transient_figure(np.array([0.0, scenarios.time_step]), frame_charges, frame_energies, frame_changes))
+    plt.close(render.transient_figure(scenarios.time_step * np.arange(n_frames), frame_charges, frame_energies, frame_changes))

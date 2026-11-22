@@ -13,7 +13,7 @@ n_shells = 3
 n_orders = 3
 n_atoms = (2 * n_shells + 1) ** 2
 n_reflections = (2 * n_orders + 1) ** 2
-spacing = 1.0
+spacing = 1.0 * core.unit_length
 max_stretch = 1.7
 max_shear = 0.6
 max_angle = np.pi / 9
@@ -22,14 +22,14 @@ stretches = np.array([1.0, max_stretch, max_stretch])
 shears = np.array([0.0, 0.0, max_shear])
 angles = np.array([0.0, 0.0, max_angle])
 n_cases = len(stretches)
-half_width = 10.0
+half_width = 10.0 / core.unit_length
 n_pixels = 101
 n_frames = 60
 n_movie_pixels = 211
 frame_duration_ms = 40
 # Null wave propagating along +z with initial electric field along x.
-wavevector = core.mv.t - core.mv.z                                           # [] Wavevector+
-incident = wavevector ^ core.mv.x                                            # [] Field+
+wavevector = (core.mv.t - core.mv.z) / core.unit_length                      # [] Wavevector+, 1/length
+incident = wavevector ^ (core.potential_amplitude * core.mv.x)               # [] Field+, field
 
 
 # --- math -----------------------------------------------------------------------------

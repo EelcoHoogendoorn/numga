@@ -13,9 +13,9 @@ def test_coarse_sphere_step_and_rendering():
     topology, vertices = scenarios.sphere(1)
     surface = core.surface(topology, vertices)
     initial = scenarios.initial_state(surface, vertices)
-    states = stack(tuple(core.evolution(surface, initial, scenarios.viscosity, scenarios.resistivity, scenarios.dt, 1)))
+    states = tuple(core.evolution(surface, initial, scenarios.viscosity, scenarios.resistivity, scenarios.dt, 1))
     kinetic, magnetic = scenarios.energies(surface, states)
     frames = list(render.animation(topology, vertices, scenarios.frame_channels(surface, states[:1])))
-    figure = render.energy_figure(np.array([0.0, scenarios.dt]), kinetic, magnetic)
+    figure = render.energy_figure(scenarios.dt * np.arange(2), kinetic, magnetic)
     plt.close(figure)
     assert len(frames) == 1

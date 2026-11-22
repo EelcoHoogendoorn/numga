@@ -3,7 +3,7 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.sparse import spdiag
 from examples.surfaces.regge_calculus import core, render, scenarios
 from examples.util import shapes
@@ -21,18 +21,18 @@ def test_regge_metric_basis_heron_and_corner_rotors():
     rotors = core.corner_rotors(core.triangle, corners, metric, area)
     turns = rotors.log()
 
-    assert basis.batch().gatype == core.Metric
-    assert metric.batch().gatype == core.Metric
-    assert area.batch().gatype == core.Scalar
-    assert rotors.batch().gatype == core.Rotor
-    assert turns.batch().gatype == core.Bivector
+    assert basis.batch().gatype == core.Metric.derive.unit(1 / dim.length ** 2)
+    assert metric.batch().gatype == core.Metric.derive.unit(dim.none)
+    assert area.batch().gatype == core.Scalar.derive.unit(dim.length ** 2)
+    assert rotors.batch().gatype == core.Rotor.derive.unit(dim.none)
+    assert turns.batch().gatype == core.Bivector.derive.unit(dim.none)
 
     sides = (core.triangle.boundary[2, 1] * (core.triangle.d[0] * corners)).batch()[:, 0]
     side_readings = basis.batch()[:, 0, None](sides[None, :]) & sides[None, :]
     assert ((side_readings - np.eye(3)).abs() < 1e-10).all()
 
     prescribed_side_lengths = (core.triangle.incidence[2, 1] * squared_lengths).batch()[:, 0]
-    assert (((metric.batch()[0](sides) & sides) - prescribed_side_lengths).abs() < 1e-10).all()
+    assert (((metric.batch()[0](sides) & sides) - prescribed_side_lengths).abs() < 1e-10 * scenarios.unit_area).all()
 
     side_lengths = prescribed_side_lengths.square_root()
     semiperimeter = side_lengths.sum() / 2
@@ -42,7 +42,7 @@ def test_regge_metric_basis_heron_and_corner_rotors():
         * (semiperimeter - side_lengths[1])
         * (semiperimeter - side_lengths[2])
     ).square_root()
-    assert ((area.batch()[0] - heron_area).abs() < 1e-10).all()
+    assert ((area.batch()[0] - heron_area).abs() < 1e-10 * scenarios.unit_area).all()
     assert ((rotors.batch()[:, 0].scalar_norm_squared() - 1).abs() < 1e-10).all()
     assert ((turns.batch()[:, 0].sum(axis=0) - np.pi * core.mv.xy).norm() < 1e-10).all()
     assert ((rotors.batch()[0, 0] * rotors.batch()[1, 0] * rotors.batch()[2, 0] + 1).norm() < 1e-10).all()
@@ -55,7 +55,7 @@ def test_regge_metric_basis_heron_and_corner_rotors():
 def test_gauss_bonnet_mirror_covariance_and_conduction():
     topology, coordinates = shapes.hexagonal_disk(1.0, 2)
     V, E, F = topology.n_elements
-    vertices = core.mv.vector(coordinates).dual().field()
+    vertices = (core.mv.vector(coordinates).dual() * dim.length).field()
     edges = topology.d[0] * vertices
     midpoints = topology.incidence[1, 0].mean(axis=0) * vertices
     edge_squared_lengths = (
@@ -93,24 +93,24 @@ def test_gauss_bonnet_mirror_covariance_and_conduction():
         metrics.batch()[..., None](conductivities.batch()[..., None](basis_planes))
         - areas.batch()[..., None] * basis_planes
     )
-    assert (identity_residual.norm() < 1e-10).all()
+    assert (identity_residual.norm() < 1e-10 * scenarios.unit_area).all()
 
     rim_indices = topology.exterior[0]
     rim = topology.reading(rim_indices, 0)
-    electrodes = rim_indices[(core.mv.x & (rim * vertices)).abs() > 0.6]
+    electrodes = rim_indices[(core.mv.x & (rim * vertices)).abs() > 0.6 * scenarios.unit_length]
     electrode_reading = topology.reading(electrodes, 0)
-    boundary_potential = electrode_reading.adjugate() * (electrode_reading * (core.mv.x & vertices))
+    boundary_potential = scenarios.applied_field * (electrode_reading.adjugate() * (electrode_reading * (core.mv.x & vertices)))
     free_indices = np.setdiff1d(np.arange(V), electrodes)
 
     gradient = core.simplex_gradient(topology, vertices)
-    conductance = gradient.adjugate()(conductivities(gradient))
+    conductance = scenarios.sheet_conductivity * gradient.adjugate()(conductivities(gradient))
     potential = core.steady_potential(topology, conductance, free_indices, boundary_potential)
     reference_sides = topology.boundary[2, 1] * edges
     reference_areas = ((reference_sides[0] & reference_sides[1]) / 2).antinorm()
-    current = -conductivities(gradient(potential)) / reference_areas
+    current = -scenarios.sheet_conductivity * conductivities(gradient(potential)) / reference_areas
 
-    assert ((topology.reading(free_indices, 0) * conductance(potential)).batch().norm() < 1e-9).all()
-    assert (conductance(potential).sites.sum().norm() < 1e-9).all()
+    assert ((topology.reading(free_indices, 0) * conductance(potential)).batch().norm() < 1e-9 * scenarios.unit_current).all()
+    assert (conductance(potential).sites.sum().norm() < 1e-9 * scenarios.unit_current).all()
 
     centres = topology.incidence[2, 0].mean(axis=0) * vertices
     curvature_figure = render.curvature_defects_figure(topology, vertices, centres, metrics, curvatures)

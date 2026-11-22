@@ -12,29 +12,33 @@ from collections.abc import Iterator
 import jax
 import numpy as np
 
-from numga import stack, where
+from numga import dim, stack, where
 from numga.algebras import VGA3D as ga
 from numga.backend.jax import JaxContext
 from numga.topology import Topology
 
 jax.config.update("jax_enable_x64", True)
 
-mv = JaxContext(ga).multivector
+mv = JaxContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
 Spin = ga.gatype.antibivector()                                               # Antibivector-
 Field = ga.gatype.bivector()                                                  # Bivector+
 Rotor = ga.gatype.rotor()                                                     # Rotor+
+# Exchange energy scale, reduced Planck constant, and Boltzmann constant.
+exchange_coupling = mv.scalar(1.0, unit=dim.energy)                           # [] Scalar+, energy
+hbar = mv.scalar(1.0, unit=dim.energy * dim.time)                             # [] Scalar+, energy*time
+boltzmann = mv.scalar(1.0, unit=dim.energy / dim.temperature)                 # [] Scalar+, energy/temperature
 # Perpendicular applied fields turn spins in the film plane.
 film = mv.xy                                                                  # [] Field+
 # Isotropic exchange maps a neighbour's spin patch to the field plane it exerts.
-exchange = Spin.dual()                                                        # [] Field+ <- Spin-
+exchange = exchange_coupling * Spin.dual()                                    # [] Field+ <- Spin-, energy
 
 
 def energy(topology: Topology, carriers: Rotor, applied_field: Field, spins: Spin) -> Scalar:
-    """Chiral bond exchange across `carriers` (`Rotor+[E]`) and Zeeman pairing with `applied_field` (`[] Field+`) sum to the total energy (`[] Scalar+`) of `spins` (`Spin-[V]`)."""
+    """Chiral bond exchange across `carriers` (`Rotor+[E]`) and Zeeman pairing with `applied_field` (`[] Field+, energy`) sum to the total energy (`[] Scalar+, energy`) of `spins` (`Spin-[V]`)."""
     tail_spins, head_spins = topology.incidence[1, 0] * spins                 # Spin-[E], Spin-[E]
-    exchange_fields = exchange(carriers >> tail_spins)                        # Field+[E]
+    exchange_fields = exchange(carriers >> tail_spins)                        # Field+[E], energy
     return -(exchange_fields & head_spins).sites.sum() - (applied_field & spins).sites.sum()
 
 
@@ -48,11 +52,11 @@ def holonomies(topology: Topology, rotors: Rotor) -> Rotor:
 
 
 def effective_field(topology: Topology, carriers: Rotor, applied_field: Field, spins: Spin) -> Field:
-    """Parallel transport of neighbour `spins` (`Spin-[V]`) across `carriers` (`Rotor+[E]`) combines with `applied_field` (`[] Field+`) into the site effective field (`Field+[V]`)."""
+    """Parallel transport of neighbour `spins` (`Spin-[V]`) across `carriers` (`Rotor+[E]`) combines with `applied_field` (`[] Field+, energy`) into the site effective field (`Field+[V], energy`)."""
     tail_spins, head_spins = topology.incidence[1, 0] * spins                 # Spin-[E], Spin-[E]
     # Reversing the rotor sandwich transports a head spin back across its bond to the tail site.
-    tail_fields = exchange(carriers << head_spins)                            # Field+[E]
-    head_fields = exchange(carriers >> tail_spins)                            # Field+[E]
+    tail_fields = exchange(carriers << head_spins)                            # Field+[E], energy
+    head_fields = exchange(carriers >> tail_spins)                            # Field+[E], energy
     return (topology.incidence[1, 0].adjugate() * stack((tail_fields, head_fields))).sum(axis=0) + applied_field
 
 
@@ -63,38 +67,38 @@ def dynamics(
     spins: Spin,
     applied_fields: Field,
     drifts: Point,
-    time_steps: np.ndarray,
+    time_steps: Scalar,
     damping: float,
-    temperature: float,
+    temperature: Scalar,
     n_substeps: int,
     seed: int,
 ) -> Iterator[Spin]:
-    """Yields the lattice `spins` (`Spin-[V]`) across frames, advancing `n_substeps` damped rotor steps per frame under `applied_fields`, current `drifts`, and thermal kicks."""
+    """Yields the lattice `spins` (`Spin-[V]`) across frames, advancing `n_substeps` damped rotor steps per frame under `applied_fields` (`energy`), current `drifts` (`length/time`), and thermal kicks (`temperature`)."""
     V, E, F = topology.n_elements
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
-    sides = topology.boundary[2, 1] * bonds                                   # [3] Point-[F]
-    patches = (sides[0] & sides[1]) / 2                                       # Spin-[F]
-    gradients = (sides | patches.inverse()) / 2                               # [3] Plane+[F]
-    areas = patches.norm()                                                    # Scalar+[F]
-    dual_areas = (corners.adjugate() * (areas / 3)).sum(axis=0)               # Scalar+[V]
+    sides = topology.boundary[2, 1] * bonds                                   # [3] Point-[F], length
+    patches = (sides[0] & sides[1]) / 2                                       # Spin-[F], length^2
+    gradients = (sides | patches.inverse()) / 2                               # [3] Plane+[F], 1/length
+    areas = patches.norm()                                                    # Scalar+[F], length^2
+    dual_areas = (corners.adjugate() * (areas / 3)).sum(axis=0)               # Scalar+[V], length^2
 
-    def substep(spins: Spin, thermal_noise: jax.Array, applied_field: Field, drift: Point, time_step: float) -> Spin:
-        """One damped rotor step of duration `time_step` updates `spins` (`Spin-[V]`) under its effective field, thermal kick, and drift advection."""
-        field = effective_field(topology, carriers, applied_field, spins)     # Field+[V]
+    def substep(spins: Spin, thermal_noise: jax.Array, applied_field: Field, drift: Point, time_step: Scalar) -> Spin:
+        """One damped rotor step of duration `time_step` (`time`) updates `spins` (`Spin-[V]`) under its effective field, thermal kick, and drift advection."""
+        field = effective_field(topology, carriers, applied_field, spins)     # Field+[V], energy
         # Fluctuation-dissipation sets the thermal field spread that holds damped spins at the bath temperature.
-        thermal_scale = (2 * damping * temperature / time_step) ** 0.5
-        thermal_field = thermal_scale * mv(Field, thermal_noise).field()      # Field+[V]
+        thermal_scale = (2 * damping * hbar * boltzmann * temperature / time_step).square_root()   # [] Scalar+, energy
+        thermal_field = thermal_scale * mv(Field, thermal_noise).field()      # Field+[V], energy
         # Simplex gradients evaluate the directional derivative along the drift on each triangle before dual-area averaging.
-        face_derivatives = ((gradients & drift) * (corners * spins)).sum(axis=0)   # Spin-[F]
-        drift_derivatives = (corners.adjugate() * (areas / 3 * face_derivatives)).sum(axis=0) / dual_areas   # Spin-[V]
-        undamped_field = field + thermal_field - (spins ^ drift_derivatives)  # Field+[V]
+        face_derivatives = ((gradients & drift) * (corners * spins)).sum(axis=0)   # Spin-[F], 1/time
+        drift_derivatives = (corners.adjugate() * (areas / 3 * face_derivatives)).sum(axis=0) / dual_areas   # Spin-[V], 1/time
+        undamped_field = field + thermal_field - hbar * (spins ^ drift_derivatives)   # Field+[V], energy
         # Gilbert damping adds a quarter turn about each spin, turning the spin toward its field.
-        turning_rate = (undamped_field + damping * undamped_field.commutator(spins.dual())) / (1 + damping ** 2)   # Field+[V]
+        turning_rate = (undamped_field + damping * undamped_field.commutator(spins.dual())) / (hbar * (1 + damping ** 2))   # Field+[V], 1/time
         step_rotors = (turning_rate * (-time_step / 2)).exp()                 # Rotor+[V]
         return step_rotors >> spins
 
     @jax.jit
-    def frame_step(spins: Spin, key: jax.Array, applied_field: Field, drift: Point, time_step: float) -> Spin:
+    def frame_step(spins: Spin, key: jax.Array, applied_field: Field, drift: Point, time_step: Scalar) -> Spin:
         """A compiled scan of `n_substeps` rotor steps advances `spins` (`Spin-[V]`) across one frame."""
         noise_samples = jax.random.normal(key, (n_substeps, V, 3))
         return jax.lax.scan(

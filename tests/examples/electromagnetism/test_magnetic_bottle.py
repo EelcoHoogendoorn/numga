@@ -16,9 +16,11 @@ def test_field_turns_velocity_by_the_lorentz_force_at_constant_speed() -> None:
     event, velocity = states[-1]
     magnetic = core.field(event, currents, midpoints)
     mismatch = velocity.commutator(magnetic).dual() - (magnetic & velocity)
-    lorentz_factor = 1 / np.sqrt(1 - scenarios.launch_speed**2)
-    assert (mismatch.norm() < 1e-8).all()
-    assert (((mv.t & velocity) - lorentz_factor).abs() < 1e-8).all()
+    beta = scenarios.launch_speed / core.light_speed
+    lorentz_factor = 1 / (1 - beta.squared()).square_root()
+    force_scale = mv.scalar(1.0, unit=core.magnetic_dim * core.speed_dim)
+    assert (mismatch.norm() < 1e-8 * force_scale).all()
+    assert (((mv.t & velocity) / core.light_speed - lorentz_factor).abs() < 1e-8).all()
     assert (core.moment(velocity, magnetic) > 0).all()
 
 

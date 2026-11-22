@@ -14,15 +14,17 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Wavevector = ga.gatype.vector()                                              # Vector+
 Event = ga.gatype.antivector()                                               # Antivector-
 Field = ga.gatype.bivector()                                                 # Bivector+
 Deformation = ga.gatype((Event, Event))                                      # Antivector- <- Antivector-
+unit_length = mv.scalar(1.0, unit=dim.length)                                # [] Scalar+, length
+potential_amplitude = mv.scalar(1.0, unit=dim.field * dim.length)            # [] Scalar+, field*length
 # Circularly polarized light propagating along z turns its field in the xy wavefront plane.
 wavefront_plane = mv.xy                                                      # [] Field+
 # Rest-frame time direction pairing to +1 with the spatial slice `mv.t` under `t-` signature.
@@ -50,24 +52,24 @@ def layer_deformation(
 def scattered_field(
     positions: Event, transfers: Wavevector, incident: Field
 ) -> Field:
-    """Coherent scattering from equal atoms (`[..., n_atoms] Event-`) across `transfers`
-    (`[..., n_rows, n_columns] Wavevector+`) sums the phase-turned `incident` wave into
-    `[..., n_rows, n_columns] Field+`."""
+    """Coherent scattering from equal atoms (`[..., n_atoms] Event-, length`) across `transfers`
+    (`[..., n_rows, n_columns] Wavevector+, 1/length`) sums the phase-turned `incident` wave into
+    `[..., n_rows, n_columns] Field+, field`."""
     n_atoms = positions.shape[-1]
     # Elastic momentum transfers have no part along observer time, so event times drop out of the phase.
     phases = transfers[..., None] & positions[..., None, None, :]            # [..., n_atoms] Scalar+
     # Advancing a circularly polarized wave rotates its field in the wavefront plane with sense set by helicity.
     phase_rotors = (wavefront_plane * (phases / 2)).exp()                    # [..., n_atoms] Rotor+
-    atom_waves = phase_rotors >> incident                                    # [..., n_atoms] Field+
-    return atom_waves.sum(axis=-1) / n_atoms                                 # [...] Field+
+    atom_waves = phase_rotors >> incident                                    # [..., n_atoms] Field+, field
+    return atom_waves.sum(axis=-1) / n_atoms                                 # [...] Field+, field
 
 
 # --- plumbing -------------------------------------------------------------------------
 def square_lattice(
-    n_shells: int, n_orders: int, spacing: float
+    n_shells: int, n_orders: int, spacing: Scalar
 ) -> tuple[Event, Wavevector]:
-    """A square layer of `(2 * n_shells + 1) ** 2` atom events at observer time zero (`[n_atoms] Event-`)
-    pairs with `(2 * n_orders + 1) ** 2` reciprocal wavevectors (`[n_reflections] Wavevector+`)."""
+    """A square layer of `(2 * n_shells + 1) ** 2` atom events at observer time zero (`[n_atoms] Event-, length`)
+    pairs with `(2 * n_orders + 1) ** 2` reciprocal wavevectors (`[n_reflections] Wavevector+, 1/length`)."""
     shell_indices = np.arange(-n_shells, n_shells + 1)
     order_indices = np.arange(-n_orders, n_orders + 1)
     atoms = (
@@ -79,8 +81,8 @@ def square_lattice(
     return atoms, lattice
 
 
-def transfer_grid(half_width: float, n_pixels: int) -> Wavevector:
-    """Uniformly spaced momentum transfers span `[-half_width, half_width]` across
-    `[n_pixels, n_pixels] Wavevector+` in the crystal plane."""
-    samples = np.linspace(-half_width, half_width, n_pixels)
-    return mv.x * samples[None, :] + mv.y * samples[:, None]                 # [n_pixels, n_pixels] Wavevector+
+def transfer_grid(half_width: Scalar, n_pixels: int) -> Wavevector:
+    """Uniformly spaced momentum transfers span `[-half_width, half_width]` (`1/length`) across
+    `[n_pixels, n_pixels] Wavevector+, 1/length` in the crystal plane."""
+    samples = half_width * np.linspace(-1.0, 1.0, n_pixels)
+    return mv.x * samples[None, :] + mv.y * samples[:, None]                 # [n_pixels, n_pixels] Wavevector+, 1/length

@@ -13,7 +13,7 @@ from matplotlib.figure import Figure
 
 from examples.util import charts
 from examples.util.panels import image_figure
-from numga import stack
+from numga import dim, stack
 from numga.extensor import Extensor
 from numga.render import contours, simplices
 from numga.render.camera import Camera
@@ -56,16 +56,20 @@ def tiled_triangles(topology: Topology, vertices: Extensor, bonds: Extensor, per
     return places, Topology(n_places, np.arange(n_places).reshape(-1, 3))
 
 
-def film_camera(periods: Extensor, low: np.ndarray, high: np.ndarray, n_view_pixels: int) -> Camera:
-    """A planar camera `n_view_pixels` wide frames the rectangle from `low` to `high` (`[2]`) across the horizontal and vertical coordinate planes."""
+def film_camera(periods: Extensor, low: Extensor, high: Extensor, n_view_pixels: int) -> Camera:
+    """A planar camera `n_view_pixels` wide frames the rectangle from `low` to `high` (`[2] Scalar+, length`) across the horizontal and vertical coordinate planes."""
     mv = periods.context.multivector
-    return Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, (low + high) / 2, (high - low) / 2, n_view_pixels)
+    span = high - low                                                         # [2] Scalar+, length
+    scale = mv.scalar(float(n_view_pixels), unit=dim.pixel) / span[0]         # [] Scalar+, pixel/length
+    across, up = scale * mv.x, scale * mv.y                                   # [] Plane+, pixel/length
+    weight = mv.zeros(across.gatype.derive.unchecked)
+    return Camera(across, up, 0 * across, weight, 1.0, scale * ((low + high) / 2), scale * (span / 2))
 
 
-def period_bounds(periods: Extensor) -> np.ndarray:
-    """Coordinate-plane pairings with `periods` (`[2] Point-`) give the horizontal and vertical extent (`[2]`) of the tiled viewport."""
+def period_bounds(periods: Extensor) -> Extensor:
+    """Coordinate-plane pairings with `periods` (`[2] Point-, length`) give the horizontal and vertical extent (`[2] Scalar+, length`) of the tiled viewport."""
     mv = periods.context.multivector
-    return np.abs((stack((mv.x, mv.y))[None] & periods[:, None]).to_array()).max(axis=0)
+    return (stack((mv.x, mv.y))[None] & periods[:, None]).abs().max(axis=0)   # [2] Scalar+, length
 
 
 def spin_layers(topology: Topology, spins: Extensor, places: Extensor, tile_topology: Topology, view: Camera) -> list:
@@ -97,13 +101,15 @@ def spin_layers(topology: Topology, spins: Extensor, places: Extensor, tile_topo
 def lattice_figure(topology: Topology, vertices: Extensor, bonds: Extensor, periods: Extensor) -> Figure:
     """A close-up around the lattice origin shows tiled bonds, sites, and the dashed fundamental periods where opposite edges wrap."""
     V, E, F = topology.n_elements
-    view = film_camera(periods, -np.full(2, corner_reach) / 4, np.full(2, corner_reach), n_pixels)
-    tail_sites = (topology.incidence[1, 0][0] * vertices).batch()             # [E] Point-
-    bond_ends = stack((tail_sites, tail_sites + bonds.batch()), axis=-1)      # [E, 2] Point-
-    shifts = lattice_shifts(periods)                                          # [9] Point-
-    bond_strokes = (bond_ends[None] + shifts[:, None, None]).reshape(-1)      # [18 * E] Point-
-    tiled_sites = (vertices.batch()[None] + shifts[:, None]).reshape(-1)      # [9 * V] Point-
-    wrap_strokes = stack((-periods, periods), axis=-1).reshape(-1)            # [4] Point-
+    mv = periods.context.multivector
+    reach = mv.scalar(1.0, unit=dim.length) * np.full(2, corner_reach)        # [2] Scalar+, length
+    view = film_camera(periods, -reach / 4, reach, n_pixels)
+    tail_sites = (topology.incidence[1, 0][0] * vertices).batch()             # [E] Point-, length
+    bond_ends = stack((tail_sites, tail_sites + bonds.batch()), axis=-1)      # [E, 2] Point-, length
+    shifts = lattice_shifts(periods)                                          # [9] Point-, length
+    bond_strokes = (bond_ends[None] + shifts[:, None, None]).reshape(-1)      # [18 * E] Point-, length
+    tiled_sites = (vertices.batch()[None] + shifts[:, None]).reshape(-1)      # [9 * V] Point-, length
+    wrap_strokes = stack((-periods, periods), axis=-1).reshape(-1)            # [4] Point-, length
     n_bond_chains, n_wrap_chains = bond_strokes.shape[0] // 2, wrap_strokes.shape[0] // 2
     return image_figure(white_composite(composited([
         simplices.strokes(bond_strokes, Topology.chains([2] * n_bond_chains), bond_colour, bond_width, view),
@@ -121,8 +127,9 @@ def spin_frames(
     n_view_pixels: int = n_pixels,
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames of the tiled spin texture as each state (`Spin-[V]`) arrives from `states`."""
+    mv = periods.context.multivector
     places, tile_topology = tiled_triangles(topology, vertices, bonds, periods)
-    view = film_camera(periods, np.zeros(2), period_bounds(periods), n_view_pixels)
+    view = film_camera(periods, mv.scalar(1.0, unit=dim.length) * np.zeros(2), period_bounds(periods), n_view_pixels)
     for spins in states:
         yield white_composite(composited(spin_layers(topology, spins, places, tile_topology, view)))
 
@@ -135,8 +142,9 @@ def comparison_frames(
     state_tuples: Iterable[tuple[Extensor, ...]],
 ) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames separated by white gaps for each tuple of spin states (`Spin-[V]`) in `state_tuples`."""
+    mv = periods.context.multivector
     places, tile_topology = tiled_triangles(topology, vertices, bonds, periods)
-    view = film_camera(periods, np.zeros(2), period_bounds(periods), n_panel_pixels)
+    view = film_camera(periods, mv.scalar(1.0, unit=dim.length) * np.zeros(2), period_bounds(periods), n_panel_pixels)
     for case_spins in state_tuples:
         panels = [white_composite(composited(spin_layers(topology, spins, places, tile_topology, view))) for spins in case_spins]
         spacer = np.full((panels[0].shape[0], panel_gap, 3), 255, dtype=np.uint8)
@@ -144,19 +152,20 @@ def comparison_frames(
 
 
 @charts.style()
-def transient_figure(times: np.ndarray, charges: Extensor, energies: Extensor, changes: Extensor) -> Figure:
+def transient_figure(times: Extensor, charges: Extensor, energies: Extensor, changes: Extensor) -> Figure:
     """Three stacked panels plot total topological charge (`[n_frames] Scalar+`), excess energy per site, and frame-to-frame spin change (`[n_frames - 1] Scalar+`) against `times`."""
+    time_values = np.asarray((times / dim.time).to_array())
     charge_values = np.asarray(charges.to_array())
-    energy_values = np.asarray(energies.to_array())
+    energy_values = np.asarray((energies / dim.energy).to_array())
     change_values = np.asarray(changes.to_array())
     figure, (charge_axis, energy_axis, change_axis) = charts.subplots(480, 480, nrows=3, sharex=True, layout="constrained")
-    charge_axis.plot(times, charge_values, color="#2e5c8a")
+    charge_axis.plot(time_values, charge_values, color="#2e5c8a")
     charge_axis.axhline(0.0, color="0.3", linewidth=charts.FRAME_WIDTH)
     charge_axis.set(ylabel="charge", ylim=(charge_values[len(charge_values) // 10:].min() - 2, 2))
-    energy_axis.semilogy(times[:-1], energy_values[:-1] - energy_values[-1], color="#b03a2e")
+    energy_axis.semilogy(time_values[:-1], energy_values[:-1] - energy_values[-1], color="#b03a2e")
     energy_axis.set(ylabel="energy above final")
-    change_axis.semilogy(times[1:], change_values, color="#3d7f4a")
-    change_axis.set(xlabel="time", ylabel="change per frame", xlim=(0, times[-1]))
+    change_axis.semilogy(time_values[1:], change_values, color="#3d7f4a")
+    change_axis.set(xlabel="time", ylabel="change per frame", xlim=(0, time_values[-1]))
     for axis in (charge_axis, energy_axis, change_axis):
         axis.spines[["top", "right"]].set_visible(False)
     return figure

@@ -14,7 +14,7 @@ from matplotlib.image import AxesImage
 from examples.util import charts
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay, pinned
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from numga.render import Camera, drawing, read, simplices
 from numga.topology import Topology
 
@@ -63,10 +63,11 @@ def atom_camera(ax: Axes, positions: Extensor) -> Camera:
     against the x and y planes."""
     ax.text(position_limit, 0, "$x$", ha="right", va="bottom", color="#94a3b8")
     ax.text(0, position_limit, " $y$", ha="left", va="top", color="#94a3b8")
-    ax.set(xlim=(-position_limit, position_limit), ylim=(-position_limit, position_limit))
     ax.set_axis_off()
     mv = positions.context.multivector
-    return offset_panel(ax, mv.x, mv.y)
+    limit = mv.scalar(position_limit, unit=dim.length)
+    bounds = stack((-limit, limit))
+    return offset_panel(ax, mv.x, mv.y, xlim=bounds, ylim=bounds)
 
 
 def atom_layer(positions: Extensor, radius: float, camera: Camera) -> np.ndarray:
@@ -75,9 +76,10 @@ def atom_layer(positions: Extensor, radius: float, camera: Camera) -> np.ndarray
     horizontal_axis, vertical_axis = (
         plane.dual() / (plane & plane.dual()) for plane in (camera.across, camera.up)
     )
-    ends = position_limit * stack(
-        (-horizontal_axis, horizontal_axis, -vertical_axis, vertical_axis)
-    )                                                                        # [4] Antivector-
+    ends = stack(
+        (-camera.half[0] * horizontal_axis, camera.half[0] * horizontal_axis,
+         -camera.half[1] * vertical_axis, camera.half[1] * vertical_axis)
+    )                                                                        # [4] Antivector-, length
     return drawing.composited(
         [
             simplices.strokes(
@@ -96,14 +98,16 @@ def atom_layer(positions: Extensor, radius: float, camera: Camera) -> np.ndarray
 def reciprocal_rings(reciprocal: Extensor, scale: float, camera: Camera) -> np.ndarray:
     """Polygonal rings scaled by `scale` outline each wavevector in `reciprocal`
     (`[n_reflections]`) on `camera`."""
+    mv = reciprocal.context.multivector
     n_reflections = len(reciprocal)
     horizontal_step, vertical_step = (
         plane.dual() / read(plane, plane.dual()) for plane in (camera.across, camera.up)
     )
     angles = np.linspace(0, 2 * np.pi, n_ring_vertices, endpoint=False)
-    rotors = ((horizontal_step ^ vertical_step) * (-angles / 2)).exp()       # [n_ring_vertices] Rotor+
-    circle = (rotors >> horizontal_step) * (scale * ring_radius * camera.pixel)  # [n_ring_vertices] Vector+
-    ring_points = (reciprocal[:, None] + circle).reshape(-1)                 # [n_reflections * n_ring_vertices] Vector+
+    rotors = ((horizontal_step.normalized() ^ vertical_step.normalized()) * (-angles / 2)).exp()   # [n_ring_vertices] Rotor+
+    ring_px = mv.scalar(scale * ring_radius * camera.pixel, unit=dim.pixel)
+    circle = (rotors >> horizontal_step) * ring_px                           # [n_ring_vertices] Vector+, 1/length
+    ring_points = (reciprocal[:, None] + circle).reshape(-1)                 # [n_reflections * n_ring_vertices] Vector+, 1/length
     return simplices.strokes(
         ring_points,
         Topology.loops([n_ring_vertices] * n_reflections),
@@ -124,15 +128,15 @@ def diffraction_panel(
     `reciprocal` rings on `ax`, yielding the brightness image, ring overlay, and panel camera."""
     mv = transfers.context.multivector
     n_samples = transfers.shape[0] * transfers.shape[1]
-    readings = transfers.reshape(-1) & stack((mv.x.dual(), mv.y.dual()))[:, None]  # [2, n_samples] Scalar+
-    low, high = readings.min(axis=-1), readings.max(axis=-1)                 # [2] Scalar+, [2] Scalar+
-    half_step = (high - low) / (2 * (np.array(transfers.shape[::-1]) - 1))   # [2] Scalar+
-    extent = tuple(stack((low - half_step, high + half_step), axis=-1).reshape(-1).to_array())
+    readings = transfers.reshape(-1) & stack((mv.x.dual(), mv.y.dual()))[:, None]  # [2, n_samples] Scalar+, 1/length
+    low, high = readings.min(axis=-1), readings.max(axis=-1)                 # [2] Scalar+, [2] Scalar+, 1/length
+    half_step = (high - low) / (2 * (np.array(transfers.shape[::-1]) - 1))   # [2] Scalar+, 1/length
+    bounds = stack((low - half_step, high + half_step), axis=-1)             # [2, 2] Scalar+, 1/length
+    extent = tuple(bounds.reshape(-1).to_array())
     # Rows increase upward in y whereas image rows start from the top.
     image = pinned(ax, brightness.to_array()[::-1], extent)
     image.set(cmap="magma", norm=LogNorm(vmin=brightness_floor, vmax=1))
-    ax.set(xlim=extent[:2], ylim=extent[2:])
-    camera = offset_panel(ax, mv.x.dual(), mv.y.dual())
+    camera = offset_panel(ax, mv.x.dual(), mv.y.dual(), xlim=bounds[0], ylim=bounds[1])
     return image, overlay(ax, [reciprocal_rings(reciprocal, scale, camera)]), camera
 
 

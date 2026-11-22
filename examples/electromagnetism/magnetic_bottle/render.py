@@ -38,9 +38,8 @@ n_around_coil = 96
 def sheet(points: core.Antivector, strength: core.Scalar, view: solids.View) -> Draw:
     """Logarithmic field `strength` (`[...] Scalar+`) colours a triangulated surface over the meridional
     grid `points` (`[...] Antivector-`)."""
-    log_strength = strength.log()                                             # [...] Scalar+
-    span = log_strength.max() - log_strength.min()                            # [] Scalar+
-    normalized_strength = (log_strength - log_strength.min()) / span          # [...] Scalar+
+    log_ratio = (strength / strength.min()).log()                             # [...] Scalar+
+    normalized_strength = log_ratio / log_ratio.max()                         # [...] Scalar+
     shades = strength_colours(0.15 + 0.75 * normalized_strength.to_array())[..., :3]
     # Split each grid quad into two triangles indexed row by row.
     indices = np.arange(points.shape[0] * points.shape[1]).reshape(points.shape[:2])
@@ -58,8 +57,8 @@ def animate_flights(
     pitches: np.ndarray,
     points: core.Antivector,
     strength: core.Scalar,
-    radius: float,
-    heights: np.ndarray,
+    radius: core.Scalar,
+    heights: core.Scalar,
     n_steps_per_frame: int,
     states: Iterable[tuple[core.Antivector, core.Antivector]],
 ) -> Iterator[np.ndarray]:
