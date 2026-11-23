@@ -74,7 +74,8 @@ def fitted(view, ax):
     """Replaces `view.pixels` with the largest horizontal pixel count whose aspect-matched image
     fits completely inside `room(ax)`."""
     columns, rows = room(ax)
-    return view._replace(pixels=min(columns, int(rows * view.half[0] / view.half[1])))
+    aspect = float((view.half[0] / view.half[1]).to_array()) if isinstance(view.half, Extensor) else float(view.half[0] / view.half[1])
+    return view._replace(pixels=min(columns, int(rows * aspect)))
 
 
 def show(ax, image: np.ndarray, view):
@@ -134,9 +135,6 @@ def _panel_camera(
         ax.set_xlim(float(x_arr[0]), float(x_arr[1]))
         ax.set_ylim(float(y_arr[0]), float(y_arr[1]))
 
-    if not across.has_units:
-        return fitted(Camera(across, up, 0 * across, weight, unit, *limits(ax), 300), ax)
-
     mv = across.context.multivector
     columns, rows = room(ax)
     if xlim is not None and ylim is not None:
@@ -170,18 +168,17 @@ def _panel_camera(
 def panel(ax: Axes, across: Extensor, up: Extensor, weight: Extensor, *,
           xlim: Extensor | None = None, ylim: Extensor | None = None) -> Camera:
     """Frames `ax`'s data limits with a projective `Camera` that reads horizontal and vertical
-    coordinates with `across` and `up` divided by `weight & point`, fitted to `room(ax)`. When
-    `across` carries checked units, optional `xlim`/`ylim` (`[2] Scalar+`) set the axes limits and
-    scale the camera planes into `dim.pixel`."""
+    coordinates with `across` and `up` divided by `weight & point`, fitted to `room(ax)`. Optional
+    `xlim`/`ylim` (`[2] Scalar+`) set the axes limits and scale the camera planes into `dim.pixel`."""
     return _panel_camera(ax, across, up, weight, 0.0, xlim, ylim)
 
 
 def offset_panel(ax: Axes, across: Extensor, up: Extensor, *,
                  xlim: Extensor | None = None, ylim: Extensor | None = None) -> Camera:
     """Frames `ax`'s data limits with an affine `Camera` that reads unit-weight origin offsets with
-    `across` and `up`, fitted to `room(ax)`. When `across` carries checked units, optional
-    `xlim`/`ylim` (`[2] Scalar+`) set the axes limits and scale the camera planes into `dim.pixel`."""
-    weight = across.context.multivector.zeros(across.gatype.derive.unchecked) if across.has_units else 0 * across
+    `across` and `up`, fitted to `room(ax)`. Optional `xlim`/`ylim` (`[2] Scalar+`) set the axes
+    limits and scale the camera planes into `dim.pixel`."""
+    weight = 0 * across
     return _panel_camera(ax, across, up, weight, 1.0, xlim, ylim)
 
 

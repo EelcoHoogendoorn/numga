@@ -32,7 +32,7 @@ tilt_angle = 0.9
 def mirrored_wheels(wheel_plane, spoke, mirror):
     """A wheel turning in `wheel_plane` and its reflection across `mirror` share positive kinetic energy and mechanical
     power while reversing angular momentum and torque."""
-    core = instantiate(CORE, wheel_plane.algebra, units=True)
+    core = instantiate(CORE, wheel_plane.algebra)
     mv = core.mv
     wheel_masses = masses * mv.scalar(1.0, unit=dim.mass)                       # [3] Scalar+
     seats = (wheel_plane * (-mass_angles / 2)).exp()                            # [3] Rotor+
@@ -51,13 +51,13 @@ def mirrored_wheels(wheel_plane, spoke, mirror):
 
 def wheel_in_the_plane():
     """The planar wheel in `VGA2D` turns beside its reflection across the plane `x = 0`."""
-    mv = instantiate(CORE, VGA2D, units=True).mv
+    mv = instantiate(CORE, VGA2D).mv
     return mirrored_wheels(mv.xy, mv.x.dual() * dim.length, mv.x)
 
 
 def wheel_in_space():
     """Tilting the wheel out of `xy` by `tilt_angle` in `yz` embeds the experiment and its `x = 0` reflection in `VGA3D`."""
-    mv = instantiate(CORE, VGA3D, units=True).mv
+    mv = instantiate(CORE, VGA3D).mv
     tilt = (mv.yz * (-tilt_angle / 2)).exp()                                    # [] Rotor+
     return mirrored_wheels(tilt >> mv.xy, mv.x.dual() * dim.length, mv.x)
 
@@ -68,7 +68,7 @@ def main() -> None:
 
     scenes = {"spinning_wheel_plane": wheel_in_the_plane(), "spinning_wheel_space": wheel_in_space()}
     for name, (points, pushes, rates, momenta, energies, torques, powers) in scenes.items():
-        core = instantiate(CORE, rates.algebra, units=True)
+        core = instantiate(CORE, rates.algebra)
         wheel_masses = masses * core.mv.scalar(1.0, unit=dim.mass)              # [3] Scalar+
         times = np.linspace(0, 2 * np.pi / speed, n_frames, endpoint=False) * core.mv.scalar(1.0, unit=dim.time)
         for label, values in (("Angular momentum", momenta), ("Kinetic energy", energies), ("Torque", torques),
@@ -80,7 +80,7 @@ def main() -> None:
 
     # checks
     for points, pushes, rates, momenta, energies, torques, powers in scenes.values():
-        core = instantiate(CORE, rates.algebra, units=True)
+        core = instantiate(CORE, rates.algebra)
         mirror = core.mv.x                                                      # [] Plane+
         wheel_masses = masses * core.mv.scalar(1.0, unit=dim.mass)              # [3] Scalar+
         velocities = points.commutator(rates[:, None])                          # [2, 3] Point-
@@ -103,7 +103,7 @@ def pinned() -> None:
     from examples.util.animation import pin_animation
 
     points, pushes, rates, *_ = wheel_in_the_plane()
-    core = instantiate(CORE, rates.algebra, units=True)
+    core = instantiate(CORE, rates.algebra)
     wheel_masses = masses * core.mv.scalar(1.0, unit=dim.mass)                  # [3] Scalar+
     times = np.linspace(0, 2 * np.pi / speed, n_frames, endpoint=False) * core.mv.scalar(1.0, unit=dim.time)
     pin_animation(render.animate(points, rates, wheel_masses, core.turning(points, pushes, rates, times)),

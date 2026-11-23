@@ -14,7 +14,7 @@ from numga.algebras import VGA3D as ga
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Plane = ga.gatype.vector()                                                   # Vector+
 Bivector = ga.gatype.bivector()                                              # Bivector+

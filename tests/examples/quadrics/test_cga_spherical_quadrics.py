@@ -25,7 +25,7 @@ def test_null_cone_points():
 def test_conical_donut_topology():
     """The conical donut is a symmetric polarity map whose conical apex touches the north pole."""
     conical = conical_donut(0.55, 0.22)
-    assert conical.gatype.derive.unchecked == Quadric
+    assert conical.gatype.derive.dimensionless == Quadric
     apex = sphere_points(np.array([0.0, 0.0, 1.0]))
     sample = sphere_points(np.array([0.6, 0.0, 0.8]))
     assert (((conical.adjugate()(apex) & sample) - (conical(sample) & apex)).abs() < 1e-12).all()

@@ -59,21 +59,22 @@ def isolator_figure(fields: Field, depths: Scalar) -> plt.Figure:
     stations = solids.origin + (upright_turn >> solids.context.include_from_algebra(space_slice(beam_places)))
     directions = upright_turn >> solids.context.include_from_algebra(polarizations)
     view = solids.view([scene_corners], 0.0, elevation, azimuth, margin, n_pixels)
-    reflector = solids.plates(scene_square[None], reflector_thickness)
+    reflector = solids.plates(scene_square[None], sm.scalar(reflector_thickness, unit=dim.length))
     beam_rod = solids.rods(beam_ends[0], beam_ends[1], beam_width / 2 * view.pixel)[None]
     # Dash endpoints as fractions of the incident reference segment's half-length.
     dash_edges = np.linspace(-1, 1, n_dashes + 1)
     dash_gap = (1 - dash_fill) * (dash_edges[1] - dash_edges[0]) / 2
     dash_starts, dash_ends = dash_edges[:-1] + dash_gap, dash_edges[1:] - dash_gap  # [n_dashes]
+    half_width = sm.scalar(line_half_width, unit=dim.length)                     # [] Scalar+
 
     n_rows, n_columns = view.shape
     figure = plt.figure(figsize=(n_media * n_columns / 100, n_setups * n_rows / 100), dpi=100)
     for medium in range(n_media):
         for setup in range(n_setups):
-            half_lines = line_half_width * directions[medium, setup]              # [2, n_depths] Point-
+            half_lines = half_width * directions[medium, setup]                   # [2, n_depths] Point-
             lines = solids.rods(stations - half_lines, stations + half_lines,
                                 line_width / 2 * view.pixel)                      # [2, n_depths, 3]
-            incident_half_line = incident_reach * line_half_width * directions[medium, setup, 0, 0]  # [] Point-
+            incident_half_line = incident_reach * half_width * directions[medium, setup, 0, 0]  # [] Point-
             dashes = solids.rods(beam_ends[:, None] + dash_starts * incident_half_line,
                                  beam_ends[:, None] + dash_ends * incident_half_line,
                                  dash_width / 2 * view.pixel)                     # [2, n_dashes, 3]

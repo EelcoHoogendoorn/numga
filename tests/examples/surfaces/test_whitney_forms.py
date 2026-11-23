@@ -25,8 +25,8 @@ def test_vertex_and_edge_whitney_forms_on_triangle_and_diamond():
     vertex_forms = core.vertex_whitney_forms(triangle, vertices, points)     # [3, ...] Scalar+[F]
     corner_values = core.vertex_whitney_forms(triangle, vertices, corners)   # [3, 3] Scalar+[F]
 
-    assert vertex_forms.batch().gatype.derive.unchecked == core.Scalar
-    assert gradients.batch().gatype.derive.unchecked == core.Plane
+    assert vertex_forms.batch().gatype.derive.dimensionless == core.Scalar
+    assert gradients.batch().gatype.derive.dimensionless == core.Plane
     assert ((corner_values - np.eye(3)).abs() < 1e-10).all()
     assert ((vertex_forms.sum(axis=0) - 1).abs() < 1e-10).all()
     assert (gradients.sum(axis=0).norm() < 1e-10 / unit_length).all()
@@ -89,10 +89,10 @@ def test_tetrahedral_whitney_forms_helicity_and_render():
     vertex_forms, edge_forms, face_forms = forms
     weights = vertex_forms[:, None] & points[None, :]
 
-    assert vertex_forms.batch().gatype.derive.unchecked == core.space.gatype.vector()
-    assert weights.batch().gatype.derive.unchecked == core.SpaceScalar
-    assert (edge_forms[:, None] & points[None, :]).batch().gatype.derive.unchecked == core.space.gatype.vector()
-    assert (face_forms[:, None] & points[None, :]).batch().gatype.derive.unchecked.refines(core.space.gatype.bivector())
+    assert vertex_forms.batch().gatype.derive.dimensionless == core.space.gatype.vector()
+    assert weights.batch().gatype.derive.dimensionless == core.SpaceScalar
+    assert (edge_forms[:, None] & points[None, :]).batch().gatype.derive.dimensionless == core.space.gatype.vector()
+    assert (face_forms[:, None] & points[None, :]).batch().gatype.derive.dimensionless.refines(core.space.gatype.bivector())
 
     for degree, degree_forms in enumerate(forms):
         spans = reduce(and_, topology.on[3, degree] * vertices)
@@ -109,7 +109,7 @@ def test_tetrahedral_whitney_forms_helicity_and_render():
 
     tet_helicity = core.tetrahedral_helicity(topology, vertices)
     deformed_helicity = core.tetrahedral_helicity(topology, scenarios.deformed_tetrahedron())
-    assert tet_helicity.batch().gatype.derive.unchecked == core.SpaceScalar
+    assert tet_helicity.batch().gatype.derive.dimensionless == core.SpaceScalar
     assert ((tet_helicity - deformed_helicity).abs() < 1e-10).all()
     edge_corners = topology.corners[3, 1].T
     edge_pairs = np.concatenate(np.broadcast_arrays(edge_corners[:, None], edge_corners[None, :]), axis=-1)

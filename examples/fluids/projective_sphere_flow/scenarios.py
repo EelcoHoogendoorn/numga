@@ -11,8 +11,8 @@ from numga.algebras import VGA3D, PGA2D
 from examples import instantiate
 from examples.util import shapes
 
-core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D, units=True)
-planar = instantiate("examples.fluids.projective_sphere_flow.core", PGA2D, units=True)
+core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D)
+planar = instantiate("examples.fluids.projective_sphere_flow.core", PGA2D)
 mv = core.mv
 sphere_radius = mv.scalar(1.0, unit=dim.length)                              # [] Scalar+
 temperature_scale = mv.scalar(1.0, unit=dim.temperature)                     # [] Scalar+

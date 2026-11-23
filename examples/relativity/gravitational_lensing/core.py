@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA2D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Sky directions are intrinsic planar points (`Antivector-`).
 Point = ga.gatype.antivector()                                                 # Antivector-

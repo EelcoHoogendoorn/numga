@@ -55,8 +55,9 @@ def frame_bars(contacts: Extensor) -> tuple[Extensor, Extensor]:
 
 def wheel_steps(contacts: Extensor, forward: Extensor) -> Extensor:
     """Scaling `forward - contacts` by `wheel_radius` over the join norm `(contacts & forward).norm()` gives each wheel's one-radius ground step."""
-    radius = contacts.context.multivector.scalar(wheel_radius, unit=dim.length) if contacts.has_units else wheel_radius
-    return (forward - contacts) * (radius / (contacts & forward).norm())        # [3] Point-
+    span = (contacts & forward).norm()
+    radius = contacts.context.multivector.scalar(wheel_radius, unit=span.unit)
+    return (forward - contacts) * (radius / span)        # [3] Point-
 
 
 def segment_pairs(n_pairs: int) -> Topology:
@@ -107,14 +108,16 @@ def space(contacts: Extensor, forward: Extensor, centre: Extensor, middle: Exten
     origins = axle_origins(contacts, foot)                                      # [2] Point-
     lengths = (origins & foot).norm()                                           # [2] Scalar+
     directions = (foot - origins) / lengths                                     # [2] Point-
+    metre = mv.scalar(1.0, unit=dim.length)
+    radius = mv.scalar(wheel_radius, unit=dim.length)
     shares = [np.arange(0, length - dash_length, 2 * dash_length) for length in lengths.to_array()]
-    starts = concatenate([start + direction * share for start, direction, share in zip(origins, directions, shares)])
-    dash_ends = concatenate([start + direction * (share + dash_length)
+    starts = concatenate([start + direction * (share * metre) for start, direction, share in zip(origins, directions, shares)])
+    dash_ends = concatenate([start + direction * ((share + dash_length) * metre)
                              for start, direction, share in zip(origins, directions, shares)])
-    dashes = solids.rods(starts + up * wheel_radius, dash_ends + up * wheel_radius, dash_width / 2 * view.pixel)
-    hubs = contacts + up * wheel_radius                                         # [3] Point-
-    bars = solids.rods(*(ends + up * wheel_radius for ends in frame_bars(contacts)), frame_width / 2 * view.pixel)
-    post = solids.rods(foot, foot + up * (4 * wheel_radius), post_width / 2 * view.pixel)
+    dashes = solids.rods(starts + up * radius, dash_ends + up * radius, dash_width / 2 * view.pixel)
+    hubs = contacts + up * radius                                               # [3] Point-
+    bars = solids.rods(*(ends + up * radius for ends in frame_bars(contacts)), frame_width / 2 * view.pixel)
+    post = solids.rods(foot, foot + up * (4 * radius), post_width / 2 * view.pixel)
     parts = [(dashes, to_rgb(axle_colour)), (bars, to_rgb(frame_colour)), (post[None], to_rgb(centre_colour))]
     # Quarter-turn each rolling step in the ground plane to form the wheel's axle line through its hub.
     steps = wheel_steps(contacts, forward)                                      # [3] Point-
@@ -130,8 +133,10 @@ def space(contacts: Extensor, forward: Extensor, centre: Extensor, middle: Exten
 def space_view(place: solids.Point) -> solids.View:
     """Frames the square ground patch of half-width `view_half_width` around `place` up to the top of the turning-centre post."""
     mv = place.context.multivector
-    corners = place + (mv.x.dual() * ground_corners[:, 0] + mv.y.dual() * ground_corners[:, 1]) * view_half_width  # [4] Point-
-    return solids.view([corners, corners + mv.z.dual() * (4 * wheel_radius)], 0.0, elevation, azimuth, margin,
+    half_width = mv.scalar(view_half_width, unit=dim.length)
+    radius = mv.scalar(wheel_radius, unit=dim.length)
+    corners = place + (mv.x.dual() * ground_corners[:, 0] + mv.y.dual() * ground_corners[:, 1]) * half_width  # [4] Point-
+    return solids.view([corners, corners + mv.z.dual() * (4 * radius)], 0.0, elevation, azimuth, margin,
                        n_pixels)
 
 

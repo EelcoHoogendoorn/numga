@@ -123,7 +123,7 @@ class GAType:
 
         blade_shape = tuple(len(axis) for axis in normalized_subspaces)
         if units is None:
-            resolved_units = UnitGrid.unchecked(blade_shape)
+            resolved_units = UnitGrid.dimensionless(blade_shape)
         elif not isinstance(units, UnitGrid):
             raise TypeError(f"GAType units must be a UnitGrid; got {units!r}")
         elif units.shape != blade_shape:
@@ -159,7 +159,7 @@ class GAType:
             "_hash",
             hash((type(self), normalized_subspaces, normalized_orientations, normalized_traits, normalized_fields, resolved_units)),
         )
-        if not resolved_units.is_unchecked and any(
+        if any(
             isinstance(trait, ProductFact) and trait.result is ProductResult.ONE
             for trait in normalized_traits
         ):
@@ -216,21 +216,14 @@ class GAType:
         return self._traits
 
     @property
-    def has_units(self) -> bool:
-        """Whether this type carries checked physical units (false when unchecked)."""
-        return not self._units.is_unchecked
-
-    @property
     def units(self) -> UnitGrid:
-        """Per-entry physical units (`is_unchecked` when unit checking is off)."""
+        """Per-entry physical units, defaulting to `dim.none` on every entry."""
         return self._units
 
     @property
     def unit(self) -> Unit:
-        """Single physical unit shared by every nonzero entry; raises `GATypeError` if unchecked,
-        structurally zero, or non-uniform."""
-        if self._units.is_unchecked:
-            raise GATypeError(f"{self.signature} is unchecked and has no unit")
+        """Single physical unit shared by every nonzero entry; raises `GATypeError` if structurally
+        zero or non-uniform."""
         if self._units.is_zero:
             raise GATypeError(f"{self.signature} is structurally zero and has no unit")
         if self._units.uniform is None:
@@ -785,18 +778,14 @@ class Derivations:
         )
 
     def scaled_unit(self, factor: Unit) -> GAType:
-        """Scaling every nonzero blade or entry unit by `factor` attaches `factor` to an unchecked
-        type and preserves subspaces, orientations, traits, and fields."""
+        """Scaling every nonzero blade or entry unit by `factor` preserves subspaces, orientations,
+        traits, and fields."""
         factor = Unit.require(factor)
-        gatype = self._gatype
-        if gatype.units.is_unchecked:
-            return self.unit(factor)
-        return self.unit(gatype.units.scale(factor))
+        return self.unit(self._gatype.units.scale(factor))
 
     def projective(self, unit: Unit) -> GAType:
-        """Scaling degenerate blades by `unit` (with `dim.none` on non-degenerate blades when unchecked,
-        or multiplying existing degenerate blade units by `unit`) builds projective types such as
-        metre points, pixel points, screws, or Galilean boosts in a single-null algebra."""
+        """Scaling degenerate blades by `unit` builds projective types such as metre points, pixel
+        points, screws, or Galilean boosts in a single-null algebra."""
         unit = Unit.require(unit)
         gatype = self._gatype
         if gatype.arity:
@@ -805,19 +794,11 @@ class Derivations:
         if deg.bit_count() != 1:
             raise GATypeError("projective unit scaling requires an algebra with a single null generator")
         space = gatype.output_subspace
-        if gatype.units.is_unchecked:
-            entries = {i: unit if (mask & deg) else dim.none for i, mask in enumerate(space.masks)}
-        else:
-            entries = {
-                i: (u * unit if (space.masks[i] & deg) else u)
-                for i, u in gatype.units.items
-            }
+        entries = {
+            i: (u * unit if (space.masks[i] & deg) else u)
+            for i, u in gatype.units.items
+        }
         return self.unit(UnitGrid.from_entries((len(space),), entries))
-
-    @cached_property
-    def unchecked(self) -> GAType:
-        """Marking a type unchecked disables unit checks on values that carry it."""
-        return self.unit(None)
 
     @cached_property
     def dimensionless(self) -> GAType:
@@ -840,7 +821,7 @@ class Derivations:
         if not inputs[axis].same_support(gatype.output_subspace):
             raise TypeError("trace pairs an output with an input of the same space")
         orientations = gatype.input_orientations
-        traced_units = None if gatype.units.is_unchecked else _trace_axes(gatype, 0, axis + 1, "trace")
+        traced_units = _trace_axes(gatype, 0, axis + 1, "trace")
         return gatype.algebra.gatype.oriented(
             (gatype.algebra.subspace.scalar(),) + inputs[:axis] + inputs[axis + 1:],
             (gatype.orientation * orientations[axis],) + orientations[:axis] + orientations[axis + 1:],
@@ -887,7 +868,7 @@ class Derivations:
     def _with_output_space(self, space: SubSpace) -> GAType:
         gatype = self._gatype
         axes = (space,) + gatype.input_subspaces
-        units = None if gatype.units.is_unchecked else remap_grid_subspaces(gatype.units, gatype.subspaces, axes)
+        units = remap_grid_subspaces(gatype.units, gatype.subspaces, axes)
         return gatype.algebra.gatype.oriented(axes, gatype.orientations, units=units)
 
     @cached_property
@@ -958,10 +939,7 @@ class Derivations:
         algebra = gatype.algebra
         space = algebra.subspace.from_masks(algebra.complement(mask) for mask in gatype.output_subspace.masks)
         orientations = (gatype.orientation.flipped,) + gatype.input_orientations
-        units = (
-            None if gatype.units.is_unchecked
-            else gatype.units.remap_axis(0, len(space), _dual_permutation(gatype.output_subspace, space))
-        )
+        units = gatype.units.remap_axis(0, len(space), _dual_permutation(gatype.output_subspace, space))
         return algebra.gatype.oriented((space,) + gatype.input_subspaces, orientations, units=units)
 
     @cached_property
@@ -997,15 +975,15 @@ class Derivations:
             space = gatype.algebra.subspace.from_masks(support)
         # Multiplying equal orientations on both sides always gives an extrinsic output.
         out_axes = (space,) + gatype.input_subspaces * 2
-        if gatype.units.is_unchecked:
-            units: UnitGrid | None = None
-        elif gatype.units.is_zero:
+        if gatype.units.is_zero:
             units = UnitGrid.zero(tuple(len(s) for s in out_axes))
+        elif gatype.units.is_dimensionless:
+            units = UnitGrid.dimensionless(tuple(len(s) for s in out_axes))
         else:
             from numga.binding import BindingPlan, TypeRules
 
             plain = gatype.derive.plain
-            op = gatype.algebra.operator._symmetric_product(plain.derive.unchecked, transform)
+            op = gatype.algebra.operator._symmetric_product(plain.derive.dimensionless, transform)
             bound = TypeRules.bind(BindingPlan.from_types(op.gatype, ((0, plain), (1, plain))))
             units = remap_grid_subspaces(bound.units, bound.subspaces, out_axes)
         return gatype.algebra.gatype.oriented(

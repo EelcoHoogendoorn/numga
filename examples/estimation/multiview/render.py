@@ -22,7 +22,7 @@ from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 
 # Planar figures instantiate the multiview algebra in 2D and view the rig from above.
-core = instantiate("examples.estimation.multiview.core", PGA2D, units=True)
+core = instantiate("examples.estimation.multiview.core", PGA2D)
 Motor, Point, Quadric, Scalar = core.Motor, core.Point, core.Quadric, core.Scalar
 mv = core.mv
 # Dyad on the plane at infinity evaluating to one on every unit-weight point.

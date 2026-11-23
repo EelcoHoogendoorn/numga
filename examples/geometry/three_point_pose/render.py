@@ -35,12 +35,12 @@ def framing(points: list[core.Point]) -> solids.View:
     return solids.view([solids.context.include_from_algebra(triple) for triple in points], 0.0, elevation, azimuth, margin, n_pixels)
 
 
-def dashes(tails: solids.Point, heads: solids.Point, period: float) -> tuple[solids.Point, solids.Point]:
+def dashes(tails: solids.Point, heads: solids.Point, period: solids.Scalar) -> tuple[solids.Point, solids.Point]:
     """Dash start and end points alternate one dash and one gap per `period` along each edge from `tails` to `heads`."""
     pieces = []
     for start, end in zip(tails.normalized(), heads.normalized()):
         # The Euclidean length of a segment is the norm of the line joining its unit-weight endpoints.
-        n_dashes = max(1, round(float((start & end).norm().to_array() / period)))
+        n_dashes = max(1, round(float(((start & end).norm() / period).to_array())))
         fractions = np.arange(n_dashes) / n_dashes
         pieces.append((start + (end - start) * fractions, start + (end - start) * (fractions + 0.5 / n_dashes)))
     return concatenate([starts for starts, _ in pieces]), concatenate([ends for _, ends in pieces])

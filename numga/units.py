@@ -2,9 +2,8 @@
 
 Every `Unit` is an immutable, interned product of rational powers of base dimensions (`dim.length`,
 `dim.mass`, `dim.time`, `dim.extent`, `dim.none`, ...). Every `GAType` carries a sparse interned
-`UnitGrid` matching its blade axes, with unchecked types represented as a state of `UnitGrid`
-itself (`grid.is_unchecked`) and polymorphic structural zeros as `grid.is_zero`. Algebras carry no
-physical units.
+`UnitGrid` matching its blade axes, defaulting to dimensionless (`dim.none`) on every blade, with
+polymorphic structural zeros represented as `grid.is_zero`. Algebras carry no physical units.
 """
 
 from __future__ import annotations
@@ -45,8 +44,6 @@ def _scale_value(value: object, factor: Unit) -> Any:
     from numga.extensor import Extensor
 
     if isinstance(value, Extensor):
-        if value.gatype.units.is_unchecked:
-            return value
         return Extensor._from_prepared_kernel(
             value.context, value.gatype.derive.scaled_unit(factor), value._kernel,
         )
@@ -205,31 +202,28 @@ def _ravel(coords: tuple[int, ...], strides: tuple[int, ...]) -> int:
 class UnitGrid:
     """Sparse interned per-entry physical unit table matching a `GAType`'s blade axes.
 
-    Unchecked types carry `is_unchecked=True`; polymorphic structural zeros carry `is_zero=True`;
-    checked nonzero types store sorted `((flat_index, Unit), ...)` entries.
+    Polymorphic structural zeros carry `is_zero=True`; nonzero types store sorted
+    `((flat_index, Unit), ...)` entries, defaulting to `dim.none` on every entry.
     """
 
-    __slots__ = ("_shape", "_items", "_unchecked", "_uniform", "_hash", "_by_index")
-    _pool: dict[tuple[tuple[int, ...], bool, tuple[tuple[int, Unit], ...]], UnitGrid] = {}
+    __slots__ = ("_shape", "_items", "_uniform", "_hash", "_by_index")
+    _pool: dict[tuple[tuple[int, ...], tuple[tuple[int, Unit], ...]], UnitGrid] = {}
 
     def __new__(
         cls,
         shape: tuple[int, ...],
         items: tuple[tuple[int, Unit], ...] = (),
-        *,
-        unchecked: bool = False,
     ) -> UnitGrid:
         shape = tuple(int(n) for n in shape)
-        items = () if unchecked else tuple(sorted(items))
-        key = (shape, bool(unchecked), items)
+        items = tuple(sorted(items))
+        key = (shape, items)
         cached = cls._pool.get(key)
         if cached is not None:
             return cached
         instance = super().__new__(cls)
         object.__setattr__(instance, "_shape", shape)
         object.__setattr__(instance, "_items", items)
-        object.__setattr__(instance, "_unchecked", bool(unchecked))
-        if unchecked or not items:
+        if not items:
             uniform: Unit | None = None
         else:
             first = items[0][1]
@@ -241,12 +235,12 @@ class UnitGrid:
         return instance
 
     @classmethod
-    def unchecked(cls, shape: tuple[int, ...]) -> UnitGrid:
-        return cls(shape, (), unchecked=True)
-
-    @classmethod
     def zero(cls, shape: tuple[int, ...]) -> UnitGrid:
         return cls(shape, ())
+
+    @classmethod
+    def dimensionless(cls, shape: tuple[int, ...]) -> UnitGrid:
+        return cls.uniform_grid(shape, _ONE)
 
     @classmethod
     def uniform_grid(cls, shape: tuple[int, ...], unit: Unit) -> UnitGrid:
@@ -311,10 +305,10 @@ class UnitGrid:
     def outer_quotient(cls, output: UnitGrid, inputs: tuple[UnitGrid, ...]) -> UnitGrid:
         """Build a map grid `entry[o..., i1..., ...] = output[o...] / (inputs[0][i1...] * ...)`."""
         shape = output._shape + tuple(n for g in inputs for n in g._shape)
-        if output._unchecked or any(g._unchecked for g in inputs):
-            return cls.unchecked(shape)
         if output.is_zero or any(g.is_zero for g in inputs):
             return cls.zero(shape)
+        if output.is_dimensionless and all(g.is_dimensionless for g in inputs):
+            return cls.dimensionless(shape)
         out_strides = _strides(output._shape)
         in_strides = tuple(_strides(g._shape) for g in inputs)
         strides = _strides(shape)
@@ -341,12 +335,12 @@ class UnitGrid:
         return self._items
 
     @property
-    def is_unchecked(self) -> bool:
-        return self._unchecked
+    def is_zero(self) -> bool:
+        return not self._items
 
     @property
-    def is_zero(self) -> bool:
-        return not self._unchecked and not self._items
+    def is_dimensionless(self) -> bool:
+        return self._uniform is _ONE and len(self._items) == prod(self._shape)
 
     @property
     def uniform(self) -> Unit | None:
@@ -364,14 +358,12 @@ class UnitGrid:
 
     def scale(self, unit: Unit) -> UnitGrid:
         unit = Unit.require(unit)
-        if self._unchecked or self.is_zero or unit is _ONE:
+        if self.is_zero or unit is _ONE:
             return self
         return UnitGrid(self._shape, tuple((idx, u * unit) for idx, u in self._items))
 
     def reverse_axes(self) -> UnitGrid:
         new_shape = self._shape[::-1]
-        if self._unchecked:
-            return UnitGrid.unchecked(new_shape)
         if len(self._shape) <= 1 or not self._items:
             return UnitGrid(new_shape, self._items)
         old_s, new_s = _strides(self._shape), _strides(new_shape)
@@ -381,8 +373,6 @@ class UnitGrid:
 
     def remap_axis(self, axis: int, new_size: int, old_to_new: Mapping[int, int]) -> UnitGrid:
         new_shape = self._shape[:axis] + (new_size,) + self._shape[axis + 1:]
-        if self._unchecked:
-            return UnitGrid.unchecked(new_shape)
         if not self._items:
             return UnitGrid.zero(new_shape)
         old_s, new_s = _strides(self._shape), _strides(new_shape)
@@ -396,8 +386,6 @@ class UnitGrid:
 
     def take_axis(self, axis: int, indices: tuple[int, ...]) -> UnitGrid:
         new_shape = self._shape[:axis] + (len(indices),) + self._shape[axis + 1:]
-        if self._unchecked:
-            return UnitGrid.unchecked(new_shape)
         if not self._items:
             return UnitGrid.zero(new_shape)
         old_to_new: dict[int, list[int]] = {}
@@ -413,8 +401,6 @@ class UnitGrid:
 
     def format_for(self, subspaces: tuple[SubSpace, ...]) -> str:
         """Compact human-readable unit suffix for `GAType.signature`."""
-        if self._unchecked:
-            return ""
         if self.is_zero:
             return "0"
         if self._uniform is _ONE:
@@ -426,7 +412,7 @@ class UnitGrid:
 
     def __eq__(self, other: object) -> bool | NotImplementedType:
         if isinstance(other, UnitGrid):
-            return self._shape == other._shape and self._unchecked == other._unchecked and self._items == other._items
+            return self._shape == other._shape and self._items == other._items
         return NotImplemented
 
     def __hash__(self) -> int:
@@ -436,13 +422,9 @@ class UnitGrid:
         raise AttributeError("UnitGrid is immutable")
 
     def __reduce__(self) -> tuple:
-        if self._unchecked:
-            return UnitGrid.unchecked, (self._shape,)
         return type(self), (self._shape, self._items)
 
     def __repr__(self) -> str:
-        if self._unchecked:
-            return f"UnitGrid.unchecked({self._shape})"
         if self.is_zero:
             return f"UnitGrid.zero({self._shape})"
         if self._uniform is not None and len(self._items) == prod(self._shape):
@@ -457,7 +439,7 @@ def coerce_unit_grid(spec: object, subspaces: tuple[SubSpace, ...]) -> UnitGrid:
 
     shape = tuple(len(space) for space in subspaces)
     if spec is None:
-        return UnitGrid.unchecked(shape)
+        return UnitGrid.dimensionless(shape)
     if isinstance(spec, Unit):
         return UnitGrid.uniform_grid(shape, spec)
     if isinstance(spec, UnitGrid):
@@ -483,8 +465,6 @@ def merge_grids(grids: tuple[UnitGrid, ...], subspaces: tuple[SubSpace, ...], op
     from numga.gatype.errors import GATypeError
 
     shape = tuple(len(space) for space in subspaces)
-    if any(grid.is_unchecked for grid in grids):
-        return UnitGrid.unchecked(shape)
     merged: dict[int, Unit] = {}
     strides = _strides(shape)
     for grid in grids:
@@ -514,10 +494,7 @@ def remap_grid_subspaces(
 
 
 def embed_and_merge(operands: tuple[GAType, ...], axes: tuple[SubSpace, ...], operation: str = "combine") -> UnitGrid:
-    """Embed each operand's `UnitGrid` onto `axes` and merge; unchecked grids absorb."""
-    shape = tuple(len(space) for space in axes)
-    if any(operand.units.is_unchecked for operand in operands):
-        return UnitGrid.unchecked(shape)
+    """Embed each operand's `UnitGrid` onto `axes` and merge."""
     return merge_grids(
         tuple(remap_grid_subspaces(op.units, op.subspaces, axes) for op in operands),
         axes,
@@ -536,8 +513,6 @@ def contract_units(
     from numga.gatype.errors import GATypeError
 
     out_shape = tuple(len(space) for space in result_subspaces)
-    if target_gatype.units.is_unchecked or any(b.operand_gatype.units.is_unchecked for b in bindings):
-        return UnitGrid.unchecked(out_shape)
     if target_gatype.units.is_zero or any(b.operand_gatype.units.is_zero for b in bindings):
         return UnitGrid.zero(out_shape)
 
@@ -608,21 +583,22 @@ def contract_units(
 
 def divide_by_input(output: UnitGrid, argument: UnitGrid) -> UnitGrid:
     """Per-entry unit grid for differentiation `d(output) / d(argument)`."""
-    if not output.is_unchecked and not argument.is_unchecked and len(argument.items) < prod(argument.shape):
-        from numga.gatype.errors import GATypeError
+    if len(argument.items) < prod(argument.shape):
+        if (output.is_zero or output.uniform is _ONE) and (argument.is_zero or argument.uniform is _ONE):
+            argument = UnitGrid.dimensionless(argument.shape)
+        else:
+            from numga.gatype.errors import GATypeError
 
-        raise GATypeError(
-            "differentiation requires concrete units on every blade of the input value; "
-            f"got {argument}"
-        )
+            raise GATypeError(
+                "differentiation requires concrete units on every blade of the input value; "
+                f"got {argument}"
+            )
     return UnitGrid.outer_quotient(output, (argument,))
 
 
 # --- 2D rank-1 factorization for linear algebra -----------------------------------------
 
 def _require_grid(gatype: GAType, method: str) -> UnitGrid:
-    if gatype.units.is_unchecked:
-        raise ValueError(f"{method!r} unit law called on unchecked type {gatype}")
     return gatype.units
 
 
@@ -731,8 +707,6 @@ def rank1_factor(
 
 def invert_map_units(gatype: GAType) -> UnitGrid:
     """Invert a square unary map's `UnitGrid`: `inv[j, i] = col[j] / row[i]` per component."""
-    if gatype.units.is_unchecked:
-        return UnitGrid.unchecked(gatype.units.shape[::-1])
     shape, entries = _grid_2d(gatype, "inverse")
     inv_shape = (shape[1], shape[0])
     if not entries:
@@ -836,7 +810,7 @@ def validate_reverse_product_one(gatype: GAType) -> None:
     """Certifying `ReverseProductOne` (`R * ~R == 1`) requires a dimensionless scalar part of `R * ~R`."""
     from numga.gatype.errors import GATypeError
 
-    if gatype.arity or gatype.units.is_unchecked:
+    if gatype.arity:
         return
     space = gatype.output_subspace
     deg = gatype.algebra.degenerate_mask
@@ -871,8 +845,6 @@ def resolve_stamp(spec: object, gatype: GAType) -> UnitGrid:
     if isinstance(spec, Unit):
         return UnitGrid.uniform_grid(blade_shape, spec)
     if isinstance(spec, UnitGrid):
-        if spec.is_unchecked:
-            return UnitGrid.unchecked(blade_shape)
         if spec.shape == blade_shape:
             return spec
         if spec.is_zero:
@@ -1196,7 +1168,7 @@ def det_unit(operator: GAType, partner: GAType | None = None) -> UnitGrid:
     if partner is not None:
         p_det = _component_det(partner, "det")
         if p_det is None:
-            raise GATypeError(f"'det' partner {partner.signature} is singular")
+            raise GATypeError(f"'det' partner metric {partner.signature} is singular")
         op_det = op_det / p_det
     axis = 1 if operator.arity == 1 else 2
     sites = prod(size for field_axis, size in operator.fields if field_axis == axis)
@@ -1403,8 +1375,6 @@ def clip_unit(value: GAType, minimum: object = None, maximum: object = None) -> 
         if bound is None:
             continue
         if isinstance(bound, Extensor):
-            if bound.gatype.units.is_unchecked:
-                return UnitGrid.unchecked(grid.shape)
             if bound.gatype.units.is_zero:
                 continue
             if not grid.is_zero and bound.gatype.units.uniform != unit:

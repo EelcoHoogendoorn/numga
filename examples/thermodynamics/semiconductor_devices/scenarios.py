@@ -16,8 +16,8 @@ from numga.topology import Topology
 
 # One-dimensional bar spacetime and two-dimensional cross-section spacetime, each weighed by w0 and joined with null
 # quantity directions for electrons, holes, heat, and light.
-diode = instantiate("examples.thermodynamics.semiconductor_devices.core", Algebra("x+t-w0") * Algebra("n0p0q0l0"), units=True)
-planar = instantiate("examples.thermodynamics.semiconductor_devices.core", Algebra("x+y+t-w0") * Algebra("n0p0q0l0"), units=True)
+diode = instantiate("examples.thermodynamics.semiconductor_devices.core", Algebra("x+t-w0") * Algebra("n0p0q0l0"))
+planar = instantiate("examples.thermodynamics.semiconductor_devices.core", Algebra("x+y+t-w0") * Algebra("n0p0q0l0"))
 Spatial = diode.Plane.derive.within(Algebra("x+"))                            # Vector+
 Upright = planar.Plane.derive.within(Algebra("x+y+"))                         # Vector+
 current_1d_dim = dim.charge / (dim.length**2 * dim.time)

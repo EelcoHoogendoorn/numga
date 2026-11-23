@@ -142,7 +142,7 @@ def membrane_shader() -> Shader:
     return Shader(
         membrane_source, ga,
         dict(Point=Point.derive.unit(dim.length), Scale=Scalar.derive.unit(1 / dim.length)),
-        dict(outline=outline, x_plane=mv.x, y_plane=mv.y), units=True,
+        dict(outline=outline, x_plane=mv.x, y_plane=mv.y), 
     )
 
 

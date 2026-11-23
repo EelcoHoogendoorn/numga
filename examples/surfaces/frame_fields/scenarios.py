@@ -9,7 +9,7 @@ from numga.algebras import VGA3D as ga
 from examples.util import shapes
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Rotor = ga.gatype.rotor()                                                    # Rotor+
 Point = ga.gatype.antivector()                                               # Antivector-

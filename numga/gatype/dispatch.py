@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import warnings
 
 import numga
-from numga.units import UnitGrid, resolve_stamp
+from numga.units import Unit, UnitGrid, dim, resolve_stamp
 
 from .errors import GATypeError
 from .gatype import GAType
@@ -261,7 +261,7 @@ class GATypeDispatch:
             raise GATypeError(
                 f"{self.name!r} takes {self._input_orientation.value} elements; got {actual[0].signature}"
             )
-        bare = tuple(gatype.derive.unchecked for gatype in actual)
+        bare = tuple(gatype.derive.dimensionless for gatype in actual)
         entry = self._select(bare)
         law = entry.unit if entry.unit is not None else self._unit
         if law is None:
@@ -278,33 +278,23 @@ class GATypeDispatch:
         law: Callable,
     ) -> Callable:
         n_operands = self._n_operands
-        if all(not gatype.has_units for gatype in actual):
-            return implementation
-        if any(not gatype.has_units for gatype in actual):
-            def unchecked_call(*arguments, **kwargs):
-                ops = arguments[:n_operands]
-                stripped = tuple(_strip_operand(op) for op in ops) + arguments[n_operands:]
-                return _stamp(implementation(*stripped, **kwargs), None, restore_units=False)
-
-            return unchecked_call
-
         if getattr(law, "uses_extra_args", False):
             def dynamic_call(*arguments, **kwargs):
                 target_unit = law(*actual, *arguments[n_operands:], **kwargs)
                 ops = arguments[:n_operands]
-                restore = any(isinstance(op, numga.extensor.Extensor) and op.context.units for op in ops)
                 stripped = tuple(_strip_operand(op) for op in ops) + arguments[n_operands:]
-                return _stamp(implementation(*stripped, **kwargs), target_unit, restore_units=restore)
+                return _stamp(implementation(*stripped, **kwargs), target_unit)
 
             return dynamic_call
 
         target_unit = law(*actual)
+        if all(gatype.units.is_dimensionless for gatype in actual) and _is_dimensionless_stamp(target_unit):
+            return implementation
 
         def checked_call(*arguments, **kwargs):
             ops = arguments[:n_operands]
-            restore = any(isinstance(op, numga.extensor.Extensor) and op.context.units for op in ops)
             stripped = tuple(_strip_operand(op) for op in ops) + arguments[n_operands:]
-            return _stamp(implementation(*stripped, **kwargs), target_unit, restore_units=restore)
+            return _stamp(implementation(*stripped, **kwargs), target_unit)
 
         return checked_call
 
@@ -454,44 +444,48 @@ class GATypeDispatch:
         return actual
 
 
+def _is_dimensionless_stamp(spec: object) -> bool:
+    if isinstance(spec, tuple):
+        return all(_is_dimensionless_stamp(item) for item in spec)
+    if isinstance(spec, Unit):
+        return spec is dim.none
+    if isinstance(spec, UnitGrid):
+        return spec.is_dimensionless
+    if hasattr(spec, "grid"):
+        return spec.grid.is_dimensionless
+    return False
+
+
 def _strip_operand(operand: object) -> object:
     extensor_type = numga.extensor.Extensor
-    if isinstance(operand, extensor_type) and (operand.has_units or operand.context.units):
+    if isinstance(operand, extensor_type) and not operand.gatype.units.is_dimensionless:
         return extensor_type._from_prepared_kernel(
-            operand.context.unchecked, operand.gatype.derive.unchecked, operand._kernel,
+            operand.context, operand.gatype.derive.dimensionless, operand._kernel,
         )
     return operand
 
 
-def _stamp_one(value: object, unit: object, *, restore_units: bool) -> object:
+def _stamp_one(value: object, unit: object) -> object:
     extensor_type = numga.extensor.Extensor
     if not isinstance(value, extensor_type):
         return value
-    if unit is None:
-        resolved = UnitGrid.unchecked(tuple(len(space) for space in value.axes))
-    else:
-        resolved = resolve_stamp(unit, value.gatype)
-    if resolved.is_unchecked and not value.context.is_exact:
-        context = value.context.unchecked
-    elif restore_units and not value.context.is_exact:
-        context = value.context.checked
-    else:
-        context = value.context
-    gatype = value.gatype if value.gatype.units == resolved else value.gatype.derive.unit(resolved)
-    if context is value.context and gatype is value.gatype:
+    resolved = resolve_stamp(unit, value.gatype)
+    if value.gatype.units == resolved:
         return value
-    return extensor_type._from_prepared_kernel(context, gatype, value._kernel)
+    return extensor_type._from_prepared_kernel(
+        value.context, value.gatype.derive.unit(resolved), value._kernel,
+    )
 
 
-def _stamp(result: object, target_unit: object, *, restore_units: bool) -> object:
+def _stamp(result: object, target_unit: object) -> object:
     if isinstance(result, tuple):
         if isinstance(target_unit, tuple):
             return tuple(
-                _stamp_one(item, unit, restore_units=restore_units)
+                _stamp_one(item, unit)
                 for item, unit in zip(result, target_unit)
             )
-        return tuple(_stamp_one(item, target_unit, restore_units=restore_units) for item in result)
-    return _stamp_one(result, target_unit, restore_units=restore_units)
+        return tuple(_stamp_one(item, target_unit) for item in result)
+    return _stamp_one(result, target_unit)
 
 
 def _always(*gatypes: GAType) -> bool:

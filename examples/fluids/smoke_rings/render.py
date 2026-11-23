@@ -57,7 +57,8 @@ def framing(points: solids.Point, pixels: int) -> tuple[solids.View, solids.Poin
     """A view framing points, `pixels` across, its height fitted to whole rows, and the direction toward the
     viewer."""
     camera, half, _ = solids.view([points.reshape(-1)], 0.0, elevation, azimuth, margin, pixels)
-    half = half * np.array([1, round(pixels * half[1] / half[0]) / pixels * half[0] / half[1]])
+    ratio = float((half[1] / half[0]).to_array())
+    half = half * np.array([1.0, round(pixels * ratio) / (pixels * ratio)])
     return solids.View(camera, half, pixels), camera >> sm.z.dual()
 
 

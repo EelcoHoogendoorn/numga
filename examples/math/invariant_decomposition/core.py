@@ -42,7 +42,7 @@ from numga.gatype import GAType, ReverseProductOne, Versor
 from examples.math.invariant_decomposition.numerical import cubic_roots
 
 ga = Algebra("x+y+z+w+v+u+")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Direction = ga.gatype.antivector()                                             # Antivector-
 Bivector = ga.gatype.bivector()                                                # Bivector+
@@ -50,7 +50,7 @@ Rotor = ga.gatype.rotor()                                                      #
 ScalarQuadvector = ga.gatype.from_grades([0, 4])                               # Even+
 # The projective algebra of six-dimensional space: the same six directions, and t squaring to zero.
 projective = Algebra("x+y+z+w+v+u+t0")
-pmv = NumpyContext(projective, units=True).multivector
+pmv = NumpyContext(projective).multivector
 ProjectiveBivector = projective.gatype.bivector()                              # Bivector+
 # The directions at infinity, the antivectors that involve t.
 NullDirection = projective.gatype.antivector().derive.degenerate               # Antivector-

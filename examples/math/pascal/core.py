@@ -17,7 +17,7 @@ from numga import NumpyContext, stack
 from numga.algebras import PGA2D as ga
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Plane = ga.gatype.vector()                                                     # Vector+
 Point = ga.gatype.antivector()                                                 # Antivector-

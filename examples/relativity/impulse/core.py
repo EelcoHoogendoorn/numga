@@ -10,7 +10,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, concatenate, dim, stack
 
 ga = Algebra("x+t-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-

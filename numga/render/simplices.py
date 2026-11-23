@@ -125,12 +125,16 @@ fn place(@builtin(vertex_index) index: u32) -> Corner {
     let depth = mix(start.z, end.z, corner.x);
     let position = vec4<f32>(at.x / samples.x * 2.0 - 1.0, 1.0 - at.y / samples.y * 2.0, depth, 1.0);
     // Each end's depth along the view: how far it lies away from the viewer, in the scene's units.
-    let depths = vec2<f32>(-paired(screen_toward, points[edge.x]) / weight_of(points[edge.x]),
-                           -paired(screen_toward, points[edge.y]) / weight_of(points[edge.y]));
-    let run = vec3<f32>(paired(screen_across, points[edge.y]), paired(screen_up, points[edge.y]),
-                        paired(screen_toward, points[edge.y])) / weight_of(points[edge.y])
-            - vec3<f32>(paired(screen_across, points[edge.x]), paired(screen_up, points[edge.x]),
-                        paired(screen_toward, points[edge.x])) / weight_of(points[edge.x]);
+    let wx = weight_of(points[edge.x]);
+    let wy = weight_of(points[edge.y]);
+    let depths = vec2<f32>(-toward_of(points[edge.x]) / wx / depth_scale,
+                           -toward_of(points[edge.y]) / wy / depth_scale);
+    let run = vec3<f32>(across_of(points[edge.y]) / wy / screen_scale,
+                        up_of(points[edge.y]) / wy / screen_scale,
+                        toward_of(points[edge.y]) / wy / depth_scale)
+            - vec3<f32>(across_of(points[edge.x]) / wx / screen_scale,
+                        up_of(points[edge.x]) / wx / screen_scale,
+                        toward_of(points[edge.x]) / wx / depth_scale);
     return Corner(position, vec4<f32>(from, to), colours[index / 6], vec2<f32>(travelled[index / 6], chevrons[index / 6]),
                   depths, run, index / 6, ends_radii);
 }
@@ -256,7 +260,7 @@ fn shade(corner: Corner) -> Shade {
     let bulge = toward * sample.radius + select(0.0, chevron.x, sample.barbed);
     let along_view = mix(corner.depths.x, corner.depths.y, sample.share) - bulge / oversampling * scene_pixel;
     return Shade(vec4<f32>(lit_seen(corner.colour, normal), 1.0), vec4<f32>(along_view, 0.0, 0.0, 1.0),
-                 0.5 + along_view / screen_depth);
+                 0.5 + along_view / (screen_depth / depth_scale));
 }
 """
 
@@ -298,31 +302,46 @@ fn shade(corner: Corner) -> @location(0) vec4<f32> {
 
 
 @cache
-def stroke_shader(Point: GAType, Plane: GAType) -> Shader:
-    """The screen-space stroke shader binds `Point` vertices against `Plane` camera planes in
+def stroke_shader(
+    Point: GAType, AcrossPlane: GAType, UpPlane: GAType, TowardPlane: GAType, WeightPlane: GAType,
+    Screen: GAType, Depth: GAType, Weight: GAType, RawScreen: GAType, RawDepth: GAType,
+) -> Shader:
+    """The screen-space stroke shader binds `Point` vertices against unit-checked camera planes in
     `Point.algebra`."""
-    return Shader(placing(Plane) + stroke_source + flat_stroke, Point.algebra, dict(Point=Point, Plane=Plane), {})
+    types = dict(Point=Point, AcrossPlane=AcrossPlane, UpPlane=UpPlane, TowardPlane=TowardPlane,
+                 WeightPlane=WeightPlane, Screen=Screen, Depth=Depth, Weight=Weight,
+                 RawScreen=RawScreen, RawDepth=RawDepth)
+    return Shader(placing(AcrossPlane) + stroke_source + flat_stroke, Point.algebra, types, {})
 
 
 @cache
 def tube_shader() -> Shader:
     """The lit `PGA3D` tube shader writes premultiplied RGBA colour and full-precision view depth
     under `solids` lamp shading."""
+    types = dict(Point=solids.Point, AcrossPlane=solids.Plane, UpPlane=solids.Plane,
+                 TowardPlane=solids.Plane, WeightPlane=solids.Plane, Screen=solids.Scalar,
+                 Depth=solids.Scalar, Weight=solids.Scalar, RawScreen=solids.Scalar, RawDepth=solids.Scalar)
     return Shader(solids.lamp_shading() + placing(solids.Plane) + stroke_source + tube_stroke, solids.ga,
-                  dict(Point=solids.Point, Plane=solids.Plane), {})
+                  types, {})
 
 
 @cache
-def marker_shader(Point: GAType, Plane: GAType) -> Shader:
-    """The screen-space circular marker shader binds `Point` vertices against `Plane` camera planes
-    in `Point.algebra`."""
-    return Shader(placing(Plane) + marker_source, Point.algebra, dict(Point=Point, Plane=Plane), {})
+def marker_shader(
+    Point: GAType, AcrossPlane: GAType, UpPlane: GAType, TowardPlane: GAType, WeightPlane: GAType,
+    Screen: GAType, Depth: GAType, Weight: GAType, RawScreen: GAType, RawDepth: GAType,
+) -> Shader:
+    """The screen-space circular marker shader binds `Point` vertices against unit-checked camera
+    planes in `Point.algebra`."""
+    types = dict(Point=Point, AcrossPlane=AcrossPlane, UpPlane=UpPlane, TowardPlane=TowardPlane,
+                 WeightPlane=WeightPlane, Screen=Screen, Depth=Depth, Weight=Weight,
+                 RawScreen=RawScreen, RawDepth=RawDepth)
+    return Shader(placing(AcrossPlane) + marker_source, Point.algebra, types, {})
 
 
 def _pixels(value: Extensor | np.ndarray | float, name: str) -> np.ndarray | float:
-    """Read pixel widths, radii, or chevron lengths, requiring `dim.pixel` on checked `Extensor` inputs."""
+    """Read pixel widths, radii, or chevron lengths, requiring `dim.pixel` on `Extensor` inputs."""
     if isinstance(value, Extensor):
-        if value.has_units and not value.units.is_zero and value.unit != dim.pixel:
+        if not value.units.is_zero and value.unit != dim.pixel:
             raise GATypeError(f"{name} must carry pixel units; got {value.gatype.signature}")
         return value.to_array()
     return value
@@ -345,8 +364,13 @@ def following(edges: np.ndarray) -> np.ndarray:
 def travelled(points: Extensor, edges: np.ndarray, camera: Camera) -> np.ndarray:
     """Cumulative projected pixel distance precedes each edge along contiguous chains and resets
     wherever consecutive edges do not share an endpoint."""
+    weights = (
+        np.full(points.shape, camera.unit, dtype=float)
+        if camera.weight.units.is_zero or not np.any(camera.weight.kernel)
+        else read(camera.weight, points).to_array() + camera.unit
+    )
     readings = (np.stack([read(camera.across, points).to_array(), read(camera.up, points).to_array()], axis=-1)
-                / (read(camera.weight, points).to_array() + camera.unit)[..., None]).reshape(-1, 2) / camera.pixel
+                / weights[..., None]).reshape(-1, 2) / camera.pixel
     lengths = np.linalg.norm(readings[edges[:, 1]] - readings[edges[:, 0]], axis=-1)
     starts = np.ones(len(edges), dtype=bool)
     starts[1:] = edges[1:, 0] != edges[:-1, 1]
@@ -380,7 +404,7 @@ def strokes(points: Extensor, topology: Topology, colours: np.ndarray, width: Ex
         radii=np.broadcast_to(width_px, points.shape).astype(float) * side / 2,
         samples=np.array([columns * side, rows * side], dtype=float),
         chevron=chevron_px * side, dashes=np.array(dashes) * side, cap=float(cap), opacity=opacity,
-        **camera.uniforms(1.0)))
+        **camera.uniforms(1.0, points=points)))
 
 
 def view_camera(view: View) -> Camera:
@@ -395,20 +419,22 @@ def tubes(points: Extensor, topology: Topology, colours: np.ndarray, width: Exte
     tubes `width` pixels wide (`[V]` or one number, a truncated cone along each edge between its
     points' widths) in `colours` (`[E, 3]` or `[3]`) for depth-ordered compositing alongside quadric
     solids and triangulated surfaces."""
-    camera = view.to_camera()
+    scene_view = view._scene_view()
+    scene_points = solids._scene_value(points, view.length_unit)
+    camera = scene_view.to_camera()
     side = samples_per_side()
     rows, columns = camera.shape
     edges = np.asarray(topology.elements[1], dtype=np.uint32)
     return Draw(tube_shader(), camera.shape, 6 * len(edges), dict(
-        points=points, edges=edges, colours=np.broadcast_to(colours, (len(edges), 3)),
-        travelled=travelled(points, edges, camera) * side, chevrons=np.broadcast_to(chevrons, len(edges)).astype(float),
+        points=scene_points, edges=edges, colours=np.broadcast_to(colours, (len(edges), 3)),
+        travelled=travelled(scene_points, edges, camera) * side, chevrons=np.broadcast_to(chevrons, len(edges)).astype(float),
         radii=np.broadcast_to(_pixels(width, "width"), points.shape).astype(float) * side / 2,
         samples=np.array([columns * side, rows * side], dtype=float),
-        chevron=chevron_reach(chevron) * side, dashes=np.array(dashes) * side, scene_pixel=view.pixel,
+        chevron=chevron_reach(chevron) * side, dashes=np.array(dashes) * side, scene_pixel=scene_view.pixel,
         oversampling=float(side), cap=float(Cap.ROUND), opacity=1.0,
         open_ends=np.isin(edges, topology.exterior[0]).astype(float),
         follows=following(edges),
-        **camera.uniforms(8 * view.half.max()), **solids.lighting(gloss)))
+        **camera.uniforms(8 * scene_view._half_array.max()), **solids.lighting(gloss)))
 
 
 def markers(points: Extensor, colours: np.ndarray, radii: Extensor | np.ndarray | float, camera: Camera,
@@ -426,4 +452,5 @@ def markers(points: Extensor, colours: np.ndarray, radii: Extensor | np.ndarray 
     return Draw(marker_shader(**reading(points, camera)), camera.shape, 6 * len(points), dict(
         points=points, colours=np.broadcast_to(colours, (len(points), 3)),
         radii=np.broadcast_to(radii_px, len(points)).astype(float) * side,
-        samples=np.array([columns * side, rows * side], dtype=float), opacity=opacity, **camera.uniforms(1.0)))
+        samples=np.array([columns * side, rows * side], dtype=float), opacity=opacity,
+        **camera.uniforms(1.0, points=points)))

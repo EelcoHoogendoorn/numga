@@ -137,7 +137,6 @@ def route_shader() -> Shader:
         ga,
         dict(Plane=Plane, Point=Point, Rotor=Rotor),
         dict(screen_planes=screen_planes, octant_planes=octant_planes, view_offset=view_offset),
-        units=True,
     )
 
 

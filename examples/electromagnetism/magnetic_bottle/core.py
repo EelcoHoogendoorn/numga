@@ -18,7 +18,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, dim, stack
 
 ga = Algebra("x+y+z+t-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Field = ga.gatype.bivector()                                                  # Bivector+

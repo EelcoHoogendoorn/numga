@@ -11,7 +11,7 @@ from itertools import chain
 
 import numpy as np
 
-from numga import concatenate
+from numga import concatenate, dim
 from numga.render import solids
 from numga.render.solids import (Motor, Plane, Point, Quadric, axes, ga, lamp_shading, mv, origin, quadric_crossings,
                                  seen_lamp, steps, tangent_seen)
@@ -124,11 +124,10 @@ def shader() -> Shader:
     """Compiles and caches the supersampled WGSL ray-tracing shader for the chain scene."""
     return Shader(supersampled() + quadric_crossings() + lamp_shading() + tangent_seen() + source, ga,
                   dict(Point=Point, Plane=Plane, Tangent=Plane, Motor=Motor, Quadric=Quadric),
-                  dict(axes=axes, shadow=shadow, floor_light=floor_light, floor_dark=floor_dark, background=background),
-                  units=True)
+                  dict(axes=axes, shadow=shadow, floor_light=floor_light, floor_dark=floor_dark, background=background))
 
 
-def framing(points: Point, floor: Plane, clearance: float) -> solids.View:
+def framing(points: Point, floor: Plane, clearance: solids.Scalar | float) -> solids.View:
     """Orthographic camera view frames `points` together with their shadows cast onto `floor`."""
     shadows = (points & lamp) ^ floor                                           # [...] Point-
     return solids.view([points, shadows], clearance, elevation, azimuth, margin, pixels)
@@ -136,6 +135,14 @@ def framing(points: Point, floor: Plane, clearance: float) -> solids.View:
 
 def animate_chain(semi_axes: np.ndarray, spacing: float, motors: Iterable) -> Iterator[np.ndarray]:
     """Yields one RGB frame per body-motor state for the swinging chain over a tiled floor."""
+    metre = mv.scalar(1.0, unit=dim.length)
+    from_scene = (axes.dual() * (axes & Point) * metre).sum(axis=0) + origin * (mv.w & Point)
+    to_scene = (axes.dual() * (axes & Point) / metre).sum(axis=0) + origin * (mv.w & Point)
+
+    def scene_motor(motor: Motor) -> Motor:
+        shift = to_scene((motor >> origin).normalized()) - origin
+        return solids.translator(shift) * motor.cast(Motor.derive.nondegenerate)
+
     stream = (solids.context.include_from_algebra(state) for state in motors)
     first = next(stream)                                                        # [...] Rotor+
     centres = first >> origin                                                   # [...] Point-
@@ -146,17 +153,26 @@ def animate_chain(semi_axes: np.ndarray, spacing: float, motors: Iterable) -> It
     readings = axes[:, None] & extremes                                         # [3, ...] Scalar+
     low = readings.min(axis=-1)                                                 # [3] Scalar+
     high = readings.max(axis=-1)                                                # [3] Scalar+
-    floor = mv.z - mv.w * (low[2] - floor_drop * spacing)                       # [] Plane+
-    view = framing(extremes, floor, float(semi_axes.max()))
+    spacing_length = mv.scalar(spacing, unit=dim.length)                        # [] Scalar+
+    floor = mv.z - mv.w * (low[2] - floor_drop * spacing_length)                # [] Plane+
+    view = framing(extremes, floor, mv.scalar(float(semi_axes.max()), unit=dim.length))
     # Place the spherical pin at the joint joining the fixed body 0 and the first moving link.
-    pin = solids.ball(centres[0] + mv.x.dual() * (spacing / 2), pin_radius * spacing)   # [] Plane+ <- Point-
+    pin = solids.ball(centres[0] + mv.x.dual() * (spacing_length / 2), pin_radius * spacing_length)   # [] Plane+ <- Point-
+    link = solids.ellipsoid(semi_axes * metre)                                  # [] Plane+ <- Point-
+    scene_pin = from_scene.adjugate()(pin(from_scene))                          # [] Plane+ <- Point-
+    scene_link = from_scene.adjugate()(link(from_scene))                        # [] Plane+ <- Point-
+    scene_floor = from_scene.adjugate()(floor / metre)                          # [] Plane+
+    scene_camera = scene_motor(view.camera)                                     # [] Rotor+
     n_links = centres.shape[0] - 1
     for bodies in chain([first], stream):
-        yield np.round(np.clip(shader()(view.shape, motors=bodies[1:], colours=link_colours[np.arange(n_links) % 2],
-                                        link=solids.ellipsoid(semi_axes), pin=pin, pin_colour=pin_colour,
-                                        octant_contrast=octant_contrast, floor_plane=floor,
-                                        floor_low=(low[:2] - floor_reach * spacing).to_array(),
-                                        floor_high=(high[:2] + floor_reach * spacing).to_array(), tile=tile * spacing,
-                                        camera=view.camera, back=4 * view.half.max(), half_height=view.half[1],
+        yield np.round(np.clip(shader()(view.shape, motors=scene_motor(bodies[1:]),
+                                        colours=link_colours[np.arange(n_links) % 2],
+                                        link=scene_link, pin=scene_pin, pin_colour=pin_colour,
+                                        octant_contrast=octant_contrast, floor_plane=scene_floor,
+                                        floor_low=(low[:2] / metre - floor_reach * spacing).to_array(),
+                                        floor_high=(high[:2] / metre + floor_reach * spacing).to_array(), tile=tile * spacing,
+                                        camera=scene_camera,
+                                        back=float((4 * view.half.max() / metre).to_array()),
+                                        half_height=float((view.half[1] / metre).to_array()),
                                         lamp=seen_lamp(view, lamp), lamp_in_scene=lamp, **lighting, **steps(view))["image"],
                                0, 1) * 255).astype(np.uint8)

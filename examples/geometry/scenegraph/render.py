@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 from matplotlib.image import AxesImage
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.render import Scene, drawing, meshes, simplices, solids
 from numga.topology import Topology
 
@@ -50,7 +50,7 @@ half_turn_about_x = mv.yz                                                    # [
 # --- 3D scene view ----------------------------------------------------------------------
 def floor_grid() -> solids.Point:
     """Fourteen endpoint pairs form the seven-by-seven floor grid in the plane `z == 0`."""
-    along_x = solids.mv.point(np.stack(np.broadcast_arrays(floor_lines[None, [0, -1]], floor_lines[:, None], 0.0), axis=-1))  # [7, 2] Point-
+    along_x = solids.mv.point(np.stack(np.broadcast_arrays(floor_lines[None, [0, -1]], floor_lines[:, None], 0.0), axis=-1), unit=dim.length)  # [7, 2] Point-
     quarter_turn = (solids.mv.xy * (-np.pi / 4)).exp()                       # [] Motor+
     along_y = quarter_turn >> along_x                                        # [7, 2] Point-
     return concatenate([along_x, along_y])                                   # [..., 2] Point-
@@ -59,8 +59,8 @@ def floor_grid() -> solids.Point:
 def camera_optics(camera_pose: Motor) -> tuple[solids.Point, solids.Point]:
     """Front and rear lens rims and sensor chip corners stand in the world under `camera_pose`."""
     pose = solids.context.include_from_algebra(camera_pose)                  # [] Motor+
-    rims = meshes.circles(solids.mv.point([[0.0, 0.3, 0.0], [0.0, 0.25, -0.3]]), solids.mv.xy, n_rim)  # [2, n_rim] Point-
-    sensor = solids.mv.point([[-0.8, -0.6, -1.25], [0.8, -0.6, -1.25], [0.8, 0.6, -1.25], [-0.8, 0.6, -1.25]])  # [4] Point-
+    rims = meshes.circles(solids.mv.point([[0.0, 0.3, 0.0], [0.0, 0.25, -0.3]], unit=dim.length), solids.mv.xy, n_rim)  # [2, n_rim] Point-
+    sensor = solids.mv.point([[-0.8, -0.6, -1.25], [0.8, -0.6, -1.25], [0.8, 0.6, -1.25], [-0.8, 0.6, -1.25]], unit=dim.length)  # [4] Point-
     return pose >> rims, pose >> sensor
 
 
@@ -140,9 +140,13 @@ border_colour, border_width = "#4A5568", 1.2
 def sensor_view(ax: plt.Axes) -> solids.View:
     """Orthographic view aimed squarely at the `sensor_pixels` raster grid with fractional margin `sensor_margin`."""
     ax.set_axis_off()
-    middle = solids.mv.point([sensor_pixels[0] / 2, -sensor_pixels[1] / 2, 0.0])
+    middle = solids.mv.point([sensor_pixels[0] / 2, -sensor_pixels[1] / 2, 0.0], unit=dim.pixel)
     return fitted(
-        solids.View(solids.aim(middle, np.pi / 2, 0.0), (1 + sensor_margin) * sensor_pixels / 2, sensor_pixels[0]),
+        solids.View(
+            solids.aim(middle, np.pi / 2, 0.0),
+            ((1 + sensor_margin) * sensor_pixels / 2) * solids.mv.scalar(1.0, unit=dim.pixel),
+            sensor_pixels[0],
+        ),
         ax,
     )
 
@@ -182,7 +186,7 @@ def framed_photograph(
     """RGBA sensor photograph composited with a rectangular frame border of pixel `width`."""
     photograph = photograph_image(world_vertices, projected_pixels, camera_pose, view) / 255
     width_px, height_px = sensor_pixels
-    corners = solids.mv.point([[0, 0, 0], [width_px, 0, 0], [width_px, -height_px, 0], [0, -height_px, 0]])  # [4] Point-
+    corners = solids.mv.point([[0, 0, 0], [width_px, 0, 0], [width_px, -height_px, 0], [0, -height_px, 0]], unit=dim.pixel)  # [4] Point-
     border = simplices.strokes(
         corners, Topology.loops([4]), np.array(mcolors.to_rgb(border_colour)), width, simplices.view_camera(view),
     )

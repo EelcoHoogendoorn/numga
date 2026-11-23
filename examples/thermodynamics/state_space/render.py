@@ -39,7 +39,8 @@ state_volumes = core.reference_volume * np.geomspace(0.2, 4.0, 120)
 # Cylinder colours, panel width in pixels, and piston height per unit volume.
 case_colours = np.stack([art.blue, art.orange])
 n_cylinders = len(case_colours)
-cylinder_pixels, height_per_volume = 130, 0.9
+cylinder_pixels = 130
+height_per_volume = solids.mv.scalar(0.9, unit=1 / dim.volume)
 # Temperature step along each heating direction and arrow length in pixels.
 arrow_step = mv.scalar(0.05, unit=dim.temperature)
 arrow_pixels = 26.0
@@ -59,9 +60,10 @@ class Charts:
     def __init__(self, temperature_of: Observable, pressure_of: Observable, blades) -> None:
         self.temperature_of, self.pressure_of = temperature_of, pressure_of
         self.entropy_temperature = art.Diagram(entropy_range, temperature_range, (entropy_range[0], 0.0), n_rows,
-                                               n_columns, ("S", "T"), (art.mv.x, art.mv.y), (art.mv.w, 0.0))
+                                               n_columns, ("S", "T"), (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+                                               (dim.energy / dim.temperature, dim.temperature))
         self.volume_pressure = art.Diagram(volume_range, pressure_range, (0.0, 0.0), n_rows, n_columns, ("V", "p"),
-                                           (art.mv.x, art.mv.y), (art.mv.w, 0.0))
+                                           (art.mv.x, art.mv.y), (art.mv.w, 0.0), (dim.volume, dim.energy / dim.volume))
         lines = art.gas_lines(temperature_of, pressure_of, blades, state_entropies, state_volumes,
                               art.GasLines(isochores, isobars, isotherms, adiabats))
         self.lines = lines
@@ -73,7 +75,7 @@ class Charts:
                                                 art.thin)
                                + art.family(self.volume_pressure, lines.adiabats.volume_pressure, "entropy", art.thin))
         self.heat_temperature = art.Diagram(heat_range, temperature_range, (0.0, 0.0), n_rows, n_columns, ("Q", "T"),
-                                            (art.mv.x, art.mv.y), (art.mv.w, 0.0))
+                                            (art.mv.x, art.mv.y), (art.mv.w, 0.0), (dim.energy, dim.temperature))
 
     def points(self, states: Extensor) -> art.GasPoints:
         return art.gas_points(self.temperature_of, self.pressure_of, states)
@@ -131,15 +133,16 @@ def heating(temperature_of: Observable, pressure_of: Observable,
     charts, path, heats, temperatures = Charts(temperature_of, pressure_of, mv), [], [], []
     for states, directions, heat in chain([first], stages):
         path.append(charts.points(states))
-        heats.append(float((heat / dim.energy).to_array()))
+        heats.append(art.context.include_from_algebra(heat))
         temperatures.append(art.context.include_from_algebra(temperature_of(states)))
         toward = charts.points(states + directions * arrow_step)
         heights = solids.context.include_from_algebra(mv.v & states) * height_per_volume
-        pictures = [art.gas_cylinder(heights[case], float((temperatures[-1][case] / temperature_range[1]).to_array()), case == 0,
-                                     solids.mv.scalar([volume_range[1] * height_per_volume]), cylinder_pixels)
+        pictures = [art.gas_cylinder(heights[case], float((temperatures[-1][case] / dim.temperature).to_array()) / temperature_range[1],
+                                     case == 0, solids.mv.scalar([volume_range[1] * float(height_per_volume.to_array())]),
+                                     cylinder_pixels)
                     for case in range(n_cylinders)]
         yield art.beside(pictures + charts.pictures(path, toward, True)
-                         + [charts.heating_curves(np.array(heats), stack(temperatures))])
+                         + [charts.heating_curves(stack(heats), stack(temperatures))])
 
 
 def draw_charts(temperature_of: Observable, pressure_of: Observable, states: Extensor):

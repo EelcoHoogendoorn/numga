@@ -35,7 +35,7 @@ Vector = ga.gatype.vector()                                                  # V
 Bivector = ga.gatype.bivector()                                              # Bivector+
 Rotor = ga.gatype.rotor()                                                    # Rotor+
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Spatial = Vector.derive.within(Algebra("x+y+"))                              # Vector+
 Field = Bivector.derive.touching(Algebra("t-"))                              # Bivector+
 Excitation = Field.derive.dual                                               # Antibivector-

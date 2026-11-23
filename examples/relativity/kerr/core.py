@@ -14,7 +14,7 @@ from numga.algebras import STA as ga
 from numga.extensor import Extensor
 from examples.relativity.kerr.plumbing import Image, crossing_fraction, resolve, runge_kutta, trace
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()
 Vector = ga.gatype.vector()
 Bivector = ga.gatype.bivector()

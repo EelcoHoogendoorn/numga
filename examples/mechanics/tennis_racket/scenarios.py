@@ -20,7 +20,7 @@ integrators = ("verlet", "rk4", "rkmk4")
 def spinning_racket(dimension: int, dt: float, runtime: float, seed: int):
     """Torque-free motion in `dimension` dimensions yields the rates and kinetic energies."""
     n_steps = int(runtime / dt)
-    core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(dimension, 0, 0), units=True)
+    core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(dimension, 0, 0))
     motors, rates, inertia, inverse_inertia = core.racket(seed)
     step_dt = core.mv.scalar(dt, unit=dim.time)                                                 # [] Scalar+
     _, step_rates = core.simulated_trajectory(motors, rates, inertia, inverse_inertia, core.lie.explicit_verlet, step_dt, n_steps)  # [n_steps + 1, ...] Motor+, Rate+
@@ -31,7 +31,7 @@ def integrator_comparison(dimensions: tuple[int, ...], dt: float, runtime: float
     """Yields `(dimension, name, drift)` with world-momentum drift per integrator."""
     n_steps = int(runtime / dt)
     for space_dim in dimensions:
-        core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(space_dim, 0, 0), units=True)
+        core = instantiate("examples.mechanics.tennis_racket.core", Algebra.from_pqr(space_dim, 0, 0))
         motors, rates, inertia, inverse_inertia = core.racket(seed)
         step_dt = core.mv.scalar(dt, unit=dim.time)                                             # [] Scalar+
         for name in integrators:

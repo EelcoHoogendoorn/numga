@@ -17,7 +17,7 @@ def test_type_promotes_to_identity_beside_a_map():
     L = mv.bivector(np.array([0.3, -0.2, 0.5, 0.1, 0.7, -0.4]))
     ad = L.commutator(B)
     complement = B - ad
-    assert complement.gatype == ga.gatype((B, B))
+    assert complement.gatype.derive.dimensionless == ga.gatype((B, B))
     np.testing.assert_allclose(complement.kernel, np.eye(6) - ad.kernel)
     np.testing.assert_allclose((ad + B).kernel, np.eye(6) + ad.kernel)
     np.testing.assert_allclose((B + ad).kernel, np.eye(6) + ad.kernel)

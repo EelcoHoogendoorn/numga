@@ -41,7 +41,7 @@ from numga.topology import Topology
 space = Algebra("x+y+")
 quantities = Algebra("s0")
 ga = space * quantities
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
@@ -191,7 +191,7 @@ def step(band: Band, points: Point, velocities: Spatial, lamp: Spatial, lamp_hea
 def run(band: Band, points: Point, lamp: Spatial, lamp_heat: Scalar, reach: Scalar, exposure: np.ndarray,
         pulling: np.ndarray, dt: Scalar, n_stride: int) -> Iterator[tuple[Point, Scalar, float]]:
     """Yield the band's vertex state, vertex temperatures and lamp state at the start and after each frame stride."""
-    velocities = mv.zeros(Spatial, points.sites.count).field()                # Spatial-[V]
+    velocities = 0 * band.rest / dt                                           # Spatial-[V]
     yield points, potentials(band, points) & entropy, exposure[0]
     for exposures, pulls in zip(exposure.reshape(-1, n_stride), pulling.reshape(-1, n_stride)):
         for lit, pulled in zip(exposures, pulls):

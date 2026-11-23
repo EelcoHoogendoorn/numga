@@ -17,7 +17,7 @@ from numga.backend.jax import JaxContext
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                         # Scalar+
 Plane = ga.gatype.vector()                          # Vector+
@@ -75,7 +75,7 @@ def developability_flow(topology: Topology, vertices: Point, step_scale: float, 
         return current_vertices - step_scale * step, eigenvalues[:, 0]
 
     stride_scan = jax.jit(lambda current_vertices: jax.lax.scan(flow_step, current_vertices, length=n_stride))
-    vertices = vertices.materialize(JaxContext(ga, units=True))                 # Point-[V]
+    vertices = vertices.materialize(JaxContext(ga))                 # Point-[V]
     for _ in range(n_states):
         next_vertices, step_values = stride_scan(vertices)                      # Point-[V], [n_stride] Scalar+
         yield vertices.materialize(mv.context), step_values[0].materialize(mv.context).field()

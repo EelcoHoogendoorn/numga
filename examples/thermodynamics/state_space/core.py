@@ -18,7 +18,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, dim, stack
 
 ga = Algebra("s0v0")
-mv = NumpyContext(ga, np.float64, units=True).multivector
+mv = NumpyContext(ga, np.float64).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 State = ga.gatype.antivector()                                                # Antivector-
 Potential = ga.gatype.vector()                                                # Vector+

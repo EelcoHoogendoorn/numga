@@ -25,7 +25,7 @@ import numpy as np
 from numga import NumpyContext, concatenate, dim
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                # Scalar+
 # Points and displacements are intrinsic antivectors; cut faces are extrinsic planes.
 Point = ga.gatype.antivector()                             # Antivector-

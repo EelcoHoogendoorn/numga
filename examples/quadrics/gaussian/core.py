@@ -9,7 +9,7 @@ from numga import NumpyContext
 from numga.algebras import PGA2D
 
 ga = PGA2D
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 Point = ga.gatype.antivector()                      # Antivector-
 Plane = ga.gatype.vector()                          # Vector+

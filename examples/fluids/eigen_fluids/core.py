@@ -20,7 +20,7 @@ from examples import MODEL_DIR
 from examples.util import shapes
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 # Streamfunction simplex gradients on triangles are extrinsic planes orthogonal to the gradient direction.
 Plane = ga.gatype.vector()                          # Vector+

@@ -80,7 +80,7 @@ def bunny_motion() -> tuple[Iterator[Antivector], geometry.Topology]:
 
     def trajectory() -> Iterator[Antivector]:
         """Yields the surface vertex positions (`[V] Antivector-`) every `n_steps_per_frame` steps."""
-        context = JaxContext(ga, units=True)
+        context = JaxContext(ga)
         state = mv.zeros(Antivector.derive.unit(dim.length), (n_controls,)).field()  # Antivector-[n_controls]
         velocity = state / time_step                                                 # Antivector-[n_controls]
         yield vertices + surface_sampling(state)

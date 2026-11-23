@@ -19,7 +19,7 @@ panel_gap = 4
 rim_width = 1.0
 rim_colour = np.full(3, 0.6)
 # Real-coefficient checked multivector factory in the plate's algebra for rendering the hole marker.
-real_context = NumpyContext(core.ga, units=True)
+real_context = NumpyContext(core.ga)
 real = real_context.multivector
 
 

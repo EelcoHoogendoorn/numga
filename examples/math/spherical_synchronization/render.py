@@ -147,7 +147,6 @@ def shader() -> Shader:
         ga,
         dict(Point=Point, Cut=Cut, Rotor=Rotor),
         dict(lamp=lamp, frame=stack((mv.x, mv.y, mv.z)).dual()),
-        units=True,
     )
 
 

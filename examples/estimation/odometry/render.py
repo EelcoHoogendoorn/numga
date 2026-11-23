@@ -17,7 +17,7 @@ from numga.render import Camera, Cap, drawing, quadrics, simplices
 from numga.topology import Topology
 
 # Drawings render the planar lap in PGA2D.
-core = instantiate("examples.estimation.odometry.core", PGA2D, units=True)
+core = instantiate("examples.estimation.odometry.core", PGA2D)
 mv = core.mv
 Point = core.Point
 origin = core.origin

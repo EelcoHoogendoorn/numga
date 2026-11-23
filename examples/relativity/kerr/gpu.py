@@ -415,12 +415,12 @@ camera = "\n".join([
 
 def shader() -> Shader:
     """Compiles the supersampled Kerr camera WGSL shader for static figures and animations."""
-    return Shader(geometry + rays + disk + camera + supersampled(), core.ga, types, constants, units=True)
+    return Shader(geometry + rays + disk + camera + supersampled(), core.ga, types, constants)
 
 
 def live_shader() -> Shader:
     """Compiles the single-sample Kerr camera WGSL shader for interactive live views."""
-    return Shader(geometry + rays + disk + camera + sampled(1), core.ga, types, constants, units=True)
+    return Shader(geometry + rays + disk + camera + sampled(1), core.ga, types, constants)
 
 
 def scene() -> dict:

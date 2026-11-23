@@ -10,7 +10,7 @@ import numpy as np
 from numga import NumpyContext, concatenate, stack
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Bivector = ga.gatype.bivector()                     # Bivector+
 Spin = ga.gatype.antibivector()                     # Antibivector-

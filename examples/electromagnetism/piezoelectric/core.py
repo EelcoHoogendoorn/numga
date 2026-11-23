@@ -21,7 +21,7 @@ from numga.topology import Topology
 from examples.electromagnetism.piezoelectric.numerical import solve_coupled
 
 # Planar spacetime x+y+t-: two positive spatial axes and one negative time axis.
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()
 Plane = ga.gatype.vector().derive.within(Algebra("x+y+"))

@@ -218,7 +218,7 @@ def main() -> None:
     from examples.util.animation import save_animation, save_figure
     from . import render
 
-    core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D, units=True)
+    core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D)
     mv = core.mv
     shape = core.girder(
         n_bays,

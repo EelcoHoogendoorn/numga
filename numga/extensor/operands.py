@@ -75,12 +75,9 @@ def _classify(operand: object) -> Kind:
 
 # --- promotions ------------------------------------------------------------------------
 def scalar(context: Context, number: Number) -> Extensor:
-    """Plain Python numbers promote to extrinsic `Scalar` values."""
-    gatype = context.algebra.gatype.scalar()
-    if context.is_exact or context.units:
-        gatype = gatype.derive.dimensionless
+    """Plain Python numbers promote to extrinsic dimensionless `Scalar` values."""
     return numga.extensor.Extensor._from_prepared_kernel(
-        context, gatype, context.scalar_kernel(context.prepare_scalar(number)),
+        context, context.algebra.gatype.scalar(), context.scalar_kernel(context.prepare_scalar(number)),
     )
 
 
@@ -88,9 +85,8 @@ def linear_scalar(context: Context, number: Number) -> Extensor:
     """Literal Python zero takes any unit in linear arithmetic and comparisons; non-zero numbers
     and booleans promote as dimensionless scalars."""
     gatype = context.algebra.gatype.scalar()
-    if context.is_exact or context.units:
-        units = UnitGrid.zero((1,)) if not isinstance(number, bool) and number == 0 else UnitGrid.uniform_grid((1,), dim.none)
-        gatype = gatype.derive.unit(units)
+    if not isinstance(number, bool) and number == 0:
+        gatype = gatype.derive.unit(UnitGrid.zero((1,)))
     return numga.extensor.Extensor._from_prepared_kernel(
         context, gatype, context.scalar_kernel(context.prepare_scalar(number)),
     )
@@ -105,19 +101,19 @@ def batch(context: Context, array: Any) -> Extensor:
         if module in ("jax", "jaxlib"):
             from numga.backend.jax import JaxContext
             dtype = np.dtype(array.dtype)
-            context = JaxContext(context.algebra, dtype if dtype.kind in "fc" else np.float64, units=True)
+            context = JaxContext(context.algebra, dtype if dtype.kind in "fc" else np.float64)
         elif module == "torch":
             import torch
             from numga.backend.torch import TorchContext
             dtype = array.dtype if array.is_floating_point() or array.is_complex() else torch.get_default_dtype()
-            context = TorchContext(context.algebra, dtype, array.device, units=True)
+            context = TorchContext(context.algebra, dtype, array.device)
         else:
             from numga.backend.numpy import NumpyContext
             dtype = np.dtype(array.dtype)
-            context = NumpyContext(context.algebra, dtype if dtype.kind in "fc" else np.float64, units=True)
+            context = NumpyContext(context.algebra, dtype if dtype.kind in "fc" else np.float64)
     elif context.key[0] == "numpy" and module in ("jax", "jaxlib"):
         from numga.backend.jax import JaxContext
-        context = JaxContext(context.algebra, units=context.units)
+        context = JaxContext(context.algebra)
     return context.multivector.scalar(array[..., None])
 
 

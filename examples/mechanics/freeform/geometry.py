@@ -12,7 +12,7 @@ from numga.algebras import VGA3D
 from examples.util import shapes
 from numga.topology import Topology
 
-mv = NumpyContext(VGA3D, units=True).multivector
+mv = NumpyContext(VGA3D).multivector
 Scalar = VGA3D.gatype.scalar()
 # Points are antivectors.
 Antivector = VGA3D.gatype.antivector()

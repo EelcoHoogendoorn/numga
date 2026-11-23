@@ -72,25 +72,25 @@ class MultivectorFactory:
     def blade(self, mask: int) -> Extensor:
         """Constructing from canonical blade `mask` returns the unit extrinsic basis blade on its
         single-blade subspace."""
-        unit = dim.none if (self.context.units or self.context.is_exact) else None
-        return self(self.algebra.gatype(self.algebra.subspace.blade(mask), orientation=Orientation.extrinsic, unit=unit), [1.0])
+        return self(self.algebra.gatype(self.algebra.subspace.blade(mask), orientation=Orientation.extrinsic), [1.0])
 
     def basis(self) -> Extensor:
         """Stacking the algebra's unit basis vectors along a leading batch axis allows unpacking as
         `x, y, z = mv.basis()`."""
         return self.vector(np.eye(len(self.algebra.subspace.vector())))
 
-    def zeros(self, gatype: GAType, shape: int | tuple[int, ...] = ()) -> Extensor:
+    def zeros(self, gatype: GAType, shape: int | tuple[int, ...] = (), *, unit: object = None) -> Extensor:
         """Constructing a zero-filled batch of `gatype` without attaching `ReverseProductZero`
-        gives a typed carry or accumulator of the exact requested type."""
+        gives a typed carry or accumulator of the exact requested type (defaulting to `gatype`'s
+        units, or `unit` when passed)."""
         if isinstance(gatype, (str, SubSpace)):
             raise UnorientedSubspace()
         if not isinstance(gatype, GAType):
             raise TypeError("zeros requires a GAType")
         if isinstance(shape, int):
             shape = (shape,)
-        if not gatype.has_units and self.context.units:
-            gatype = gatype.derive.unit(UnitGrid.zero(tuple(len(space) for space in gatype.subspaces)))
+        if unit is not None:
+            gatype = gatype.derive.unit(unit)
         return self.context.extensor(
             gatype, self.context.xp.zeros(shape + gatype.structural_shape, dtype=self.dtype),
         )
@@ -124,7 +124,7 @@ class MultivectorFactory:
                     "omitted coefficients produce a projected unit whose known "
                     f"facts contradict {gatype.traits!r}"
                 ) from error
-            if not gatype.has_units and (self.context.units or self.context.is_exact):
+            if unit is None and gatype.units.is_dimensionless:
                 entries = {
                     i: dim.none
                     for i, mask in enumerate(gatype.output_subspace.masks)
@@ -198,8 +198,7 @@ class MultivectorFactory:
 
         # Basis blades represent products of basis planes and take extrinsic orientation.
         subspace = self.algebra.subspace.from_layout((oriented.mask,), (oriented.sign,))
-        unit = dim.none if (self.context.units or self.context.is_exact) else None
-        return self(self.algebra.gatype(subspace, orientation=Orientation.extrinsic, unit=unit), [1.0])
+        return self(self.algebra.gatype(subspace, orientation=Orientation.extrinsic), [1.0])
 
     def __dir__(self) -> list[str]:
         return sorted(

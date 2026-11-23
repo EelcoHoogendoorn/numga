@@ -37,7 +37,7 @@ from examples.relativity.gravitational_waves import numerical
 
 # Ambient four-space of the unit three-sphere, with `w` as the equatorial plane of the origin.
 ga = Algebra("x+y+z+w+")
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                         # Scalar+
 # Volume-integrated quantities, including the Regge action and momenta conjugate to squared edge lengths.

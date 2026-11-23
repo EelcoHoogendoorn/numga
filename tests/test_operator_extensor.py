@@ -146,7 +146,7 @@ def test_implicit_embedding_and_explicit_casts_have_clear_zero_fill_semantics():
     embedded = factory.cast(x_axis, vector.output_subspace).bind(x)
     projected = factory.cast(vector, x_axis.output_subspace).bind(general_vector)
 
-    assert implicit.gatype is vector
+    assert implicit.gatype.derive.dimensionless is vector
     np.testing.assert_array_equal(implicit.kernel, [5, 0, 0])
     np.testing.assert_array_equal(embedded.kernel, [5, 0, 0])
     assert projected.gatype is x_axis

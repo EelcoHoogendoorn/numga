@@ -9,7 +9,7 @@ from numga import Algebra
 from numga.algebras import VGA3D as ga
 from numga.backend.jax import JaxContext
 
-mv = JaxContext(ga, units=True).multivector
+mv = JaxContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 # Spatial displacements and ray directions are intrinsic antivectors; planes and wavevectors are extrinsic vectors.

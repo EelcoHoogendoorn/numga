@@ -14,7 +14,7 @@ from numga.algebras import PGA2D
 
 from examples import instantiate
 
-core = instantiate("examples.estimation.multiview.core", PGA2D, units=True)
+core = instantiate("examples.estimation.multiview.core", PGA2D)
 Camera, Information, Motor, Point, Quadric = core.Camera, core.Information, core.Motor, core.Point, core.Quadric
 mv = core.mv
 

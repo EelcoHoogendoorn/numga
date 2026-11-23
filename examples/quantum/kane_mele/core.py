@@ -31,7 +31,7 @@ from numga.gatype import GAType
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Spin density on each atom is an intrinsic turning-plane patch, like every angular momentum.
 Spin = ga.gatype.antibivector()                                                # Antibivector-

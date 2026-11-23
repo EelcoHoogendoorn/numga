@@ -16,7 +16,7 @@ from numga import Algebra, NumpyContext
 # Spacetime combined with one positive and one negative conformal direction.
 spacetime = Algebra("x+y+z+t-")
 ga = spacetime * Algebra("u+v-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 exact = ga.exact.multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Plane = ga.gatype.vector()                                                   # Plane+

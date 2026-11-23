@@ -6,7 +6,7 @@ import numpy as np
 from scipy.sparse import bmat, coo_matrix
 from scipy.sparse.linalg import splu
 
-from numga import GATypeError
+from numga import GATypeError, UnitGrid, dim
 from numga.extensor import Extensor
 from numga.sparse import SparseExtensor
 
@@ -31,16 +31,22 @@ def stokes_solution(stiffness: SparseExtensor, divergence: SparseExtensor,
     target = np.asarray(balance.kernel)[..., 0]
     rhs = np.concatenate((loads, -target[..., 1:]), axis=-1)
     solution = splu(system).solve(rhs.reshape(-1, system.shape[0]).T).T.reshape(rhs.shape)
-    if context.units:
-        flux_unit = force.gatype.unit / stiffness.cells.unit
-        expected_balance_unit = divergence.cells.unit * flux_unit
-        if balance.gatype.unit != expected_balance_unit:
+    stiffness_unit = dim.none if stiffness.cells.units.is_zero else stiffness.cells.unit
+    divergence_unit = dim.none if divergence.cells.units.is_zero else divergence.cells.unit
+    if not force.units.is_zero:
+        flux_unit = force.unit / stiffness_unit
+        expected_balance_unit = divergence_unit * flux_unit
+        if not balance.units.is_zero and balance.unit != expected_balance_unit:
             raise GATypeError(
-                f"balance unit {balance.gatype.unit} does not match divergence * flux unit {expected_balance_unit}"
+                f"balance unit {balance.unit} does not match divergence * flux unit {expected_balance_unit}"
             )
-        pressure_unit = force.gatype.unit / divergence.cells.unit
+        pressure_unit = force.unit / divergence_unit
+    elif not balance.units.is_zero:
+        flux_unit = balance.unit / divergence_unit
+        pressure_unit = stiffness_unit * flux_unit / divergence_unit
     else:
-        flux_unit, pressure_unit = None, None
+        flux_unit = UnitGrid.zero((1,))
+        pressure_unit = UnitGrid.zero((1,))
     flux = context.multivector.scalar(solution[..., :stiffness.shape[1], None], unit=flux_unit).field()
     pressure = np.concatenate((np.zeros(solution.shape[:-1] + (1,)), solution[..., stiffness.shape[1]:]), axis=-1)
     return flux, context.multivector.scalar(pressure[..., None], unit=pressure_unit).field()

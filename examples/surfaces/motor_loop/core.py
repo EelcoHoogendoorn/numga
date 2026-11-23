@@ -13,7 +13,7 @@ from numga import NumpyContext, stack
 from numga.algebras import PGA3D as ga
 from numga.topology import SubdividedTopology, Topology
 
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                 # Scalar+
 Line = ga.gatype.bivector()                                                 # Bivector+

@@ -12,7 +12,7 @@ from numga import NumpyContext
 from numga.algebras import PGA2D
 
 ga = PGA2D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Point = ga.gatype.antivector()                                                  # Antivector-
 Rate = ga.gatype.bivector()                                                     # Bivector+
 Scalar = ga.gatype.scalar()                                                     # Scalar+

@@ -32,6 +32,7 @@ import numpy as np
 from numga import Algebra, GATypeError, NumpyContext, dim
 from numga.extensor import Extensor
 from numga.gatype import GAType
+from numga.units import merge_grids, remap_grid_subspaces
 
 from .dialect import Binding, Program, compile, template
 
@@ -69,10 +70,9 @@ class Layout:
     """Byte alignments, strides, member offsets, and binary packing follow WGSL storage-buffer layout
     rules across algebraic structs, composite structs, and numeric types."""
 
-    def __init__(self, program: Program, scalar: GAType, *, units: bool = False) -> None:
+    def __init__(self, program: Program, scalar: GAType) -> None:
         self.program = program
         self.scalar = scalar
-        self.units = units
         # Reversing `program.gatypes` keeps each `GAType`'s primary struct name ahead of later aliases.
         self.gatypes = {kind: name for name, kind in reversed(program.gatypes.items())}
 
@@ -154,7 +154,7 @@ class Layout:
             element = self.resolve(detail[0])
             data = b"".join(self.pack(element, entry) for entry in value)
         elif isinstance(value, Extensor):
-            data = coefficients(value, detail if form == "algebra" else self.scalar, units=self.units)
+            data = coefficients(value, detail if form == "algebra" else self.scalar)
         elif form == "struct":
             data = bytearray()
             for member, member_type in self.program.structs[detail]:
@@ -163,9 +163,7 @@ class Layout:
             data = bytes(data)
         else:
             if (
-                self.units
-                and form == "algebra"
-                and detail.has_units
+                form == "algebra"
                 and not detail.units.is_zero
                 and detail.units.uniform != dim.none
             ):
@@ -178,7 +176,7 @@ class Layout:
         interleaving dict-of-batches columns across struct members."""
         if isinstance(value, Extensor):
             form, detail = self.shape(kind)
-            return coefficients(value, self.resolve(detail[0]) if form == "array" else kind, units=self.units)
+            return coefficients(value, self.resolve(detail[0]) if form == "array" else kind)
         if kind in self.program.structs:
             # Struct arrays pack each member batch as a byte column at its aligned struct offset.
             stride = self.stride(kind)
@@ -191,9 +189,7 @@ class Layout:
                 data[:, offset:offset + size] = column.reshape(count, self.stride(member_type))[:, :size]
             return data.tobytes()
         if (
-            self.units
-            and isinstance(kind, GAType)
-            and kind.has_units
+            isinstance(kind, GAType)
             and not kind.units.is_zero
             and kind.units.uniform != dim.none
         ):
@@ -206,17 +202,13 @@ class Layout:
         return padded.tobytes()
 
 
-def coefficients(extensor: Extensor, target: GAType, *, units: bool = False) -> bytes:
-    """Casting `extensor` to `target` when needed flattens its blade coefficients into `float32`
-    bytes in kernel order."""
-    if (
-        units
-        and target.has_units
-        and not extensor.has_units
-        and not target.units.is_zero
-        and target.units.uniform != dim.none
-    ):
-        raise GATypeError(f"shader input expects {target.signature}; got unchecked {extensor.gatype.signature}")
+def coefficients(extensor: Extensor, target: GAType) -> bytes:
+    """Casting `extensor` to `target` when needed (while checking exact physical unit compatibility)
+    flattens its blade coefficients into `float32` bytes in kernel order."""
+    if extensor.arity != target.arity:
+        raise GATypeError(f"shader input expects {target.signature}; got {extensor.gatype.signature}")
+    projected = remap_grid_subspaces(extensor.units, extensor.axes, target.subspaces)
+    merge_grids((projected, target.units), target.subspaces, "shader input")
     if extensor.gatype != target:
         extensor = extensor.cast(target)
     return np.asarray(extensor.kernel, dtype=np.float32).tobytes()
@@ -232,14 +224,10 @@ class Shader:
         algebra: Algebra,
         types: Mapping[str, GAType],
         constants: Mapping[str, Any],
-        *,
-        units: bool = False,
     ) -> None:
-        self.units = units
-        self.program = compile(source, algebra, types, constants, units=units)
-        self.context = NumpyContext(algebra, units=units)
-        scalar = algebra.gatype.scalar().derive.dimensionless if units else algebra.gatype.scalar()
-        self.layout = Layout(self.program, scalar, units=units)
+        self.program = compile(source, algebra, types, constants)
+        self.context = NumpyContext(algebra)
+        self.layout = Layout(self.program, algebra.gatype.scalar())
         self.device = device()
         self.module = self.device.create_shader_module(code=self.program.code)
         # Float textures filter where the device allows it, and store at half precision where it does not.

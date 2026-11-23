@@ -102,24 +102,24 @@ def test_unit_dim_arithmetic_roots_and_grid():
     assert (dim.mass * dim.length**2) ** Fraction(-1, 2) == (dim.mass * dim.length**2).root(2).inverse()
     assert str((dim.mass * dim.length**2).root(2).inverse()) == "1/(length*mass^(1/2))"
 
-    # UnitGrid interning, pickling, uniform detection, unchecked, and structural zero states.
+    # UnitGrid interning, pickling, uniform detection, dimensionless, and structural zero states.
     g1 = UnitGrid.uniform_grid((3,), dim.length)
     g2 = UnitGrid.uniform_grid((3,), dim.length)
     assert g1 is g2
     assert g1.uniform is dim.length
-    assert not g1.is_unchecked and not g1.is_zero
+    assert not g1.is_dimensionless and not g1.is_zero
     assert pickle.loads(pickle.dumps(g1)) == g1
 
-    g_unchecked = UnitGrid.unchecked((3,))
-    assert g_unchecked.is_unchecked and not g_unchecked.is_zero and g_unchecked.uniform is None
-    assert pickle.loads(pickle.dumps(g_unchecked)) == g_unchecked
+    g_dimless = UnitGrid.dimensionless((3,))
+    assert g_dimless.is_dimensionless and not g_dimless.is_zero and g_dimless.uniform is dim.none
+    assert pickle.loads(pickle.dumps(g_dimless)) == g_dimless
 
     g_zero = UnitGrid.zero((3,))
-    assert g_zero.is_zero and not g_zero.is_unchecked and g_zero.uniform is None
+    assert g_zero.is_zero and not g_zero.is_dimensionless and g_zero.uniform is None
     assert pickle.loads(pickle.dumps(g_zero)) == g_zero
 
     g_mix = UnitGrid.from_entries((2,), {0: dim.none, 1: dim.length})
-    assert g_mix.uniform is None and not g_mix.is_unchecked and not g_mix.is_zero
+    assert g_mix.uniform is None and not g_mix.is_dimensionless and not g_mix.is_zero
 
     # Strings are rejected: only Unit objects from dim are accepted.
     with pytest.raises(TypeError):
@@ -130,45 +130,35 @@ def test_unit_dim_arithmetic_roots_and_grid():
         _ = dim._private
 
 
-# --- Algebra neutrality, value-level opt-in, and pixels vs metres in one PGA ------------
+# --- Algebra neutrality, always-on dimensionless default, and pixels vs metres in one PGA ---
 
-def test_algebra_has_no_units_value_level_opt_in_and_pixels_vs_metres():
+def test_algebra_has_no_units_default_dimensionless_and_pixels_vs_metres():
     # Algebras carry zero physical units: no `units=` argument, no hidden `w = 1/length`.
     assert not hasattr(PGA3D, "has_units")
     assert not hasattr(PGA3D, "antiscalar_unit")
     assert not hasattr(PGA2D, "has_units")
     with pytest.raises(TypeError):
         Algebra("x+y+w0", units={"w": 1 / dim.length})
+    with pytest.raises(TypeError):
+        NumpyContext(PGA3D, units=True)
 
     Point = PGA3D.gatype.antivector()
     Bivector = PGA3D.gatype.bivector()
-    assert not Point.has_units and Point.units.is_unchecked
-    assert not Bivector.has_units and Bivector.units.is_unchecked
-    with pytest.raises(GATypeError):
-        _ = Point.unit
-    with pytest.raises(GATypeError):
-        _ = Bivector.unit
+    assert Point.units.is_dimensionless and Point.unit is dim.none
+    assert Bivector.units.is_dimensionless and Bivector.unit is dim.none
 
-    # Plain context (units=False) builds unchecked values that match algebra types and never fail checks.
-    plain_ctx = NumpyContext(PGA3D)
-    plain_mv = plain_ctx.multivector
-    assert plain_ctx.gatype is PGA3D.gatype
-    plain_p = plain_mv.point([1.0, 2.0, 3.0])
-    assert not plain_p.has_units and plain_p.units.is_unchecked
-    assert plain_p.gatype == Point
-    assert plain_mv.w.units.is_unchecked
-    assert (plain_mv.x + 2.0 * plain_mv.w).units.is_unchecked
-    assert plain_p.dual().units.is_unchecked
-    plain_b = plain_mv.bivector([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
-    assert Bivector.dual()(plain_b).units.is_unchecked
-
-    # Opted-in context (units=True) shares PGA3D and its single gatype factory, tracking units per blade.
-    ctx = NumpyContext(PGA3D, units=True)
+    # Default context builds dimensionless values that match algebra types seamlessly, and tracks units on demand.
+    ctx = NumpyContext(PGA3D)
     mv = ctx.multivector
-    assert ctx.algebra is plain_ctx.algebra
     assert ctx.gatype is PGA3D.gatype
-    assert ctx.is_compatible_with(plain_ctx)
-    assert mv.w.has_units and mv.w.unit is dim.none and mv.x.unit is dim.none
+    plain_p = mv.point([1.0, 2.0, 3.0])
+    assert plain_p.units.is_dimensionless and plain_p.unit is dim.none
+    assert plain_p.gatype == Point
+    assert mv.w.unit is dim.none and mv.x.unit is dim.none
+    assert (mv.x + 2.0 * mv.w).unit is dim.none
+    assert plain_p.dual().unit is dim.none
+    plain_b = mv.bivector([0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
+    assert Bivector.dual()(plain_b).unit is dim.none
 
     # Dimensionless point, metre point, and pixel point coexist in the SAME PGA3D algebra.
     p_bare = mv.point([1.0, 2.0, 3.0])
@@ -185,16 +175,20 @@ def test_algebra_has_no_units_value_level_opt_in_and_pixels_vs_metres():
     assert (mv.x & p_m).unit == dim.length
     assert (mv.x & p_px).unit == dim.pixel
 
-    # Adding or subtracting metres and pixels is refused; same-unit differences succeed.
+    # Adding or subtracting metres, pixels, or dimensionless points is refused; same-unit differences succeed.
     with pytest.raises(GATypeError):
         _ = p_m + p_px
     with pytest.raises(GATypeError):
         _ = p_m - p_px
+    with pytest.raises(GATypeError):
+        _ = p_m + p_bare
+    with pytest.raises(GATypeError):
+        _ = mv.scalar(2.0, unit=dim.length) + mv.scalar([3.0])
     diff_m = p_m - mv.point([0.0, 1.0, 1.0], unit=dim.length)
     assert (mv.x & diff_m).unit == dim.length
 
     # In PGA2D, a camera projection map sends world metres to screen pixels in the same algebra.
-    mv2 = NumpyContext(PGA2D, units=True).multivector
+    mv2 = NumpyContext(PGA2D).multivector
     Point2 = PGA2D.gatype.antivector()
     Origin2 = Point2.derive.nondegenerate
     Dir2 = Point2.derive.degenerate
@@ -216,17 +210,17 @@ def test_algebra_has_no_units_value_level_opt_in_and_pixels_vs_metres():
     with pytest.raises(GATypeError):
         _ = s_pt + w_pt
 
-    # Checked and unchecked values on the single PGA3D interoperate.
+    # Dimensionless pure rotation acts cleanly on both dimensionless and metre points.
     rotor = (0.3 * mv.xy).exp()
     assert rotor.unit is dim.none
-    assert (rotor >> plain_p).units.is_unchecked
-    assert (mv.scalar(2.0, unit=dim.length) + plain_mv.scalar([3.0])).units.is_unchecked
+    assert (rotor >> plain_p).unit is dim.none
+    assert (rotor >> p_m).gatype == p_m.gatype
 
 
 # --- GAType identity semantics, aliases, typed zeros, and unit scaling ------------------
 
 def test_gatype_identity_semantics_aliases_and_typed_zeros():
-    mv = NumpyContext(PGA3D, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
     t = _pga3_types()
     Scalar, Point, Plane, Bivector, Screw, Rate, Momentum, Inertia = (
         t["Scalar"], t["Point"], t["Plane"], t["Bivector"],
@@ -265,7 +259,7 @@ def test_gatype_identity_semantics_aliases_and_typed_zeros():
     }
     # `.units` is always a UnitGrid; `.unit` returns a Unit for uniform types and raises otherwise.
     assert isinstance(Inertia.units, UnitGrid)
-    assert Inertia.has_units and Inertia.units.uniform is None
+    assert not Inertia.units.is_dimensionless and Inertia.units.uniform is None
     with pytest.raises(GATypeError):
         _ = Inertia.unit
     with pytest.raises(GATypeError):
@@ -288,13 +282,22 @@ def test_gatype_identity_semantics_aliases_and_typed_zeros():
     assert zero_rates.gatype == Rate
     np.testing.assert_array_equal(zero_rates.kernel, np.zeros((4, 6)))
 
-    # Neutral mv.zeros stamps structural zero so accumulators need no unit alias at runtime.
-    poly_zero = mv.zeros(Bivector, (4,))
-    assert poly_zero.has_units and poly_zero.units.is_zero
+    # Plain mv.zeros(Bivector) carries Bivector's own dimensionless units; `0 * x` builds a typed zero matching `x`.
+    dimless_zero = mv.zeros(Bivector, (4,))
+    assert dimless_zero.gatype == Bivector and dimless_zero.unit is dim.none
+    with pytest.raises(GATypeError):
+        _ = dimless_zero + zero_rates
+    typed_zero = 0 * zero_rates
+    assert typed_zero.gatype == Rate
+    assert (typed_zero + zero_rates).gatype == Rate
+    assert (0 + dt).gatype == Duration
+    assert (dt + 0).gatype == Duration
+    assert (-(0 * (zero_rates * dim.time)) / 2).exp().gatype.is_rotor
+    # Structurally zero contractions (such as mv.w ^ mv.w) carry UnitGrid.zero and remain polymorphic.
+    poly_zero = mv.w ^ mv.w
+    assert poly_zero.units.is_zero
     with pytest.raises(GATypeError):
         _ = poly_zero.unit
-    assert (poly_zero + zero_rates).gatype == Rate
-    assert (-poly_zero / 2).exp().gatype.is_rotor
 
     # `.derive.projective(unit)` and `.derive.scaled_unit(unit)` build projective types cleanly.
     force_dim = dim.mass * dim.length / dim.time**2
@@ -326,15 +329,19 @@ def test_gatype_identity_semantics_aliases_and_typed_zeros():
     assert trans_motor.gatype.is_rotor
     assert _blade_units(trans_motor.gatype) == {"1": dim.none, "wx": dim.length}
 
-    # cast and retyped preserve UnitGrid on unchecked aliases, fill zero-padded target blade units
-    # on checked targets, and refuse conflicting explicit units.
+    # cast changes subspace only (never units): a dimensionless target expresses no unit opinion
+    # and preserves `self`'s units; an explicit non-dimensionless target checks compatibility and
+    # refuses conflicts. retyped widens zero-padded blades to target units (including linear maps).
     r = mv(Rate, [1, 0, 0, 0, 0, 0])
     assert _blade_units(r.cast(PGA3D.gatype.even()).gatype) == _blade_units(Rate)
+    assert _blade_units(r.cast(Bivector).gatype) == _blade_units(Rate)
     assert r.cast(Rate).gatype == Rate
-    assert r.retyped(Bivector).gatype == Rate
     assert r.retyped(Rate).gatype == Rate
+    with pytest.raises(GATypeError):
+        r.retyped(Bivector)
     full_motor_type = PGA3D.gatype.rotor().derive.projective(dim.length)
-    embedded_motor = trans_motor.cast(full_motor_type)
+    assert _blade_units(trans_motor.cast(full_motor_type).gatype) == {"1": dim.none, "wx": dim.length}
+    embedded_motor = trans_motor.retyped(full_motor_type)
     assert embedded_motor.gatype.units == full_motor_type.units
     batch_motors = embedded_motor[None].broadcast_to((2,))
     # Functional .at.set merges sparser compatible blade units and refuses conflicting blade units.
@@ -346,9 +353,14 @@ def test_gatype_identity_semantics_aliases_and_typed_zeros():
     with pytest.raises(GATypeError):
         r.cast(Bivector.derive.unit(dim.length))
     with pytest.raises(GATypeError):
-        r.cast(PGA3D.gatype.bivector(unit=dim.none))
-    with pytest.raises(GATypeError):
         r.retyped(Bivector.derive.unit(dim.length))
+    # retyped also works on linear maps (widening a narrow map to a fuller map layout).
+    Map2 = PGA3D.gatype((Bivector, Bivector))
+    narrow_map = mv.xy * (mv.xy | Bivector) * mv.scalar(2.0, unit=1 / dim.time)
+    widened_map = narrow_map.retyped(Map2.derive.unit(1 / dim.time))
+    assert widened_map.gatype == Map2.derive.unit(1 / dim.time)
+    with pytest.raises(GATypeError):
+        narrow_map.retyped(Map2.derive.unit(dim.length))
     # clip accepts scale-invariant open bounds (0, +/-inf) while rejecting finite dimensionless bounds.
     d_len = mv.scalar(2.5, unit=dim.length)
     assert d_len.clip(0.0, np.inf).unit == dim.length
@@ -360,7 +372,7 @@ def test_gatype_identity_semantics_aliases_and_typed_zeros():
 # --- Arithmetic, literal zero, nilpotent exp, and centralized ExtensionMethod -----------
 
 def test_arithmetic_literal_zero_nilpotent_exp_and_transcendentals():
-    mv = NumpyContext(PGA3D, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
     t = _pga3_types()
     Scalar, Rate, Screw = t["Scalar"], t["Rate"], t["Screw"]
     Length = Scalar.derive.unit(dim.length)
@@ -480,7 +492,7 @@ def test_arithmetic_literal_zero_nilpotent_exp_and_transcendentals():
 # --- Per-blade duality and interior products --------------------------------------------
 
 def test_dual_and_interior_products_per_blade():
-    mv = NumpyContext(PGA3D, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
     Length = PGA3D.gatype.scalar(unit=dim.length)
 
     p = mv.point([3.0, 4.0, 0.0], unit=dim.length)
@@ -515,7 +527,7 @@ def test_dual_and_interior_products_per_blade():
 # --- PGA3D projective geometry ----------------------------------------------------------
 
 def test_pga3d_geometry_and_simplex_gradient():
-    mv = NumpyContext(PGA3D, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
     Scalar = PGA3D.gatype.scalar()
     Length = Scalar.derive.unit(dim.length)
     Temperature = Scalar.derive.unit(dim.temperature)
@@ -589,7 +601,7 @@ def test_pga3d_geometry_and_simplex_gradient():
 # --- PGA3D rigid-body mechanics, spectra, forms, rank-1 checks, outermorphism, trace ----
 
 def test_pga3d_mechanics_rattleback_step_and_spectral_rules():
-    mv = NumpyContext(PGA3D, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
     t = _pga3_types()
     Scalar, Plane, Point, Bivector = t["Scalar"], t["Plane"], t["Point"], t["Bivector"]
     Screw, Rate, Forque, Momentum, Inertia = t["Screw"], t["Rate"], t["Forque"], t["Momentum"], t["Inertia"]
@@ -694,7 +706,7 @@ def test_pga3d_mechanics_rattleback_step_and_spectral_rules():
 
     # Rank-1 matrix refusal: inhomogeneous `[[1, L], [1, 1]]` has incompatible paths and is refused
     # by det, inverse, and solve; block-diagonal maps with distinct sector units succeed.
-    vmv = NumpyContext(VGA3D, units=True).multivector
+    vmv = NumpyContext(VGA3D).multivector
     V = VGA3D.gatype.vector()
     inhom = (
         vmv.x * (vmv.x | V)
@@ -752,7 +764,7 @@ def test_pga3d_mechanics_rattleback_step_and_spectral_rules():
 def test_metric_free_si_maxwell_without_c():
     """In Model B, the metric-free SI Maxwell equations, rest-frame constitutive map (and its
     inverse), and stress-energy tensor all typecheck with exact SI units and zero factors of `c`."""
-    mv = NumpyContext(STA, units=True).multivector
+    mv = NumpyContext(STA).multivector
     space = Algebra("x+y+z+")
     time_alg = Algebra("t-")
 
@@ -839,7 +851,7 @@ def test_metric_free_si_maxwell_without_c():
 def test_multi_null_thermodynamics_sparse_and_fields():
     # Zero units on Algebra: spatial coordinates carry dim.length with zero entropy/volume pollution.
     multi = Algebra("x+y+s0v0")
-    mmv = NumpyContext(multi, units=True).multivector
+    mmv = NumpyContext(multi).multivector
     space = Algebra("x+y+")
     UprightMulti = multi.gatype.vector().derive.within(space)
     SpatialMulti = UprightMulti.derive.dual
@@ -851,7 +863,7 @@ def test_multi_null_thermodynamics_sparse_and_fields():
 
     # Rubber-band algebra x+y+ * s0 without algebra-level units.
     ga = space * Algebra("s0")
-    mv = NumpyContext(ga, units=True).multivector
+    mv = NumpyContext(ga).multivector
     Scalar = ga.gatype.scalar()
     Plane = ga.gatype.vector()
     Upright = Plane.derive.within(space)
@@ -914,7 +926,7 @@ def test_multi_null_thermodynamics_sparse_and_fields():
 def test_magnetotransport_two_null_units():
     ga = Algebra("x+y+t-w0") * Algebra("s0")
     quantities = Algebra("t-s0")
-    mv = NumpyContext(ga, units=True).multivector
+    mv = NumpyContext(ga).multivector
     Scalar = ga.gatype.scalar()
     Plane = ga.gatype.vector()
     Parcel = Plane.derive.within(quantities).derive.dual
@@ -958,7 +970,7 @@ def test_jax_jit_scan_and_derivative_preserve_units():
     jax = pytest.importorskip("jax")
     from numga.backend.jax import JaxContext, derivative
 
-    mv = JaxContext(PGA3D, units=True).multivector
+    mv = JaxContext(PGA3D).multivector
     t = _pga3_types()
     Scalar, Bivector, Rate, Momentum, Inertia = (
         t["Scalar"], t["Bivector"], t["Rate"], t["Momentum"], t["Inertia"],
@@ -1056,7 +1068,7 @@ def test_static_units_match_passive_rescaling_and_spacetime():
     signs = np.sign((modes_s[2:].kernel * expected_modes_s.kernel).sum(axis=-1, keepdims=True))
     np.testing.assert_allclose(modes_s[2:].kernel * signs, expected_modes_s.kernel, rtol=1e-11, atol=1e-11)
 
-    mv = NumpyContext(PGA3D, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
     t = _pga3_types()
     Scalar, Bivector, Screw = t["Scalar"], t["Bivector"], t["Screw"]
     u_pts, u_anchors = mv.point(coords, unit=dim.length), mv.point(anchors_xy, unit=dim.length)
@@ -1069,7 +1081,7 @@ def test_static_units_match_passive_rescaling_and_spacetime():
     np.testing.assert_allclose(u_omega_sq.to_array(), omega_sq.to_array(), rtol=1e-12)
 
     # Spacetime electromagnetism with Lorentz-compatible `t_s = mv.t / c` (works for any c).
-    smv = NumpyContext(STA, units=True).multivector
+    smv = NumpyContext(STA).multivector
     SScalar = STA.gatype.scalar()
     Speed = SScalar.derive.unit(dim.length / dim.time)
     Permeability = SScalar.derive.unit(dim.mass * dim.length / (dim.current**2 * dim.time**2))
@@ -1113,7 +1125,7 @@ def test_extent_dimension_for_intensive_extensive_and_material_maps():
     amount_dim = dim.amount * dim.extent
 
     thermo = Algebra("s0v0n0")
-    mv = NumpyContext(thermo, units=True).multivector
+    mv = NumpyContext(thermo).multivector
     Scalar = thermo.gatype.scalar()
     Plane = thermo.gatype.vector()
     Point = thermo.gatype.antivector()
@@ -1203,7 +1215,7 @@ def test_extent_dimension_for_intensive_extensive_and_material_maps():
     force_dim = (dim.mass * dim.extent) * dim.length / dim.time**2
     band_entropy = force_dim * dim.length / dim.temperature
     band = space * Algebra("s0")
-    bmv = NumpyContext(band, units=True).multivector
+    bmv = NumpyContext(band).multivector
     Upright = band.gatype.vector().derive.within(space)
     BPoint = band.gatype.antivector()
 
@@ -1234,7 +1246,7 @@ def test_extent_dimension_for_intensive_extensive_and_material_maps():
 def test_pga3d_point_direction_and_sparse_field_operations():
     pytest.importorskip("scipy")
 
-    ctx = NumpyContext(PGA3D, units=True)
+    ctx = NumpyContext(PGA3D)
     mv = ctx.multivector
     t = _pga3_types()
     Point, Direction, WorldPoint = t["Point"], t["Direction"], t["WorldPoint"]
@@ -1263,12 +1275,10 @@ def test_pga3d_point_direction_and_sparse_field_operations():
     np.testing.assert_allclose((mv.x & moved).to_array(), 1.0, atol=1e-12)
 
     # Sparse maps keep units through to_dense(), narrow-rhs solve, and correlation eigh.
-    # A bare GAType is its dimensionless identity map, so `Sparse * GAType` stays checked (matching
-    # `np.array(...) * GAType` and `Sparse * GAType.dual_inverse()`) while yielding unchecked output
-    # whenever combined with an unchecked field.
+    # A bare GAType is its dimensionless identity map, so `Sparse * GAType` stays dimensionless
+    # and carries any field's units straight through application.
     topo = Topology(3, np.array([[0, 1, 2]]))
     plain_sparse = topo.d[0] * Point
-    assert plain_sparse.has_units
     assert plain_sparse.unit is dim.none
     assert plain_sparse.units == plain_sparse.cells.units
     dense_d0 = plain_sparse.to_dense()
@@ -1276,10 +1286,10 @@ def test_pga3d_point_direction_and_sparse_field_operations():
     diff_field = dense_d0(pts.field())
     assert diff_field.gatype.units == WorldPoint.units
     assert diff_field.gatype.fields == ((0, 3),)
-    pts_unchecked = NumpyContext(PGA3D).multivector.point(
+    pts_dimless = NumpyContext(PGA3D).multivector.point(
         [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
     )
-    assert plain_sparse(pts_unchecked.field()).units.is_unchecked
+    assert plain_sparse(pts_dimless.field()).unit is dim.none
 
     q_cell = (
         (mv.x * (mv.x & Point) + mv.y * (mv.y & Point) + mv.z * (mv.z & Point)) / r**2
@@ -1322,7 +1332,7 @@ def test_pga3d_point_direction_and_sparse_field_operations():
         A_endo.to_dense().eigh(M_endo.to_dense())
 
     # Uniform-unit VGA3D sparse endomorphism eigh propagates eigenvalue and eigenvector units.
-    ctx_v = NumpyContext(VGA3D, units=True)
+    ctx_v = NumpyContext(VGA3D)
     mv_v = ctx_v.multivector
     Vec = VGA3D.gatype.vector()
     K_v = spdiag((Vec * mv_v(VGA3D.gatype.scalar(unit=dim.mass / dim.time**2), 8.0))[None].broadcast_to((3,)).field())
@@ -1346,7 +1356,6 @@ def _unit_scale_factor(unit: Unit, base_scales: dict[str, float]) -> float:
 def _scale_kernel(value, base_scales: dict[str, float]) -> np.ndarray:
     """Multiply each blade/entry of `value.kernel` by the passive scale factor of its static unit."""
     units = value.units
-    assert not units.is_unchecked
     kernel = np.array(value.kernel, dtype=float, copy=True)
     factors = np.zeros(units.shape, dtype=float)
     for flat, unit in units.items:
@@ -1354,16 +1363,16 @@ def _scale_kernel(value, base_scales: dict[str, float]) -> np.ndarray:
     return kernel * factors
 
 
-def _unchecked_scaled(value, base_scales: dict[str, float]):
-    """Unchecked counterpart of `value` with entries rescaled passively by `base_scales`."""
+def _dimensionless_scaled(value, base_scales: dict[str, float]):
+    """Dimensionless counterpart of `value` with entries rescaled passively by `base_scales`."""
     bare_ctx = NumpyContext(value.context.algebra)
-    return bare_ctx.extensor(value.gatype.derive.unchecked, _scale_kernel(value, base_scales))
+    return bare_ctx.extensor(value.gatype.derive.dimensionless, _scale_kernel(value, base_scales))
 
 
 def _assert_passive_law(fn, args, base_scales: dict[str, float], *, up_to_sign: bool = False):
-    """Verify `fn(*args)` against passive base-dimension rescaling of unchecked inputs."""
+    """Verify `fn(*args)` against passive base-dimension rescaling of dimensionless inputs."""
     checked_out = fn(*args)
-    rescaled_out = fn(*(_unchecked_scaled(arg, base_scales) for arg in args))
+    rescaled_out = fn(*(_dimensionless_scaled(arg, base_scales) for arg in args))
     checked_tuple = checked_out if isinstance(checked_out, tuple) else (checked_out,)
     rescaled_tuple = rescaled_out if isinstance(rescaled_out, tuple) else (rescaled_out,)
     for checked, rescaled in zip(checked_tuple, rescaled_tuple):
@@ -1386,9 +1395,9 @@ def test_all_escape_laws_commute_with_passive_rescaling():
     """Every registered unit escape law in `numga.units` commutes with independent passive
     rescaling of the base dimensions `(length, mass, time, current)`."""
     scales = {"length": 2.3, "mass": 4.1, "time": 1.7, "current": 3.1}
-    mv = NumpyContext(PGA3D, units=True).multivector
-    vmv = NumpyContext(VGA3D, units=True).multivector
-    smv = NumpyContext(STA, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
+    vmv = NumpyContext(VGA3D).multivector
+    smv = NumpyContext(STA).multivector
 
     t = _pga3_types()
     Point, Plane, Bivector, Rate = t["Point"], t["Plane"], t["Bivector"], t["Rate"]
@@ -1439,14 +1448,14 @@ def test_all_escape_laws_commute_with_passive_rescaling():
 
     # 3. eig, eigvals, eigh (1-arg uniform, 1-arg PGA Schur, 2-arg PGA generalized), eigvalsh, cholesky
     eig_only = endo.eigvals()
-    rescaled_only = _unchecked_scaled(endo, scales).eigvals()
+    rescaled_only = _dimensionless_scaled(endo, scales).eigvals()
     np.testing.assert_allclose(
         np.sort(rescaled_only.kernel.ravel()),
         np.sort(_scale_kernel(eig_only, scales).ravel()),
         rtol=1e-10,
     )
     eig_vals, eig_vecs = endo.eig()
-    rescaled_vals, rescaled_vecs = _unchecked_scaled(endo, scales).eig()
+    rescaled_vals, rescaled_vecs = _dimensionless_scaled(endo, scales).eig()
     order_checked = np.argsort(eig_vals.kernel.ravel())
     order_rescaled = np.argsort(rescaled_vals.kernel.ravel())
     np.testing.assert_allclose(
@@ -1502,7 +1511,7 @@ def test_all_escape_laws_commute_with_passive_rescaling():
         mixed_form.contract()
 
     # 6. Symmetric dtype promotion when combining real and complex checked contexts, and cyclic off-diagonal eig
-    cmv = NumpyContext(STA, dtype=np.complex128, units=True).multivector
+    cmv = NumpyContext(STA, dtype=np.complex128).multivector
     real_s = smv.scalar(2.0, unit=dim.time / dim.length)
     complex_s = cmv.scalar(1.0 + 0.5j, unit=dim.time / dim.length)
     diff = real_s - complex_s
@@ -1523,25 +1532,27 @@ def test_all_escape_laws_commute_with_passive_rescaling():
     np.testing.assert_allclose(np.sort(np.abs((osc_vals * dim.time).to_array())), [2.0, 2.0])
 
 
-def test_factory_call_unit_and_unchecked_lowering():
-    """`mv(gatype, coefficients, unit=...)` attaches static units, and lowering a checked
-    extensor into an unchecked context drops its units cleanly."""
-    checked = NumpyContext(STA, units=True)
-    unchecked = NumpyContext(STA, units=False)
+def test_factory_call_unit_and_unit_preserving_cross_algebra_inclusion():
+    """`mv(gatype, coefficients, unit=...)` attaches static units, `lower` preserves units across
+    dtypes, and `include_from_algebra` strictly preserves units across algebras."""
+    ctx_sta = NumpyContext(STA)
     Axion = STA.gatype.antipseudoscalar()
-    coupling = checked.multivector(Axion, [0.3], unit=dim.admittance)
+    coupling = ctx_sta.multivector(Axion, [0.3], unit=dim.admittance)
     assert coupling.unit == dim.admittance
     assert coupling.gatype.orientation is Orientation.intrinsic
 
-    lowered = unchecked.lower(coupling)
-    assert not lowered.has_units
-    assert lowered.context is unchecked
-    np.testing.assert_allclose(lowered.kernel, [0.3])
-
-    checked_f32 = NumpyContext(STA, dtype=np.float32, units=True)
-    kept = checked_f32.lower(coupling)
+    ctx_f32 = NumpyContext(STA, dtype=np.float32)
+    kept = ctx_f32.lower(coupling)
     assert kept.unit == dim.admittance
     assert kept.context.dtype == np.float32
+
+    # include_from_algebra strictly preserves per-blade physical units when mapping across algebras.
+    vga_ctx = NumpyContext(VGA3D)
+    pga_ctx = NumpyContext(PGA3D)
+    vel = vga_ctx.multivector.vector([1.0, 2.0, 3.0], unit=dim.length / dim.time)
+    included = pga_ctx.include_from_algebra(vel)
+    assert included.unit == dim.length / dim.time
+    np.testing.assert_allclose((pga_ctx.multivector.x | included).to_array(), 1.0)
 
 
 def test_lstsq_decoupled_heterogeneous_rhs_and_refusals():
@@ -1550,7 +1561,7 @@ def test_lstsq_decoupled_heterogeneous_rhs_and_refusals():
     cross-unit right-hand sides or heterogeneous operators."""
     from numga.topology import Topology
 
-    mv = NumpyContext(PGA3D, units=True).multivector
+    mv = NumpyContext(PGA3D).multivector
     Plane = PGA3D.gatype.vector()
     SectionPlane = Plane.derive.within(Algebra("x+y+"))
     Twist = PGA3D.gatype.bivector()
@@ -1569,7 +1580,7 @@ def test_lstsq_decoupled_heterogeneous_rhs_and_refusals():
 
     # Dense uniform diagonal map and diagonal form allow decoupled heterogeneous RHS; passive law holds.
     scales = {"length": 3.5, "mass": 2.1, "time": 1.7}
-    vmv = NumpyContext(VGA3D, units=True).multivector
+    vmv = NumpyContext(VGA3D).multivector
     V = VGA3D.gatype.vector()
     diag_map = (vmv.x * (vmv.x | V) * 2.0 + vmv.y * (vmv.y | V) * 3.0) / dim.time
     hetero_v = 4.0 * vmv.x * dim.length + 6.0 * vmv.y * dim.mass
@@ -1601,7 +1612,7 @@ def test_lstsq_decoupled_heterogeneous_rhs_and_refusals():
 def test_lstsq_tensor_decoupled_heterogeneous_rhs_and_field_form_metric():
     """Grouped tensor `lstsq` handles decoupled heterogeneous right-hand sides (such as the PGA2D
     Lyapunov covariance balance), and 3-argument `lstsq(rhs, metric)` works on coupled field forms."""
-    mv2 = NumpyContext(PGA2D, units=True).multivector
+    mv2 = NumpyContext(PGA2D).multivector
     Twist = PGA2D.gatype.bivector()
     Line = PGA2D.gatype.antibivector()
     rate = mv2.xy * mv2.scalar(2.0, unit=1 / dim.time)

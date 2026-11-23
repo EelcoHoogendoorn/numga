@@ -9,7 +9,7 @@ from numga import NumpyContext
 from numga.algebras import PGA2D
 
 ga = PGA2D
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 
 Scalar = ga.gatype.scalar()                                                    # Scalar+

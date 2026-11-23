@@ -15,7 +15,7 @@ from numga.sparse import Sparse
 from numga.topology import Topology
 
 ga = PGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Direction = Point.derive.degenerate                 # Antivector-

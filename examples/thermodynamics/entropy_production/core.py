@@ -14,7 +14,7 @@ from __future__ import annotations
 from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("a0b0")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                               # Scalar+
 State = ga.gatype.antivector()                            # Antivector-

@@ -12,7 +12,7 @@ from numga.algebras import PGA3D
 
 
 ga = PGA3D
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 Point = ga.gatype.antivector()                      # Antivector-
 Motor = ga.gatype.rotor()                           # Rotor+

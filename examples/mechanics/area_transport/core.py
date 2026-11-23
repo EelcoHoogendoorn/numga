@@ -10,7 +10,7 @@ from numga import NumpyContext, concatenate, dim, stack
 from numga.algebras import PGA3D, VGA3D
 
 ga = VGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                  # Scalar+
 # Points, and edge displacements between them, are antivectors with intrinsic orientation.
 Point = ga.gatype.antivector()                               # Antivector-
@@ -22,7 +22,7 @@ Linear = ga.gatype((Point, Point))                           # Point- <- Point-
 AreaMap = ga.gatype((Patch, Patch))                          # Patch- <- Patch-
 FluxMap = ga.gatype((Flux, Flux))                            # Flux+ <- Flux+
 
-pga = NumpyContext(PGA3D, units=True).multivector
+pga = NumpyContext(PGA3D).multivector
 ProjectiveScalar = PGA3D.gatype.scalar()                     # Scalar+
 ProjectivePlane = PGA3D.gatype.vector()                      # Vector+
 ProjectivePoint = PGA3D.gatype.antivector()                  # Antivector-

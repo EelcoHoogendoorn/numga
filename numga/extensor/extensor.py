@@ -195,14 +195,9 @@ class Extensor:
         return self._gatype
 
     @property
-    def has_units(self) -> bool:
-        """Whether this extensor carries checked physical units (false when unchecked)."""
-        return self._gatype.has_units
-
-    @property
     def unit(self) -> Unit:
-        """Single physical unit shared by every nonzero entry; raises `GATypeError` if unchecked,
-        structurally zero, or non-uniform."""
+        """Single physical unit shared by every nonzero entry; raises `GATypeError` if structurally
+        zero or non-uniform."""
         return self._gatype.unit
 
     @property
@@ -513,29 +508,23 @@ class Extensor:
         return context.lower(self)
 
     def cast(self, target: SubSpace | GAType) -> Extensor:
-        """Output blades are projected or zero-embedded into `target` without transferring algebraic
-        traits, since matching a rotor's layout does not establish the rotor constraint."""
+        """Output blades are projected or zero-embedded into `target` without changing physical units
+        or transferring algebraic traits. When `target` is a `GAType` carrying explicit non-dimensionless
+        units, surviving blades are checked for consistency against `target.units`."""
         target_subspace = target.output_subspace if isinstance(target, GAType) else target
-        merged_units = None
         if isinstance(target, GAType):
             if target.orientation is not self.gatype.orientation:
                 raise GATypeError(
                     f"a cast changes layout, not orientation: {self.gatype.signature} cannot become {target.signature}"
                 )
-            if self.has_units and target.has_units and self.arity == target.arity:
+            if self.arity == target.arity and not target.units.is_dimensionless and not target.units.is_zero:
                 projected = remap_grid_subspaces(self.units, self.axes, (target_subspace,) + target.input_subspaces)
-                merged_units = merge_grids((projected, target.units), (target_subspace,) + target.input_subspaces, "cast")
+                merge_grids((projected, target.units), (target_subspace,) + target.input_subspaces, "cast")
         if self.output_subspace is target_subspace:
-            result = self
-        else:
-            result = self.algebra.operator.cast(
-                self.gatype.derive.output, target_subspace,
-            ).bind({0: self})
-        if merged_units is not None and result.units != merged_units:
-            return type(self)._from_prepared_kernel(
-                result.context, result.gatype.derive.unit(merged_units), result._kernel,
-            )
-        return result
+            return self
+        return self.algebra.operator.cast(
+            self.gatype.derive.output, target_subspace,
+        ).bind({0: self})
 
     @property
     def select(self) -> SelectNamespace:
@@ -590,21 +579,22 @@ class Extensor:
         return type(self)._from_prepared_kernel(self.context, gatype, self._kernel)
 
     def retyped(self, gatype: GAType) -> Extensor:
-        """Forgetting traits that `gatype` omits lets a more specific initial value (such as a
-        product of two reflections) enter a loop carry typed as a general motor."""
-        if gatype.arity or self.gatype.arity:
-            raise TypeError(f"retyped takes values, not maps; got {self.gatype} and {gatype}")
-        embedded = self.cast(gatype)
+        """Forgetting traits that `gatype` omits and widening zero-padded blade units to match `gatype`
+        lets a narrower value or map (such as a product of two reflections) enter a loop carry typed as
+        `gatype`."""
+        if self.arity != gatype.arity:
+            raise TypeError(f"retyped requires matching arity; got {self.gatype} and {gatype}")
+        if self.arity and self.input_subspaces != gatype.input_subspaces:
+            raise GATypeError(f"retyped requires matching input subspaces; got {self.gatype} and {gatype}")
+        if self.gatype.orientations != gatype.orientations:
+            raise GATypeError(f"retyped requires matching orientations; got {self.gatype} and {gatype}")
+        embedded = self.cast(gatype.output_subspace)
         unproven = [trait for trait in gatype.traits if trait not in embedded.gatype.traits]
         if unproven:
             raise GATypeError(f"{self.gatype} does not carry {unproven}, which {gatype} states; retyped only forgets facts")
-        if not gatype.has_units:
-            result_units = embedded.gatype.units
-        elif not embedded.gatype.has_units:
-            result_units = UnitGrid.unchecked(tuple(len(space) for space in gatype.subspaces))
-        else:
-            result_units = merge_grids((embedded.gatype.units, gatype.units), gatype.subspaces, "retyped")
-        return type(self)._from_prepared_kernel(self.context, gatype.derive.unit(result_units), embedded._kernel)
+        result_units = merge_grids((embedded.gatype.units, gatype.units), gatype.subspaces, "retyped")
+        target = gatype.derive.with_fields(embedded.gatype.fields) if embedded.gatype.fields else gatype
+        return type(self)._from_prepared_kernel(self.context, target.derive.unit(result_units), embedded._kernel)
 
     def _symmetric_product(
         self, transform: str, *, scalar_only: bool = False,

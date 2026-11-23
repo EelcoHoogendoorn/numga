@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.relativity.gps import core
 from examples.util import shapes
 from numga.topology import Topology
@@ -25,9 +25,9 @@ elevation, azimuth = np.radians([22, 32])
 # Viewport margin as a fraction of half the bounding extent across the full animation.
 margin = 0.2
 # Satellite central cube half-extents, solar-panel half-extents, and polar-axis panel offset in Earth radii.
-body_half_extents = np.full(3, 0.065)
-panel_half_extents = np.array([0.105, 0.065, 0.012])
-panel_offset = 0.19
+body_half_extents = np.full(3, 0.065) * solids.mv.scalar(1.0, unit=dim.length)
+panel_half_extents = np.array([0.105, 0.065, 0.012]) * solids.mv.scalar(1.0, unit=dim.length)
+panel_offset = solids.mv.scalar(0.19, unit=dim.length)
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -35,7 +35,7 @@ def earth_grid() -> solids.Ink:
     """Inked latitude parallels and longitude meridians on the unit Earth sphere with polar axis along `x`."""
     sm = solids.mv
     lat_rotors = (sm.xy * (np.radians([-60, -30, 0, 30, 60]) / 2)).exp()          # [5] Rotor+
-    latitudes = lat_rotors >> (solids.origin + sm.y.dual())                       # [5] Point-
+    latitudes = lat_rotors >> (solids.origin + sm.y.dual() * sm.scalar(1.0, unit=dim.length))  # [5] Point-
     lon_rotors = (sm.yz * (-np.radians([0, 30, 60, 90, 120, 150]) / 2)).exp()     # [6] Rotor+
     meridians = lon_rotors >> sm.y                                                # [6] Plane+
     planes = concatenate((sm.x - sm.w * (sm.x & latitudes), meridians))           # [11] Plane+
@@ -51,9 +51,9 @@ def rest_slice_points(events: core.Event) -> solids.Point:
 
 def fixed_view(receiver: core.Event, orbit_radius: core.Scalar) -> solids.View:
     """Fixed-scale camera view framing the orbital shell above `receiver`."""
-    radius_value = float(orbit_radius.to_array())
-    centre = solids.origin + (rest_slice_points(receiver) - solids.origin) * (radius_value * 0.3)
-    return solids.View(solids.aim(centre, elevation, azimuth), np.full(2, radius_value * 0.95), n_pixels)
+    radius = solids.context.include_from_algebra(orbit_radius)
+    centre = solids.origin + (rest_slice_points(receiver) - solids.origin) * (radius / dim.length * 0.3)
+    return solids.View(solids.aim(centre, elevation, azimuth), stack((radius, radius)) * 0.95, n_pixels)
 
 
 def swing_view(states: list) -> solids.View:
@@ -63,7 +63,7 @@ def swing_view(states: list) -> solids.View:
     semi_axes = stack([axes for _, _, _, axes in states])                         # [n_frames, 3] Event-
     topology, coordinates = shapes.sphere(2)
     V, E, F = topology.n_elements
-    earth = solids.mv.point(coordinates)                                          # [V] Point-
+    earth = solids.mv.point(coordinates, unit=dim.length)                         # [V] Point-
     span = solids.mv.x.dual() * ((panel_offset + panel_half_extents[0]) * np.array([-1, 1]))  # [2] Point-
     tips = rest_slice_points(emitted)[..., None] + span                           # [n_frames, n_satellites, 2] Point-
     centres = rest_slice_points(estimates)[:, None]                               # [n_frames, 1] Point-
@@ -78,10 +78,10 @@ def constellation_solids(emitted: core.Event, receiver: core.Event, view: solids
     receiver_point = rest_slice_points(receiver)                                  # [] Point-
 
     bodies = solids.boxes(solids.translator(satellite_points - solids.origin), body_half_extents)
-    panel_shifts = solids.mv.x.dual() * np.array([-panel_offset, panel_offset])   # [2] Point-
+    panel_shifts = solids.mv.x.dual() * (np.array([-1.0, 1.0]) * panel_offset)    # [2] Point-
     panels = solids.boxes(solids.translator(satellite_points[:, None] + panel_shifts - solids.origin),
                           panel_half_extents).reshape(-1, 6)
-    parts = [(solids.ball(solids.origin, 1)[None, None], earth_colour),
+    parts = [(solids.ball(solids.origin, solids.mv.scalar(1.0, unit=dim.length))[None, None], earth_colour),
              (bodies, orange_colour), (panels, blue_colour),
              (solids.ball(receiver_point, 2.7 * view.pixel)[None, None], orange_colour)]
     signals = stack((satellite_points, receiver_point.broadcast_to(satellite_points.shape)), axis=-1)  # [n_satellites, 2] Point-

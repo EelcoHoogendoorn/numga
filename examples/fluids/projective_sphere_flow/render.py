@@ -15,7 +15,7 @@ from numga.topology import Topology
 from numga.render import contours, flow, meshes, simplices, solids
 from examples.util.panels import image_figure, overlay, panel
 
-core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D, units=True)
+core = instantiate("examples.fluids.projective_sphere_flow.core", VGA3D)
 
 n_pixels = 300
 n_arc_segments = 16

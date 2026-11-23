@@ -107,17 +107,14 @@ class Polynomial:
 class SymbolicContext(NumpyContext):
     """Dense object-array storage lets `numga` evaluate multivector kernels over `Polynomial` and float entries."""
 
-    def __init__(self, algebra: Algebra, *, units: bool = False) -> None:
+    def __init__(self, algebra: Algebra) -> None:
         object.__setattr__(self, "_algebra", algebra)
         object.__setattr__(self, "_dtype", np.dtype(object))
-        Context.__init__(self, "dense", units=units)
+        Context.__init__(self, "dense")
 
     @property
     def key(self) -> tuple[object, ...]:
-        return ("symbolic", self._units)
-
-    def _with_units(self, units: bool) -> SymbolicContext:
-        return SymbolicContext(self._algebra, units=units)
+        return ("symbolic",)
 
     def prepare_kernel(self, coefficients: object) -> np.ndarray:
         return np.array(coefficients, dtype=object, copy=True)
@@ -738,18 +735,17 @@ class Program:
 
 class Compiler:
     def __init__(
-        self, algebra: Algebra, types: Mapping[str, GAType], constants: Mapping[str, Any], *, units: bool = False
+        self, algebra: Algebra, types: Mapping[str, GAType], constants: Mapping[str, Any]
     ) -> None:
         self.algebra = algebra
-        self.units = units
         self.given = constants
-        self.context = SymbolicContext(algebra, units=units)
-        self.scalar = algebra.gatype.scalar().derive.dimensionless if units else algebra.gatype.scalar()
+        self.context = SymbolicContext(algebra)
+        self.scalar = algebra.gatype.scalar()
         # Intrinsic and extrinsic canonical scalars both lower to `f32` measured against `+1`.
         self.scalars = {
             Orientation.extrinsic: self.scalar,
             Orientation.intrinsic: algebra.gatype(
-                algebra.subspace.scalar(), orientation=Orientation.intrinsic, unit=dim.none if units else None
+                algebra.subspace.scalar(), orientation=Orientation.intrinsic
             ),
         }
         self.names = {}
@@ -757,15 +753,11 @@ class Compiler:
         self.aliases = []
         self.native_aliases = {}
         for name, gatype in types.items():
-            if not units:
-                gatype = gatype.derive.unchecked
-            elif not gatype.has_units:
-                gatype = gatype.derive.dimensionless
             if self.is_number(gatype):
                 self.types[name] = self.number_type(gatype)
                 continue
             self.types[name] = gatype
-            layout = gatype.derive.unchecked
+            layout = gatype.derive.dimensionless
             if layout in self.names:
                 self.aliases.append(f"alias {name} = {self.names[layout]};")
             else:
@@ -806,7 +798,7 @@ class Compiler:
         if isinstance(kind, GAType):
             if self.is_number(kind):
                 return "f32"
-            layout = kind.derive.unchecked
+            layout = kind.derive.dimensionless
             if layout not in self.names:
                 self.names[layout] = f"GA{len(self.names)}"
             return self.names[layout]
@@ -826,16 +818,15 @@ class Compiler:
         return isinstance(kind, GAType) and kind.arity == 0 and kind.is_scalar
 
     def number_type(self, kind: GAType) -> GAType:
-        """Return the canonical `+1`-basis scalar `GAType` matching `kind`'s orientation (and unit when `units=True`)."""
-        base = self.scalars[kind.orientation]
-        return base.derive.unit(kind.units) if self.units and kind.has_units else base
+        """Return the canonical `+1`-basis scalar `GAType` matching `kind`'s orientation and unit."""
+        return self.scalars[kind.orientation].derive.unit(kind.units)
 
     def scalar_unit(self, value: Value) -> Unit | None:
-        """Return the single `Unit` of a scalar `Value`, or `None` for polymorphic literal zero / unchecked values."""
+        """Return the single `Unit` of a scalar `Value`, or `None` for polymorphic literal zero."""
         if value.type == _ABSTRACT:
             return None if value.constant == 0 else dim.none
         if isinstance(value.type, GAType):
-            if value.type.units.is_unchecked or value.type.units.is_zero:
+            if value.type.units.is_zero:
                 return None
             return value.type.units.uniform
         return dim.none
@@ -1005,10 +996,10 @@ class Compiler:
             except (TypeError, AttributeError):
                 pass
         # Abstract numeric constants promote to `f32` parameters so one generated helper serves all literal values;
-        # additive literal zero stays polymorphic when `units=True`.
-        zero_scalar = self.scalar.derive.unit(UnitGrid.zero((1,))) if self.units else self.scalar
+        # additive literal zero stays polymorphic.
+        zero_scalar = self.scalar.derive.unit(UnitGrid.zero((1,)))
         operands = [
-            Value(self.text(operand), zero_scalar if self.units and label in ("add", "subtract") and operand.constant == 0 else self.scalar)
+            Value(self.text(operand), zero_scalar if label in ("add", "subtract") and operand.constant == 0 else self.scalar)
             if operand.type == _ABSTRACT else operand
             for operand in operands
         ]
@@ -1043,23 +1034,18 @@ class Compiler:
 
     def coerce(self, value: Value, target: GAType | str | None, line: int) -> str:
         """Assigning or passing `value` as `target` embeds narrower subspaces of matching arity,
-        orientation, and (when `units=True`) per-blade units, rejecting incompatible types."""
+        orientation, and per-blade units, rejecting incompatible types."""
         if target is None or value.type == target:
             return self.text(value)
         if isinstance(target, GAType):
             if self.is_number(target) and self.is_scalar(value):
-                if self.units and target.has_units:
-                    target_unit = None if target.units.is_zero else target.units.uniform
-                    value_unit = self.scalar_unit(value)
-                    if target_unit is not None and value_unit is not None and value_unit != target_unit:
-                        if value.type == _ABSTRACT:
-                            raise self.error(line, f"a bare number is not a {target}")
-                        raise self.error(line, f"a {value.type} is not a {target}")
-                    if target == self.scalar or (isinstance(value.type, GAType) and value.type.orientation is target.orientation) or value.type == _ABSTRACT:
-                        return self.text(value)
+                target_unit = None if target.units.is_zero else target.units.uniform
+                value_unit = self.scalar_unit(value)
+                if target_unit is not None and value_unit is not None and value_unit != target_unit:
+                    if value.type == _ABSTRACT:
+                        raise self.error(line, f"a bare number is not a {target}")
                     raise self.error(line, f"a {value.type} is not a {target}")
-                # Plain `f32` targets accept scalars of either orientation, whereas explicitly oriented scalar targets require matching orientation.
-                if target == self.scalar:
+                if target == self.scalar or (isinstance(value.type, GAType) and value.type.orientation is target.orientation) or value.type == _ABSTRACT:
                     return self.text(value)
                 raise self.error(line, f"a {value.type} is not a {target}")
             if isinstance(value.type, GAType) and self.embeds(value.type, target):
@@ -1067,25 +1053,22 @@ class Compiler:
             raise self.error(line, f"a {value.type} is not a {target}; cast it with .cast()")
         if isinstance(value.type, GAType) and not self.is_number(value.type):
             raise self.error(line, f"a {value.type} is not a {target}")
-        if self.units and isinstance(value.type, GAType):
+        if isinstance(value.type, GAType):
             value_unit = self.scalar_unit(value)
             if value_unit is not None and value_unit != dim.none:
                 raise self.error(line, f"a {value.type} is not a {target}")
         return self.text(value)
 
     def cast(self, extensor: Extensor, target: GAType) -> Extensor:
-        """Casting `extensor` to `target` re-wraps the kernel in `target` (keeping casted units when
-        unit-checked) so traits dropped by `.cast()` do not linger."""
+        """Casting `extensor` to `target` re-wraps the kernel in `target` (keeping casted units)
+        so traits dropped by `.cast()` do not linger."""
         casted = extensor.cast(target)
-        result_type = target.derive.unit(casted.gatype.units) if self.units else target
-        return extensor.context.extensor(result_type, casted.kernel)
+        return extensor.context.extensor(target.derive.unit(casted.gatype.units), casted.kernel)
 
     def embeds(self, source: GAType, target: GAType) -> bool:
         if not (source.arity == target.arity and source.orientation is target.orientation
                 and all(a.support_is_subset_of(b) for a, b in zip(source.subspaces, target.subspaces))):
             return False
-        if not (self.units and source.has_units and target.has_units):
-            return True
         remapped = remap_grid_subspaces(source.units, source.subspaces, target.subspaces)
         return all(target.units.get(pos) == unit for pos, unit in remapped.items)
 
@@ -1176,7 +1159,7 @@ class Compiler:
         if symbol not in _OPERATORS and symbol != "/" and all(not isinstance(side.type, GAType) or self.is_number(side.type)
                                                               for side in (left, right)):
             # Scalar values of either orientation use native WGSL comparison and logical operators.
-            if self.units and symbol in ("==", "!=", "<", ">", "<=", ">="):
+            if symbol in ("==", "!=", "<", ">", "<=", ">="):
                 left_unit, right_unit = self.scalar_unit(left), self.scalar_unit(right)
                 if left_unit is not None and right_unit is not None and left_unit != right_unit:
                     raise self.error(line, f"cannot compare {left.type} and {right.type}")
@@ -1185,13 +1168,12 @@ class Compiler:
             exponent = right.constant
             if right.type == _ABSTRACT and float(exponent).is_integer() and exponent >= 1:
                 return self.operation(f"power{int(exponent)}", lambda x: _power(x, int(exponent)), [left], line)
-            if self.units:
-                left_unit = self.scalar_unit(left)
-                right_unit = self.scalar_unit(right)
-                if left_unit is not None and left_unit != dim.none:
-                    raise self.error(line, f"cannot raise dimensioned {left.type} to non-integer power")
-                if right_unit is not None and right_unit != dim.none:
-                    raise self.error(line, f"power exponent must be dimensionless, not {right.type}")
+            left_unit = self.scalar_unit(left)
+            right_unit = self.scalar_unit(right)
+            if left_unit is not None and left_unit != dim.none:
+                raise self.error(line, f"cannot raise dimensioned {left.type} to non-integer power")
+            if right_unit is not None and right_unit != dim.none:
+                raise self.error(line, f"power exponent must be dimensionless, not {right.type}")
             return Value(f"pow({self.text(left)}, {self.text(right)})", left.type)
         if self.is_state(left.type) or self.is_state(right.type):
             return self.state(line, symbol, left, right)
@@ -1199,7 +1181,7 @@ class Compiler:
             if not self.is_scalar(right) and not (right.text is None and right.type == _ABSTRACT):
                 # Dividing by a non-scalar multivector multiplies on the right by its versor inverse.
                 return self.binary(line, "*", left, self.method(line, right, "inverse", [], []))
-            # Scalar reciprocals preserve orientation and invert physical unit when `units=True`.
+            # Scalar reciprocals preserve orientation and invert physical unit.
             if right.type == _ABSTRACT and right.text is not None:
                 reciprocal = self.constant(1 / right.constant)
             elif right.text is None and right.type != _ABSTRACT:
@@ -1207,7 +1189,7 @@ class Compiler:
             else:
                 if right.type == _ABSTRACT:
                     inv_type = self.scalar
-                elif self.units and right.type.has_units and not right.type.units.is_zero:
+                elif not right.type.units.is_zero:
                     inv_type = right.type.derive.unit(right.type.units.uniform.inverse())
                 else:
                     inv_type = right.type
@@ -1360,11 +1342,11 @@ class Compiler:
         known = [argument.text is None or argument.type == _ABSTRACT for argument in arguments]
         # Evaluating `numga` on the known constant or a `0.5` probe determines the result's scalar orientation and checks validity.
         number = self.number(base) if base.text is None else 0.5
-        probe_context = NumpyContext(self.algebra, units=self.units)
+        probe_context = NumpyContext(self.algebra)
         numeric = probe_context.extensor(self.scalar if base.type == _ABSTRACT else base.type, [number])
         probe_args = []
         for argument, given in zip(arguments, known):
-            if self.units and isinstance(argument.type, GAType) and argument.type.has_units:
+            if isinstance(argument.type, GAType):
                 probe_args.append(probe_context.extensor(argument.type, [self.number(argument) if given else 0.5]))
             else:
                 probe_args.append(self.number(argument) if given else 0.0)
@@ -1383,7 +1365,7 @@ class Compiler:
         square = self.method(line, base, "squared", [], scope)
         if not self.is_scalar(square):
             raise self.error(line, f"the shader exponentiates only values that square to a scalar, not a {base.type}")
-        if self.units and isinstance(base.type, GAType) and base.type.has_units:
+        if isinstance(base.type, GAType):
             try:
                 exp_unit(base.type)
             except GATypeError as failure:
@@ -1427,7 +1409,7 @@ class Compiler:
         for argument in arguments:
             if isinstance(argument.type, GAType) and not self.is_number(argument.type):
                 raise self.error(node.line, f"{name} does not take a {argument.type}")
-        if self.units and any(
+        if any(
             isinstance(argument.type, GAType) and (unit := self.scalar_unit(argument)) is not None and unit != dim.none
             for argument in arguments
         ):
@@ -1465,7 +1447,7 @@ class Compiler:
         return Value(f"{name}({texts})", kind)
 
     def _builtin_unit(self, line: int, name: str, arguments: list[Value]) -> GAType:
-        """Validate and derive the scalar `GAType` for a WGSL builtin when `units=True` and at least
+        """Validate and derive the scalar `GAType` for a WGSL builtin when at least
         one argument carries a physical dimension."""
         def common_unit(values: list[Value]) -> Unit:
             found: Unit | None = None
@@ -1772,9 +1754,9 @@ def _power(base: Any, exponent: int) -> Any:
 
 
 def compile(
-    source: str, algebra: Algebra, types: Mapping[str, GAType], constants: Mapping[str, Any], *, units: bool = False
+    source: str, algebra: Algebra, types: Mapping[str, GAType], constants: Mapping[str, Any]
 ) -> Program:
     """Compiling dialect `source` against `algebra`, named `types`, and Python `constants` lowers
-    algebraic expressions to WGSL and returns the resulting `Program`. Passing `units=True` enforces
-    per-blade physical unit consistency across operations, constants, and bindings."""
-    return Compiler(algebra, types, constants, units=units).compile(source)
+    algebraic expressions to WGSL while enforcing per-blade physical unit consistency across
+    operations, constants, and bindings."""
+    return Compiler(algebra, types, constants).compile(source)

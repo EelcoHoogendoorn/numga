@@ -15,10 +15,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from numga import NumpyContext, stack
+from numga import NumpyContext, dim, stack
 from numga.algebras import PGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()
 Plane = ga.gatype.vector()
@@ -117,10 +117,10 @@ def energy(motor: Motor, spin: Spin, shape: Shape, centre: Direction, inertia: I
 def rkmk_step(motor: Motor, spin: Spin, dt: Scalar, shape: Shape, centre: Direction,
               inertia: Inertia, mass: Scalar, gravity: Direction, up: Direction) -> tuple[Motor, Spin]:
     """A fourth-order Runge-Kutta-Munthe-Kaas step advances `motor` and body-frame `spin` over `dt`."""
-    stage_increment = mv.zeros(Rate, spin.shape)                      # [...] Rate+
+    stage_increment = mv.zeros(Rate.derive.projective(dim.length), spin.shape)  # [...] Rate+
     stage_spin = spin                                                 # [...] Spin+
     total_increment = stage_increment                                 # [...] Rate+
-    total_spin_change = mv.zeros(Spin, spin.shape)                    # [...] Spin+
+    total_spin_change = 0 * spin                                      # [...] Spin+
     for step_fraction, weight in ((0.5, 1 / 6), (0.5, 1 / 3), (1.0, 1 / 3), (0.0, 1 / 6)):
         rate, acceleration = dynamics(motor * stage_increment.exp(), stage_spin,
                                       shape, centre, inertia, mass, gravity, up)

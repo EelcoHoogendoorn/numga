@@ -13,7 +13,7 @@ from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 # Each terrain face is an extrinsic plane vector, and each vertex is an intrinsic point antivector.
 Plane = ga.gatype.vector()                          # Vector+

@@ -17,7 +17,7 @@ from numga.topology import Topology
 from numga.wgsl import Shader, supersampled
 
 ga = VGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                     # Scalar+
 Plane = ga.gatype.vector()                                                      # Vector+
 Point = ga.gatype.antivector()                                                  # Antivector-
@@ -99,7 +99,6 @@ def ball_shader() -> Shader:
             circle=circle_colour,
             trail=trail_colour,
         ),
-        units=True,
     )
 
 
@@ -107,7 +106,7 @@ def table_background(path: Point, half_width: Scalar) -> np.ndarray:
     """The background pass draws the static table and loop within `half_width` of the origin."""
     scale = mv.scalar(float(n_pixels), unit=dim.pixel) / (2 * half_width)       # [] Scalar+
     across, up = scale * mv.x, scale * mv.y                                     # [] Plane+, [] Plane+
-    weight = mv.zeros(Plane.derive.unchecked)                                   # [] Plane+
+    weight = 0 * across                                                         # [] Plane+
     middle = mv.scalar(0.0, unit=dim.pixel).broadcast_to((2,))                  # [2] Scalar+
     half_px = mv.scalar(n_pixels / 2, unit=dim.pixel).broadcast_to((2,))        # [2] Scalar+
     camera = Camera(across, up, 0 * across, weight, 1.0, middle, half_px)

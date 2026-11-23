@@ -31,7 +31,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from numga import NumpyContext, concatenate, stack, where
+from numga import GATypeError, NumpyContext, Unit, concatenate, dim, stack, where
 from numga.algebras import PGA3D as ga
 from numga.extensor import Extensor
 from numga.topology import Topology
@@ -531,13 +531,91 @@ fn sample(place: vec2<f32>) -> Sample {
 
 
 # --- shapes ---------------------------------------------------------------------------
-def _scene_value(value: Extensor) -> Extensor:
-    """Visual scene buffers operate in plain scene coordinates on `solids.context`."""
-    if not value.has_units:
+def _as_numpy(value: Extensor) -> Extensor:
+    """Move a `PGA3D` extensor onto `solids.context` while preserving its exact unit-bearing `GAType`."""
+    if value.context is context:
         return value
+    if value.algebra is not ga:
+        raise GATypeError(f"solids requires PGA3D values; got {value.algebra}")
+    return Extensor._from_prepared_kernel(context, value.gatype, context.prepare_kernel(value.kernel))
+
+
+def _strip(value: Extensor) -> Extensor:
+    """Drop verified uniform scene units on `solids.context` right at GPU upload."""
     return Extensor._from_prepared_kernel(
-        context, value.gatype.derive.unchecked, context.prepare_kernel(value.kernel),
+        context, value.gatype.derive.dimensionless, context.prepare_kernel(value.kernel),
     )
+
+
+def _probe(length_unit: Unit) -> Extensor:
+    """Reference unit-weight point at `(1, 1, 1) * length_unit` for checking projective unit consistency."""
+    return origin + (axes.dual() * mv.scalar(1.0, unit=length_unit)).sum(axis=-1)
+
+
+def _check_point(val: Extensor, length_unit: Unit) -> None:
+    """Verify that a `PGA3D` point's spatial-to-weight ratio matches `length_unit`."""
+    batched = val.batch()
+    w = mv.w & batched
+    xyz = axes & batched[..., None]
+    if xyz.units.is_zero:
+        return
+    got = xyz.unit / w.unit if not w.units.is_zero else xyz.unit
+    if got != length_unit:
+        raise GATypeError(f"scene Point carries length unit {got}; view expects {length_unit}")
+
+
+def _check_motor(motor: Extensor, length_unit: Unit) -> None:
+    """Verify that a `PGA3D` motor's translations match `length_unit`."""
+    _check_point(_as_numpy(motor) >> _probe(length_unit), length_unit)
+
+
+def _scene_value(value: Extensor, length_unit: Unit = dim.none) -> Extensor:
+    """Verify that `value` is projectively consistent with `length_unit` in `PGA3D`, then return
+    a dimensionless NumPy copy on `solids.context` for GPU upload."""
+    val = _as_numpy(value)
+    probe = _probe(length_unit)
+    if val.arity == 1:
+        read(val(probe), probe)
+    elif val.arity == 0:
+        masks = set(val.gatype.output_subspace.masks)
+        if masks <= set(Plane.output_subspace.masks):
+            read(val, probe)
+        elif masks <= set(Point.output_subspace.masks):
+            _check_point(val, length_unit)
+        elif masks <= set(Motor.output_subspace.masks):
+            _check_motor(val, length_unit)
+        else:
+            raise GATypeError(f"unsupported solids scene value type: {val.gatype.signature}")
+    else:
+        raise GATypeError(f"unsupported solids scene value arity {val.arity}: {val.gatype.signature}")
+    if val.context is context and val.gatype.units.is_dimensionless:
+        return val
+    return _strip(val)
+
+
+def _scene_flow(field: Extensor, reference_speed: Extensor | float) -> tuple[Extensor, float]:
+    """Validate an ideal-point flow `field` against `reference_speed`, returning dimensionless
+    `(scene_field, ref_speed_float)` for 3D flow tracing."""
+    val = _as_numpy(field)
+    w = mv.w & val
+    if not w.units.is_zero and np.any(w.kernel):
+        raise GATypeError("flow field on a 3D surface must be ideal points (zero weight)")
+    xyz = axes & val.batch()[..., None]
+    if xyz.units.is_zero:
+        ref_val = float(reference_speed.to_array()) if isinstance(reference_speed, Extensor) else float(reference_speed)
+        return _strip(val), ref_val
+    speed_u = xyz.unit
+    if isinstance(reference_speed, Extensor):
+        if not reference_speed.units.is_zero and reference_speed.unit != speed_u:
+            raise GATypeError(
+                f"flow reference_speed unit {reference_speed.unit} does not match field unit {speed_u}"
+            )
+        ref_val = float(reference_speed.to_array())
+    else:
+        if speed_u != dim.none:
+            raise GATypeError(f"flow reference_speed must carry {speed_u}; got {reference_speed!r}")
+        ref_val = float(reference_speed)
+    return _strip(val), ref_val
 
 
 def translator(offset: Extensor) -> Extensor:
@@ -596,9 +674,9 @@ def rods(starts: Extensor, ends: Extensor, radius: Extensor | float) -> Extensor
     # Transform the canonical z-axis cylinder onto each segment.
     cylinder = (mv.x * (mv.x & Point) + mv.y * (mv.y & Point)) / radius**2 - mv.w * (mv.w & Point)
     tube = placed(cylinder, translator(starts - origin) * turn)              # [...] Quadric
-    # Cap both ends with outward-facing planes orthogonal to the segment.
-    beyond_end = half_space(across - mv.w * (across & ends))
-    before_start = half_space(-across + mv.w * (across & starts))
+    # Cap both ends with outward-facing planes orthogonal to the segment, scaled by `radius` to match `tube`.
+    beyond_end = half_space(across - mv.w * (across & ends)) / radius
+    before_start = half_space(-across + mv.w * (across & starts)) / radius
     return stack([tube, beyond_end, before_start], axis=-1)
 
 
@@ -617,7 +695,7 @@ def outward(planes: Extensor, middles: Extensor) -> Extensor:
     return planes * (np.asarray(side < 0, dtype=int) - np.asarray(side > 0, dtype=int))
 
 
-def plates(corners: Extensor, thickness: float) -> Extensor:
+def plates(corners: Extensor, thickness: Extensor | float) -> Extensor:
     """Extrude ordered planar convex polygons `corners` (`[..., k] Point`) by `thickness` into
     outward-facing top, bottom, and perimeter planes `[..., 2 + k] Plane`."""
     corners = corners / (mv.w & corners)
@@ -626,9 +704,9 @@ def plates(corners: Extensor, thickness: float) -> Extensor:
     joined = ((corners[..., 0] & corners[..., 1] & corners[..., 2]) * flip).normalized()  # [...] Plane
     face = joined - mv.w * (joined & middle)
     # Span each perimeter plane from an edge step and the polygon's normal direction.
-    square = (face - mv.w * (face & origin)).dual()                           # [...] Point
-    steps = (Topology.loops([corners.shape[-1]]).d[0] * corners.field()).batch()   # [..., corners] Point
-    sides = outward((corners & steps & square[..., None]) * flip, middle[..., None])   # [..., corners] Plane
+    square = face.cast(Plane.derive.nondegenerate).dual()                     # [...] Point
+    steps = (Topology.loops([corners.shape[-1]]).d[0] * corners.field()).batch().cast(Point.derive.degenerate)   # [..., corners] Point
+    sides = outward(((corners & steps & square[..., None]) * flip).normalized(), middle[..., None])   # [..., corners] Plane
     return concatenate([stack([face, -face], axis=-1) - mv.w * (thickness / 2), sides], axis=-1)
 
 
@@ -671,10 +749,10 @@ class Ink(NamedTuple):
     opacity: float
 
 
-def spheres(solid_quadrics: Extensor) -> tuple[Extensor, Extensor]:
+def spheres(solid_quadrics: Extensor, *, length_unit: Unit = dim.none) -> tuple[Extensor, Extensor]:
     """Each solid in `solid_quadrics` is enclosed by the tightest bounding sphere derived from its
     quadrics' directional growth forms, with infinite radius when unbounded."""
-    solid_quadrics = _scene_value(solid_quadrics)
+    solid_quadrics = _scene_value(solid_quadrics, length_unit)
     # Diagonalize each quadric's directional growth form to classify ellipsoids, cylinders, and cones.
     rates, normals = (solid_quadrics(normal_direction) & normal_direction).eigh()   # [solids, quadrics, 3] Scalar, Plane
     directions = normals.dual()                                               # [solids, quadrics, 3] Point
@@ -745,14 +823,14 @@ def tiles(centres: Extensor, radii: Extensor, view: View) -> dict:
 
 
 def scene(parts: list[tuple], translucent: list[tuple],
-          inks: list[Ink]) -> tuple:
+          inks: list[Ink], *, length_unit: Unit = dim.none) -> tuple:
     """Pack opaque `parts`, `translucent` parts, and surface `inks` into flat GPU buffers, solid
     ranges, material tables, and bounding spheres, promoting plane-only parts (`arity == 0`) to
     half-space quadrics."""
     all_parts = [(part_solids, colour, 1.0) for part_solids, colour in parts] + list(translucent)
     quadrics, counts, colours, opacities, flats, centres, radii = [], [], [], [], [], [], []
     for part_solids, colour, opacity in all_parts:
-        part_solids = _scene_value(part_solids)
+        part_solids = _scene_value(part_solids, length_unit)
         # Nullary plane batches bound convex polyhedra directly as half-spaces with infinite sphere bounds.
         flat = part_solids.arity == 0
         if flat:
@@ -793,9 +871,10 @@ def scene(parts: list[tuple], translucent: list[tuple],
                                                     for ink, size in zip(matching, sizes)]),
                              width=np.repeat([ink.width for ink in matching], sizes),
                              opacity=np.repeat([ink.opacity for ink in matching], sizes)),
-                  f"{name}_quadrics": concatenate([_scene_value(ink.quadrics).reshape(-1) for ink in matching]),
-                  f"{name}_regions": concatenate([_scene_value(ink.regions).broadcast_to(ink.quadrics.shape).reshape(-1)
-                                                  for ink in matching])}
+                  f"{name}_quadrics": concatenate([_scene_value(ink.quadrics, length_unit).reshape(-1) for ink in matching[:-1]]
+                                                  + [nothing]),
+                  f"{name}_regions": concatenate([_scene_value(ink.regions, length_unit).broadcast_to(ink.quadrics.shape).reshape(-1)
+                                                  for ink in matching[:-1]] + [everywhere[None]])}
     return (concatenate(quadrics),
             dict(first=ends - np.concatenate(counts), end=ends, flat=np.concatenate(flats).astype(np.uint32)),
             dict(colour=np.concatenate(colours), opacity=np.concatenate(opacities)),
@@ -804,44 +883,78 @@ def scene(parts: list[tuple], translucent: list[tuple],
 
 class View(NamedTuple):
     """An orthographic camera pose in `PGA3D` looks along its local `-z` axis with scene-unit
-    half-extents `half` and horizontal resolution `pixels`."""
+    half-extents `half` (`[2]` array for dimensionless scenes or `[2] Scalar+` carrying the scene
+    length unit) and horizontal resolution `pixels`."""
     camera: Extensor
-    half: np.ndarray
+    half: Extensor | np.ndarray
     pixels: int
 
     @property
-    def pixel(self) -> float:
+    def length_unit(self) -> Unit:
+        """Physical length unit of this view (`dim.none` for dimensionless scenes), verifying that
+        `camera` and `half` agree."""
+        if isinstance(self.half, Extensor):
+            half_u = dim.none if self.half.units.is_zero else self.half.unit
+        else:
+            half_u = dim.none
+        _check_motor(self.camera, half_u)
+        return half_u
+
+    @property
+    def _half_array(self) -> np.ndarray:
+        if isinstance(self.half, Extensor):
+            return np.asarray(self.half.to_array(), dtype=float).reshape(2)
+        return np.asarray(self.half, dtype=float).reshape(2)
+
+    def _scene_view(self) -> View:
+        """Dimensionless `View` on `solids.context` after checking unit consistency of `camera` and `half`."""
+        L = self.length_unit
+        if L == dim.none and self.camera.context is context and not isinstance(self.half, Extensor):
+            return self
+        return View(_strip(_as_numpy(self.camera)), self._half_array, self.pixels)
+
+    @property
+    def pixel(self) -> Extensor | float:
         """Each pixel spans `2 * half[0] / pixels` scene units."""
         return 2 * self.half[0] / self.pixels
 
     @property
     def shape(self) -> tuple[int, int]:
         """Image dimensions `(rows, columns)` preserve the aspect ratio of `half`."""
-        return round(self.pixels * self.half[1] / self.half[0]), self.pixels
+        half = self._half_array
+        return round(float(self.pixels * half[1] / half[0])), int(self.pixels)
 
     @property
     def extent(self) -> tuple[float, float, float, float]:
         """Symmetric `(left, right, bottom, top)` scene bounds align with `across` coordinates."""
-        return -self.half[0], self.half[0], -self.half[1], self.half[1]
+        half = self._half_array
+        return float(-half[0]), float(half[0]), float(-half[1]), float(half[1])
 
     def squared(self) -> View:
         """Widening the shorter half-extent makes both image axes match the larger side."""
-        return self._replace(half=np.full(2, self.half.max()))
+        if isinstance(self.half, Extensor):
+            biggest = self.half.max()
+            return self._replace(half=stack([biggest, biggest]))
+        return self._replace(half=np.full(2, float(np.max(self.half))))
 
     def across(self, points: Extensor) -> np.ndarray:
         """Pulling `points` back into the camera frame reads horizontal and vertical scene-unit
         offsets from the view centre."""
+        L = self.length_unit
+        _check_point(_as_numpy(points), L)
         seen = self.camera << points
         return ((axes[:2] & seen[..., None]) / (mv.w & seen)[..., None]).to_array()
 
     def to_camera(self) -> Camera:
         """Pushing `axes` into the scene yields the equivalent `Camera` weighing points against the
         ideal plane `mv.w`."""
+        L = self.length_unit
         across, up, toward = self.camera >> axes
-        return Camera(across, up, toward, mv.w, 0.0, np.zeros(2), self.half, self.pixels)
+        middle = np.zeros(2) if L == dim.none else np.zeros(2) * mv.scalar(1.0, unit=L)
+        return Camera(across, up, toward, mv.w, 0.0, middle, self.half, self.pixels)
 
 
-def view(points: list[Extensor], reach: float, elevation: float, azimuth: float, margin: float, pixels: int) -> View:
+def view(points: list[Extensor], reach: Extensor | float, elevation: float, azimuth: float, margin: float, pixels: int) -> View:
     """Support planes along the rotated image axes frame `points` padded by `reach` and fractional
     `margin` from spherical angles `(elevation, azimuth)` (`+z` up, zero azimuth looking along `+y`)."""
     turn = (mv.xy * (-azimuth / 2)).exp() * (mv.yz * (-(np.pi / 2 - elevation) / 2)).exp()     # [] Motor
@@ -855,7 +968,8 @@ def view(points: list[Extensor], reach: float, elevation: float, azimuth: float,
     centre = (middles[0] ^ middles[1] ^ screen[2]) * flip                    # [] Point
     half = (high - low) / 2 + reach
     half = half + margin * half.max()
-    return View(aim(centre, elevation, azimuth), half.to_array(), pixels)
+    half_out = half.to_array() if half.units.is_zero or half.unit == dim.none else half
+    return View(aim(centre, elevation, azimuth), half_out, pixels)
 
 
 def aim(centre: Extensor, elevation: float, azimuth: float) -> Extensor:
@@ -881,7 +995,7 @@ def seen_lamp(view: View, lamp_direction: Extensor) -> np.ndarray:
 def steps(view: View) -> dict:
     """Uniform bindings for `tangent_seen` hold the camera's preimage unit steps across, up, and
     toward the viewer."""
-    _, across, up, toward = preimage(view.to_camera(), Point)
+    _, across, up, toward = preimage(view._scene_view().to_camera(), Point)
     return dict(step_across=across, step_up=up, step_toward=toward)
 
 
@@ -904,7 +1018,7 @@ def traced(parts: list[tuple], view: View, inks: list[Ink],
     encoder = tracer.device.create_command_encoder()
     held = slots(view.shape, len(surface_draws), lambda name, size, usage: tracer.buffer_kept(("meshes", name), size, usage))
     sampled(encoder, [surface for surface, _ in surface_draws], 0, held)
-    return trace(tracer, encoder, view, scene(parts, translucent, inks), held,
+    return trace(tracer, encoder, view, scene(parts, translucent, inks, length_unit=view.length_unit), held,
                  [opacity for _, opacity in surface_draws], background)
 
 
@@ -913,15 +1027,18 @@ def trace(tracer: Shader, encoder: Any, view: View, packed_scene: tuple, held_sl
     """Encode `tracer` on `encoder` to composite `packed_scene` with pre-rasterized surface slots
     `held_slots` over `background`, reading back `[rows, columns, 4]` colour and `[rows, columns]`
     depth."""
+    scene_view = view._scene_view()
     quadrics, solid_ranges, looks, inked, holding = packed_scene
     # Provide a dummy zero opacity when no rasterized surface slots are active so the storage buffer stays non-empty.
-    outputs = tracer.encode(encoder, view.shape, (), dict(
+    outputs = tracer.encode(encoder, scene_view.shape, (), dict(
         quadrics=quadrics, solids=solid_ranges, looks=looks, **inked,
         mesh_colours=Resident(held_slots.colours, held_slots.size), mesh_depths=Resident(held_slots.depths, held_slots.size),
         mesh_row=held_slots.row_bytes // 4, mesh_opacities=np.array(opacities or [0.0], dtype=np.float32),
-        n_meshes=len(opacities), **tiles(*holding, view), pixel=view.pixel, middle=preimage(view.to_camera(), Point)[0],
-        back=4 * view.half.max(), half_height=view.half[1], background=background, **lighting(gloss), **steps(view)))
-    image = tracer.read(encoder, outputs, view.shape)["image"]
+        n_meshes=len(opacities), **tiles(*holding, scene_view), pixel=scene_view.pixel,
+        middle=preimage(scene_view.to_camera(), Point)[0],
+        back=4 * scene_view._half_array.max(), half_height=scene_view._half_array[1],
+        background=background, **lighting(gloss), **steps(scene_view)))
+    image = tracer.read(encoder, outputs, scene_view.shape)["image"]
     return image["colour"], image["depth"][..., 0]
 
 

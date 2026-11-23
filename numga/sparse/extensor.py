@@ -107,10 +107,6 @@ class SparseExtensor(Sparse):
     def unit(self):
         return self.cells.unit
 
-    @property
-    def has_units(self) -> bool:
-        return self.cells.has_units
-
     # --- products --------------------------------------------------------------------------
     @overload
     def __mul__(self, other: SparseExtensor | Sparse) -> SparseExtensor: ...
@@ -256,7 +252,7 @@ spdiag = SparseExtensor.from_diagonal
 def _context(other: Extensor | GAType) -> Context:
     if isinstance(other, GAType) or other.context.is_exact:
         from numga.backend.numpy import NumpyContext
-        return NumpyContext(other.algebra, units=True)
+        return NumpyContext(other.algebra)
     return other.context
 
 
@@ -316,7 +312,7 @@ def _right_field(other: Extensor, sparse_map: SparseExtensor, product: Callable)
 def _reads(sparse_map: SparseExtensor) -> np.ndarray | None:
     # Scalar 0/1 maps with a single 1 per output row act as pure index gathers; JAX tracers fall back to multiplication.
     cell_units = sparse_map.cells.gatype.units
-    if not sparse_map.cells.gatype.is_scalar or not (cell_units.is_unchecked or cell_units.uniform == dim.none):
+    if not sparse_map.cells.gatype.is_scalar or cell_units.uniform != dim.none:
         return None
     try:
         kernel = np.asarray(sparse_map.cells.kernel)

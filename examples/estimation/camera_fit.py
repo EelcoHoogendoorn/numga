@@ -15,7 +15,7 @@ from numga.backend.jax import JaxContext, derivative
 
 
 ga = PGA3D
-ctx = JaxContext(ga, units=True)
+ctx = JaxContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-

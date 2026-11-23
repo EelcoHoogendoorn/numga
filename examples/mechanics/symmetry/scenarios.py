@@ -9,7 +9,7 @@ from numga.algebras import PGA3D
 from examples.mechanics.symmetry import core
 from examples.mechanics.symmetry.core import Conductivity, Direction, Elasticity, Field, Gyration, Plane, RotaryPower, Rotor, mv
 
-pga_mv = NumpyContext(PGA3D, units=True).multivector
+pga_mv = NumpyContext(PGA3D).multivector
 LatticePoint = PGA3D.gatype.antivector()                                        # Antivector-
 
 # Resolution of the latitude-longitude sphere grid used to sample directional surfaces.

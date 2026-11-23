@@ -12,7 +12,7 @@ from numga.topology import Topology
 from examples.util import shapes
 
 ga = Algebra("x+y+z+w+")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Plane = ga.gatype.vector()                                                     # Vector+
 Point = ga.gatype.antivector()                                                 # Antivector-

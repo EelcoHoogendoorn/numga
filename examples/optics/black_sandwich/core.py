@@ -11,7 +11,7 @@ from numga import Algebra, NumpyContext, dim, stack
 
 # Spacetime `x+y+z+t-`, space positive and time negative.
 ga = Algebra("x+y+z+t-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Electric fields are extrinsic bivectors; component axes are intrinsic antivectors.
 Field = ga.gatype.bivector()                                                   # Bivector+

@@ -15,8 +15,8 @@ def test_cartan_decomposition_and_ribbon_figure():
 
     assert endpoint_differences.batch().gatype == core.Scalar.derive.unit(dim.voltage)
     assert swept_fluxes.batch().gatype == core.Scalar.derive.unit(dim.voltage)
-    assert world_sheets.batch().gatype.derive.unchecked == core.Patch.derive.unchecked
-    assert face_field.batch().gatype.derive.unchecked == core.Field.derive.unchecked
+    assert world_sheets.batch().gatype.derive.dimensionless == core.Patch.derive.dimensionless
+    assert face_field.batch().gatype.derive.dimensionless == core.Field.derive.dimensionless
 
     # Regressive associativity equates world-sheet flux to the interior-product line integral,
     # and endpoint readings cancel pairwise around the closed triangle boundary.

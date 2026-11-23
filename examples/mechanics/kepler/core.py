@@ -9,7 +9,7 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()
 # Positions and velocities are antivectors with intrinsic orientation.
 Point = ga.gatype.antivector()

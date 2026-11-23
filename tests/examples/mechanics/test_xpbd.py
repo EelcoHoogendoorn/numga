@@ -7,7 +7,7 @@ import numpy as np
 from numga import NumpyContext, dim, stack
 from examples.mechanics.xpbd import core, render, scenarios
 
-context = NumpyContext(core.ga, units=True)
+context = NumpyContext(core.ga)
 mv = context.multivector
 
 

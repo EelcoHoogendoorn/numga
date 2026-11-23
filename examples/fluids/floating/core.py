@@ -22,7 +22,7 @@ from numga import Algebra, NumpyContext, dim, stack, where
 from numga.algebras import PGA3D as ga
 from examples.mechanics.simplex import simplex_inertia_weights
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                             # Scalar+
 Plane = ga.gatype.vector()                                              # Vector+

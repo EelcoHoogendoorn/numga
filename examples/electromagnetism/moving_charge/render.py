@@ -225,7 +225,6 @@ def waves_shader(field_source: str) -> Shader:
             wave_power=wave_power,
             wave_zone=mv.scalar(wave_zone, unit=dim.length),
         ),
-        units=True,
     )
 
 

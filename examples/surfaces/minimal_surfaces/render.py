@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate, dim, stack
+from numga import Extensor, concatenate, dim, stack
 from numga.sparse import SparseExtensor, spdiag
 from examples.surfaces.minimal_surfaces import core
 from numga.topology import Topology
@@ -34,7 +34,7 @@ ring_shares = np.linspace(0.22, 0.86, n_rings)
 # Reach behind and ahead of each pinned vertex along its outward normal, plus pin-head radius.
 pin_depth = mv.scalar(0.16, unit=dim.length)
 pin_reach = mv.scalar(0.30, unit=dim.length)
-pin_head_radius = 0.048
+pin_head_radius = solids.mv.scalar(0.048, unit=dim.length)
 # Multiplying an intrinsic normal patch by the unit volume and taking the dual gives the outward normal direction.
 unit_volume = mv.xyz.dual()                                                  # [] Antipseudoscalar-
 plateau_view = np.array([28.0, -38.0])
@@ -43,11 +43,12 @@ bonnet_view = np.array([24.0, -36.0])
 
 
 # --- plumbing -------------------------------------------------------------------------
-def square_view(view_degrees: np.ndarray, surfaces: list[core.Point], spare: float) -> solids.View:
+def square_view(view_degrees: np.ndarray, surfaces: list[core.Point], spare: core.Scalar | float) -> solids.View:
     """A square orthographic view frames the supplied surfaces."""
     elevation, azimuth = np.radians(view_degrees + [0, 90])
     places = [solids.origin + solids.context.include_from_algebra(surface.batch()) for surface in surfaces]
-    return solids.view(places, spare, elevation, azimuth, 0.06, n_pixels).squared()
+    reach = solids.context.include_from_algebra(spare) if isinstance(spare, Extensor) else spare
+    return solids.view(places, reach, elevation, azimuth, 0.06, n_pixels).squared()
 
 
 def sheet(topology: core.Topology, points: solids.Point, corner_colours: np.ndarray, view: solids.View) -> Draw:
@@ -122,7 +123,7 @@ def plateau_animation(
     # Centre every frame on the relaxed film's mean point so the held boundary wire stays stationary.
     centre = states[-1][0].sites.mean()                                      # [] Point-
     surfaces = [vertices - centre for vertices, _, _ in states]
-    view = square_view(plateau_view, surfaces, 0.12)
+    view = square_view(plateau_view, surfaces, mv.scalar(0.12, unit=dim.length))
     sampler = path_sampler(topology, flat_vertices, disk_paths(topology.reading(topology.exterior[0], 0) * flat_vertices))
     # Anchor full coral near the top of the initial dome's curvature distribution.
     scale = max(float(np.percentile(states[0][2].norm().batch().to_array(), 95)), 1e-6)
@@ -139,7 +140,7 @@ def conjugate_pair(
 ) -> np.ndarray:
     """Side-by-side panels pair a minimal surface with its harmonic conjugate and matched domain curves."""
     surfaces = [vertices - vertices.sites.mean(), conjugate - conjugate.sites.mean()]
-    view = square_view(conjugate_view, surfaces, 0.12)
+    view = square_view(conjugate_view, surfaces, mv.scalar(0.12, unit=dim.length))
     sampler = path_sampler(topology, flat_vertices, disk_paths(topology.reading(topology.exterior[0], 0) * flat_vertices))
     left, right = (surface_with_curves(topology, sampler, surface, surface_colour, view) for surface in surfaces)
     return np.concatenate((left, np.full((n_pixels, 8, 3), 255, dtype=np.uint8), right), axis=1)
@@ -164,7 +165,7 @@ def bonnet_animation(
 ) -> Iterator[np.ndarray]:
     """Yields frames as the slit catenoid uncurls isometrically into the helicoid with fixed Gauss normal pins along its rings (`[n_heights, n_azimuths]`) and meridians (`[n_azimuths, n_heights]`)."""
     frames = [(surface - surface.sites.mean(), normals) for surface, normals in surfaces]
-    view = square_view(bonnet_view, [surface for surface, _ in frames], 0.14)
+    view = square_view(bonnet_view, [surface for surface, _ in frames], mv.scalar(0.14, unit=dim.length))
 
     n_heights, n_azimuths = len(rings), len(meridians)
     ring_reading = topology.reading(rings[np.linspace(2, n_heights - 3, 5, dtype=int)], 0)  # [5] Scalar+[n_azimuths <- V]

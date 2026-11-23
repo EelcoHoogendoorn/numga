@@ -11,7 +11,7 @@ from numga import NumpyContext, dim, stack
 from numga.algebras import PGA3D
 
 ga = PGA3D
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 
 Scalar = ga.gatype.scalar()                     # Scalar+

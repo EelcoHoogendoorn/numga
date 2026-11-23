@@ -21,7 +21,7 @@ from numga.topology import Topology
 ga = Algebra("x+y+t-w0") * Algebra("s0")
 space = Algebra("x+y+")
 quantities = Algebra("t-s0")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-

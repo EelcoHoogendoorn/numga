@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import dim, stack
 from numga.extensor import Extensor
 from examples.surfaces.dirac_kahler import core
 from examples.util import charts
@@ -30,7 +30,7 @@ domain_colour = "#f7f8f6"
 flow_colours = ("#214b56", "#dc402c", "#386be0", "#8e4d9a")
 scalar_colour = np.array([0.96, 0.24, 0.12])
 bivector_colour = np.array([0.12, 0.36, 0.94])
-relief_height = 0.85
+relief_height = core.mv.scalar(0.85, unit=dim.length)
 relief_elevation, relief_azimuth = np.radians(39), np.radians(22)
 
 # Thin level curves follow the rendered surface so wave crests show both elevation and contour lines.
@@ -193,7 +193,7 @@ def waves_animation(
     amplitude_scale = amplitudes.max()
     view = solids.View(
         solids.aim(solids.origin, relief_elevation, relief_azimuth),
-        np.full(2, 1.12), n_panel_pixels,
+        np.full(2, 1.12) * sm.scalar(1.0, unit=dim.length), n_panel_pixels,
     )
     separator = np.full((n_panel_pixels, panel_gap, 3), 255, dtype=np.uint8)
     for even_state, face_field in chain(((first_even, first_face_field),), frames):

@@ -27,7 +27,7 @@ from numga import NumpyContext
 from numga.algebras import VGA2D
 
 ga = VGA2D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                 # Scalar+
 # Points, displacements, and velocities are antivectors with intrinsic orientation.
 Point = ga.gatype.antivector()                                              # Antivector-

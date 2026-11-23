@@ -13,7 +13,7 @@ from numga import NumpyContext, stack
 from numga.algebras import CGA3D
 
 ga = CGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                     # Scalar+
 Point = ga.gatype.antivector()                                                  # Antivector-
 Sphere = ga.gatype.vector()                                                     # Vector+

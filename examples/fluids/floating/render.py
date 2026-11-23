@@ -9,7 +9,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
-from numga import stack
+from numga import dim, stack
 
 from examples.fluids.floating import core
 from examples.util import charts
@@ -30,7 +30,7 @@ hull_colour, water_colour, weight_colour, buoyancy_colour = (
 wet_map, load_map, arm_map = "Blues", "viridis", "RdBu"
 max_shade_depth = 0.6
 sea_half_extents = (3.0, 1.8)
-force_arrow_scale = 0.9
+force_arrow_scale = scene_mv.scalar(0.9, unit=dim.length)
 tangent_span_degrees = 25.0
 elevation, azimuth = np.radians([18.0, 35.0])
 margin = 0.04
@@ -67,8 +67,9 @@ def righting_arms(couples: core.Forque, weight: core.Scalar) -> np.ndarray:
 def end_view(window: tuple[tuple[float, float], tuple[float, float]], n_view_pixels: int) -> solids.View:
     """Camera view along the heel axis framing a horizontal and vertical window."""
     (left, right), (bottom, top) = window
-    middle = scene_mv.point([0.0, (left + right) / 2, (bottom + top) / 2])
-    return solids.View(solids.aim(middle, 0.0, end_on_azimuth), np.array([right - left, top - bottom]) / 2, n_view_pixels)
+    middle = scene_mv.point([0.0, (left + right) / 2, (bottom + top) / 2], unit=dim.length)
+    half = scene_mv.scalar(np.array([right - left, top - bottom])[:, None] / 2, unit=dim.length)
+    return solids.View(solids.aim(middle, 0.0, end_on_azimuth), half, n_view_pixels)
 
 
 def front_projection(points: solids.Point, view: solids.View) -> Projection:
@@ -87,7 +88,7 @@ def forces_end_on(view: solids.View, placement: core.Motor, push: core.Forque, c
     gravity_point = onto_front(placed >> include(centre))               # [] Point-
     buoyancy_point = onto_front(((placed >> include(push)) ^ scene_water).normalized())  # [] Point-
     bottom = (scene_water & (view.camera >> solids.origin)) - view.half[1]
-    n_dashes = int(np.ceil(view.half[1] / (dash_pixels * view.pixel)))
+    n_dashes = int(np.ceil((view.half[1] / (dash_pixels * view.pixel)).to_array()))
     marks = bottom + np.arange(n_dashes) * (2 * dash_pixels * view.pixel)  # [n_dashes] Scalar+
     parts = []
     for start, colour in ((buoyancy_point, buoyancy_colour), (gravity_point, weight_colour)):
@@ -170,7 +171,7 @@ def in_water(topology: Topology, points: solids.Point) -> np.ndarray:
         [half_length, -half_breadth, 0],
         [half_length, half_breadth, 0],
         [-half_length, half_breadth, 0],
-    ])                                                                  # [4] Point-
+    ], unit=dim.length)                                                 # [4] Point-
     view = solids.view([surface, points], 0.0, elevation, azimuth, margin, n_pixels)
     triangles = topology.elements[2]                                    # [F, 3]
     normals = meshes.flat(points, triangles)
@@ -247,7 +248,7 @@ def animate_release(topology: Topology, vertices: core.Point, centres: core.Poin
     colours = plt.get_cmap(load_map)(np.array([0.3, 0.85]))
     view = end_view(end_window, n_end_pixels)
     rows = view.shape[0]
-    marker = scene_mv.point([0.0, 0.9 * end_window[0][0], 0.85 * end_window[1][1]])  # [] Point-
+    marker = scene_mv.point([0.0, 0.9 * end_window[0][0], 0.85 * end_window[1][1]], unit=dim.length)  # [] Point-
     with charts.style():
         figure, ax = charts.subplots(round(1.6 * rows), rows, layout="constrained")
         ax.axhline(0, color="0.6", linewidth=charts.FRAME_WIDTH)

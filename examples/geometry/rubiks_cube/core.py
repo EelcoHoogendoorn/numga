@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, dim, stack
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 # Stickers, cubies, and corners are points (antivectors), and faces are planes through the origin (vectors).
 Point = ga.gatype.antivector()                                              # Antivector-
 Plane = ga.gatype.vector()                                                  # Vector+

@@ -17,7 +17,7 @@ from numga.sparse import Sparse, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+t-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Plane = ga.gatype.vector()                                                     # Vector+
 Point = ga.gatype.antivector()                                                 # Antivector-

@@ -59,18 +59,19 @@ def test_tube_narrows_with_its_points_widths():
 
 def test_units_checked_solids_meshes_and_2d_render():
     pytest.importorskip("scipy")
-    from numga import NumpyContext, dim, stack
+    from numga import Algebra, GATypeError, NumpyContext, dim, stack
     from numga.algebras import PGA2D, PGA3D
-    from numga.render import camera, contours, quadrics
+    from numga.render import camera, contours, flow, quadrics
 
-    ctx3 = NumpyContext(PGA3D, units=True)
+    ctx3 = NumpyContext(PGA3D)
     mv3 = ctx3.multivector
     Point3 = PGA3D.gatype.antivector()
-    r3 = mv3(PGA3D.gatype.scalar(unit=dim.length), 0.55)
-    mass = mv3(PGA3D.gatype.scalar(unit=dim.mass), 2.0)
+    r3 = mv3.scalar(0.55, unit=dim.length)
+    mass = mv3.scalar(2.0, unit=dim.mass)
 
     pts3 = mv3.point([[0.0, 0.0, 0.0], [0.8, 0.0, 0.0], [0.0, 0.8, 0.0], [0.0, 0.0, 0.8]], unit=dim.length)
     pts_mass = mv3.point([[0.0, 0.0, 0.0], [-0.8, 0.0, 0.0]], unit=dim.mass)
+    pts_plain = mv3.point([[0.0, 0.0, 0.0], [0.8, 0.0, 0.0], [0.0, 0.8, 0.0], [0.0, 0.0, 0.8]])
     q_sphere = (
         (mv3.x * (mv3.x & Point3) + mv3.y * (mv3.y & Point3) + mv3.z * (mv3.z & Point3)) / r3**2
         - mv3.w * (mv3.w & Point3)
@@ -81,20 +82,40 @@ def test_units_checked_solids_meshes_and_2d_render():
     np.testing.assert_allclose((mv3.x & shifted).to_array(), 0.8, atol=1e-12)
     solids.aligned(pts3[:2], pts3[2:])
 
-    # Mixed-unit solids, half-spaces, and inks combine in one ray-traced PGA3D scene.
-    cam_view = solids.view([pts3, pts_mass], 0.6, elevation=0.3, azimuth=0.4, margin=0.1, pixels=64)
+    # Mixing incompatible point units in solids.view is refused; consistent scene length works end to end.
+    with pytest.raises(GATypeError):
+        solids.view([pts3, pts_mass], 0.6 * mv3.scalar(1.0, unit=dim.length), elevation=0.3, azimuth=0.4, margin=0.1, pixels=64)
+    with pytest.raises(GATypeError):
+        solids.view([pts3], 0.6, elevation=0.3, azimuth=0.4, margin=0.1, pixels=64)
+
+    cam_view = solids.view([pts3], mv3.scalar(0.6, unit=dim.length), elevation=0.3, azimuth=0.4, margin=0.1, pixels=64)
+    assert cam_view.length_unit == dim.length
+    assert cam_view.pixel.unit == dim.length
+    rods_m = solids.rods(pts3[:2], pts3[2:], 2.0 * cam_view.pixel)
+    plate_m = solids.plates(pts3[:3][None], cam_view.pixel)
     ink_geom = solids.Ink(0, (mv3.z * (mv3.w & Point3) + mv3.w * (mv3.z & Point3))[None], solids.everywhere[None],
                           np.array([0.1, 0.1, 0.1]), 2.0, 1.0)
     ink_mass = solids.Ink(0, (mv3.x * (mv3.w & Point3) + mv3.w * (mv3.x & Point3))[None] * mass, solids.everywhere[None],
                           np.array([0.9, 0.1, 0.1]), 2.0, 1.0)
     img = solids.draw(
-        [(q_sphere[None, None], np.array([0.3, 0.5, 0.8])), (q_energy[None, None], np.array([0.8, 0.4, 0.2]))],
+        [(q_sphere[None, None], np.array([0.3, 0.5, 0.8])),
+         (q_energy[None, None], np.array([0.8, 0.4, 0.2])),
+         (rods_m, np.array([0.2, 0.2, 0.2])),
+         (plate_m, np.array([0.6, 0.6, 0.6]))],
         cam_view, np.ones(3), [ink_geom, ink_mass], [], [],
     )
     assert img.shape == cam_view.shape + (3,)
     assert (img < 240).any()
 
-    # Smooth meshes and circle generation keep declared units through PGA3D rendering.
+    # Wrong-unit solids, points, and views are refused at the solids boundary.
+    q_plain = (mv3.x * (mv3.x & Point3) + mv3.y * (mv3.y & Point3) + mv3.z * (mv3.z & Point3)) / 0.55**2 - mv3.w * (mv3.w & Point3)
+    plain_view = solids.View(solids.aim(solids.origin, elevation=0.3, azimuth=0.4), np.array([1.2, 1.2]), pixels=64)
+    with pytest.raises(GATypeError):
+        solids.draw([(q_plain[None, None], np.zeros(3))], cam_view, np.ones(3), [], [], [])
+    with pytest.raises(GATypeError):
+        solids.draw([(q_sphere[None, None], np.zeros(3))], plain_view, np.ones(3), [], [], [])
+
+    # Smooth meshes, tubes, and circle generation keep declared units through PGA3D rendering.
     topo3 = Topology(4, np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]))
     mesh_img = meshes.draw(
         pts3, topo3.elements[2], np.array([0.2, 0.6, 0.4]), meshes.smooth(pts3, topo3),
@@ -102,14 +123,17 @@ def test_units_checked_solids_meshes_and_2d_render():
     )
     assert mesh_img.shape == cam_view.shape + (3,)
     assert (mesh_img < 240).any()
+    tube_m = simplices.tubes(pts3, Topology.chains([4]), np.array([0.2, 0.3, 0.8]), np.full(4, 4.0), cam_view)
+    tube_img = solids.draw([], cam_view, np.ones(3), [], [], [(tube_m, 1.0)])
+    assert (tube_img < 240).any()
+    with pytest.raises(GATypeError):
+        meshes.samples(pts_plain, topo3.elements[2], np.zeros(3), meshes.smooth(pts_plain, topo3),
+                       cam_view, np.zeros((1,)), meshes.plain, gloss=0.0)
     ring = meshes.circles(pts3[1:3], stack((mv3.x ^ mv3.y, (mv3.x - mv3.w * r3) ^ mv3.y)), 8)
     assert ring.units == pts3.units and ring.shape == (2, 8)
 
     # 2D contours, strokes, markers, flow, and implicit quadrics map scene units into `dim.pixel` through `Camera`.
-    from numga import Algebra, GATypeError
-    from numga.render import flow
-
-    ctx2 = NumpyContext(PGA2D, units=True)
+    ctx2 = NumpyContext(PGA2D)
     mv2 = ctx2.multivector
     Point2 = PGA2D.gatype.antivector()
     r2 = mv2.scalar(0.5, unit=dim.length)
@@ -170,7 +194,7 @@ def test_units_checked_solids_meshes_and_2d_render():
 
     # Anisotropic phase chart: distinct physical units on x (temperature) and y (entropy) both map into `dim.pixel`.
     chart_ga = Algebra("s0t0")
-    cmv = NumpyContext(chart_ga, units=True).multivector
+    cmv = NumpyContext(chart_ga).multivector
     scale_t = cmv.scalar(10.0, unit=dim.pixel / dim.temperature)
     scale_s = cmv.scalar(20.0, unit=dim.pixel / dim.entropy)
     chart_cam = camera.Camera(

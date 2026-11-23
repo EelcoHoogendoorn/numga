@@ -21,7 +21,7 @@ from numga import Algebra, NumpyContext
 from numga.gatype.traits import Versor
 
 ga = Algebra("x+y+z+w+")
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Point = ga.gatype.antivector()                                                 # Antivector-

@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 from matplotlib.image import AxesImage
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.render import Camera, Scene, simplices, solids
 from numga.topology import Topology
 
@@ -46,8 +46,10 @@ elevation, azimuth = np.radians(20.0), np.radians(-35.0)
 margin, figure_size, figure_dpi = 0.06, (18.3, 3.8), 43
 # Pixel widths of field curves, axis rod, and arrows, plus arrow chevron length.
 curve_width, axis_width, arrow_width, arrow_chevron = 1.44, 1.08, 1.08, 4.3
-# Magnetic discs at every other station: unit-field radius, thickness-to-radius ratio, and opacity.
-disc_scale, disc_flatness, disc_opacity = 0.41, 0.1, 0.55
+# Visual length per unit field strength (`field_dim`), magnetic disc unit-field radius, thickness-to-radius ratio, and opacity.
+reference_field = sm.scalar(1.0, unit=core.field_dim)
+field_scale = sm.scalar(1.0, unit=dim.length / core.field_dim)
+disc_scale, disc_flatness, disc_opacity = sm.scalar(0.41, unit=dim.length), 0.1, 0.55
 # Rim sense arcs just outside each magnetic disc.
 arc_reach = 1.2
 arc_start, arc_span = np.radians(30.0), np.radians(240.0)
@@ -88,7 +90,7 @@ def wave_scene(ax: plt.Axes, modes: Modes, distances: core.Scalar) -> Scene:
     axis = solids.origin + (to_scene >> solids.context.include_from_algebra(space_slice(travel * distances)))
     framing_fields = stack(tuple(core.travelling_fields(speeds, fields, distances, n_framing)))  # [n_framing, n_samples] Bivector+
     electric = to_scene >> solids.context.include_from_algebra(electric_direction(framing_fields))  # [n_framing, n_samples] Point-
-    view = fitted(solids.view([axis + electric], 0.0, elevation, azimuth, margin, 1), ax)
+    view = fitted(solids.view([axis + field_scale * electric], 0.0, elevation, azimuth, margin, 1), ax)
     radius = axis_width / 2 * view.pixel
     line = solids.rods(axis[0], axis[-1], radius)[None]                         # [1, 3] Plane+ <- Point-
     return Scene(view, np.ones(3), [], [], inks=[], translucent=[(line, axis_colour, axis_opacity)])
@@ -98,7 +100,7 @@ def magnetic_discs(stations: solids.Point, fields: core.Field) -> tuple[solids.Q
     """Magnetic fields (`[...] Bivector+`) at `stations` (`[...] Point-`) form flat quadric discs (`[..., 1] Plane+ <- Point-`) with sense arcs (`[..., n_arc] Point-`)."""
     # Embedding the magnetic field gives the line through the origin it turns about, weighted by field strength.
     magnetic = to_scene >> solids.context.include_from_algebra(magnetic_field(fields))  # [...] Line+
-    radii = disc_scale * magnetic.norm().square_root()                          # [...] Scalar+
+    radii = disc_scale * (magnetic / reference_field).norm().square_root()       # [...] Scalar+
     centres = solids.translator(stations - solids.origin)                       # [...] Motor+
     pivots = magnetic.normalized()                                              # [...] Line+
     planes = pivots | solids.origin                                             # [...] Plane+
@@ -122,14 +124,14 @@ def wave_image(scene: Scene, field: core.Field, distances: core.Scalar) -> np.nd
 
     station_idx = np.linspace(0, n_samples - 1, n_stations, dtype=int)
     stations = axis[station_idx]                                                # [n_stations] Point-
-    tips = stations + electric[station_idx]                                     # [n_stations] Point-
+    tips = stations + field_scale * electric[station_idx]                         # [n_stations] Point-
     arrows = simplices.tubes(stack((stations, tips), axis=-1).reshape(-1), Topology.chains([2] * n_stations),
                              electric_colour, arrow_width, view, gloss=solids.gloss, chevrons=np.ones(n_stations),
                              chevron=arrow_chevron)
     discs, arcs = magnetic_discs(stations[::2], field[station_idx[::2]])
 
     n_discs = arcs.shape[0]
-    curve_points = concatenate([axis + electric, arcs.reshape(-1)])             # [n_samples + n_discs * n_arc] Point-
+    curve_points = concatenate([axis + field_scale * electric, arcs.reshape(-1)])  # [n_samples + n_discs * n_arc] Point-
     chains = Topology.chains([n_samples] + [n_arc] * n_discs)
     colours = np.repeat([electric_colour, magnetic_colour], [n_samples - 1, n_discs * (n_arc - 1)], axis=0)
     arc_ends = np.zeros((n_discs, n_arc - 1))

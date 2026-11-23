@@ -26,8 +26,8 @@ elliptic_absolute = (coordinate_planes * (coordinate_planes & Point) * np.array(
 
 
 def test_absolutes_have_polarity_and_pole_types() -> None:
-    assert hyperbolic_absolute.gatype.derive.unchecked == Polarity
-    assert elliptic_absolute.gatype.derive.unchecked == Polarity
+    assert hyperbolic_absolute.gatype.derive.dimensionless == Polarity
+    assert elliptic_absolute.gatype.derive.dimensionless == Polarity
     pole_map = hyperbolic_absolute.solve(Plane)                            # [] Point- <- Plane+
     probe = mv.point([0.3, -0.2], unit=dim.length)                         # [] Point-
     diff = pole_map(hyperbolic_absolute(probe)) - probe

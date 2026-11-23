@@ -119,15 +119,13 @@ class GATypeFactory(FlyweightFactory[GAType]):
             resolved_units: UnitGrid | None = coerce_unit_grid(unit, axes)
         elif len(raw_axes) == 1 and isinstance(raw_axes[0], GAType):
             resolved_units = raw_axes[0].units
-        elif any(isinstance(axis, GAType) and axis.has_units for axis in raw_axes):
+        else:
             axis_grids = tuple(
-                axis.units if isinstance(axis, GAType) and axis.has_units
-                else UnitGrid.uniform_grid((len(space),), dim.none)
+                axis.units if isinstance(axis, GAType)
+                else UnitGrid.dimensionless((len(space),))
                 for axis, space in zip(raw_axes, axes)
             )
             resolved_units = UnitGrid.outer_quotient(axis_grids[0], axis_grids[1:])
-        else:
-            resolved_units = None
         return self.oriented(axes, orientations, traits, fields, units=resolved_units)
 
     def oriented(
@@ -151,7 +149,7 @@ class GATypeFactory(FlyweightFactory[GAType]):
             raise ValueError("every GAType axis must belong to this factory's algebra")
         blade_shape = tuple(len(axis) for axis in axes)
         if units is None:
-            resolved_units = UnitGrid.unchecked(blade_shape)
+            resolved_units = UnitGrid.dimensionless(blade_shape)
         elif not isinstance(units, UnitGrid):
             raise TypeError(f"GAType units must be a UnitGrid; got {units!r}")
         elif units.shape != blade_shape:

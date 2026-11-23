@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate, dim, stack
+from numga import Extensor, concatenate, dim, stack
 from numga.sparse import SparseExtensor, spdiag
 from examples.surfaces.frame_fields import core
 from numga.topology import Topology
@@ -35,15 +35,16 @@ saddle_view = np.array([32.0, -38.0])
 # Upward unit direction and intrinsic unit volume element used to turn patch duals into normal directions.
 vertical = core.mv.z.dual()                                                  # [] Point-
 unit_volume = core.mv.antipseudoscalar([1])                                  # [] Antipseudoscalar-
-unit_length = core.mv.scalar([1.0], unit=dim.length)                         # [] Scalar+
+unit_length = core.mv.scalar(1.0, unit=dim.length)                           # [] Scalar+
 
 
 # --- plumbing -------------------------------------------------------------------------
-def square_view(view_degrees: np.ndarray, vertices: core.Point, spare: float) -> solids.View:
+def square_view(view_degrees: np.ndarray, vertices: core.Point, spare: core.Scalar | float) -> solids.View:
     """Frames the supplied geometric points inside a square orthographic view."""
     elevation, azimuth = np.radians(view_degrees + [0, 90])
     places = solids.origin + solids.context.include_from_algebra(vertices.batch())  # [...] Point-
-    return solids.view([places], spare, elevation, azimuth, 0.06, n_pixels).squared()
+    reach = solids.context.include_from_algebra(spare) if isinstance(spare, Extensor) else spare
+    return solids.view([places], reach, elevation, azimuth, 0.06, n_pixels).squared()
 
 
 def lit_sheet(points: solids.Point, faces: np.ndarray, colours: np.ndarray,
@@ -92,7 +93,7 @@ def darboux_figure(
     whitney_rates: core.RateMap,
 ) -> plt.Figure:
     """Renders the three-panel Darboux–Whitney triangle view of frame patches, rate-plane arcs, and chord-norm relief."""
-    view = square_view(triangle_view, corners, 0.30)
+    view = square_view(triangle_view, corners, 0.30 * unit_length)
     normal = ((corners[1] - corners[0]) & (corners[2] - corners[0])).normalized()  # [] Patch-
     lift = normal.dual() * unit_volume                                       # [] Point-
     fine_places = solids.origin + solids.context.include_from_algebra(fine_vertices.batch())  # [...] Point-
@@ -126,8 +127,8 @@ def darboux_figure(
     probe_segments = stack((solids.origin + solids.context.include_from_algebra(probe_starts), probe_tips), axis=-1)  # [n_selected, 2] Point-
     probes = simplices.tubes(probe_segments.reshape(-1), Topology.chains([2] * n_selected), blue, 2.0, view,
                              solids.gloss)
-    probe_ends_mark = solids.ball(probe_tips, 0.018)[:, None]
-    arc_ends = solids.ball(arc_places[:, -1], 0.018)[:, None]
+    probe_ends_mark = solids.ball(probe_tips, solids.mv.scalar(0.018, unit=dim.length))[:, None]
+    arc_ends = solids.ball(arc_places[:, -1], solids.mv.scalar(0.018, unit=dim.length))[:, None]
     rates_image = solids.draw([(probe_ends_mark, blue), (arc_ends, gold)], view, background, inks=[], translucent=[],
                               meshes=[(base, 1.0), (outline, 1.0), (probes, 1.0), (arcs, 1.0)])
 
@@ -137,7 +138,7 @@ def darboux_figure(
     bowl_colours = (1 - depth[:, None]) * np.array([0.50, 0.83, 0.98]) + depth[:, None] * blue
     bowl = lit_sheet(solids.origin + solids.context.include_from_algebra(bowl_points), topology.elements[2],
                      bowl_colours[topology.elements[2]], view)
-    corner_marks = solids.ball(solids.origin + solids.context.include_from_algebra(corners), 0.025)[:, None]
+    corner_marks = solids.ball(solids.origin + solids.context.include_from_algebra(corners), solids.mv.scalar(0.025, unit=dim.length))[:, None]
     norm_image = solids.draw([(corner_marks, gold)], view, background, inks=[], translucent=[], meshes=[(bowl, 1.0), (outline, 1.0)])
     return joined_panels([orientation_image, rates_image, norm_image])
 
@@ -175,7 +176,7 @@ def surface_sampler(topology: Topology, vertices: core.Point, sample_points: cor
 def skyrmion_figure(topology: Topology, vertices: core.Point, directors: core.Point) -> plt.Figure:
     """Renders matched radial and circular curves on the planar disk and on the sphere of directors."""
     mv = core.mv
-    disk_frame = square_view(disk_view, vertices, 0.04)
+    disk_frame = square_view(disk_view, vertices, 0.04 * unit_length)
     sphere_frame = square_view(np.array([0.0, -42.0]), directors, 0.04)
     rings = concentric_paths(vertices)                                        # [n_ribbons, n_curve_samples] Point-
     rim = (topology.reading(topology.exterior[0], 0) * vertices).batch()      # [...] Point-
@@ -198,7 +199,7 @@ def skyrmion_figure(topology: Topology, vertices: core.Point, directors: core.Po
     disk = lit_sheet(solids.origin + solids.context.include_from_algebra(vertices.batch()), topology.elements[2], surface_colour,
                      disk_frame)
     domain_grid = simplices.tubes(domain_paths.reshape(-1), chains, chain_colours, 2.4, disk_frame, solids.gloss)
-    centre = solids.ball((solids.origin + solids.context.include_from_algebra(vertical * (0.018 * unit_length)))[None], 0.045)[:, None]
+    centre = solids.ball((solids.origin + solids.context.include_from_algebra(vertical * (0.018 * unit_length)))[None], solids.mv.scalar(0.045, unit=dim.length))[:, None]
     domain_image = solids.draw([(centre, coral)], disk_frame, background, inks=[], translucent=[], meshes=[(disk, 1.0), (domain_grid, 1.0)])
     sphere = solids.ball(solids.origin[None], 1.0)[:, None]
     sphere_grid = simplices.tubes(sphere_paths.reshape(-1), chains, chain_colours, 2.8, sphere_frame, solids.gloss)
@@ -239,7 +240,7 @@ def ribbon_panel(topology: Topology, vertices: core.Point, rotors: core.Rotor, r
 
 def rotor_frames_figure(topology: Topology, vertices: core.Point, harmonic_rotors: core.Rotor) -> plt.Figure:
     """Renders side-by-side ribbon panels comparing harmonic rotor fields under distinct boundary prescriptions."""
-    view = square_view(saddle_view, vertices, 0.20)
+    view = square_view(saddle_view, vertices, 0.20 * unit_length)
     rings = concentric_paths(vertices)                                        # [n_ribbons, n_curve_samples] Point-
     along_rings = surface_sampler(topology, vertices, rings.reshape(-1))      # Scalar+[n_ribbons * n_curve_samples <- V]
     return joined_panels([ribbon_panel(topology, vertices, rotors.field(), rings, along_rings, view)
@@ -249,7 +250,7 @@ def rotor_frames_figure(topology: Topology, vertices: core.Point, harmonic_rotor
 def relaxation_animation(topology: Topology, vertices: core.Point,
                          states: Iterable[core.Rotor]) -> Iterator[np.ndarray]:
     """Yields rendered ribbon panels as the unit rotor field smooths across the saddle surface."""
-    view = square_view(saddle_view, vertices, 0.20)
+    view = square_view(saddle_view, vertices, 0.20 * unit_length)
     rings = concentric_paths(vertices)                                        # [n_ribbons, n_curve_samples] Point-
     along_rings = surface_sampler(topology, vertices, rings.reshape(-1))      # Scalar+[n_ribbons * n_curve_samples <- V]
     for rotors in states:

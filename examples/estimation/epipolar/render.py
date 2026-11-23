@@ -24,7 +24,9 @@ elevation, azimuth = np.radians(24.0), np.radians(-35.0)
 n_pixels = 560
 margin = 0.08
 # Landmark ball radius, camera and house rod radii, frustum dimensions, and landmark stride for drawn sight rays.
-landmark_radius, edge_radius, ray_radius = 0.045, 0.012, 0.012
+landmark_radius = mv.scalar(0.045, unit=dim.length)
+edge_radius = mv.scalar(0.012, unit=dim.length)
+ray_radius = mv.scalar(0.012, unit=dim.length)
 camera_depth, camera_half = 0.35, (0.5, 0.38)
 ray_stride = 4
 # Quarter turn about x reorients camera coordinates (+z forward, +y down) into display coordinates (+z up).

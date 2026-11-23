@@ -15,8 +15,8 @@ from examples import instantiate
 from examples.quadrics.elliptic_physics import render
 from examples.quadrics.s3_raytracer import core as raytracer
 
-S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D, units=True)
-S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga, units=True)
+S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D)
+S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga)
 
 s2_mass = S2.mv.scalar(1.0, unit=dim.mass)
 s2_rate = S2.mv.scalar(1.0, unit=1 / dim.time)

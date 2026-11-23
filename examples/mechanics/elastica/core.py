@@ -20,7 +20,7 @@ from numga import NumpyContext, concatenate, dim, stack
 from numga.algebras import PGA3D as ga
 from numga.backend.jax import JaxContext
 
-context = NumpyContext(ga, units=True)
+context = NumpyContext(ga)
 mv = context.multivector
 
 Scalar = ga.gatype.scalar()                                # Scalar+
@@ -135,7 +135,7 @@ def cord_trajectory(
 ) -> Iterator[Motor]:
     """Yields the segment frames (`[...] Motor+`) at each frame of the handset displacement schedule `reaches` (`length`)."""
     n_segments = len(rest_frames) - 2
-    jax_context = JaxContext(ga, units=True)
+    jax_context = JaxContext(ga)
 
     def scan_step(state: tuple[Motor, Twist], reach: Scalar) -> tuple[tuple[Motor, Twist], None]:
         frames, rates = state

@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, dim, stack
 from numga.algebras import STA
 
-mv = NumpyContext(STA, units=True).multivector
+mv = NumpyContext(STA).multivector
 
 Scalar = STA.gatype.scalar()                                                    # Scalar+
 Covector = STA.gatype.vector()                                                  # Vector+

@@ -105,10 +105,10 @@ def pose_frame(
     """Single RGB animation frame showing the velocity and force ellipsoids side by side in a fixed workspace view."""
     bodies, _, velocity, force = pose
     centre = solids.context.include_from_algebra(workspace_centre)          # [] Point-
-    extent = float((workspace_extent / dim.length).to_array())
+    extent = solids.context.include_from_algebra(workspace_extent)          # [] Scalar+
     camera_view = solids.View(
         solids.aim(centre, *camera_angles(view_degrees)),
-        np.full(2, extent),
+        stack([extent, extent]),
         n_pixels,
     )
     return paired_panels(

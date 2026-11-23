@@ -29,7 +29,7 @@ from numga.algebras import STA as ga
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Plane = ga.gatype.vector().derive.within(Algebra("x+y+z+"))                   # Vector+

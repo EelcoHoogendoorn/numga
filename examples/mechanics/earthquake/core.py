@@ -14,7 +14,7 @@ import numpy as np
 from numga import NumpyContext, dim, stack
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()
 # Directions are intrinsic antivectors; fault and auxiliary planes are extrinsic vectors.
 Point = ga.gatype.antivector()

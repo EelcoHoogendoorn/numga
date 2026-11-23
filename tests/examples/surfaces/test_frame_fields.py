@@ -43,7 +43,7 @@ def test_harmonic_rotor_frames_and_projected_relaxation():
         topology, vertices, boundary_indices, prescribed_rotors,
     )
     assert harmonic_chords.batch().shape == (scenarios.n_cases, V)
-    assert harmonic_rotors.batch().gatype.derive.unchecked == core.Rotor
+    assert harmonic_rotors.batch().gatype.derive.dimensionless == core.Rotor
     assert harmonic_rotors.unit == dim.none
 
     # Harmonic chords satisfy the interior Laplace equation while normalized rotors preserve boundary frames.

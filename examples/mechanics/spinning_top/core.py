@@ -23,7 +23,7 @@ from numga.algebras import PGA3D as ga
 from numga.backend.jax import JaxContext
 from examples.mechanics import lie_integrators as lie
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Point = ga.gatype.antivector()                                                 # Antivector-
@@ -175,7 +175,7 @@ def spin(motor: Motor, rate: Rate, parts: Quadric, inertia: Inertia, masses: Sca
     inverse_inertia = inertia.inverse()                                        # [...] Rate+ <- Forque-
     # Scanning in `jax.lax.scan` moves the part axis to axis 0 so each scan iteration sees one part across all tops.
     scan_parts = stack([parts[..., index] for index in range(parts.shape[-1])])
-    context = JaxContext(ga, units=True)
+    context = JaxContext(ga)
     inertia_jax = inertia.materialize(context)
     inverse_inertia_jax = inverse_inertia.materialize(context)
     ground_jax = ground.materialize(context)

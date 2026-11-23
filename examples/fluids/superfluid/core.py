@@ -18,7 +18,7 @@ from numga.topology import Topology
 space = Algebra("x+y+w0")
 quantities = Algebra("m0s0")
 ga = space * quantities
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
 Plane = ga.gatype.vector()                                                    # Vector+
@@ -103,7 +103,7 @@ def cavity_states(
     areas, gradients, dual_areas = triangle_geometry(topology, vertices)
     # Superfluid moves freely everywhere while the normal fluid is immobilized where normal_clamp equals one.
     mobility = (1 - normal_clamp * np.array([0, 1])) / masses                 # [2] Scalar+[F]
-    velocities = mv.zeros(Upright.derive.dual, shape=mobility.batch().shape).field()  # [2] Point-[F]
+    velocities = mv.zeros(Upright.derive.dual, shape=mobility.batch().shape, unit=speed_dim).field()  # [2] Point-[F]
     for step in range(n_steps + 1):
         if step % stride == 0:
             yield state

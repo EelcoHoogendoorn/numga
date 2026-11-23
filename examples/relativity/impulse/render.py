@@ -93,7 +93,7 @@ def square_markers(events: Extensor, colours: np.ndarray, half_side: float, came
     n_squares, n_corners = events.shape[0], 4
     _, step_x, step_y, _ = preimage(camera, whole(events, events.algebra))
     corner_offsets = step_x * np.array([-1, 1, 1, -1]) + step_y * np.array([-1, -1, 1, 1])  # [4] Point-
-    size = events.context.multivector.scalar(half_side, unit=dim.pixel) if events.has_units else half_side * camera.pixel
+    size = events.context.multivector.scalar(half_side, unit=dim.pixel)
     corners = events[:, None] + corner_offsets * size                           # [n_squares, 4] Point-
     return simplices.strokes(
         corners.reshape(-1), Topology.loops([n_corners] * n_squares),

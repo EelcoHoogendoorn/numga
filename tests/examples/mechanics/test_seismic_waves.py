@@ -88,7 +88,7 @@ def test_free_dynamics_preserves_momentum_with_bounded_energy(disk):
 
 @pytest.mark.parametrize("algebra", [VGA2D, VGA3D])
 def test_concentric_disk_has_oriented_faces_in_plane_and_space(algebra):
-    mv = NumpyContext(algebra, units=True).multivector
+    mv = NumpyContext(algebra).multivector
     topology, coordinates = concentric_disk(np.array([0.6, 1.0]), 5)
     vertices = mv(algebra.gatype.vector().derive.within(VGA2D), coordinates, unit=dim.length).dual().field()
     corners = topology.incidence[2, 0] * vertices

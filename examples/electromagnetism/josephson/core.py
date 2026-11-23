@@ -20,7 +20,7 @@ from numga.topology import Topology
 # Spacetime of the planar junction joined with an orthogonal Euclidean plane for the condensate phase.
 phase_plane = Algebra("a+b+")
 ga = Algebra("x+y+t-") * phase_plane
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Plane = ga.gatype.vector()                                                    # Vector+
 Point = ga.gatype.antivector()                                                # Antivector-

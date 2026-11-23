@@ -11,7 +11,7 @@ from numga import NumpyContext, stack, where
 from numga.algebras import PGA3D
 
 ga = PGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 # Finite points carry homogeneous weight, and directions are ideal points of weight zero.
 Point = ga.gatype.antivector()                              # Antivector-

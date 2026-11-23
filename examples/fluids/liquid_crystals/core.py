@@ -26,7 +26,7 @@ from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+y+")
-mv = JaxContext(ga, units=True).multivector
+mv = JaxContext(ga).multivector
 Scalar = ga.gatype.scalar()                                      # Scalar+
 Point = ga.gatype.antivector()                                   # Antivector-
 Plane = ga.gatype.vector()                                       # Vector+
@@ -172,7 +172,7 @@ def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: S
     def advance(order: Order) -> Order:
         return jax.lax.scan(step, order, None, length=n_substeps)[0]
 
-    order = initial.cast(Order.derive.unit(dim.none))
+    order = initial.retyped(Order)
     yield order
     for _ in range(n_frames - 1):
         order = advance(order)
@@ -231,7 +231,7 @@ def evolution(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: S
     def advance(order: Order) -> Order:
         return jax.lax.scan(step, order, None, length=n_substeps)[0]
 
-    order = initial.cast(Order.derive.unit(dim.none))
+    order = initial.retyped(Order)
     yield order
     for _ in range(n_frames - 1):
         order = advance(order)

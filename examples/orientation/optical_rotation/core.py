@@ -9,7 +9,7 @@ from numga import NumpyContext, stack
 from numga.algebras import STA
 
 ga = STA
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 # Propagation directions and polarizer axes are intrinsic spacetime antivectors.
 Direction = ga.gatype.antivector()                                                # Antivector-

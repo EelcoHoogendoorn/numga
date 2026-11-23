@@ -15,9 +15,9 @@ from numga import Algebra, NumpyContext, Orientation, dim, stack
 from numga.algebras import STA as ga
 from numga.sparse import Sparse
 
-mv = NumpyContext(ga, dtype=np.complex128, units=True).multivector
+mv = NumpyContext(ga, dtype=np.complex128).multivector
 # Real spacetime context for physical parameters and stepping real fields along z without harmonic phase factors.
-real = NumpyContext(ga, units=True).multivector
+real = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 Wavevector = ga.gatype.vector()                                                   # Vector+

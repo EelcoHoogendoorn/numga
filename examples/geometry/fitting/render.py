@@ -8,7 +8,7 @@ import numpy as np
 from numga import dim, stack
 from numga.render import solids
 from numga.topology import Topology
-from examples.geometry.fitting.core import Point, mv
+from examples.geometry.fitting.core import Point, Scalar, mv
 from examples.util.panels import image_figure
 
 sample_colour = np.array([0.42, 0.58, 0.74])
@@ -21,7 +21,9 @@ elevation, azimuth = np.radians(24.0), np.radians(32.0)
 pixels = 520
 margin = 0.08
 # Radii of a sample, of a fitted or true point, and of a line or edge drawn.
-sample_radius, point_radius, line_radius = 0.035, 0.09, 0.022
+sample_radius = mv.scalar(0.035, unit=dim.length)
+point_radius = mv.scalar(0.09, unit=dim.length)
+line_radius = mv.scalar(0.022, unit=dim.length)
 quad_topology = Topology.loops([4])
 
 
@@ -30,14 +32,14 @@ def euclidean_coordinates(points: Point) -> np.ndarray:
     return (((stack((mv.x, mv.y, mv.z)) & points[..., None]) / (mv.w & points)[..., None]) / dim.length).to_array()
 
 
-def scene_figure(framed: list[Point], reach: float, parts: list[tuple[solids.Quadric, np.ndarray]]) -> plt.Figure:
+def scene_figure(framed: list[Point], reach: Scalar, parts: list[tuple[solids.Quadric, np.ndarray]]) -> plt.Figure:
     """Render a figure of coloured quadric batches framed around the given point sets."""
     scene_framed = [solids.context.include_from_algebra(pts) for pts in framed]
     view = solids.view(scene_framed, reach, elevation, azimuth, margin, pixels)
     return image_figure(solids.draw(parts, view, background, inks=[], translucent=[], meshes=[]))
 
 
-def sample_balls(centres: Point, radius: float) -> solids.Quadric:
+def sample_balls(centres: Point, radius: Scalar) -> solids.Quadric:
     """Sphere quadrics sit at `centres` with `radius`."""
     return solids.ball(solids.context.include_from_algebra(centres).reshape(-1), radius)[:, None]
 

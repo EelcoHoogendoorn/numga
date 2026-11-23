@@ -30,7 +30,7 @@ import numpy as np
 from numga import NumpyContext, dim
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                         # Scalar+
 Vector = ga.gatype.vector()                                         # Vector+

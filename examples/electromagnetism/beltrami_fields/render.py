@@ -176,7 +176,11 @@ def eigenmodes_figure(
     n_modes = len(inverse_values)
     mode_indices = np.arange(n_modes)
 
-    view = solids.View(solids.aim(solids.origin, torus_elevation, torus_azimuth), np.full(2, 1.38), n_torus_pixels)
+    view = solids.View(
+        solids.aim(solids.origin, torus_elevation, torus_azimuth),
+        np.full(2, 1.38) * solids.mv.scalar(1.0, unit=dim.length),
+        n_torus_pixels,
+    )
     taylor_image = torus_field_image(topology, vertices, *field_lines(centres, volumes, mode_fields[0]), view)
     excited_image = torus_field_image(topology, vertices, *field_lines(centres, volumes, mode_fields[1]), view)
 
@@ -226,8 +230,16 @@ def relaxation_animation(
     states: Iterable[tuple[core.Scalar, core.Field]],
 ) -> Iterator[np.ndarray]:
     """Yields paired oblique and axial 3D views of magnetic field lines relaxing toward the Taylor state."""
-    oblique_view = solids.View(solids.aim(solids.origin, torus_elevation, torus_azimuth), np.full(2, 1.38), n_anim_pixels)
-    axial_view = solids.View(solids.aim(solids.origin, top_elevation, top_azimuth), np.full(2, 1.38), n_anim_pixels)
+    oblique_view = solids.View(
+        solids.aim(solids.origin, torus_elevation, torus_azimuth),
+        np.full(2, 1.38) * solids.mv.scalar(1.0, unit=dim.length),
+        n_anim_pixels,
+    )
+    axial_view = solids.View(
+        solids.aim(solids.origin, top_elevation, top_azimuth),
+        np.full(2, 1.38) * solids.mv.scalar(1.0, unit=dim.length),
+        n_anim_pixels,
+    )
     separator = np.full((n_anim_pixels, 8, 3), 255, dtype=np.uint8)
     for _, magnetic in states:
         lines, shells = field_lines(centres, volumes, magnetic)

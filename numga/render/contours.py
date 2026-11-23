@@ -112,9 +112,15 @@ no_bands = Bands(0.0, 1.0, np.zeros((1, 4)))
 
 
 @cache
-def shader(Point: GAType, Plane: GAType) -> Shader:
-    """Compile and cache the contour and band shader for vertex type `Point` and camera plane type `Plane`."""
-    return Shader(level_lines() + placing(Plane) + source, Point.algebra, dict(Point=Point, Plane=Plane), {})
+def shader(
+    Point: GAType, AcrossPlane: GAType, UpPlane: GAType, TowardPlane: GAType, WeightPlane: GAType,
+    Screen: GAType, Depth: GAType, Weight: GAType, RawScreen: GAType, RawDepth: GAType,
+) -> Shader:
+    """Compile and cache the contour and band shader for vertex type `Point` and camera plane types."""
+    types = dict(Point=Point, AcrossPlane=AcrossPlane, UpPlane=UpPlane, TowardPlane=TowardPlane,
+                 WeightPlane=WeightPlane, Screen=Screen, Depth=Depth, Weight=Weight,
+                 RawScreen=RawScreen, RawDepth=RawDepth)
+    return Shader(level_lines() + placing(AcrossPlane) + source, Point.algebra, types, {})
 
 
 def picture(points: Extensor, topology: Topology, values: np.ndarray, colours: np.ndarray, camera: Camera,
@@ -132,7 +138,7 @@ def picture(points: Extensor, topology: Topology, values: np.ndarray, colours: n
     return Draw(shader(**reading(points, camera)), camera.shape, 3 * topology.n_elements[2], dict(
         points=points, faces=topology.elements[2],
         values=np.asarray(values, dtype=np.float32), colours=np.broadcast_to(colours, (len(values), 3)),
-        opacity=opacity, **camera.uniforms(1.0),
+        opacity=opacity, **camera.uniforms(1.0, points=points),
         lines=np.array([[set.spacing, set.through, set.width * side, 0] for set in lines]),
         line_inks=np.array([set.ink for set in lines]),
         levels=np.array([[level.value, level.width * side, 0, 0] for level in levels]),

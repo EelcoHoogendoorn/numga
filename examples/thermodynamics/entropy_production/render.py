@@ -69,15 +69,16 @@ class Charts:
         self.entropy_potential_of = entropy_potential_of
         self.transfer = transfer
         self.energies = art.Diagram(
-            energy_range, energy_range, (0.0, 0.0), n_rows, n_columns, ("U_a", "U_b"), (mv.a, mv.b), (0 * mv.a, 1.0)
+            energy_range, energy_range, (0.0, 0.0), n_rows, n_columns, ("U_a", "U_b"), (mv.a, mv.b), (0 * mv.a, 1.0),
+            (dim.energy, dim.energy),
         )
         self.cooling = art.Diagram(
             time_range, temperature_range, (0.0, 0.0), n_rows, n_columns, ("t", "T"),
-            (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+            (art.mv.x, art.mv.y), (art.mv.w, 0.0), (dim.time, dim.temperature),
         )
         self.hill = art.Diagram(
             energy_range, entropy_range, (0.0, entropy_range[0]), n_rows, n_columns, ("U_a", "S"),
-            (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+            (art.mv.x, art.mv.y), (art.mv.w, 0.0), (dim.energy, dim.energy / dim.temperature),
         )
         grid = mv.a.dual() * grid_energies[None, :] + mv.b.dual() * grid_energies[:, None]    # [n_grid, n_grid] State-
         grid_entropy = np.asarray(entropy_of(grid).to_array())
@@ -122,7 +123,7 @@ class Charts:
             art.context.include_from_algebra(mv.a & self.transfer),
             art.context.include_from_algebra(entropy_slope),
         )                                                                                       # [] Point-
-        energy_span = art.context.include_from_algebra(mv.a & state) + tangent_half_length * np.array([-1, 1])
+        energy_span = art.context.include_from_algebra(mv.a & state) + tangent_half_length * np.array([-1, 1]) * art.mv.scalar(1.0, unit=dim.energy)
         hill_layers = (
             self.hill_layers
             + art.polylines(self.hill, [stack(entropy_path)], art.bold, art.orange, 1.0, art.SOLID)
@@ -148,16 +149,19 @@ class Charts:
         diagram = self.cooling
         colours = [art.thermal_colour(1.0), art.thermal_colour(0.0)]
         n_steps = len(times)
-        curves = art.chart_points(times[:, None], temperatures)                                 # [n_steps, 2] Point-
+        time_unit = art.mv.scalar(1.0, unit=dim.time)
+        curves = art.chart_points(times[:, None] * time_unit, temperatures)                     # [n_steps, 2] Point-
         layers = art.dashed(
-            diagram, art.chart_points(np.array(time_range), equilibrium_temperature), art.medium, art.ink, (4.0, 3.0)
+            diagram, art.chart_points(np.array(time_range) * time_unit, equilibrium_temperature),
+            art.medium, art.ink, (4.0, 3.0),
         )
         for body in range(curves.shape[1]):
             layers += art.polylines(diagram, [curves[:, body]], art.bold, colours[body], 1.0, art.SOLID)
             layers += art.dots(diagram, curves[-1, body][None], colours[body])
         labels = [
             art.Label(
-                art.chart_points(time_range[1], equilibrium_temperature), "common", art.ink, art.text_size, "rb", (0, 3)
+                art.chart_points(time_range[1] * time_unit, equilibrium_temperature),
+                "common", art.ink, art.text_size, "rb", (0, 3),
             )
         ]
         return art.picture(diagram, layers, labels)

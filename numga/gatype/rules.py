@@ -60,7 +60,7 @@ class OperationRule:
     name: str
     orientations: Orientations
     laws: Laws = no_laws
-    unit: Callable = lambda _operands, axes: UnitGrid.unchecked(tuple(len(space) for space in axes))
+    unit: Callable = lambda _operands, axes: UnitGrid.dimensionless(tuple(len(space) for space in axes))
 
     def result(self, operands: tuple[GAType, ...], axes: tuple[SubSpace, ...]) -> GAType:
         """Applying this rule's orientation, trait, and unit laws to output-first axes produces the

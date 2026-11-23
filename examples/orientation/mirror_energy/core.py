@@ -11,7 +11,7 @@ from numga import NumpyContext, stack
 from numga.algebras import Spherical3D
 
 ga = Spherical3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Point = ga.gatype.antivector()                                                  # Antivector-
 Plane = ga.gatype.vector()                                                      # Vector+
 Rate = ga.gatype.bivector()                                                     # Bivector+

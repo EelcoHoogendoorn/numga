@@ -22,7 +22,7 @@ from examples import instantiate
 from examples.mechanics import lie_integrators as lie
 from examples.mechanics.modal_xpbd.scenarios import Bodies, Constraints
 
-core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D, JaxContext, units=True)
+core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D, JaxContext)
 mv = core.mv
 
 Displacement, Force, Forque, Motor, Scalar, Twist = (

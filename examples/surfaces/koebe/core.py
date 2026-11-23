@@ -14,7 +14,7 @@ from numga.sparse import Sparse, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+y+z+w-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                 # Scalar+
 # Extrinsic planes cutting the unit sphere along oriented circles.
 Plane = ga.gatype.vector()                                                  # Vector+

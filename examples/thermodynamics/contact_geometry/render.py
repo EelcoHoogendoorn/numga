@@ -16,7 +16,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from examples.thermodynamics import rendering as art
 from examples.thermodynamics.contact_geometry import core
 
@@ -64,9 +64,9 @@ def charts(family: Extensor, transformed_family: Extensor, points: Extensor, tan
            transformed_points: Extensor, transformed_tangents: Extensor) -> tuple[Chart, Chart]:
     """Builds the paired internal-energy and Helmholtz-free-energy charts."""
     energy = art.Diagram(entropy_range, energy_range, (0.0, 0.0), n_rows, n_columns, ("S", "U"), (mv.s, mv.u),
-                         (0 * mv.s, 1.0))
+                         (0 * mv.s, 1.0), (dim.energy / dim.temperature, dim.energy))
     free = art.Diagram(temperature_range, free_energy_range, (0.0, 0.0), n_rows, n_columns, ("T", "F"), (mv.s, mv.u),
-                       (0 * mv.s, 1.0))
+                       (0 * mv.s, 1.0), (dim.temperature, dim.energy))
     return (Chart(energy, family, points, tangents, "F"),
             Chart(free, transformed_family, transformed_points, transformed_tangents, "U"))
 
@@ -98,7 +98,7 @@ def draw(family: Extensor, transformed_family: Extensor, points: Extensor, tange
 def draw_energy(family: Extensor, points: Extensor, tangents: Extensor):
     """Draws the internal-energy chart at the midpoint of the section."""
     energy = art.Diagram(entropy_range, energy_range, (0.0, 0.0), n_rows, n_columns, ("S", "U"), (mv.s, mv.u),
-                         (0 * mv.s, 1.0))
+                         (0 * mv.s, 1.0), (dim.energy / dim.temperature, dim.energy))
     chart = Chart(energy, family, points, tangents, "F")
     middle = points.shape[0] // 2
     return art.figure(chart.picture(points[middle], tangents[middle], chart.section[:middle + 1]))

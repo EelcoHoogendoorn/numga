@@ -30,7 +30,7 @@ from numga.topology import Topology
 
 # The trap's plane joined with the condensate's internal phase plane.
 ga = Algebra("x+y+") * Algebra("a+b+")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Plane = ga.gatype.vector()                                                    # Vector+

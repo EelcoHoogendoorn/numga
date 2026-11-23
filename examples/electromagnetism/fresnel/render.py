@@ -29,9 +29,9 @@ space_tip = core.mv.t ^ (core.Vector.dual() & core.time)
 sheet_opacity, grid_opacity = 0.12, 0.4
 axis_colour = np.array([0.45, 0.47, 0.52])
 elevation, azimuth = np.radians(22.0), np.radians(37.0)
-half_width = 2.3
+half_width = solids.mv.scalar(2.3, unit=core.wavenumber)
 grid_width, arrow_width, tip_radius = 1.0, 1.0, 2.0
-axis_length, label_distance = 1.95, 2.12
+axis_length, label_distance = solids.mv.scalar(1.95, unit=core.wavenumber), solids.mv.scalar(2.12, unit=core.wavenumber)
 comparison_size, animation_size = (600, 400), (520, 260)
 cross_colour = np.array(to_rgb("#cbd5e1"))
 section_dashes = (5.5, 2.4)
@@ -84,7 +84,7 @@ def wavevector_axes(view: solids.View) -> list[tuple[solids.Quadric, np.ndarray]
 
 def wavevector_view(ax: Axes) -> solids.View:
     """A fixed-width square camera view frames wavevector space around the origin inside `ax`."""
-    return fitted(solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, half_width), 1), ax)
+    return fitted(solids.View(solids.aim(solids.origin, elevation, azimuth), stack((half_width, half_width)), 1), ax)
 
 
 def sheet_sides(sheets: core.Vector, view: solids.View) -> list[tuple[Draw, float]]:

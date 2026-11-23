@@ -44,7 +44,7 @@ from numga import Algebra, NumpyContext, dim
 ga = Algebra("t-x+y+z+T-X+Y+Z+")
 first_space = Algebra("x+y+z+")
 second_space = Algebra("X+Y+Z+")
-context = NumpyContext(ga, units=True)
+context = NumpyContext(ga)
 mv = context.multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Bivector = ga.gatype.bivector()                                                # Bivector+

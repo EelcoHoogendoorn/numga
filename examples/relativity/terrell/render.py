@@ -159,7 +159,6 @@ def photograph_shader() -> Shader:
             rim=to_rgb(outline_colour), edge=to_rgb(edge_colour),
             edge_width=edge_width, grid_width=grid_width, outline_width=outline_width,
         ),
-        units=True,
     )
 
 

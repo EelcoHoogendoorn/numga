@@ -70,7 +70,7 @@ def framing(scenes: list[core.Point], resolution: core.Scalar, room: core.Scalar
     pad = resolution * room                                                   # [] Scalar+
     low = stack((xs.min(), ys.min())) - pad                                   # [2] Scalar+
     high = stack((xs.max(), ys.max())) + pad                                  # [2] Scalar+
-    return Camera(across, up, 0 * across, mv.zeros(core.Upright), 1.0, (low + high) / 2, (high - low) / 2)
+    return Camera(across, up, 0 * across, 0 * across, 1.0, (low + high) / 2, (high - low) / 2)
 
 
 def hanging(places: core.Point, topology: Topology, band: Topology, weight: Topology, colours: np.ndarray,

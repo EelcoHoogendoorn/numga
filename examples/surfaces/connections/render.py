@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack, where
+from numga import Extensor, concatenate, dim, stack, where
 from numga.render import Scene, flow, meshes, simplices, solids
 from numga.render.drawing import Draw
 from numga.topology import Topology
@@ -28,9 +28,9 @@ ring_colours = ("#c84b31", "#2d6a9f", "#2a8c6a")
 transport_view = np.array([28.0, -36.0])
 view = np.array([24.0, -36.0])
 holonomy_stride = 5
-holonomy_needle = 0.25
+holonomy_needle = core.mv.scalar(0.25, unit=dim.length)
 needle_chevron = 3.0
-transport_margin = 0.32
+transport_margin = core.mv.scalar(0.32, unit=dim.length)
 widest_panel = 1.6
 sphere_opacity = 0.12
 trail_opacity = 0.3
@@ -46,15 +46,17 @@ flow_colour = np.array([0.88, 0.83, 0.72])
 
 # Intrinsic unit volume converting dual tangent planes into outward normal directions.
 antiscalar = core.mv.antipseudoscalar([1])                                      # [] Antiscalar-
+unit_length = core.mv.scalar(1.0, unit=dim.length)
 
 
 # --- views and parts ------------------------------------------------------------------
-def square_view(view_degrees: np.ndarray, vertices: core.Point, spare: float) -> solids.View:
+def square_view(view_degrees: np.ndarray, vertices: core.Point, spare: core.Scalar | float) -> solids.View:
     """An orthographic camera at `view_degrees` frames `vertices` (`Point-[V]`) inside a square
     viewport with `spare` padding."""
     elevation, azimuth = np.radians(view_degrees[0]), np.radians(view_degrees[1] + 90)
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())                # [V] Point-
-    frame = solids.view([points], spare, elevation, azimuth, margin, n_pixels)
+    reach = solids.context.include_from_algebra(spare) if isinstance(spare, Extensor) else spare
+    frame = solids.view([points], reach, elevation, azimuth, margin, n_pixels)
     return frame.squared()
 
 
@@ -84,9 +86,9 @@ def holonomy_animation(sphere: Topology, vertices: core.Point, rings: core.Patch
     """Yields frames of tangent needles and fading trails carried around latitude `rings` on `sphere`."""
     frame = square_view(transport_view, vertices, holonomy_needle)
     n_points, n_rings = rings.shape
-    ring_paths = solids.origin + solids.context.include_from_algebra(rings.dual() * antiscalar)   # [n_points, n_rings] Point-
+    ring_paths = solids.origin + solids.context.include_from_algebra(rings.dual() * antiscalar * unit_length)  # [n_points, n_rings] Point-
     colours = np.array([to_rgb(colour) for colour in ring_colours])                               # [n_rings, 3]
-    ball = [(solids.ball(solids.origin, 1.0)[None, None], surface_colour, sphere_opacity)]
+    ball = [(solids.ball(solids.origin, solids.mv.scalar(1.0, unit=dim.length))[None, None], surface_colour, sphere_opacity)]
     circles = simplices.tubes(concatenate([ring_paths[:, ring] for ring in range(n_rings)]),
                               Topology.chains([n_points] * n_rings),
                               np.repeat(colours, n_points - 1, axis=0), 4 * line_width, frame, solids.gloss)
@@ -99,9 +101,9 @@ def holonomy_animation(sphere: Topology, vertices: core.Point, rings: core.Patch
         past_vectors = stack(ring_tangents[::holonomy_stride])                                    # [..., n_rings] Point-
         n_trail = past_patches.shape[0]
         trail_colours = np.tile(colours, (n_trail, 1))                                            # [n_trail * n_rings, 3]
-        trail = needles((past_patches.dual() * antiscalar).reshape(-1),
+        trail = needles((past_patches.dual() * antiscalar).reshape(-1) * unit_length,
                         past_vectors.reshape(-1) * holonomy_needle, trail_colours, 2 * line_width, frame)
-        current = needles(patch.dual() * antiscalar, vector * (holonomy_needle * 1.15),
+        current = needles(patch.dual() * antiscalar * unit_length, vector * (holonomy_needle * 1.15),
                           colours, 5 * line_width, frame)
         yield scene.draw([], inks=[], translucent=[], meshes=[(current, 1.0), (trail, trail_opacity)])
 

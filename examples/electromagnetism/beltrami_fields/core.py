@@ -14,7 +14,7 @@ from numga.algebras import STA as ga
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 Plane = ga.gatype.vector()                                  # Vector+

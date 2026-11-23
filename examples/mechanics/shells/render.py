@@ -9,6 +9,7 @@ from itertools import chain
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import stack
 from examples.mechanics.shells import core
 from examples.util.panels import show_pixels
 from numga.render import meshes, solids
@@ -28,14 +29,15 @@ def centre(points: solids.Point) -> solids.Point:
     return points.mean(axis=0)
 
 
-def extent(points: core.Point) -> np.ndarray:
+def extent(points: core.Point) -> solids.Scalar:
     """Square half-extents frame `points` around its centroid."""
     places = solids.context.include_from_algebra(points.batch())                 # [V] Point-
     framed = solids.view([places - centre(places) + solids.origin], 0.0, elevation, azimuth, margin, n_pixels)
-    return np.full(2, framed.half.max())
+    biggest = framed.half.max()
+    return stack([biggest, biggest])
 
 
-def picture(faces: np.ndarray, points: core.Point, half: np.ndarray) -> np.ndarray:
+def picture(faces: np.ndarray, points: core.Point, half: solids.Scalar) -> np.ndarray:
     """Flat-shaded triangles at `points` rasterize into an RGB frame."""
     places = solids.context.include_from_algebra(points.batch())                 # [V] Point-
     view = solids.View(solids.aim(centre(places), elevation, azimuth), half, n_pixels)

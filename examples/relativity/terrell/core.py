@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, dim, stack
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                         # Scalar+
 Antivector = ga.gatype.antivector()                 # Antivector-

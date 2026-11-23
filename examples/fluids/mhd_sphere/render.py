@@ -19,7 +19,7 @@ positive_colour = np.array(to_rgb("#d9480f"))
 negative_colour = np.array(to_rgb("#5f3dc4"))
 line_colour = np.array(to_rgb("#2b1d0e"))
 view_degrees = np.array([24.0, -30.0])
-surface_reach = 0.04
+surface_reach = solids.mv.scalar(0.04, unit=dim.length)
 margin = 0.04
 n_pixels = 300
 n_field_lines = 7

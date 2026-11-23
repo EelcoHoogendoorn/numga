@@ -34,8 +34,8 @@ def scenes(paths: solids.Point) -> list[Scene]:
     great circles, and closed orbital path tubes."""
     n_frames, n_cases, n_masses = paths.shape
     corners = np.stack(np.meshgrid(*[[-1, 1]] * 3, indexing="ij"), axis=-1).reshape(-1, 3)
-    view = solids.view([solids.mv.point(corners)], 0.0, elevation, azimuth, margin, n_pixels)
-    sphere = solids.ball(solids.origin, 1.0)[None, None]
+    view = solids.view([solids.mv.point(corners, unit=dim.length)], 0.0, elevation, azimuth, margin, n_pixels)
+    sphere = solids.ball(solids.origin, solids.mv.scalar(1.0, unit=dim.length))[None, None]
     # Coordinate planes cut three great circles on the translucent sphere behind the rods and mass balls.
     circles = solids.Ink(n_masses + 1, solids.half_space(solids.axes), solids.everywhere[None],
                          circle_colour, circle_width, 1.0)

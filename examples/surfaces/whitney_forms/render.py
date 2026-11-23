@@ -36,7 +36,7 @@ n_tet_pixels, n_tet_gap = 300, 10
 tet_elevation, tet_azimuth, face_azimuth = np.radians(23), np.radians(38), np.radians(80)
 page_opacity = 0.2
 page_width, flux_width = 1.6, 2.0
-flux_tip = 0.026
+flux_tip = solids.mv.scalar(0.026, unit=dim.length)
 edge_chevron = 3.0
 ring_radii = core.space_mv.scalar(np.array([0.20, 0.31, 0.42])[..., None], unit=dim.length)
 n_rings = ring_radii.shape[0]
@@ -217,19 +217,22 @@ def tetrahedron_forms_figure(
     apex, face = 0, topology.complements[3, 0][:, 0]
     wall, wall_faces = outward_wall(topology)
 
-    view = solids.View(solids.aim(solids.origin, tet_elevation, tet_azimuth), np.full(2, 0.86), n_tet_pixels)
+    view = solids.View(solids.aim(solids.origin, tet_elevation, tet_azimuth),
+                       np.full(2, 0.86) * solids.mv.scalar(1.0, unit=dim.length), n_tet_pixels)
     face_view = view._replace(camera=solids.aim(solids.origin, tet_elevation, face_azimuth))
 
     shell_colours = np.broadcast_to(cream, wall_faces.shape + (3,))
     shell = meshes.samples(places, wall_faces, shell_colours, meshes.flat(places, wall_faces), view,
                            face_values=np.zeros(len(wall)), colour=meshes.plain, gloss=solids.gloss)
     wire = simplices.tubes(places, topology, light_slate, 1.5, view, solids.gloss)
-    active_width, opp_width = 2 * 0.024 / view.pixel, 2 * 0.020 / view.pixel
+    active_radius = solids.mv.scalar(0.024, unit=dim.length)
+    opp_radius = solids.mv.scalar(0.020, unit=dim.length)
+    active_width, opp_width = float((2 * active_radius / view.pixel).to_array()), float((2 * opp_radius / view.pixel).to_array())
     active_arrow = simplices.tubes(tet_places[first_edge], Topology.chains([2]), accent_rgb, active_width, view,
                                    solids.gloss, chevrons=np.ones(1), chevron=edge_chevron * active_width)
     opp_arrow = simplices.tubes(tet_places[opposite_edge], Topology.chains([2]), primal_rgb, opp_width, view,
                                 solids.gloss, chevrons=np.ones(1), chevron=edge_chevron * opp_width)
-    opp_rod, opp_balls = solids.edges(tet_places[opposite_edge[:1]], tet_places[opposite_edge[1:]], 0.020)
+    opp_rod, opp_balls = solids.edges(tet_places[opposite_edge[:1]], tet_places[opposite_edge[1:]], opp_radius)
 
     first_pages = (pages[0] - centroid).batch()                               # [n_pages, 3, T] Point-
     page_places = solids.origin + solids.context.include_from_algebra(first_pages.reshape(-1))  # [n_pages * 3 * T] Point-
@@ -256,7 +259,7 @@ def tetrahedron_forms_figure(
     face_colours[wall == topology.boundary_indices[2][0, 0]] = warm_tint
     face_surface = meshes.samples(places, wall_faces, face_colours, meshes.flat(places, wall_faces), face_view,
                                   face_values=np.zeros(len(wall)), colour=meshes.plain, gloss=solids.gloss)
-    apex_ball = solids.ball(tet_places[[apex]], 0.046)[:, None]
+    apex_ball = solids.ball(tet_places[[apex]], solids.mv.scalar(0.046, unit=dim.length))[:, None]
     face_rim = simplices.tubes(tet_places[face], Topology.loops([3]), accent_rgb, 2.8, face_view, solids.gloss)
     face_wire = simplices.tubes(places, topology, light_slate, 1.5, face_view, solids.gloss)
     panel_face = solids.draw(

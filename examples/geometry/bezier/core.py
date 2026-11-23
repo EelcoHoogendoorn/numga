@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, dim
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 # A point of the plane is a ray from the origin of space, and a line of the plane is a plane through the origin.
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-

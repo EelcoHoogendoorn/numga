@@ -16,7 +16,7 @@ from numga.algebras import VGA2D
 from numga.sparse import SparseExtensor, spdiag
 
 ga = VGA2D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                     # Scalar+
 # x and y label the two Majorana components at each site, not spatial directions.
 Majorana = ga.gatype.vector()                                   # Vector+

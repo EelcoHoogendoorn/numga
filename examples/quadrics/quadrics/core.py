@@ -8,7 +8,7 @@ from __future__ import annotations
 from numga import NumpyContext
 from numga.algebras import PGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Point = ga.gatype.antivector()                      # Antivector-
 Plane = ga.gatype.vector()                          # Vector+
 Motor = ga.gatype.rotor()                           # Rotor+

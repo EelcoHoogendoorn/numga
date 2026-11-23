@@ -23,7 +23,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import PGA3D as ga
 
-mv = NumpyContext(ga, np.complex128, units=True).multivector
+mv = NumpyContext(ga, np.complex128).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Every line here is a meet of two planes, an extrinsic bivector axis.
 Bivector = ga.gatype.bivector()                                                # Bivector+

@@ -62,7 +62,7 @@ def film_camera(periods: Extensor, low: Extensor, high: Extensor, n_view_pixels:
     span = high - low                                                         # [2] Scalar+, length
     scale = mv.scalar(float(n_view_pixels), unit=dim.pixel) / span[0]         # [] Scalar+, pixel/length
     across, up = scale * mv.x, scale * mv.y                                   # [] Plane+, pixel/length
-    weight = mv.zeros(across.gatype.derive.unchecked)
+    weight = 0 * across
     return Camera(across, up, 0 * across, weight, 1.0, scale * ((low + high) / 2), scale * (span / 2))
 
 

@@ -19,7 +19,7 @@ from numga.topology import Topology
 
 jax.config.update("jax_enable_x64", True)
 
-mv = JaxContext(ga, units=True).multivector
+mv = JaxContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
 Spin = ga.gatype.antibivector()                                               # Antibivector-

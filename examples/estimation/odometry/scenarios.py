@@ -42,7 +42,7 @@ sigmas = 2.0
 
 def load_core(ga):
     """Instantiate the algebra-generic odometry core with static per-blade units enabled."""
-    return instantiate(core_module, ga, units=True)
+    return instantiate(core_module, ga)
 
 
 # --- math -----------------------------------------------------------------------------

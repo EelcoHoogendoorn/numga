@@ -45,7 +45,7 @@ from numga.topology import Topology
 # Planar projective spacetime with null weight w joined with a metric-free direction s for entropy.
 space = Algebra("x+y+")
 ga = Algebra("x+y+t-w0") * Algebra("s0")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-

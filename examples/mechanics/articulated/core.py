@@ -21,7 +21,7 @@ from numga.topology import Topology
 from examples.mechanics.spinning_top import core as contact
 
 jax.config.update("jax_enable_x64", True)
-mv = JaxContext(ga, dtype=np.float64, units=True).multivector
+mv = JaxContext(ga, dtype=np.float64).multivector
 
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Point = ga.gatype.antivector()                                               # Antivector-

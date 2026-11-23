@@ -14,7 +14,7 @@ from numga.algebras import VGA2D
 from numga.sparse import Sparse, SparseExtensor
 
 ga = VGA2D
-context = NumpyContext(ga, units=True)
+context = NumpyContext(ga)
 mv = context.multivector
 Scalar = ga.gatype.scalar()                                         # Scalar+
 # Drum sample positions live in the plane as intrinsic antivectors.

@@ -14,7 +14,7 @@ from numga.algebras import STA as ga
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 # Spatial planes within spacetime span x, y, and z.
 space = Algebra("x+y+z+")
 Scalar = ga.gatype.scalar()                         # Scalar+

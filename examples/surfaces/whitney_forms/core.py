@@ -18,7 +18,7 @@ from numga.extensor import Extensor
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Plane = ga.gatype.vector()                                                   # Vector+
 Point = ga.gatype.antivector()                                               # Antivector-
@@ -26,7 +26,7 @@ Patch = ga.gatype.antibivector()                                             # A
 Conductivity = ga.gatype((Point, Plane))                                     # Point- <- Plane+
 
 # The tetrahedron's projective space gives corners unit weight so their joins span planes, lines, and points.
-space_mv = NumpyContext(space, units=True).multivector
+space_mv = NumpyContext(space).multivector
 SpaceScalar = space.gatype.scalar()                                          # Scalar+
 SpacePoint = space.gatype.antivector()                                       # Antivector-
 

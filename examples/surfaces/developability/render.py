@@ -76,7 +76,6 @@ def surface_shader() -> Shader:
         core.ga,
         dict(Point=core.Point.derive.unit(dim.length), Direction=core.Point, Rotor=Rotor),
         dict(near=near, far=far),
-        units=True,
     )
 
 

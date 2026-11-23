@@ -19,7 +19,7 @@ from numga import NumpyContext, dim, stack
 from numga.algebras import STA
 
 ga = STA
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 # Fields are extrinsic bivectors; directions are intrinsic antivectors; polarizations are the
 # intrinsic antibivector planes that spatial directions sweep in time.
 Scalar = ga.gatype.scalar()                             # Scalar+

@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import Extensor, dim, stack
 from examples.mechanics.symmetry import core
 from examples.mechanics.symmetry.core import Conductivity, Direction, Field, Gyration, Rotor, ga, mv
 from numga.wgsl import Shader, supersampled
@@ -34,7 +34,7 @@ background = np.array([1.0, 1.0, 1.0])
 elevation, azimuth = np.radians(23.0), np.radians(35.0)
 margin = 0.08
 n_framing = 400
-site_radius, bond_radius = 0.13, 0.035
+site_radius, bond_radius = solids.mv.scalar(0.13, unit=dim.length), solids.mv.scalar(0.035, unit=dim.length)
 
 sphere_source = '''
 // Unit sphere of light directions under orthographic rays, coloured by normalized rotary power and shaded by a lamp.
@@ -90,9 +90,12 @@ def image_of_sphere(conductivity: Conductivity) -> tuple[solids.Quadric, Point]:
     return quadric, framing_points
 
 
-def panel_row(halves: list[np.ndarray], height: float) -> tuple[plt.Figure, list[plt.Axes]]:
+def panel_row(halves: list[Extensor | np.ndarray], height: float) -> tuple[plt.Figure, list[plt.Axes]]:
     """A single-row figure of height `height` sizes each panel width to match its camera aspect ratio."""
-    widths = [height * half[0] / half[1] for half in halves]
+    widths = [
+        height * float((half[0] / half[1]).to_array() if isinstance(half, Extensor) else half[0] / half[1])
+        for half in halves
+    ]
     fig = plt.figure(figsize=(sum(widths) * 1.02, height), dpi=120)
     grid = fig.add_gridspec(1, len(halves), width_ratios=widths, left=0, right=1, bottom=0, top=1, wspace=0.02)
     return fig, [fig.add_subplot(panel_spec) for panel_spec in grid]
@@ -209,7 +212,6 @@ def sphere_shader(rotary_type: object, limit_type: object) -> Shader:
         ga,
         dict(Rotary=rotary_type, Limit=limit_type, Rotor=Rotor, Field=Field, Direction=Direction),
         dict(frame=stack((mv.x, mv.y, mv.z)).dual(), sense=mv.x.dual() & mv.y.dual() & mv.z.dual()),
-        units=True,
     )
 
 

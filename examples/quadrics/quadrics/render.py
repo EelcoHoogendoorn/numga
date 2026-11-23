@@ -62,7 +62,7 @@ def draw_panels(panels: list[tuple[DualQuadric, Plane, Point]]) -> plt.Figure:
         )
         for (quadric, _, _), patch in zip(panels, patches)
     ]
-    half = np.max([view.half for view in views], axis=0)
+    half = stack([view.half for view in views]).max(axis=0)
     n_panels = len(panels)
     figure = plt.figure(figsize=(n_panels * n_pixels / 100, views[0]._replace(half=half).shape[0] / 100), dpi=100)
     for index, ((quadric, _, contact), patch, view) in enumerate(zip(panels, patches, views)):

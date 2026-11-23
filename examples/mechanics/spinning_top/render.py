@@ -14,7 +14,7 @@ from functools import cache
 
 import numpy as np
 
-from numga import concatenate
+from numga import concatenate, dim
 from numga.render import solids
 from numga.render.solids import lamp_shading, quadric_crossings
 from numga.wgsl import Shader, supersampled
@@ -88,6 +88,9 @@ fn sample(place: vec2<f32>) -> Sample {
 
 # --- plumbing -------------------------------------------------------------------------
 include = solids.context.include_from_algebra
+metre = solids.mv.scalar(1.0, unit=dim.length)
+from_scene = (solids.axes.dual() * (solids.axes & solids.Point) * metre).sum(axis=0) + solids.origin * (solids.mv.w & solids.Point)
+to_scene = (solids.axes.dual() * (solids.axes & solids.Point) / metre).sum(axis=0) + solids.origin * (solids.mv.w & solids.Point)
 
 
 @cache
@@ -97,21 +100,27 @@ def quadric_shader() -> Shader:
                   dict(Point=solids.Point, Plane=solids.Plane, Tangent=solids.Plane, Motor=solids.Motor,
                        Quadric=solids.Quadric),
                   dict(axes=solids.axes, background=background, ground_colour=ground_colour, square_size=square_size,
-                       checker_tones=checker_tones, sector_angle=sector_angle),
-                  units=True)
+                       checker_tones=checker_tones, sector_angle=sector_angle))
 
 
 def frame(motor: core.Motor, parts: core.Quadric, ground: core.Quadric, view: tuple[float, float], centre: core.Point,
           extent: core.Scalar, n_pixels: int) -> np.ndarray:
     """Renders one `[n_pixels, n_pixels, 3]` RGB image of `parts` placed by `motor` on `ground`."""
-    extent_value = float(extent.to_array())
-    camera = solids.aim(include(centre), np.radians(view[0]), np.radians(view[1] + 90))         # [] Rotor+
+    extent_value = float((extent / metre).to_array())
+    camera = solids.aim(to_scene(include(centre)), np.radians(view[0]), np.radians(view[1] + 90))   # [] Rotor+
     # Key lamp above the viewer's left shoulder in camera coordinates.
     lighting = dict(lamp=np.array([-0.3, 0.8, 1.0]) / np.linalg.norm([-0.3, 0.8, 1.0]), ambient=ambient, fill_tilt=0.0,
                     headlight=0.0, gloss=gloss, shininess=shininess)
     placed_parts = include(motor >> parts(motor << core.Point))                                 # [...] Plane+ <- Point-
-    traced = quadric_shader()((n_pixels, n_pixels), quadrics=concatenate([include(ground)[None], placed_parts]),
-                              paints=dict(colour=part_colours, contrast=sector_contrast), motor=include(motor),
+    all_quadrics = concatenate([include(ground)[None] / metre, placed_parts])                   # [4] Plane+ <- Point-
+    scene_quadrics = from_scene.adjugate()(all_quadrics(from_scene))                            # [4] Plane+ <- Point-
+    included_motor = include(motor)                                                             # [] Rotor+
+    scene_motor = (
+        solids.translator(to_scene((included_motor >> solids.origin).normalized()) - solids.origin)
+        * included_motor.cast(solids.Motor.derive.nondegenerate)
+    )                                                                                           # [] Rotor+
+    traced = quadric_shader()((n_pixels, n_pixels), quadrics=scene_quadrics,
+                              paints=dict(colour=part_colours, contrast=sector_contrast), motor=scene_motor,
                               camera=camera, back=20 * extent_value, half_height=extent_value, **lighting,
                               **solids.steps(solids.View(camera, np.full(2, extent_value), n_pixels)))["image"]
     return np.round(np.clip(traced, 0, 1) * 255).astype(np.uint8)

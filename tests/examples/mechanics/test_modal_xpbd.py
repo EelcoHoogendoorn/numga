@@ -9,7 +9,7 @@ from numga.algebras import PGA2D
 from examples import instantiate
 from examples.mechanics.modal_xpbd import render, scenarios
 
-core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D, units=True)
+core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D)
 
 
 def test_chain_swings_and_beam_compresses_and_draws():

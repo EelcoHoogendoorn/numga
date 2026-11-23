@@ -71,7 +71,7 @@ class Chart:
         # Read temperature in degrees Celsius horizontally and water content in grams per kg of dry air vertically.
         across, up = mv.t, mv.w * grams_per_kilogram                                           # [] Potential+, Potential+
         self.diagram = art.Diagram(temperature_range, water_range, (temperature_range[0], 0.0), n_rows, n_columns,
-                                   ("T", "w"), (across, up), (0 * across, 1.0))
+                                   ("T", "w"), (across, up), (0 * across, 1.0), (dim.temperature, dim.none))
         grid = mv.t.dual() * grid_temperatures[None, :] + mv.w.dual() * grid_water[:, None]    # [n_grid, n_grid] State-
         relative = np.asarray(relative_humidity_of(grid).to_array())
         humidities = art.Levels(grid, relative, humidity_levels)

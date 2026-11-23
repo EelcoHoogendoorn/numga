@@ -17,22 +17,22 @@ def test_mixed_grade_whitney_reconstruction_and_dirac_kahler_product_on_disk():
     exterior_curl, whitney0, whitney1, whitney2 = core.whitney_maps(topology, patches, gradients)
     gradient, dirac, even_gradient = core.dirac_derivatives(topology, gradients)
 
-    assert whitney0.gatype.derive.unchecked == core.ga.gatype((core.Scalar, core.Scalar))
-    assert whitney1.gatype.derive.unchecked == core.ga.gatype((core.Plane, core.Scalar))
-    assert whitney2.batch().gatype.derive.structural.derive.unchecked == core.ga.gatype((core.Bivector, core.Scalar))
-    assert dirac.gatype.derive.unchecked == core.ga.gatype((core.Full, core.Full))
-    assert even_gradient.gatype.derive.unchecked == core.ga.gatype((core.Plane, core.Even))
+    assert whitney0.gatype.derive.dimensionless == core.ga.gatype((core.Scalar, core.Scalar))
+    assert whitney1.gatype.derive.dimensionless == core.ga.gatype((core.Plane, core.Scalar))
+    assert whitney2.batch().gatype.derive.structural.derive.dimensionless == core.ga.gatype((core.Bivector, core.Scalar))
+    assert dirac.gatype.derive.dimensionless == core.ga.gatype((core.Full, core.Full))
+    assert even_gradient.gatype.derive.dimensionless == core.ga.gatype((core.Plane, core.Even))
 
     x, y = (core.mv.x & vertices) / radius, (core.mv.y & vertices) / radius  # Scalar+[V], Scalar+[V]
     scalar_potential = 0.6 * (x.squared() - y.squared()) + 0.4 * x - 0.25 * y  # Scalar+[V]
     vertex_1form = ((0.7 * x - 0.5 * y) * core.mv.x + (0.4 * x + 0.9 * y) * core.mv.y) / radius  # Plane+[V]
     stream_bivector = (0.8 * x * y - 0.3 * x) * core.mv.xy                   # Bivector+[V]
     vertex_multivector = scalar_potential + vertex_1form + stream_bivector   # Full+[V]
-    assert vertex_multivector.batch().gatype.derive.unchecked == core.Full
+    assert vertex_multivector.batch().gatype.derive.dimensionless == core.Full
 
     scalar_gradient = gradient(scalar_potential)                             # Plane+[F]
     face_dirac = dirac(vertex_multivector)                                   # Full+[F]
-    assert face_dirac.batch().gatype.derive.unchecked == core.Full
+    assert face_dirac.batch().gatype.derive.dimensionless == core.Full
 
     corner_1form = topology.incidence[2, 0] * vertex_1form                   # [3] Plane+[F]
     corner_stream = topology.incidence[2, 0] * stream_bivector               # [3] Bivector+[F]
@@ -55,7 +55,7 @@ def test_mixed_grade_whitney_reconstruction_and_dirac_kahler_product_on_disk():
         + whitney1(edge_cochain)
         + whitney2(face_cochain)
     )                                                                        # Full+[F]
-    assert whitney_multivector.batch().gatype.derive.unchecked == core.Full
+    assert whitney_multivector.batch().gatype.derive.dimensionless == core.Full
     assert ((whitney_multivector.select[0] - whitney0(scalar_potential)).abs() < 1e-12).all()
     assert ((whitney_multivector.select[1] - whitney1(edge_cochain)).scalar_norm_squared() < 1e-24 / radius**2).all()
     assert ((whitney_multivector.select[2] - face_dirac.select[2]).scalar_norm_squared() < 1e-24 / radius**4).all()
@@ -80,8 +80,8 @@ def test_interior_decoupling_and_hodge_helmholtz_decomposition_of_a_velocity_on_
         stream_velocity, even_velocity, stream_laplacian, even_laplacian,
     ) = core.medium_operators(topology, patches, areas, gradient, even_gradient)
 
-    assert potential_velocity.gatype.derive.unchecked == core.ga.gatype((core.Point, core.Scalar))
-    assert stream_velocity.gatype.derive.unchecked == core.ga.gatype((core.Point, core.Scalar))
+    assert potential_velocity.gatype.derive.dimensionless == core.ga.gatype((core.Point, core.Scalar))
+    assert stream_velocity.gatype.derive.dimensionless == core.ga.gatype((core.Point, core.Scalar))
 
     # On every interior vertex star, the exterior wedge of two simplex gradients sums to zero,
     # so a stream velocity carries no net divergence and a potential velocity no net circulation there.
@@ -138,7 +138,7 @@ def test_skew_adjoint_dirac_kahler_wave_operators_and_boundary_mode_conversion()
     isotropic_medium, *_ = core.medium_operators(topology, patches, areas, gradient, even_gradient)
     dual_areas, even_divergence = core.wave_divergence(topology, areas, even_gradient, isotropic_medium)
 
-    assert even_divergence.gatype.derive.unchecked == core.ga.gatype((core.Even, core.Plane))
+    assert even_divergence.gatype.derive.dimensionless == core.ga.gatype((core.Even, core.Plane))
 
     x, y = (core.mv.x & vertices) / outer, (core.mv.y & vertices) / outer    # Scalar+[V], Scalar+[V]
     test_even = (0.8 * x - 0.5 * y) + (0.6 * x * y - 0.2 * y) * core.mv.xy   # Even+[V]

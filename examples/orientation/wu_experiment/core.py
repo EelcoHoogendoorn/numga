@@ -9,7 +9,7 @@ from numga import NumpyContext, stack
 from numga.algebras import VGA3D
 
 ga = VGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 # Emission directions are intrinsic antivectors.
 Direction = ga.gatype.antivector()                                                # Antivector-

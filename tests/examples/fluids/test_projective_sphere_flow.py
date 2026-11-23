@@ -13,7 +13,7 @@ from numga.topology import Topology
 
 @pytest.mark.parametrize("ga", [VGA3D, PGA2D])
 def test_projective_readings_and_quotient_derivative(ga):
-    mv = NumpyContext(ga, units=True).multivector
+    mv = NumpyContext(ga).multivector
     triangle = Topology(3, [[0, 1, 2]])
     corners = mv.point([[1, 0], [0, 1], [-0.5, -0.2]], unit=dim.length) if ga is PGA2D else mv.vector([[1, 0, 1], [0, 1, 1], [-0.5, -0.2, 1]], unit=dim.length).dual()
     scales = np.array([0.35, 2.2, 1.1])

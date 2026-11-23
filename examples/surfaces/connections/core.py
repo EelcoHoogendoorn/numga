@@ -40,7 +40,7 @@ from numga.algebras import VGA3D as ga
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
-context = NumpyContext(ga, units=True)
+context = NumpyContext(ga)
 mv = context.multivector
 Scalar = ga.gatype.scalar()                                  # Scalar+
 # Surface positions and tangent directions are intrinsic antivectors.

@@ -12,7 +12,7 @@ from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+y+z+t-w0")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                   # Scalar+
 Upright = ga.gatype.vector().derive.within(Algebra("x+y+"))   # Vector+
 Point = ga.gatype.antivector()                                # Antivector-

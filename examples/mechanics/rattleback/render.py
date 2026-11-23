@@ -15,7 +15,7 @@ from itertools import chain
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate, dim
+from numga import concatenate, dim, stack
 from numga.render import solids
 from numga.render.solids import lamp_shading, quadric_regions
 from numga.wgsl import Shader, supersampled
@@ -69,6 +69,15 @@ joint_darkness = 0.45
 n_framing_samples = 400
 n_turns = 16
 drift = mv.scalar(0.3, unit=dim.length)
+metre = solids.mv.scalar(1.0, unit=dim.length)
+from_scene = (solids.axes.dual() * (solids.axes & solids.Point) * metre).sum(axis=0) + solids.origin * (solids.mv.w & solids.Point)
+to_scene = (solids.axes.dual() * (solids.axes & solids.Point) / metre).sum(axis=0) + solids.origin * (solids.mv.w & solids.Point)
+
+
+def scene_motor(motor: solids.Motor) -> solids.Motor:
+    """Rescales a `dim.length` projective motor into dimensionless scene units for the WGSL ray tracer."""
+    shift = to_scene((motor >> solids.origin).normalized()) - solids.origin
+    return solids.translator(shift) * motor.cast(solids.Motor.derive.nondegenerate)
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -184,7 +193,6 @@ fn sample(place: vec2<f32>) -> Sample {
             lamp_brightness=lamp_brightness, shadow=shadow, tile_size=tile_size,
             joint_width=joint_width, joint_darkness=joint_darkness,
         ),
-        units=True,
     )
 
 
@@ -199,7 +207,8 @@ def scene(wood: Quadric, balls: Quadric, motor: Motor) -> dict:
                               np.repeat([steel], n_balls, axis=0)])
     gloss = np.concatenate([[paint_gloss], np.zeros(n_quadrics - 1)])
     mirroring = np.concatenate([np.zeros(n_wood), np.full(n_balls, steel_mirroring)])
-    return dict(parts=dict(first=starts, end=ends), quadrics=include(solids.placed(quadrics, motor)),
+    placed = include(solids.placed(quadrics, motor))
+    return dict(parts=dict(first=starts, end=ends), quadrics=from_scene.adjugate()(placed(from_scene)),
                 finishes=dict(colour=colours, gloss=gloss, mirroring=mirroring))
 
 
@@ -213,15 +222,16 @@ def framing(motors: Motor, samples: Point, elevation: float, azimuth: float, cle
     shadow_points = (body_points & lamp) ^ mv.z                       # [..., n_points] Point-
     camera_view = solids.view([body_points, shadow_points], clearance, elevation, azimuth, margin, n_pixels)
     n_rows = camera_view.shape[0]
-    return solids.View(camera_view.camera, np.array([camera_view.half[0], camera_view.half[0] * n_rows / n_pixels]),
+    return solids.View(camera_view.camera, stack([camera_view.half[0], camera_view.half[0] * (n_rows / n_pixels)]),
                        n_pixels)
 
 
 def picture(wood: Quadric, balls: Quadric, motor: Motor, camera_view: solids.View) -> np.ndarray:
     """Ray tracing the placed quadrics produces one `[n_rows, n_columns, 3]` RGB byte image of the body and its shadow."""
     raw_image = shader()(
-        camera_view.shape, **scene(wood, balls, motor), camera=camera_view.camera,
-        back=4 * camera_view.half.max(), half_height=camera_view.half[1],
+        camera_view.shape, **scene(wood, balls, motor), camera=scene_motor(camera_view.camera),
+        back=float((4 * camera_view.half.max() / metre).to_array()),
+        half_height=float((camera_view.half[1] / metre).to_array()),
         lamp=solids.seen_lamp(camera_view, lamp), lamp_in_scene=include(lamp),
         **lighting, **solids.steps(camera_view),
     )["image"]

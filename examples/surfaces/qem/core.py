@@ -15,7 +15,7 @@ from numga.topology import Topology
 from examples.surfaces.qem import plumbing
 
 ga = PGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Point = ga.gatype.antivector()                      # Antivector-
 Plane = ga.gatype.vector()                          # Vector+

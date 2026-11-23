@@ -31,6 +31,7 @@ terrain_opacity = 0.16
 crease_width, boundary_width = 2.2, 1.5
 # Extra vertical headroom around the initial terrain so breathing heights stay inside the camera frustum.
 height_swing = core.mv.scalar(0.02, unit=dim.length**2)                         # [] Scalar+
+height_scale = core.mv.scalar(1.0, unit=dim.length)                             # [] Scalar+
 background = np.ones(3)
 
 
@@ -43,7 +44,7 @@ def stress_colours(stresses: np.ndarray) -> np.ndarray:
 
 def terrain_view(points: core.Point, heights: core.Scalar) -> solids.View:
     """Frames a 3D view enclosing `points` (`Point-[V]`) lifted across `heights` (`[...] Scalar+[V]`)."""
-    lifted = solids.origin + solids.context.include_from_algebra((points + core.up * heights).batch())  # [..., V] Point-
+    lifted = solids.origin + solids.context.include_from_algebra((points + core.up * (heights / height_scale)).batch())  # [..., V] Point-
     return solids.view([lifted], 0.0, elevation, azimuth, margin, n_pixels)
 
 
@@ -55,7 +56,7 @@ def terrain_image(
     framing: solids.View,
 ) -> np.ndarray:
     """Renders the translucent polyhedral terrain over `points` (`Point-[V]`) with interior crease rods shaded by `shades` (`[E_interior, 3]`) and grey boundary rods."""
-    lifted = points + core.up * heights                                         # Point-[V]
+    lifted = points + core.up * (heights / height_scale)                        # Point-[V]
     places = solids.origin + solids.context.include_from_algebra(lifted.batch())  # [V] Point-
     pixel = framing.pixel
     # Ray-trace triangles as single-crossing translucent faces so occluded creases remain visible behind them.

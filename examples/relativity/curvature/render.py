@@ -52,7 +52,7 @@ n_rest_samples = 199
 rest_dots = (1.5, 2.5)
 arrow_reach, arrow_width = 0.31, 2.0
 
-page = NumpyContext(VGA2D, units=True).multivector
+page = NumpyContext(VGA2D).multivector
 map_arrow_width = 1.5
 
 

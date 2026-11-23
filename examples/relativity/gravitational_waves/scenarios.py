@@ -14,7 +14,7 @@ from examples.relativity.gravitational_waves import core, numerical
 from examples.util import shapes
 
 mv = core.mv
-sphere_mesher = instantiate("examples.util.relaxed_sphere", core.ga, units=True)
+sphere_mesher = instantiate("examples.util.relaxed_sphere", core.ga)
 
 # The 600-cell placed by a turn that keeps its vertices off the origin and its antipode.
 cell_placement = (mv.xw * 0.21 + mv.yw * 0.13 + mv.zw * 0.08).exp()            # [] Motor+

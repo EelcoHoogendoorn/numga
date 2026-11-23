@@ -10,7 +10,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate
+from numga import Extensor, concatenate, stack, where
 from examples.surfaces.k_surfaces import core
 from numga.topology import Topology
 from numga.render.drawing import Draw, compose
@@ -80,9 +80,12 @@ def sheet_topology(n_rows: int, n_columns: int, spacing: int) -> tuple[Topology,
     return topology, ink
 
 
-def landscape_extents(half: np.ndarray) -> np.ndarray:
+def landscape_extents(half: Extensor | np.ndarray) -> Extensor | np.ndarray:
     """Canvas aspect ratio `n_width / n_height` expands `half` (`[2]`) so neither axis clips."""
     aspect = n_width / n_height
+    if isinstance(half, Extensor):
+        scaled = stack([half[1] * aspect, half[0] / aspect])
+        return where(half > scaled, half, scaled)
     return np.array([max(half[0], half[1] * aspect), max(half[1], half[0] / aspect)])
 
 
@@ -147,7 +150,8 @@ def backlund_orbit_animation(transformed: core.Point, source: core.Point, azimut
     points = concatenate([source.reshape(-1), transformed.reshape(-1)])         # [2 * V] Point-
     view_elevation, view_azimuths = np.radians(orbit_elevation), np.radians(azimuths + 90)
     views = [viewport(points, view_elevation, view_azimuth, n_width) for view_azimuth in view_azimuths]
-    half = np.max([view.half for view in views], axis=0)
+    half = (stack([view.half for view in views]).max(axis=0) if isinstance(views[0].half, Extensor)
+            else np.max([view.half for view in views], axis=0))
     for view in views:
         yield backlund_image(transformed, source, topology, ink, view._replace(half=half))
 

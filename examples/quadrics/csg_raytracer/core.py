@@ -16,7 +16,7 @@ import numpy as np
 from numga import NumpyContext, dim, stack
 from numga.algebras import PGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                  # Scalar+
 # Points and directions are antivectors, planes are vectors, and a direction is a point at infinity.
 Point = ga.gatype.antivector()                               # Antivector-

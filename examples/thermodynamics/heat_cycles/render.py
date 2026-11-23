@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.thermodynamics import rendering as art
 from examples.thermodynamics.heat_cycles import core
 from numga.render import simplices, solids
@@ -48,9 +49,10 @@ class Charts:
         n_steps = cycle_batch.shape[0] // 4
         self.n_steps = n_steps
         self.volume_pressure = art.Diagram(volume_range, pressure_range, (0.0, 0.0), n_rows, n_columns, ("V", "p"),
-                                           (art.mv.x, art.mv.y), (art.mv.w, 0.0))
+                                           (art.mv.x, art.mv.y), (art.mv.w, 0.0), (dim.volume, dim.energy / dim.volume))
         self.entropy_temperature = art.Diagram(entropy_range, temperature_range, (entropy_range[0], 0.0), n_rows,
-                                               n_columns, ("S", "T"), (art.mv.x, art.mv.y), (art.mv.w, 0.0))
+                                               n_columns, ("S", "T"), (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+                                               (dim.energy / dim.temperature, dim.temperature))
         lines = art.gas_lines(temperature_of, pressure_of, mv, state_entropies, state_volumes,
                               art.GasLines(isochores, isobars, isotherms, adiabats))
         self.lines = lines
@@ -94,7 +96,7 @@ class Charts:
         # Place the net-work label at the centroid of the sampled cycle points.
         pressure_labels = [art.Label(pressure_cycle.mean(axis=0), "W", art.ink, art.text_size, "mm", (0, 0))]
         # Intersect horizontal lines through the hot and cold corners with the left chart edge to place reservoir labels.
-        left_edge = art.mv.x - art.mv.w * entropy_range[0]                                # [] Plane+
+        left_edge = art.mv.x - art.mv.w * art.mv.scalar(entropy_range[0], unit=dim.energy / dim.temperature)  # [] Plane+
         reservoirs = temperature_cycle[np.array([0, 2 * self.n_steps])]                   # [2] Point-
         hot, cold = (reservoirs & art.mv.x.dual()) ^ left_edge                            # [] Point-, Point-
         temperature_labels = [art.Label(temperature_cycle.mean(axis=0), "W", art.ink, art.text_size, "mm",

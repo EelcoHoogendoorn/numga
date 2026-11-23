@@ -17,7 +17,7 @@ from numga.algebras import VGA2D
 from numga.sparse import Sparse, SparseExtensor
 
 ga = VGA2D
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 # Displacements and shear amplitudes are intrinsic antivectors; forces are extrinsic vectors paired by work.

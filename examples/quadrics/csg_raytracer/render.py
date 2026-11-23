@@ -162,7 +162,6 @@ def shader() -> Shader:
             scene_far=core.mv.scalar(1e6, unit=dim.length),
             clearance=core.mv.scalar(1e-3, unit=dim.length),
         ),
-        units=True,
     )
 
 

@@ -33,7 +33,7 @@ from numga.extensor import Extensor
 from numga.gatype import GAType
 
 ga = Algebra("x+y+z+w+v+u+t-s-r-")
-context = NumpyContext(ga, units=True)
+context = NumpyContext(ga)
 mv = context.multivector
 positive_names, negative_names = "xyzwvu", "tsr"
 

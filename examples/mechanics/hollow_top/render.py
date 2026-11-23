@@ -7,13 +7,14 @@ from itertools import islice, tee
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.render import solids
 from examples.mechanics.spinning_top import core as contact
 from examples.util import charts
 from examples.util.panels import image_figure
 
 mv, origin = solids.mv, solids.origin
+metre = mv.scalar(1.0, unit=dim.length)
 up = mv.z.dual()                                                             # [] Point-
 shell_colour = np.array([0.78, 0.30, 0.16])
 light_shell_colour = np.array([0.93, 0.62, 0.42])
@@ -22,11 +23,11 @@ floor_colour = np.array([0.80, 0.79, 0.75])
 background = np.array([0.96, 0.95, 0.93])
 curve_colours = ("#d26038", "#297b97")
 n_pixels = 300
-half_extent = np.array([1.6, 1.6])
-view_centre = origin + up * 1.1                                              # [] Point-
+half_extent = metre * np.array([1.6, 1.6])                                   # [2] Scalar+
+view_centre = origin + up * (1.1 * metre)                                    # [] Point-
 floor = solids.half_space(mv.z)[None, None]                                  # [1, 1] Plane+ <- Point-
 # Fixed-count checkerboard window centred on whichever square the top currently occupies.
-square_size = 1.0
+square_size = 1.0 * metre                                                    # [] Scalar+
 n_squares = 25
 square_steps = np.arange(n_squares) - n_squares // 2
 dark_square_colour = np.array([0.62, 0.61, 0.57])
@@ -35,8 +36,8 @@ n_smoothing = 16
 n_window = 2 * n_smoothing + 1
 smoothing_weights = (n_smoothing + 1 - np.abs(np.arange(-n_smoothing, n_smoothing + 1))) / (n_smoothing + 1)**2
 # Body-fixed half-spaces divide the shell into alternating octants so spinning stays visible.
-front_half, back_half = solids.half_space(mv.x), solids.half_space(-mv.x)    # [] Plane+ <- Point-, Plane+ <- Point-
-lower_half, upper_half = solids.half_space(mv.z), solids.half_space(-mv.z)   # [] Plane+ <- Point-, Plane+ <- Point-
+front_half, back_half = solids.half_space(mv.x) / metre, solids.half_space(-mv.x) / metre    # [] Plane+ <- Point-, Plane+ <- Point-
+lower_half, upper_half = solids.half_space(mv.z) / metre, solids.half_space(-mv.z) / metre   # [] Plane+ <- Point-, Plane+ <- Point-
 
 
 def picture(placed_parts: solids.Quadric, motor: solids.Motor, travel: solids.Point, elevation: float) -> np.ndarray:
@@ -58,7 +59,7 @@ def picture(placed_parts: solids.Quadric, motor: solids.Motor, travel: solids.Po
         for solid, colour in ((light_blocks, light_shell_colour), (dark_blocks, shell_colour), (stem_and_tip, stem_colour))
     ]
     # Dark squares surround the tile under the top wherever column and row indices have opposite parity.
-    base_tile = np.floor((stack((mv.x, mv.y)) & travel).to_array() / square_size)  # [2]
+    base_tile = np.floor(((stack((mv.x, mv.y)) & travel) / square_size).to_array())  # [2]
     columns, rows = np.meshgrid(base_tile[0] + square_steps, base_tile[1] + square_steps, indexing="ij")
     odd_squares = (columns + rows) % 2 == 1                                  # [n_squares, n_squares]
     unshifted_middles = mv.x - mv.w * ((columns[odd_squares] + 0.5) * square_size)  # [...] Plane+
@@ -68,7 +69,7 @@ def picture(placed_parts: solids.Quadric, motor: solids.Motor, travel: solids.Po
     # Multiplying the pairings with a row's two bounding planes turns negative strictly inside the row strip.
     row_slabs = (row_sides[:, 0] * (row_sides[:, 1] & solids.Point) + row_sides[:, 1] * (row_sides[:, 0] & solids.Point)) / 2
     view = solids.View(solids.aim(view_centre, elevation, -0.65), half_extent, n_pixels)
-    board = solids.Ink(3, solids.half_space(column_middles), row_slabs, dark_square_colour, square_size / view.pixel, 1.0)
+    board = solids.Ink(3, solids.half_space(column_middles), row_slabs, dark_square_colour, float((square_size / view.pixel).to_array()), 1.0)
     return solids.draw(placed_solids + [(floor, floor_colour)], view, background, [board], [], [])
 
 

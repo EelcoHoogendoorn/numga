@@ -111,7 +111,6 @@ def shader() -> Shader:
         ga,
         dict(Point=Point, Plane=Plane, Quadric=Quadric, Motor=Motor),
         dict(origin=origin, frame=frame, background=background),
-        units=True,
     )
 
 

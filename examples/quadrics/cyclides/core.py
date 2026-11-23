@@ -24,7 +24,7 @@ from numga.algebras import CGA3D
 from examples.quadrics.cyclides.numerical import nearest_hit_angles, pixel_offsets
 
 ga = CGA3D
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 
 Scalar = ga.gatype.scalar()                                                    # Scalar+

@@ -27,7 +27,7 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import PGA2D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Points are intrinsic positions, while polar planes are extrinsic linear forms on points.
 Point = ga.gatype.antivector()                                                 # Antivector-

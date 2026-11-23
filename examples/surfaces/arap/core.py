@@ -15,7 +15,7 @@ from numga.sparse import spdiag
 from numga.topology import Topology
 
 ga = VGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Rotor = ga.gatype.rotor()                           # Rotor+

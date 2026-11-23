@@ -73,7 +73,7 @@ fn place(@builtin(vertex_index) index: u32) -> Corner {
     let point = points[vertex];
     let corners = normals[index / 3];
     let normal = select(select(corners.c, corners.b, index % 3 == 1), corners.a, index % 3 == 0);
-    return Corner(clip(point), normal, field[vertex], point, -paired(screen_toward, point) / weight_of(point),
+    return Corner(clip(point), normal, field[vertex], point, -toward_of(point) / weight_of(point) / depth_scale,
                   colours[vertex]);
 }
 
@@ -103,7 +103,7 @@ fn seed(place: Point) -> f32 {
 # The seeds of a flat field in the points' own algebra, placed by its camera: no lighting, its field, as it is, read
 # across and up the picture by the camera's planes, its specks jittered on cells of the picture's own readings.
 planar_grain = """
-var<uniform> noise_scale: f32;
+var<uniform> noise_scale: Screen;
 // A speck's radius, as a share of a cell, its ink fading over the outer seven sixteenths of it.
 var<uniform> speck: f32;
 
@@ -115,7 +115,8 @@ fn hash(place: vec3<f32>) -> f32 {
 
 // Jittered specks, one to a cell of the picture's readings, `noise_scale` across, `speck` of a cell in radius.
 fn seed(place: Point) -> f32 {
-    let reading = vec2<f32>(paired(screen_across, place), paired(screen_up, place)) / weight_of(place) / noise_scale;
+    let w = weight_of(place);
+    let reading = vec2<f32>(across_of(place) / w / noise_scale, up_of(place) / w / noise_scale);
     let cell = floor(reading);
     var ink = 0.0;
     for (var y = -1; y <= 1; y++) {
@@ -136,6 +137,7 @@ planar_source = """
 var<storage, read> points: array<Point>;
 var<storage, read> faces: array<vec3<u32>>;
 var<storage, read> field: array<Field>;
+var<uniform> speed_scale: FieldSpeed;
 struct Corner {
     @builtin(position) position: vec4<f32>,
     tangent: Field,
@@ -158,7 +160,7 @@ fn place(@builtin(vertex_index) index: u32) -> Corner {
 @fragment
 fn shade(corner: Corner) -> Shade {
     // The field's change of place in the picture, in the readings, rows counted down.
-    let projected = vec2<f32>(field_paired(screen_across, corner.tangent), field_paired(screen_up, corner.tangent))
+    let projected = vec2<f32>(field_across(corner.tangent) / speed_scale, field_up(corner.tangent) / speed_scale)
                     * vec2<f32>(1, -1);
     return Shade(vec4<f32>(1.0), vec4<f32>(projected, 0, 0), vec4<f32>(seed(corner.place)));
 }
@@ -246,22 +248,43 @@ seeding = Target(("rgba8unorm", "rgba32float", "rgba32float"), False)
 @cache
 def seed_shader(grain: str) -> Shader:
     return Shader(solids.lamp_shading() + solids.tangent_seen() + placing(solids.Plane) + surface_source + grain,
-                  solids.ga, dict(Point=solids.Point, Plane=solids.Plane, Tangent=solids.Patch), dict(axes=solids.axes, origin=solids.origin))
+                  solids.ga,
+                  dict(Point=solids.Point, AcrossPlane=solids.Plane, UpPlane=solids.Plane,
+                       TowardPlane=solids.Plane, WeightPlane=solids.Plane,
+                       Screen=solids.Scalar, Depth=solids.Scalar, Weight=solids.Scalar,
+                       RawScreen=solids.Scalar, RawDepth=solids.Scalar, Tangent=solids.Patch),
+                  dict(axes=solids.axes, origin=solids.origin))
 
 
 @cache
-def planar_shader(Point: GAType, Plane: GAType, Field: GAType) -> Shader:
+def planar_shader(
+    Point: GAType, AcrossPlane: GAType, UpPlane: GAType, TowardPlane: GAType, WeightPlane: GAType,
+    Screen: GAType, Depth: GAType, Weight: GAType, RawScreen: GAType, RawDepth: GAType,
+    Field: GAType, FieldSpeed: GAType,
+) -> Shader:
     """Compile and cache the planar seed-pass shader pairing `Point` vertices and `Field` values
-    against `Plane` camera planes with the extrinsic factor first."""
-    pairing = "plane & field" if extrinsic_first(Plane) else "field & plane"
+    against camera planes with the extrinsic factor first."""
+    pair = (lambda p, q: f"{p} & {q}") if extrinsic_first(AcrossPlane) else (lambda p, q: f"{q} & {p}")
     field_pairing = f"""
 // A camera plane's reading of the field, their regressive product, the extrinsic first.
-fn field_paired(plane: Plane, field: Field) -> f32 {{
-    return {pairing};
+fn field_across(field: Field) -> FieldSpeed {{
+    return {pair("screen_across", "field")};
+}}
+
+fn field_up(field: Field) -> FieldSpeed {{
+    return {pair("screen_up", "field")};
 }}
 """
-    return Shader(placing(Plane) + field_pairing + planar_source, Point.algebra,
-                  dict(Point=Point, Plane=Plane, Field=Field), {})
+    return Shader(
+        placing(AcrossPlane) + field_pairing + planar_source,
+        Point.algebra,
+        dict(
+            Point=Point, AcrossPlane=AcrossPlane, UpPlane=UpPlane, TowardPlane=TowardPlane,
+            WeightPlane=WeightPlane, Screen=Screen, Depth=Depth, Weight=Weight,
+            RawScreen=RawScreen, RawDepth=RawDepth, Field=Field, FieldSpeed=FieldSpeed,
+        ),
+        {},
+    )
 
 
 @cache
@@ -273,24 +296,27 @@ def trace_shader(line_field: bool) -> Shader:
 
 
 def texture(points: solids.Point, topology: Topology, field: solids.Point, view: solids.View,
-            colours: np.ndarray, reference_speed: float, grain: str, grain_pixels: float,
+            colours: np.ndarray, reference_speed: Extensor | float, grain: str, grain_pixels: float,
             downstream_fraction: float, length: float, background: np.ndarray) -> dict:
     """Rasterize shaded surface colour, projected flow, and `grain` seeds for `topology`, then run
     the stroke-feathering compute pass over `view.shape`."""
-    surface, projected, grains = drawn([Draw(seed_shader(grain), view.shape, 3 * topology.n_elements[2], dict(
-        points=points, faces=topology.elements[2], field=field, normals=meshes.smooth(points, topology),
-        noise_scale=view.pixel * grain_pixels, colours=np.broadcast_to(colours, points.shape + (3,)),
-        **view.to_camera().uniforms(8 * view.half.max()), **solids.lighting(0.06), **solids.steps(view)))],
+    scene_view = view._scene_view()
+    scene_points = solids._scene_value(points, view.length_unit)
+    scene_field, ref_speed_val = solids._scene_flow(field, reference_speed)
+    surface, projected, grains = drawn([Draw(seed_shader(grain), scene_view.shape, 3 * topology.n_elements[2], dict(
+        points=scene_points, faces=topology.elements[2], field=scene_field, normals=meshes.smooth(scene_points, topology),
+        noise_scale=scene_view.pixel * grain_pixels, colours=np.broadcast_to(colours, scene_points.shape + (3,)),
+        **scene_view.to_camera().uniforms(8 * scene_view._half_array.max()), **solids.lighting(0.06), **solids.steps(scene_view)))],
         seeding, samples_per_side())
-    return trace_shader(False)(view.shape, surface=surface, flow=projected, grains=grains,
+    return trace_shader(False)(scene_view.shape, surface=surface, flow=projected, grains=grains,
                           background=background, step_pixels=length / n_trace_steps,
-                          reference_speed=max(reference_speed, np.finfo(np.float32).tiny),
-                          downstream_fraction=downstream_fraction, depth_limit=6 * view.pixel,
+                          reference_speed=max(ref_speed_val, np.finfo(np.float32).tiny),
+                          downstream_fraction=downstream_fraction, depth_limit=6 * scene_view.pixel,
                           ink_opacity=ink_opacity)
 
 
 def draw(points: solids.Point, topology: Topology, field: solids.Point, view: solids.View,
-         colours: np.ndarray, reference_speed: float, *, downstream_fraction: float = 0.9,
+         colours: np.ndarray, reference_speed: Extensor | float, *, downstream_fraction: float = 0.9,
          length: float = length_pixels) -> np.ndarray:
     """Render a lit `PGA3D` triangulated surface (`points` `[V]`, `field` `[V]`, `colours`
     `[V, 3]` or `[3]`) with object-space seeds and feathered flow streaks as `uint8` RGB
@@ -306,42 +332,52 @@ def layer(points: Extensor, topology: Topology, field: Extensor, camera: Camera,
           ink_opacity: float = ink_opacity) -> np.ndarray:
     """Render a straight-RGBA flow-streak overlay `[rows, columns, 4]` in RGB `colour` over
     `topology`'s triangles for `points` (`[V]`) and `field` (`[V]`) in their own algebra, seeding one
-    jittered speck of radius `speck_pixels` per `grain_pixels` cell. When `field` and `camera` carry
-    checked units, `reference_speed` carries the same projected speed unit as `camera.across & field`
-    (such as `pixel/time`)."""
-    seeds = planar_shader(**reading(points, camera), Field=whole(field, points.algebra))
+    jittered speck of radius `speck_pixels` per `grain_pixels` cell. `reference_speed` must carry
+    the same projected speed unit as `camera.across & field` (such as `pixel/time` or `dim.none`)."""
     if isinstance(length, Extensor):
-        if length.has_units and not length.units.is_zero and length.unit != dim.pixel:
+        if not length.units.is_zero and length.unit != dim.pixel:
             raise GATypeError(f"flow length must carry pixel units; got {length.gatype.signature}")
         length_val = float(length.to_array())
     else:
         length_val = float(length)
-    if field.has_units and camera.has_units:
-        projected_units = []
-        for plane in (camera.across, camera.up):
-            if plane.units.is_zero:
-                continue
-            projected = read(plane, field)
-            if not projected.units.is_zero:
-                projected_units.append(projected.unit)
-        if projected_units:
-            speed_unit = projected_units[0]
-            if any(u != speed_unit for u in projected_units[1:]):
-                raise GATypeError(
-                    f"flow field projects to incompatible screen units {projected_units[0]} and {projected_units[1]}"
-                )
-            if not isinstance(reference_speed, Extensor) or not reference_speed.has_units:
-                raise GATypeError(f"checked flow reference_speed must carry {speed_unit}; got {reference_speed!r}")
+    projected_units = []
+    for plane in (camera.across, camera.up):
+        if plane.units.is_zero or not np.any(plane.kernel):
+            continue
+        projected = read(plane, field)
+        if not projected.units.is_zero:
+            projected_units.append(projected.unit)
+    if projected_units:
+        speed_unit = projected_units[0]
+        if any(u != speed_unit for u in projected_units[1:]):
+            raise GATypeError(
+                f"flow field projects to incompatible screen units {projected_units[0]} and {projected_units[1]}"
+            )
+        if isinstance(reference_speed, Extensor):
             if not reference_speed.units.is_zero and reference_speed.unit != speed_unit:
                 raise GATypeError(
                     f"flow reference_speed unit {reference_speed.unit} does not match projected field unit {speed_unit}"
                 )
-        ref_speed_val = float(reference_speed.to_array()) if isinstance(reference_speed, Extensor) else float(reference_speed)
+            ref_speed_val = float(reference_speed.to_array())
+        else:
+            if speed_unit != dim.none:
+                raise GATypeError(f"flow reference_speed must carry {speed_unit}; got {reference_speed!r}")
+            ref_speed_val = float(reference_speed)
     else:
-        ref_speed_val = float(reference_speed.to_array()) if isinstance(reference_speed, Extensor) else float(reference_speed)
+        if isinstance(reference_speed, Extensor):
+            speed_unit = camera.screen_unit if reference_speed.units.is_zero else reference_speed.unit
+            ref_speed_val = float(reference_speed.to_array())
+        else:
+            speed_unit = camera.screen_unit
+            ref_speed_val = float(reference_speed)
+    FieldSpeed = points.algebra.gatype.scalar().derive.unit(speed_unit)
+    seeds = planar_shader(**reading(points, camera), Field=whole(field, points.algebra), FieldSpeed=FieldSpeed)
+    mv = points.context.multivector
     surface, projected, grains = drawn([Draw(seeds, camera.shape, 3 * topology.n_elements[2], dict(
-        points=points, faces=topology.elements[2], field=field, noise_scale=camera.pixel * grain_pixels,
-        speck=speck_pixels / grain_pixels, **camera.uniforms(1.0)))], seeding, samples_per_side())
+        points=points, faces=topology.elements[2], field=field,
+        noise_scale=mv.scalar(camera.pixel * grain_pixels, unit=camera.screen_unit),
+        speed_scale=mv.scalar(1.0, unit=speed_unit),
+        speck=speck_pixels / grain_pixels, **camera.uniforms(1.0, points=points)))], seeding, samples_per_side())
     result = trace_shader(False)(camera.shape, surface=surface, flow=projected, grains=grains, background=np.ones(3),
                             step_pixels=length_val / n_trace_steps,
                             reference_speed=max(ref_speed_val, np.finfo(np.float32).tiny),

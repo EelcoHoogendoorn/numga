@@ -70,8 +70,11 @@ class Charts:
     def __init__(self, metric_of: Function, curvature_of: Function, pressure_of: Function, mv) -> None:
         self.metric_of, self.pressure_of, self.mv = metric_of, pressure_of, mv
         self.plane = art.Diagram(volume_range, temperature_range, (0.0, temperature_range[0]), n_rows, n_columns,
-                                 ("V", "T"), (mv.v, mv.t), (0 * mv.v, 1.0))
-        self.conic_camera = self.plane.reading(art.mv.x, art.mv.y, art.mv.w, 0.0)
+                                 ("V", "T"), (mv.v, mv.t), (0 * mv.v, 1.0), (dim.volume, dim.temperature))
+        self.conic_camera = art.Diagram(
+            volume_range, temperature_range, (0.0, temperature_range[0]), n_rows, n_columns,
+            ("V", "T"), (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+        ).camera
         self.isotherm = art.Diagram(volume_range, pressure_range, (0.0, 0.0), n_rows, n_columns, ("V", "p"),
                                     (art.mv.x, art.mv.y), (art.mv.w, 0.0))
         grid = mv.v.dual() * grid_volumes[None, :] + mv.t.dual() * grid_temperatures[:, None]

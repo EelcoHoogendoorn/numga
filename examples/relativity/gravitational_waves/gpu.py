@@ -17,7 +17,7 @@ from numga.wgsl import Shader, sampled
 from examples.relativity.gravitational_waves import core, numerical, render, scenarios
 
 # Spacetime algebra at the eye for relativistic sightline boosts.
-spacetime = NumpyContext(STA, units=True).multivector
+spacetime = NumpyContext(STA).multivector
 # Spatial rotation rates and rotors about the eye.
 Turn = core.Rate.derive.within(Algebra("x+y+z+")).derive.unit(dim.none)          # Bivector+
 Aim = core.Motor.derive.within(Algebra("x+y+z+")).derive.unit(dim.none)          # Rotor+
@@ -307,7 +307,7 @@ def tracer_shader(bonds: Topology) -> Shader:
     return Shader(sampled(1) + core.quadrupole_walk_source + render.inside_source + bond_ends_source(bonds)
                   + moving_view_source, core.ga, render.inside_types,
                   dict(background=render.inside_background, crossing_time=core.crossing_time,
-                       frequency=core.quadrupole_frequency) | ring, units=True)
+                       frequency=core.quadrupole_frequency) | ring)
 
 
 def advance_shader(bonds: Topology) -> Shader:
@@ -318,7 +318,7 @@ def advance_shader(bonds: Topology) -> Shader:
                   + advance_source, core.ga, render.inside_types | dict(Turn=Turn, Aim=Aim),
                   dict(crossing_time=core.crossing_time, frequency=core.quadrupole_frequency,
                        atoms_each=V // n_crystals, bonds_each=E // n_crystals, n_strain_inks=n_strain_inks,
-                       max_levels_a_frame=max_levels_a_frame) | ring, units=True)
+                       max_levels_a_frame=max_levels_a_frame) | ring)
 
 
 def sight_shader() -> Shader:
@@ -326,4 +326,4 @@ def sight_shader() -> Shader:
     time = -spacetime.t.dual()                                                  # [] Antivector-
     right, up, ahead = stack((spacetime.x, spacetime.y, spacetime.z)).dual()    # [] Antivector-, Antivector-, Antivector-
     return Shader(sight_source, STA, {}, dict(time=time, right=right, up=up, ahead=ahead,
-                                              axes=stack((spacetime.x, spacetime.y, spacetime.z))), units=True)
+                                              axes=stack((spacetime.x, spacetime.y, spacetime.z))))

@@ -83,7 +83,7 @@ fn place(@builtin(vertex_index) index: u32) -> Corner {
     let normal = select(select(corners.c, corners.b, index % 3 == 1), corners.a, index % 3 == 0);
     let corner = vec3<f32>(f32(index % 3 == 0), f32(index % 3 == 1), f32(index % 3 == 2));
     return Corner(clip(point), values[index], face_values[index / 3], normal, corner,
-                  -paired(screen_toward, point) / weight_of(point));
+                  -toward_of(point) / weight_of(point) / depth_scale);
 }
 
 // A pixel of a face: its colour, lit by the lamp through its normal blended across the face, with a glint.
@@ -127,7 +127,10 @@ def shader(colour: Colour) -> Shader:
     if key not in shaders:
         # It writes its colour, premultiplied by how much it hides, and its depth, as `drawing.NEAREST` keeps them.
         shaders[key] = Shader(lamp_shading() + tangent_seen() + placing(Plane) + source(colour.source), ga,
-                              dict(Point=Point, Plane=Plane, Tangent=solids.Patch), dict(oversampling=float(samples_per_side())) | colour.constants)
+                              dict(Point=Point, AcrossPlane=Plane, UpPlane=Plane, TowardPlane=Plane, WeightPlane=Plane,
+                                   Screen=solids.Scalar, Depth=solids.Scalar, Weight=solids.Scalar,
+                                   RawScreen=solids.Scalar, RawDepth=solids.Scalar, Tangent=solids.Patch),
+                              dict(oversampling=float(samples_per_side())) | colour.constants)
     return shaders[key]
 
 
@@ -159,13 +162,18 @@ def samples(points: Point, faces: np.ndarray, values: np.ndarray, normals: dict,
     `values` (`[F, 3, C]` or broadcastable, `C <= 4`), per-face `face_values` (`[F, C]` or
     broadcastable), corner `normals`, surface `colour`, and specular `gloss` for depth-ordered
     compositing in `solids.layer` or `Scene`."""
+    L = view.length_unit
+    scene_view = view._scene_view()
+    scene_points = solids._scene_value(points, L)
+    scene_normals = {key: solids._scene_value(value, L) for key, value in normals.items()}
     def padded(entries: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
         entries = np.broadcast_to(entries, shape + (np.shape(entries)[-1],))
         return np.concatenate([entries, np.zeros(shape + (4 - entries.shape[-1],))], axis=-1)
-    return Draw(shader(colour), view.shape, 3 * len(faces),
-                   dict(points=points, faces=faces, values=padded(values, (len(faces), 3)).reshape(-1, 4),
-                        face_values=padded(face_values, (len(faces),)), normals=normals,
-                        **view.to_camera().uniforms(8 * view.half.max()), **lighting(gloss), **steps(view)))
+    return Draw(shader(colour), scene_view.shape, 3 * len(faces),
+                   dict(points=scene_points, faces=faces, values=padded(values, (len(faces), 3)).reshape(-1, 4),
+                        face_values=padded(face_values, (len(faces),)), normals=scene_normals,
+                        **scene_view.to_camera().uniforms(8 * scene_view._half_array.max()),
+                        **lighting(gloss), **steps(scene_view)))
 
 
 def layer(points: Point, faces: np.ndarray, values: np.ndarray, normals: dict, view: View,

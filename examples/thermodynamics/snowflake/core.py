@@ -60,7 +60,7 @@ jax.config.update("jax_enable_x64", True)
 space = Algebra("x+y+w0")
 quantities = Algebra("v0i0h0")
 ga = space * quantities
-mv = JaxContext(ga, units=True).multivector
+mv = JaxContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 # A cell integral, intrinsic like the join that measures a triangle's area.

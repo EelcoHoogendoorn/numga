@@ -112,7 +112,7 @@ def numga_sweep(execution: str, counts: np.ndarray) -> dict[str, list[float]]:
     from numga.backend.jax import JaxContext
     from examples.mechanics.articulated import core, scenarios
 
-    context = JaxContext(PGA3D, dtype=np.float64, execution=execution, units=True)
+    context = JaxContext(PGA3D, dtype=np.float64, execution=execution)
 
     def materialized_parts(record):
         """Tuple or value with every `Extensor` moved into `context`."""

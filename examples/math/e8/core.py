@@ -16,7 +16,7 @@ from numga import Algebra, NumpyContext
 from numga.extensor import stack
 
 ga = Algebra("a+b+c+d+e+f+g+h+")
-context = NumpyContext(ga, units=True)
+context = NumpyContext(ga)
 mv = context.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Vector = ga.gatype.vector()                                                   # Vector+

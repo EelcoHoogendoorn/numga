@@ -15,7 +15,7 @@ from numga import Algebra, NumpyContext
 from numga.algebras import CGA3D
 
 ga = CGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 # Euclidean subspace spanned by x, y, and z.
 space = Algebra("x+y+z+")
 # Spheres and planes are vectors, while planes through the origin lie within x, y, and z.

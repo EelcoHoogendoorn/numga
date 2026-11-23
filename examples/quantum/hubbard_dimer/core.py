@@ -24,7 +24,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, dim, stack
 
 ga = Algebra("a+b+c+d+")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                     # Scalar+
 Orbital = ga.gatype.vector()                                    # Vector+
 Pair = ga.gatype.bivector()                                     # Bivector+

@@ -14,7 +14,7 @@ from examples.util import charts
 from examples.util.panels import image_figure
 from numga import dim, stack
 from numga.render import contours, flow, simplices
-from numga.render.camera import Camera, check_projection, placing
+from numga.render.camera import Camera, placing, reading
 from numga.render.drawing import Draw, composited, drawn
 from numga.topology import Topology
 from numga.wgsl import Shader, samples_per_side
@@ -40,7 +40,7 @@ def film_camera(centre: tuple[float, float], half_extents: tuple[float, float], 
     """Top-down pixel-mapped `Camera` over a 2D nematic film framed around `centre` and `half_extents` in length units."""
     length = mv.scalar(1.0, unit=dim.length)
     scale = mv.scalar(float(pixels), unit=dim.pixel) / (2 * half_extents[0] * length)
-    zero_plane = mv.zeros(core.Plane)
+    zero_plane = 0 * scale * mv.x
     middle = stack((scale * (centre[0] * length), scale * (centre[1] * length)))
     half = stack((scale * (half_extents[0] * length), scale * (half_extents[1] * length)))
     return Camera(scale * mv.x, scale * mv.y, zero_plane, zero_plane, 1.0, middle, half)
@@ -81,29 +81,38 @@ fn place(@builtin(vertex_index) index: u32) -> Corner {
 fn shade(corner: Corner) -> Shade {
     // Reading this traceless map gives a doubled-angle image: opposite molecular ends have the same value.
     // Only here, where the image is written, does the map become pixel components, with rows counted down.
-    let doubled = 2.0 * vec2<f32>(screen_across & corner.across, -(screen_up & corner.across));
+    let doubled = 2.0 * vec2<f32>(across_of(corner.across) / screen_scale, -(up_of(corner.across) / screen_scale));
     return Shade(vec4<f32>(1.0), vec4<f32>(doubled, 0, 0), vec4<f32>(seed(corner.place)));
 }
 """
 
 
 @cache
-def alignment_shader() -> Shader:
+def alignment_shader(
+    Point, AcrossPlane, UpPlane, TowardPlane, WeightPlane, Screen, Depth, Weight, RawScreen, RawDepth, Order,
+) -> Shader:
     """Compiles and caches the doubled-angle alignment grain shader."""
-    return Shader(placing(core.Plane) + flow.planar_grain + alignment_source, core.ga,
-                  dict(Point=core.Point, Plane=core.Plane, Order=core.Order), {})
+    return Shader(
+        placing(AcrossPlane) + flow.planar_grain + alignment_source,
+        Point.algebra,
+        dict(Point=Point, AcrossPlane=AcrossPlane, UpPlane=UpPlane, TowardPlane=TowardPlane,
+             WeightPlane=WeightPlane, Screen=Screen, Depth=Depth, Weight=Weight,
+             RawScreen=RawScreen, RawDepth=RawDepth, Order=Order),
+        {},
+    )
 
 
 def texture(topology: Topology, points: core.Point, camera: Camera, order: core.Order) -> np.ndarray:
     """Symmetric line-integral convolution traces fixed grain along `order` into an RGBA overlay
     (`[rows, columns, 4]`)."""
-    check_projection(points, camera)
     V, E, F = topology.n_elements
     # One horizontal pixel step in scene length units pairs back through `camera.across` to 1 pixel.
     across_step = camera.across.dual() / camera.across.scalar_norm_squared() * mv.scalar(1.0, unit=dim.pixel)
-    surface, flow_field, grains = drawn([Draw(alignment_shader(), camera.shape, 3 * F, dict(
+    shader = alignment_shader(**reading(points, camera), Order=order.gatype)
+    surface, flow_field, grains = drawn([Draw(shader, camera.shape, 3 * F, dict(
         points=points, faces=topology.elements[2], alignment=order, across_direction=across_step,
-        noise_scale=camera.pixel * grain_pixels, speck=speck_pixels / grain_pixels, **camera.uniforms(1.0)))],
+        noise_scale=mv.scalar(camera.pixel * grain_pixels, unit=camera.screen_unit),
+        speck=speck_pixels / grain_pixels, **camera.uniforms(1.0, points=points)))],
         flow.seeding, samples_per_side())
     result = flow.trace_shader(True)(
         camera.shape, surface=surface, flow=flow_field, grains=grains, background=np.ones(3),

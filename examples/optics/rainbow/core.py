@@ -15,7 +15,7 @@ from numga import Algebra, NumpyContext, dim, stack
 
 # Planar spacetime `x+y+t-` through the drop's cross-section, space positive and time negative.
 ga = Algebra("x+y+t-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Wavevector = ga.gatype.vector()                                               # Vector+
 Plane = Wavevector.derive.within(Algebra("x+y+"))                             # Vector+

@@ -46,7 +46,8 @@ class Scene:
             self.buffers, self.n_slots = slots(self.view.shape, n_slots, self.made), n_slots
             sampled(encoder, [mesh for mesh, _ in self.meshes], 0, self.buffers)
         sampled(encoder, [mesh for mesh, _ in meshes], n_still, self.buffers)
-        solids = scene(self.parts + list(parts), self.translucent + list(translucent), self.inks + list(inks))
+        solids = scene(self.parts + list(parts), self.translucent + list(translucent), self.inks + list(inks),
+                       length_unit=self.view.length_unit)
         return trace(self.tracer, encoder, self.view, solids, self.buffers,
                      [opacity for _, opacity in self.meshes + list(meshes)], self.background)
 

@@ -37,7 +37,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     screens[id.x] = camera_screen(positions[id.x], momenta[id.x]);
 }
 """
-    shader = Shader(gpu.geometry + camera_functions + camera_probe, core.ga, gpu.types, gpu.constants, units=True)
+    shader = Shader(gpu.geometry + camera_functions + camera_probe, core.ga, gpu.types, gpu.constants)
     result = shader((1, 15), spin=spin, mass=mass, azimuth=0.0, inclination=1.2, positions=positions, momenta=momenta)
     expected = core.camera_screen(positions, momenta, orientation, spin, mass)
     np.testing.assert_allclose((result["screens"][0] - expected).kernel, 0, atol=SINGLE_PRECISION, rtol=0)

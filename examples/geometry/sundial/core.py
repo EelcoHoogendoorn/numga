@@ -14,7 +14,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 # Directions to the sun, the pole, and the compass points, together with points on the dial, are antivectors;
 # planes through the origin are vectors.
 Scalar = ga.gatype.scalar()                         # Scalar+

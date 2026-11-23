@@ -18,7 +18,7 @@ import numpy as np
 from numga import Algebra, Extensor, NumpyContext, concatenate, dim
 
 ga = Algebra("x+y+z+")
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 field_dim = dim.temperature / dim.length
 conductivity_dim = dim.power / (dim.length * dim.temperature)

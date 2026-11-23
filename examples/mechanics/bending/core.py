@@ -39,7 +39,7 @@ from numga.algebras import PGA3D as ga
 from examples.mechanics.simplex import barycentric_samples, simplex_inertia_weights
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 Point = ga.gatype.antivector()                              # Point-
 Twist = ga.gatype.bivector()                                # Twist+

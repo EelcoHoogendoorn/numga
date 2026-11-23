@@ -23,7 +23,7 @@ from numga.algebras import STA as ga
 from numga.backend.jax import JaxContext, derivative
 from numga.sparse import Sparse
 
-mv = JaxContext(ga, units=True).multivector
+mv = JaxContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Plane = ga.gatype.vector().derive.within(Algebra("x+y+"))                      # Vector+

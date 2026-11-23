@@ -36,7 +36,7 @@ chevron_length = 5.0
 n_chevron_steps = 15
 # Cutaway camera framing, panel resolutions, cut orientation, and disk/sphere subdivisions.
 view_degrees = np.array([18.0, -30.0])
-surface_reach = 0.04
+surface_reach = solids.mv.scalar(0.04, unit=dim.length)
 margin = 0.06
 n_pixels = 320
 n_mode_pixels = 160
@@ -195,7 +195,7 @@ def lines_animation(centres: core.Point,
     seeds = mv(core.Plane, (lines_seed_radii[:, None, None] * seed_coordinates).reshape(-1, 3), unit=dim.length).dual()  # [...] Point-
     _, sphere_coordinates = shapes.sphere(n_surface_levels)
     frame = camera_view(solid_points(mv(core.Plane, sphere_coordinates, unit=dim.length).dual()), n_lines_pixels, above_degrees)
-    core_surface = solids.ball(solids.origin, 1.0)[None, None]
+    core_surface = solids.ball(solids.origin, solids.mv.scalar(1.0, unit=dim.length))[None, None]
     for magnetic, velocity in states:
         field_directions = (magnetic.batch() ^ mv.t) * antiscalar               # [...] Point-
         magnetic_curves = field_lines(batch_centres, field_directions, seeds)   # [..., 2 * n_trace_steps + 1] Point-
@@ -227,7 +227,11 @@ def cutaway_animation(centres: core.Point, radius: core.Scalar,
     iterator = iter(states)
     first_state = next(iterator)
     first_tangent, first_moving = cut_velocity(disk_points, nearest_tets, batch_centres, first_state[1])
-    reference_speed = float(np.percentile(first_tangent.antinorm().to_array()[first_moving], reference_percentile))
+    first_speeds = first_tangent.antinorm()
+    reference_speed = mv.scalar(
+        float(np.percentile(first_speeds.to_array()[first_moving], reference_percentile)),
+        unit=first_speeds.unit,
+    )
     base_image = solids.draw([], frame, background, inks=[], translucent=[],
                              meshes=[(bare_disk, 1.0), (shell_draw, 1.0)]) / 255
     for magnetic, velocity in chain((first_state,), iterator):

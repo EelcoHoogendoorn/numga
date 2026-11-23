@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, dim
 from numga.algebras import Spherical3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                # Scalar+
 # A point of the sphere as the meet of two great circles, oriented by the turn about it: scaled by its
 # circulation, a vortex; summed over the vortices by their rates, the flow at a place.

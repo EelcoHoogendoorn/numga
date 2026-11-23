@@ -15,7 +15,7 @@ from numga.algebras import STA as ga
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                   # Scalar+
 Antiscalar = ga.gatype.antiscalar()                           # Antiscalar-
 # Spatial planes read coordinates on the sphere and represent triangle gradients.

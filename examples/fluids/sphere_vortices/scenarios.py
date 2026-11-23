@@ -50,7 +50,7 @@ def history(vortices: core.Pivot, step: Callable[[core.Pivot], core.Pivot], n_st
         return successor, successor
 
     # The vortices carried into JAX for the loop, and the history back.
-    start = vortices.materialize(JaxContext(core.ga, units=True))                    # [...] Pivot+
+    start = vortices.materialize(JaxContext(core.ga))                    # [...] Pivot+
     _, successors = jax.lax.scan(advance, start, length=n_steps)                     # [n_steps, ...] Pivot+
     return concatenate([start[None], successors]).materialize(mv.context)            # [n_steps + 1, ...] Pivot+
 

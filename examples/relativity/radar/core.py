@@ -12,7 +12,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("x+t-w0")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 # Events are intrinsic homogeneous points: a nonzero common scale leaves their location unchanged.
 Event = ga.gatype.antivector()                             # Antivector-
 # An extrinsic plane pairs to zero with events on a worldline or simultaneous slice.

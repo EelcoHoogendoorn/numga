@@ -20,7 +20,7 @@ turn_vector = np.array([0.8, -0.6, 1.4])
 noise_sigma = 0.02
 # Instantiated registration cores for three-dimensional Euclidean space and for the three-sphere.
 scenes = {
-    name: instantiate("examples.geometry.registration.core", ga, units=True)
+    name: instantiate("examples.geometry.registration.core", ga)
     for name, ga in (("euclidean", PGA3D), ("spherical", Algebra("w+x+y+z+")))
 }
 

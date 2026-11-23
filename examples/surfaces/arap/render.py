@@ -8,7 +8,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.surfaces.arap import core
 from numga.render import meshes, solids
 from examples.util.panels import image_figure
@@ -33,7 +33,7 @@ def checker_colours(topology: core.Topology, rest_vertices: core.Point, tile_siz
 
 def box_view(width_px: int) -> solids.View:
     """Camera view framing `box_limits` at `width_px` pixels across."""
-    corners = solids.mv.point(list(itertools.product(*box_limits)))                 # [8] Point-
+    corners = solids.mv.point(list(itertools.product(*box_limits)), unit=dim.length)  # [8] Point-
     return solids.view([corners], 0.0, elevation, azimuth, viewport_margin, width_px)
 
 

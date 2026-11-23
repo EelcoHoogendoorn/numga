@@ -132,7 +132,7 @@ def bands_figure(momenta: core.Wavevector, values: core.Scalar) -> plt.Figure:
     frame_tips = solids.origin + solids.context.include_from_algebra(tips)      # [3] Point-
     view = solids.view([places for places, _ in sheets] + [frame_corner, frame_tips], 0.0, elevation, azimuth, margin,
                        n_pixels)
-    figure = plt.figure(figsize=(3.0, 3.0 * view.half[1] / view.half[0]), dpi=200)
+    figure = plt.figure(figsize=(3.0, 3.0 * float((view.half[1] / view.half[0]).to_array())), dpi=200)
     ax = figure.add_axes((0, 0, 1, 1))
     view = fitted(view, ax)
     # The frame's arrows: rods from the corner, each with a ball at its tip.

@@ -134,7 +134,7 @@ class OperatorFactory:
     def _symmetric_product(
         self, gatype: GAType, transform: str, *, scalar_only: bool = False,
     ) -> Extensor:
-        return self._symmetric_product_cached(gatype.derive.plain.derive.unchecked, transform, scalar_only=scalar_only)
+        return self._symmetric_product_cached(gatype.derive.plain.derive.dimensionless, transform, scalar_only=scalar_only)
 
     @lru_cache(maxsize=None)
     def _symmetric_product_cached(
@@ -725,14 +725,14 @@ class OperatorFactory:
         if not isinstance(operand, GAType) or operand.algebra is not self.algebra:
             raise ValueError("operation operand type belongs to another algebra")
         # Operators act on blades; field operands broadcast site by site and units multiply when bound.
-        return operand.derive.plain.derive.unchecked
+        return operand.derive.plain.derive.dimensionless
 
     def _nullary(self, gatype: GAType) -> GAType:
         if isinstance(gatype, SubSpace):
             raise UnorientedSubspace()
         if not isinstance(gatype, GAType) or gatype.algebra is not self.algebra or gatype.arity:
             raise TypeError("an operator is built from a nullary GAType of this algebra")
-        return gatype.derive.unchecked
+        return gatype.derive.dimensionless
 
     def _require_space(self, space: SubSpace) -> None:
         if not isinstance(space, SubSpace) or space.algebra is not self.algebra:

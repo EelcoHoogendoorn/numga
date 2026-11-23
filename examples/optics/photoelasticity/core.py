@@ -20,7 +20,7 @@ from numga import Algebra, NumpyContext
 from numga.algebras import STA as ga
 
 # Complex coefficients hold the in-phase and quarter-period electric field amplitudes.
-mv = NumpyContext(ga, dtype=np.complex128, units=True).multivector
+mv = NumpyContext(ga, dtype=np.complex128).multivector
 
 Scalar = ga.gatype.scalar()                                # Scalar+
 Cut = ga.gatype.vector().derive.within(Algebra("x+y+"))    # Vector+

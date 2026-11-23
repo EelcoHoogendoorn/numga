@@ -35,7 +35,8 @@ side_elevation, side_azimuth = np.radians([14.0, -18.0])
 side_box = ((-3.6, 2.6), (-1.0, 1.0), (-0.6, 0.6))
 side_pixels = 216
 point_radius, ray_radius = 2.0, 0.6
-n_rim, thickness, lens_opacity = 32, 0.02, 0.3
+n_rim, lens_opacity = 32, 0.3
+thickness = mv.scalar(0.02, unit=dim.length)
 lens_colour, sensor_colour, ray_colour = (0.55, 0.7, 0.85), (0.3, 0.3, 0.32), (1.0, 0.5, 0.05)
 # Quarter turn about the optical axis mapping the scene's +y vertical onto the side view's +z vertical.
 display_turn = (mv.yz * (np.pi / 4)).exp()                                      # [] Rotor+
@@ -96,7 +97,6 @@ def sensor_shader() -> Shader:
             half_height=mv.scalar(sensor_half_extents[1], unit=dim.length),
             edge=mv.scalar(edge_width, unit=dim.length),
         ),
-        units=True,
     )
 
 

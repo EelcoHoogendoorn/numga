@@ -23,7 +23,7 @@ point_side = 20
 chevron_length = 7.0
 n_around = 120
 # The page the diagram is drawn on, its points antivectors about the middle.
-page = NumpyContext(VGA2D, units=True).multivector
+page = NumpyContext(VGA2D).multivector
 Antivector = VGA2D.gatype.antivector()                                      # Antivector-
 # Where each basis vector is drawn: the corners of a triangle at b, d and g, the top turned by thirds of a turn, the
 # midpoints of its sides at f, c and e, and its centre at a, so that every triple lies on a side, a median, or the

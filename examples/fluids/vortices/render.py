@@ -208,7 +208,6 @@ def shader() -> Shader:
             turning=turning,
             counter=counter,
         ),
-        units=True,
     )
 
 
@@ -274,7 +273,7 @@ def window(
     x_line, y_line = px_per_length * mv.x, px_per_length * mv.y                 # [] Vector+, Vector+
     middle_px = stack((x_line & middle, y_line & middle))                       # [2] Scalar+
     half_px = px_per_length * stack((half_width, half_height))                  # [2] Scalar+
-    camera = Camera(x_line, y_line, 0 * x_line, mv.zeros(mv.x.gatype.derive.unchecked), 1.0, middle_px, half_px)
+    camera = Camera(x_line, y_line, 0 * x_line, 0 * x_line, 1.0, middle_px, half_px)
     history = []
     for centres in frames:
         history.append(centres)

@@ -163,9 +163,8 @@ def pulse_animation(
     view = solids.view([scene_corners], 0.0, pulse_elevation, pulse_azimuth, pulse_margin, n_pulse_pixels)
     line = solids.rods(stations[0], stations[-1], line_width / 2 * view.pixel)[None]
     middle = solids.origin + (upright_turn >> solids.context.include_from_algebra(space_slice((slab[0] + slab[-1]) / 2)))
-    slab_half_length = float(((slab[-1] - slab[0]).antinorm() / 2).to_array())
-    half_width_nm = float(half_width.to_array())
-    half_extents = np.array([half_width_nm, half_width_nm, slab_half_length])
+    slab_half_length = (slab[-1] - slab[0]).antinorm() / 2
+    half_extents = solids.context.include_from_algebra(stack((half_width, half_width, slab_half_length)))
     box = solids.boxes(solids.translator(middle - solids.origin) * upright_turn, half_extents)[None]
     rod_centres = solids.origin + (upright_turn >> solids.context.include_from_algebra(space_slice(rod_middles)))
     rod_offsets = upright_turn >> solids.context.include_from_algebra(space_slice(rod_reach))

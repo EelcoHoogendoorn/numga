@@ -14,7 +14,7 @@ import numpy as np
 from numga import NumpyContext, concatenate, stack
 from numga.algebras import STA
 
-mv = NumpyContext(STA, units=True).multivector
+mv = NumpyContext(STA).multivector
 Scalar = STA.gatype.scalar()                        # Scalar+
 # Wave vectors and the planes fields and curvature turn in are extrinsic vectors and bivectors.
 Vector = STA.gatype.vector()                        # Vector+

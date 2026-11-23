@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, concatenate
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Plane = ga.gatype.vector()                          # Vector+
 Point = ga.gatype.antivector()                      # Antivector-
 Rotor = ga.gatype.rotor()                           # Rotor+

@@ -91,7 +91,7 @@ def run_simplex_demo() -> None:
     from numga import NumpyContext, dim, stack
     from numga.algebras import PGA3D
 
-    context = NumpyContext(PGA3D, units=True)
+    context = NumpyContext(PGA3D)
     mv = context.multivector
     length = mv.scalar(1.0, unit=dim.length)
     time = mv.scalar(1.0, unit=dim.time)

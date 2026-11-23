@@ -23,7 +23,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("u0s0v0t0p0")
-mv = NumpyContext(ga, dtype=np.float64, units=True).multivector
+mv = NumpyContext(ga, dtype=np.float64).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Ambient = ga.gatype.antivector()                                              # Antivector-
 # States in the two-dimensional subspace of entropy and volume.

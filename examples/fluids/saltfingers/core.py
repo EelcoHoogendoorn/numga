@@ -21,7 +21,7 @@ plane = Algebra("x+y+")
 space = Algebra("x+y+w0")
 quantities = Algebra("v0m0s0n0")
 ga = space * quantities
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-

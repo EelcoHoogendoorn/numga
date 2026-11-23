@@ -20,7 +20,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("l0g0")
-mv = NumpyContext(ga, np.float64, units=True).multivector
+mv = NumpyContext(ga, np.float64).multivector
 Scalar = ga.gatype.scalar()                                # Scalar+
 State = ga.gatype.antivector()                             # Antivector-
 Jacobian = ga.gatype((State, State))                       # State- <- State-

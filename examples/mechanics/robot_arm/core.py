@@ -12,7 +12,7 @@ from numga import NumpyContext, concatenate
 from numga.algebras import PGA3D
 
 ga = PGA3D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Point = ga.gatype.antivector()                      # Antivector-
 Direction = Point.derive.degenerate                 # Antivector-
 # A joint axis scaled by an angle or rate forms an extrinsic twist, while a line-bound load forms an intrinsic forque.

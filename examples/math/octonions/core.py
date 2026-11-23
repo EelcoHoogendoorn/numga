@@ -21,7 +21,7 @@ from numga import Algebra, NumpyContext, stack
 from numga.algebras import VGA3D as space
 
 ga = Algebra("a-b-c-d-e-f-g-")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Octonion = ga.gatype(ga.gatype.scalar() + ga.gatype.vector())               # Scalar+ + Vector+
 Bivector = ga.gatype.bivector()                                             # Bivector+
 Trivector = ga.gatype.trivector()                                           # Trivector+

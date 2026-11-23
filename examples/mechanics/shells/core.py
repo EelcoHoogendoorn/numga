@@ -28,7 +28,7 @@ from numga.algebras import PGA3D as ga
 from numga.sparse import Sparse
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 force_dim = dim.mass * dim.length / dim.time ** 2
 energy_dim = force_dim * dim.length
 modulus_dim = force_dim / dim.length ** 2
@@ -171,7 +171,7 @@ def relax(
 
     # Compile one frame's worth of damped time steps into a single scanned loop.
     advance = jax.jit(lambda state: jax.lax.scan(substep, state, length=n_steps_per_frame)[0])
-    context = JaxContext(ga, units=True)
+    context = JaxContext(ga)
     zero_velocity = (points - points).cast(Direction) / dim.time                 # Direction-[V]
     state = (points.materialize(context), zero_velocity.materialize(context))    # Point-[V], Direction-[V]
     for _ in range(n_frames):

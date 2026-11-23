@@ -11,7 +11,7 @@ from numga import Algebra, NumpyContext, concatenate, dim, where
 from numga.algebras import STA as ga
 from numga.extensor import Extensor
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()
 Vector = ga.gatype.vector()
 Bivector = ga.gatype.bivector()
@@ -84,7 +84,7 @@ def trace(position: Antivector, momentum: Vector, spin: Spin, mass: Scalar,
         return state, state
 
     # Sparse execution spells each product as its nonzero terms, which XLA fuses across the wide batch of rays.
-    context = JaxContext(ga, execution="sparse", units=True)
+    context = JaxContext(ga, execution="sparse")
     start = (position.retyped(Antivector.derive.unit(position.unit)).materialize(context),
              momentum.retyped(Vector.derive.unit(momentum.unit)).materialize(context))
     _, later = jax.jit(lambda start: jax.lax.scan(step, start, length=n_steps))(start)      # [n_steps, ...] state
@@ -100,7 +100,7 @@ def resolve(state: tuple[Extensor, ...], spin: Spin, mass: Scalar, step_fraction
     from numga.backend.jax import JaxContext
 
     # Sparse execution spells each product as its nonzero terms, which XLA fuses across the wide batch of rays.
-    context = JaxContext(ga, execution="sparse", units=True)
+    context = JaxContext(ga, execution="sparse")
     n_rays = state[0].shape[0]
     # The loop carries the event in the full antivector layout, whatever layout the rays start in.
     event, *rest = state

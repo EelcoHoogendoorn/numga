@@ -18,8 +18,8 @@ from examples.quadrics.s3_raytracer.render import picture as trace_s3
 from examples.util import charts
 from examples.util.panels import image_figure, show_pixels
 
-S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D, units=True)
-S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga, units=True)
+S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D)
+S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga)
 
 background_colour, disk_colour, rim_colour = "#0a0f1d", "#111827", "#334155"
 # Squared screen radius beyond which pixels inside the unit disk belong to the sphere's rim.
@@ -140,7 +140,6 @@ def hemisphere_shader() -> Shader:
             rim=to_rgb(rim_colour),
             background=to_rgb(background_colour),
         ),
-        units=True,
     )
 
 

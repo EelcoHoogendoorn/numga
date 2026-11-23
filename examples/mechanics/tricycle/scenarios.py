@@ -24,7 +24,7 @@ n_frames = 188
 frame_duration_ms = 40
 # Identical core module instantiated once for the plane and once for space.
 scenes = {
-    name: instantiate("examples.mechanics.tricycle.core", ga, units=True)
+    name: instantiate("examples.mechanics.tricycle.core", ga)
     for name, ga in (("tricycle_plane", PGA2D), ("tricycle_space", PGA3D))
 }
 

@@ -92,7 +92,8 @@ def octant_solids(stretches: core.Stretch, orientations: core.Rotor) -> solids.Q
     ellipsoids = solids.placed(solids.solid_of_dual_quadric(shapes), scene_turn)              # [...] Plane+ <- Point-
     body_planes = orientations[..., None] >> core.axes                                        # [..., 3] Plane+
     normals = scene_turn >> solids.context.include_from_algebra(body_planes)                  # [..., 3] Plane+
-    sides = solids.half_space(normals[..., None, :] * -octant_signs)                          # [..., 8, 3] Plane+ <- Point-
+    length_unit = dim.none if stretches.units.is_zero else stretches.unit
+    sides = solids.half_space(normals[..., None, :] * -octant_signs) / solids.mv.scalar(1.0, unit=length_unit)  # [..., 8, 3] Plane+ <- Point-
     return concatenate([ellipsoids[..., None, None].broadcast_to(sides.shape[:-1] + (1,)), sides], axis=-1)
 
 
@@ -104,7 +105,7 @@ def animate_tumbling(stretches: core.Stretch, heights: core.Point, velocities: c
     radii = tips.norm().reshape(-1)                                                     # [...] Scalar+
     limit = solids.context.include_from_algebra(radii.max()) * (mark_end * (1 + frame_margin))
     camera = solids.aim(solids.origin, np.radians(view_angles[0]), np.radians(view_angles[1] + 90))
-    view = solids.View(camera, (limit * np.array([n_bodies, 1.0])).to_array(), n_bodies * n_pixels)
+    view = solids.View(camera, limit * np.array([n_bodies, 1.0]), n_bodies * n_pixels)
     panel_offsets = (camera >> solids.mv.x.dual()) * (2 * limit * (np.arange(n_bodies) - (n_bodies - 1) / 2))   # [n_bodies] Point-
     panel_motors = solids.translator(panel_offsets)                                     # [n_bodies] Motor+
     panel_bodies = solids.placed(octant_solids(stretches, orientations), panel_motors[:, None, None])

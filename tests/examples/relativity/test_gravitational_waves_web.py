@@ -87,13 +87,12 @@ def test_notebooks_and_page_see_each_crystal_when_its_light_passed():
     counts = dict(n_particles=V, n_bonds=E, probes=probes,
                   history=kept.reshape(-1), inks=np.zeros((n_levels * E, 4), dtype=np.float32))
     tails, heads = bonds.elements[1].T
-    notebooks = Shader(crystals_stub + render.crystals_kept_source + seen_source, core.ga, render.inside_types, {},
-                       units=True)(
+    notebooks = Shader(crystals_stub + render.crystals_kept_source + seen_source, core.ga, render.inside_types, {})(
         shape, bonds=dict(tail=tails, head=heads), kept_start=gpu.first_time, kept_step=gpu.level_step,
         n_kept=n_levels, **counts)["seen"]
     page = Shader(crystals_stub + "var<uniform> pixels: vec2<u32>;\nvar<uniform> eye_time: Time;\n"
                   + gpu.bond_ends_source(bonds) + gpu.moving_view_source + seen_source, core.ga, render.inside_types,
-                  dict(crossing_time=core.crossing_time) | gpu.ring, units=True)(
+                  dict(crossing_time=core.crossing_time) | gpu.ring)(
         shape, sightlines=np.zeros((1, 3), dtype=np.float32),
         eye_time=gpu.first_time + gpu.level_step * (n_levels - 1.5), **counts)["seen"]
     for seen in (notebooks, page):

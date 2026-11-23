@@ -10,7 +10,7 @@ ROUND_OFF = 1e-10
 
 
 def test_sparse_generator_matches_clifford_bivector_action():
-    full = NumpyContext(Algebra("a+b+c+d+"), units=True).multivector
+    full = NumpyContext(Algebra("a+b+c+d+")).multivector
     potentials = core.mv.scalar(np.array([[0.6], [1.1]]), unit=dim.energy)   # [2] Scalar+
     hopping = core.mv.scalar(1.0, unit=dim.energy)
     pairing = core.mv.scalar(0.7, unit=dim.energy)

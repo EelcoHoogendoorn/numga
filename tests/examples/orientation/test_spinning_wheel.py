@@ -11,7 +11,7 @@ from examples.orientation.spinning_wheel import render, scenarios
 def test_wheels_in_the_plane_and_in_space():
     for scene in (scenarios.wheel_in_the_plane, scenarios.wheel_in_space):
         points, pushes, rates, momenta, energies, torques, powers = scene()
-        core = instantiate(scenarios.CORE, rates.algebra, units=True)
+        core = instantiate(scenarios.CORE, rates.algebra)
         wheel_masses = scenarios.masses * core.mv.scalar(1.0, unit=dim.mass)
 
         assert ((energies / scenarios.energy_dim - scenarios.masses.sum() * scenarios.speed ** 2 / 2).abs() < 1e-9).all()

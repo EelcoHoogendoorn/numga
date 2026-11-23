@@ -16,8 +16,8 @@ from examples.mechanics import lie_integrators as lie
 ga = PGA3D
 Scalar = ga.gatype.scalar()                                                     # Scalar+
 Point = ga.gatype.antivector()                                                  # Antivector-
-Motor = ga.gatype.rotor()                                                       # Rotor+
-Rate = ga.gatype.bivector()                                                     # Bivector+
+Motor = ga.gatype.rotor().derive.projective(dim.length)                       # Rotor+
+Rate = ga.gatype.bivector().derive.unit(1 / dim.time).derive.projective(dim.length)  # Bivector+
 Forque = ga.gatype.antibivector()                                               # Antibivector-
 Inertia = ga.gatype((Forque, Rate))                                             # Forque- <- Rate+
 InverseInertia = ga.gatype((Rate, Forque))                                      # Rate+ <- Forque-

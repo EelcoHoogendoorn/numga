@@ -16,7 +16,7 @@ from examples import instantiate
 from examples.estimation.multiview import render, scenarios
 from examples.estimation.multiview.render import coordinates
 
-core = instantiate("examples.estimation.multiview.core", PGA2D, units=True)
+core = instantiate("examples.estimation.multiview.core", PGA2D)
 Point, mv = core.Point, core.mv
 
 
@@ -163,7 +163,7 @@ def test_ray_splat_alignment_matches_joint_alignment():
 
 
 # --- 3D instantiation ---------------------------------------------------------------------
-core3 = instantiate("examples.estimation.multiview.core", PGA3D, units=True)
+core3 = instantiate("examples.estimation.multiview.core", PGA3D)
 
 
 def coordinates_3d(points) -> np.ndarray:

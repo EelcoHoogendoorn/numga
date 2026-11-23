@@ -12,7 +12,7 @@ from numga import NumpyContext, dim, stack
 from numga.algebras import PGA2D
 
 ga = PGA2D
-ctx = NumpyContext(ga, units=True)
+ctx = NumpyContext(ga)
 mv = ctx.multivector
 # Rays are joins of points, and element planes are vectors.
 Scalar = ga.gatype.scalar()                                                     # Scalar+

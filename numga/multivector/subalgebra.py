@@ -119,5 +119,4 @@ def include_from_algebra(context: Context, extensor: Extensor) -> Extensor:
         kernel = xp.take(kernel, xp.asarray(sources, dtype=int), axis=axis - count) * signs
     if context.is_exact:
         kernel = SymbolicKernel(kernel)
-    gatype = plan.gatype if (context.is_exact or context.units) else plan.gatype.derive.unchecked
-    return Extensor._from_prepared_kernel(context, gatype, kernel)
+    return Extensor._from_prepared_kernel(context, plan.gatype, kernel)

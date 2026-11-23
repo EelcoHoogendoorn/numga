@@ -19,7 +19,7 @@ from numga.algebras import VGA2D as ga
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 force_dim = dim.mass * dim.length / dim.time ** 2
 energy_dim = force_dim * dim.length
 modulus_dim = force_dim / dim.length

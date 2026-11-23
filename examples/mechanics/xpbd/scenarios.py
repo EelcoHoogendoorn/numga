@@ -55,7 +55,7 @@ def curved_chain(
         + (mv.xw + mv.yw + mv.zw) * mv.scalar(0.0, unit=dim.length / dim.time)
     )                                                                           # [] Rate+
     rates = zero_rate[None].broadcast_to(n_bodies)                              # [n_bodies] Rate+
-    first_moments = (mass_points * point_mass).sum(axis=-1)[None].broadcast_to(n_bodies).retyped(Point)  # [n_bodies] Point-
+    first_moments = (mass_points * point_mass).sum(axis=-1)[None].broadcast_to(n_bodies)  # [n_bodies] Point-
     inertias = inertia[None].broadcast_to(n_bodies)                             # [n_bodies] Forque- <- Rate+
     inverse_inertias = inverse_inertia[None].broadcast_to(n_bodies) * mobility  # [n_bodies] Rate+ <- Forque-
     gravity = mv.direction([0, 0, -gravity_acceleration], unit=dim.length / dim.time ** 2)  # [] Point-
@@ -74,7 +74,7 @@ def swinging_motors_jax(
     import jax
     from numga.backend.jax import JaxContext
 
-    context = JaxContext(core.ga, units=True)
+    context = JaxContext(core.ga)
     mv = context.multivector
     motors, rates, first_moments, inertias, inverse_inertias, gravity, partitions = curved_chain(
         context, n_links, spacing, semi_axes, curl, gravity_acceleration,
@@ -121,7 +121,7 @@ def main() -> None:
     """Runs the swinging XPBD chain, writes `plots/xpbd_chain.gif`, and checks joint closure and pin stationarity."""
     from examples.mechanics.xpbd import render
 
-    context = NumpyContext(core.ga, units=True)
+    context = NumpyContext(core.ga)
     mv = context.multivector
     motors, rates, first_moments, inertias, inverse_inertias, gravity, partitions = curved_chain(
         context, n_links, spacing, semi_axes, curl, gravity_acceleration,

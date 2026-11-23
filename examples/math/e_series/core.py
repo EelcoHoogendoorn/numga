@@ -11,7 +11,7 @@ from functools import reduce
 from numga import Algebra, NumpyContext, stack
 
 ga = Algebra("a+b+c+d+e+f+g+h+")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Plane = ga.gatype.vector()                                                    # Plane+
 PlaneMap = ga.gatype((Plane, Plane))                                          # Plane+ <- Plane+

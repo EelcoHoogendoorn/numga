@@ -28,7 +28,8 @@ epsilon = mv.scalar(0.12, unit=dim.length)                                      
 background = np.ones(3)
 # Viewport elevation, azimuth, reach beyond vertices, margin fraction, and panel pixel size.
 elevation, azimuth = np.radians(24.0), np.radians(138.0)
-reach, margin, n_pixels = 0.1, 0.1, 300
+reach = mv.scalar(0.1, unit=dim.length)                                         # [] Scalar+
+margin, n_pixels = 0.1, 300
 # Pixel widths, dash count, marker radii, and triangle plate thickness.
 edge_width, collapse_width, n_dashes = 1.3, 2.0, 5
 vertex_radius, optimum_radius = 3.0, 4.5

@@ -84,7 +84,7 @@ def test_split_algebra_recovers_arbitrary_maps_across_dimensions(n_dims: int):
     positive_names, negative_names = "xyzt"[:n_dims], "uvws"[:n_dims]
     signature = "".join(name + "+" for name in positive_names) + "".join(name + "-" for name in negative_names)
     ga = Algebra(signature)
-    context = NumpyContext(ga, units=True)
+    context = NumpyContext(ga)
     mv = context.multivector
     Full = ga.gatype.full()
     State = Full.derive.within(Algebra("".join(name + "+" for name in positive_names)))

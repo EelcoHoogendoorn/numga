@@ -43,18 +43,21 @@ colour_decades = 2.0
 def oscillator(position: solids.Scalar, warmth: float) -> np.ndarray:
     """Render the sliding mass, spring coil and temperature-coloured damper cylinder on a floor anchored to a wall."""
     solid_mv = solids.mv
+    unit_m = solid_mv.scalar(1.0, unit=dim.length)
     mass_shift = solids.translator(solid_mv.direction([1, 0, 0]) * position)                # [] Motor+
-    body = mass_shift >> art.box(solid_mv.point([0, 0, 0.65]), np.array([0.3, 0.4, 0.38]))
-    floor = art.box(solid_mv.point([0, 0, 0.18]), np.array([2.9, 0.62, 0.05]))
-    wall = art.box(solid_mv.point([-2.75, 0, 0.78]), np.array([0.08, 0.58, 0.55]))
-    damper = art.box(solid_mv.point([-2.0, 0, 0.4]), np.array([0.5, 0.17, 0.15]))
-    rod = solids.rods(solid_mv.point([-1.5, 0, 0.4]), mass_shift >> solid_mv.point([-0.3, 0, 0.4]), 0.045)[None]
+    body = mass_shift >> art.box(solid_mv.point([0, 0, 0.65], unit=dim.length), np.array([0.3, 0.4, 0.38]) * unit_m)
+    floor = art.box(solid_mv.point([0, 0, 0.18], unit=dim.length), np.array([2.9, 0.62, 0.05]) * unit_m)
+    wall = art.box(solid_mv.point([-2.75, 0, 0.78], unit=dim.length), np.array([0.08, 0.58, 0.55]) * unit_m)
+    damper = art.box(solid_mv.point([-2.0, 0, 0.4], unit=dim.length), np.array([0.5, 0.17, 0.15]) * unit_m)
+    rod = solids.rods(solid_mv.point([-1.5, 0, 0.4], unit=dim.length),
+                      mass_shift >> solid_mv.point([-0.3, 0, 0.4], unit=dim.length), 0.045 * unit_m)[None]
     # Sample helical points along the spring axis between the wall anchor and the moving mass hook.
     coil_angles = np.linspace(0, 12 * np.pi, n_coil_points)
-    wall_anchor, mass_hook = solid_mv.point([-2.67, 0, 0.98]), mass_shift >> solid_mv.point([-0.3, 0, 0.98])  # [] Point-, Point-
+    wall_anchor = solid_mv.point([-2.67, 0, 0.98], unit=dim.length)                         # [] Point-
+    mass_hook = mass_shift >> solid_mv.point([-0.3, 0, 0.98], unit=dim.length)              # [] Point-
     centres = wall_anchor + (mass_hook - wall_anchor) * np.linspace(0, 1, n_coil_points)    # [n_coil_points] Point-
-    coil = centres + ((solid_mv.yz * (coil_angles / 2)).exp() >> solid_mv.direction([0, 0, 0.13]))  # [n_coil_points] Point-
-    corners = solid_mv.point([[x, y, z] for x in (-2.95, 2.5) for y in (-0.65, 0.65) for z in (0.1, 1.4)])
+    coil = centres + ((solid_mv.yz * (coil_angles / 2)).exp() >> solid_mv.direction([0, 0, 0.13], unit=dim.length))
+    corners = solid_mv.point([[x, y, z] for x in (-2.95, 2.5) for y in (-0.65, 0.65) for z in (0.1, 1.4)], unit=dim.length)
     view = solids.view([corners], 0.0, np.radians(18), np.radians(-12), 0.04, n_apparatus_pixels)
     spring = simplices.tubes(coil, Topology.chains([n_coil_points]), art.ink, 1.6, view, solids.gloss)
     return solids.draw(
@@ -72,14 +75,16 @@ class Charts:
 
     def __init__(self, energies_of: Callable, surface_entropy_of: Callable) -> None:
         self.phase = art.Diagram(
-            position_range, momentum_range, (0.0, 0.0), n_rows, n_columns, ("q", "p"), (mv.q, mv.p), (0 * mv.q, 1.0)
+            position_range, momentum_range, (0.0, 0.0), n_rows, n_columns, ("q", "p"), (mv.q, mv.p), (0 * mv.q, 1.0),
+            (dim.length, core.momentum_dim),
         )
         self.rising = art.Diagram(
-            time_range, entropy_range, (0.0, 0.0), n_rows, n_columns, ("t", "S"), (art.mv.x, art.mv.y), (art.mv.w, 0.0)
+            time_range, entropy_range, (0.0, 0.0), n_rows, n_columns, ("t", "S"), (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+            (dim.time, core.entropy_dim),
         )
         self.hill = art.Diagram(
             mechanical_range, entropy_range, (0.0, 0.0), n_rows, n_columns, ("E_mech", "S"),
-            (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+            (art.mv.x, art.mv.y), (art.mv.w, 0.0), (core.energy_dim, core.entropy_dim),
         )
         grid = mv.q.dual() * grid_positions[None, :] + mv.p.dual() * grid_momenta[:, None]  # [n_grid, n_grid] State-
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -128,7 +133,7 @@ class Charts:
             + art.dots(self.hill, entropy_energy_curve[-1:], art.orange)
         )
         # Anchor the constant-energy label at the right plot border level with the curve's right endpoint.
-        right_edge = art.mv.x - art.mv.w * mechanical_range[1]                              # [] Plane+
+        right_edge = art.mv.x - art.mv.w * art.mv.scalar(mechanical_range[1], unit=core.energy_dim)  # [] Plane+
         label_anchor = (self.curve[-1] & art.mv.x.dual()) ^ right_edge                      # [] Point-
         hill_labels = [art.Label(label_anchor, "E = const", art.families["entropy"], art.text_size, "rb", (0, 4))]
         floating_labels = [
@@ -150,7 +155,7 @@ def damping(
     charts = Charts(energies_of, surface_entropy_of)
     state_path, entropies, mechanical = [], [], []
     initial_energies = stack(energies_of(first_state))                                      # [3] Scalar+
-    frame_step = float(frame_time.to_array())
+    frame_step = art.context.include_from_algebra(frame_time)
     for state in chain([first_state], states):
         kinetic, spring, internal = energies_of(state)
         state_path.append(art.on_numpy(state))

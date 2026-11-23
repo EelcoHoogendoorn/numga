@@ -24,7 +24,7 @@ from matplotlib.colors import to_rgb
 from matplotlib.font_manager import FontProperties, findfont
 from PIL import Image, ImageDraw, ImageFont
 
-from numga import Extensor, NumpyContext, concatenate, stack
+from numga import Extensor, NumpyContext, Unit, concatenate, dim, stack
 from numga.algebras import PGA2D
 from examples.util import charts
 from numga.topology import Topology
@@ -95,8 +95,8 @@ def chart_directions(across: Scalar, up: Scalar) -> Point:
 @dataclass(frozen=True)
 class Diagram:
     """Two-axis thermodynamic plot specification pairing value ranges `(across, up)`, axis
-    intersection `crossing`, canvas size `(rows, columns)`, axis `names`, reading `planes`, and
-    point `weighing` `(weight_plane, unit_offset)`."""
+    intersection `crossing`, canvas size `(rows, columns)`, axis `names`, reading `planes`,
+    point `weighing` `(weight_plane, unit_offset)`, and axis physical `units` `(across_unit, up_unit)`."""
     across: tuple[float, float]
     up: tuple[float, float]
     crossing: tuple[float, float]
@@ -105,6 +105,7 @@ class Diagram:
     names: tuple[str, str]
     planes: tuple[Extensor, Extensor] = field(compare=False)
     weighing: tuple[Extensor, float] = field(compare=False)
+    units: tuple[Unit, Unit] = (dim.none, dim.none)
 
     @cached_property
     def scales(self) -> np.ndarray:
@@ -117,9 +118,14 @@ class Diagram:
         """Scales `across` and `up` into pixel readings divided by `weight & point + unit` and
         offsets the `Camera` frame by `(left_margin, bottom_margin)` around the plot ranges."""
         across, up, weight = on_numpy(across), on_numpy(up), on_numpy(weight)
-        half = np.array([self.columns, self.rows]) / 2
-        corner = np.array([self.across[0], self.up[0]]) * self.scales - np.array([left_margin, bottom_margin])
-        return Camera(across * self.scales[0], up * self.scales[1], 0 * across, weight, unit, corner + half, half,
+        local_mv = across.context.multivector
+        scale_x = local_mv.scalar(float(self.scales[0]), unit=dim.pixel / self.units[0])
+        scale_y = local_mv.scalar(float(self.scales[1]), unit=dim.pixel / self.units[1])
+        half_arr = np.array([self.columns, self.rows]) / 2
+        corner_arr = np.array([self.across[0], self.up[0]]) * self.scales - np.array([left_margin, bottom_margin])
+        middle = (corner_arr + half_arr) * local_mv.scalar(1.0, unit=dim.pixel)
+        half = half_arr * local_mv.scalar(1.0, unit=dim.pixel)
+        return Camera(across * scale_x, up * scale_y, 0 * across * scale_x, weight, unit, middle, half,
                       self.columns)
 
     @cached_property
@@ -127,21 +133,29 @@ class Diagram:
         """Pixel-space `Camera` configured from `self.planes` and `self.weighing`."""
         return self.reading(*self.planes, *self.weighing)
 
-    def at(self, across: Scalar, up: Scalar) -> Extensor:
+    def at(self, across: Scalar | float | np.ndarray, up: Scalar | float | np.ndarray) -> Extensor:
         """Offsets `weight.dual()` along the dual directions of `self.planes` to construct points
         (`[...]`) whose horizontal and vertical readings equal `across` and `up`."""
         planes = [on_numpy(plane) for plane in self.planes]
+        local_mv = planes[0].context.multivector
+        across_s = across if isinstance(across, Extensor) else across * local_mv.scalar(1.0, unit=self.units[0])
+        up_s = up if isinstance(up, Extensor) else up * local_mv.scalar(1.0, unit=self.units[1])
         weight, _ = self.weighing
+        weight = on_numpy(weight)
         steps = [plane.dual() / read(plane, plane.dual()) for plane in planes]
-        return on_numpy(weight).dual() + steps[0] * across + steps[1] * up
+        point = steps[0] * across_s + steps[1] * up_s
+        return point if weight.units.is_zero or not np.any(weight.kernel) else weight.dual() + point
 
     def pixels(self, points: Extensor) -> np.ndarray:
         """Projects `points` (`[...]`) through `self.camera` into `[..., 2]` pixel coordinates
         measured right and up from the canvas's bottom-left corner."""
         camera, points = self.camera, on_numpy(points)
-        weights = read(camera.weight, points) + camera.unit                    # [...] Scalar+
-        readings = stack((read(camera.across, points), read(camera.up, points)), axis=-1) / weights[..., None]
-        return readings.to_array() - (camera.middle - camera.half)
+        if camera.weight.units.is_zero or not np.any(camera.weight.kernel):
+            weights = camera.unit
+        else:
+            weights = (read(camera.weight, points) + camera.unit)[..., None]    # [..., 1] Scalar+
+        readings = stack((read(camera.across, points), read(camera.up, points)), axis=-1) / weights
+        return (readings - (camera.middle - camera.half)).to_array()
 
     def lengths(self, directions: Extensor) -> Extensor:
         """Euclidean pixel lengths (`[...] Scalar+`) of unweighted `directions` (`[...]`) across
@@ -283,26 +297,28 @@ def furthest(levels: Levels, plane: Extensor) -> list[tuple[float, Extensor]]:
     return [(level, places[(plane & places).argmax()]) for level, places in found if places.shape[0] > 0]
 
 
-def tangent_lines(diagram: Diagram, points: Extensor, directions: Extensor, across: np.ndarray) -> Extensor:
+def tangent_lines(diagram: Diagram, points: Extensor, directions: Extensor, across: Extensor | np.ndarray) -> Extensor:
     """Advances `points` (`[...]`) along `directions` (`[...]`) to the horizontal coordinates
     `across` (`[n_samples]`), returning sampled tangent lines of shape `[..., n_samples]`."""
     plane, points, directions = on_numpy(diagram.planes[0]), on_numpy(points), on_numpy(directions)
+    across_s = across if isinstance(across, Extensor) else across * points.context.multivector.scalar(1.0, unit=diagram.units[0])
     weight, unit = diagram.weighing
     weight = on_numpy(weight)
     # Solve `(plane & (point + step * direction)) / weight == across` for each horizontal sample value.
-    weights = read(weight, points) + unit                                      # [...] Scalar+
-    steps = (weights[..., None] * across - read(plane, points)[..., None]) / read(plane, directions)[..., None]
+    weights = unit if weight.units.is_zero or not np.any(weight.kernel) else (read(weight, points) + unit)[..., None]
+    steps = (weights * across_s - read(plane, points)[..., None]) / read(plane, directions)[..., None]
     return points[..., None] + directions[..., None] * steps
 
 
-def arrows(diagram: Diagram, starts: Extensor, toward: Extensor, length: float, width: float,
+def arrows(diagram: Diagram, starts: Extensor, toward: Extensor, length: Extensor | float, width: float,
            colour: np.ndarray) -> list[np.ndarray]:
     """Draws chevron-tipped arrows of fixed pixel `length` and stroke `width` starting at `starts`
     (`[n_arrows]`) and pointing toward `toward` (`[n_arrows]`)."""
     starts, toward = on_numpy(starts), on_numpy(toward)
     n_arrows = starts.shape[0]
     along = toward - starts                                                    # [n_arrows] Point-
-    tips = starts + along / diagram.lengths(along) * length                    # [n_arrows] Point-
+    length_px = length if isinstance(length, Extensor) else starts.context.multivector.scalar(length, unit=dim.pixel)
+    tips = starts + along * (length_px / diagram.lengths(along))               # [n_arrows] Point-
     return [simplices.strokes(stack((starts, tips), axis=-1).reshape(-1), Topology.chains([2] * n_arrows), colour, width,
                               diagram.camera, chevrons=np.ones(n_arrows), chevron=chevron * width)]
 

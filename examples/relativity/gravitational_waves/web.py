@@ -139,7 +139,7 @@ def setup_shader(topology: Topology, vertices: core.Point, n_rails: int, ghosts:
                   core.ga, render.inside_types,
                   dict(ghost_ink=render.ghost_ink, ghost_radius_squared=(ghosts * mean_edge) ** 2,
                        rail_radius_squared=(render.rail_share * mean_edge) ** 2,
-                       bead_radius_squared=(render.bead_scale * render.rail_share * mean_edge) ** 2), units=True)
+                       bead_radius_squared=(render.bead_scale * render.rail_share * mean_edge) ** 2))
 
 
 def crystal_velocities(frames: core.Motor, atoms: core.Point) -> core.Point:

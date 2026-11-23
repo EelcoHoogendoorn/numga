@@ -45,7 +45,13 @@ gas_constant = mv.scalar(1.0, unit=core.entropy_dim)
 # No fluid state exists at or below the excluded volume.
 exclusion = (1 / 3) * volume_unit
 critical_volume, critical_pressure, critical_temperature = 1.0, 3 / 8, 1.0
-height_per_volume, cylinder_pixels = 0.55, 150
+pressure_dim = dim.energy / dim.volume
+art_v = art.mv.scalar(1.0, unit=dim.volume)
+art_p = art.mv.scalar(1.0, unit=pressure_dim)
+art_e = art.mv.scalar(1.0, unit=dim.energy)
+art_t = art.mv.scalar(1.0, unit=dim.temperature)
+height_per_volume = solids.mv.scalar(0.55, unit=1 / dim.volume)
+cylinder_pixels = 150
 liquid_colour, vapour_colour, vapour_opacity = art.blue, art.rgb("#9ccfe0"), 0.35
 dome_colour = art.boundary
 
@@ -53,7 +59,7 @@ dome_colour = art.boundary
 def isotherms(pressure_at: PressureAt, temperatures: np.ndarray) -> art.Point:
     """Samples isotherms across the volume range on the pressure–volume chart."""
     volumes = np.broadcast_to(np.linspace(0.36, volume_range[1], 2 * n_samples), (len(temperatures), 2 * n_samples))
-    return art.chart_points(volumes, art.context.include_from_algebra(
+    return art.chart_points(volumes * art_v, art.context.include_from_algebra(
         pressure_at(volumes * volume_unit, temperatures[:, None] * temperature_unit)))
 
 
@@ -71,12 +77,12 @@ def isobar(isobar_at: IsobarAt, enthalpy_at: EnthalpyAt, state: core.State, satu
                             art.context.include_from_algebra(temperatures))
 
 
-def region_labels(liquid: tuple[float, float], mixture: tuple[float, float], vapour: tuple[float, float]
-                  ) -> list[art.Label]:
+def region_labels(diagram: art.Diagram, liquid: tuple[float, float], mixture: tuple[float, float],
+                  vapour: tuple[float, float]) -> list[art.Label]:
     """Places text labels on the liquid, two-phase and vapour regions of a property chart."""
-    return [art.Label(art.chart_points(*liquid), "liquid", art.ink, art.text_size, "mm", (0, 0)),
-            art.Label(art.chart_points(*mixture), "liquid + vapour", art.ink, art.text_size, "mm", (0, 0)),
-            art.Label(art.chart_points(*vapour), "vapour", art.ink, art.text_size, "mm", (0, 0))]
+    return [art.Label(diagram.at(*liquid), "liquid", art.ink, art.text_size, "mm", (0, 0)),
+            art.Label(diagram.at(*mixture), "liquid + vapour", art.ink, art.text_size, "mm", (0, 0)),
+            art.Label(diagram.at(*vapour), "vapour", art.ink, art.text_size, "mm", (0, 0))]
 
 
 def trail(diagram: art.Diagram, path: art.Point) -> list:
@@ -93,29 +99,30 @@ class Charts:
     def __init__(self, pressure_at: PressureAt, enthalpy_at: EnthalpyAt, coexistence_at: CoexistenceAt,
                  isobar_at: IsobarAt, temperature: core.Scalar) -> None:
         self.pressure_volume = art.Diagram(volume_range, pressure_range, (0.0, 0.0), n_rows, n_columns, ("V", "p"),
-                                           (art.mv.x, art.mv.y), (art.mv.w, 0.0))
+                                           (art.mv.x, art.mv.y), (art.mv.w, 0.0), (dim.volume, pressure_dim))
         self.temperature_enthalpy = art.Diagram(enthalpy_range, temperature_range,
                                                 (enthalpy_range[0], temperature_range[0]), n_rows, n_columns,
-                                                ("H", "T"), (art.mv.x, art.mv.y), (art.mv.w, 0.0))
+                                                ("H", "T"), (art.mv.x, art.mv.y), (art.mv.w, 0.0),
+                                                (dim.energy, dim.temperature))
         dome_temperatures = dome_sample_temperatures * temperature_unit                              # [n_dome] Scalar+
         dome_states = coexistence_at(dome_temperatures)
         liquid_dome, vapour_dome = mv.l & dome_states, mv.g & dome_states
         levels = art.context.include_from_algebra(pressure_at(liquid_dome, dome_temperatures))       # [n_dome] Scalar+
         liquid_heat = art.chart_points(
             art.context.include_from_algebra(enthalpy_at(liquid_dome, dome_temperatures)),
-            dome_sample_temperatures)                                                                # [n_dome] Point-
+            dome_sample_temperatures * art_t)                                                        # [n_dome] Point-
         vapour_heat = art.chart_points(
             art.context.include_from_algebra(enthalpy_at(vapour_dome, dome_temperatures)),
-            dome_sample_temperatures)                                                                # [n_dome] Point-
+            dome_sample_temperatures * art_t)                                                        # [n_dome] Point-
         critical_enthalpy = art.context.include_from_algebra(
             enthalpy_at(critical_volume * volume_unit, critical_temperature * temperature_unit))
         # Trace the coexistence dome up the liquid branch to the critical point and down the vapour branch.
         self.pressure_dome = concatenate([
             art.chart_points(art.context.include_from_algebra(liquid_dome), levels),
-            art.chart_points(critical_volume, critical_pressure)[None],
+            art.chart_points(critical_volume * art_v, critical_pressure * art_p)[None],
             art.chart_points(art.context.include_from_algebra(vapour_dome), levels)[::-1],
         ])                                                                                           # [2 * n_dome + 1] Point-
-        self.heat_dome = concatenate([liquid_heat, art.chart_points(critical_enthalpy, critical_temperature)[None],
+        self.heat_dome = concatenate([liquid_heat, art.chart_points(critical_enthalpy, critical_temperature * art_t)[None],
                                       vapour_heat[::-1]])                                            # [2 * n_dome + 1] Point-
         # Constant-quality curves interpolate linearly between the liquid and vapour branches at each temperature.
         self.fractions = (liquid_heat * (1 - vapour_fractions[:, None])
@@ -123,12 +130,12 @@ class Charts:
         self.isotherm_lines = isotherms(pressure_at, isotherm_temperatures)              # [n_isotherms, 2 * n_samples] Point-
         self.pressure_temperature = art.Diagram(phase_temperature_range, phase_pressure_range,
                                                 (phase_temperature_range[0], 0.0), n_rows, n_columns, ("T", "p"),
-                                                (art.mv.x, art.mv.y), (art.mv.w, 0.0))
-        self.saturation_curve = concatenate([art.chart_points(dome_sample_temperatures, levels),
-                                             art.chart_points(critical_temperature, critical_pressure)[None]])
+                                                (art.mv.x, art.mv.y), (art.mv.w, 0.0), (dim.temperature, pressure_dim))
+        self.saturation_curve = concatenate([art.chart_points(dome_sample_temperatures * art_t, levels),
+                                             art.chart_points(critical_temperature * art_t, critical_pressure * art_p)[None]])
         isochore_temperatures = np.linspace(*phase_temperature_range, n_isochore_temperatures)
         isochores = art.chart_points(
-            isochore_temperatures,
+            isochore_temperatures * art_t,
             art.context.include_from_algebra(pressure_at(
                 isochore_volumes[:, None] * volume_unit, isochore_temperatures[None, :] * temperature_unit
             )),
@@ -154,6 +161,7 @@ class Charts:
         middle = 1 + np.flatnonzero(np.diff((saturation_line & loop[1:-1]) > 0))[0]
         # Meet the segment across the sign change with the saturation line to locate the crossing point.
         crossing_point = (loop[middle] & loop[middle + 1]) ^ saturation_line             # [] Point-
+        crossing_point = crossing_point / (art.mv.w & crossing_point)                    # [] Point-
         # Project the two loop endpoints vertically onto the saturation line.
         endpoints = (loop[np.array([0, -1])] & art.mv.y.dual()) ^ saturation_line        # [2] Point-
         lobes = [concatenate([endpoints[:1], loop[1:middle + 1], crossing_point[None]]),
@@ -173,8 +181,8 @@ class Charts:
                   + art.within(diagram, boiling_isotherm, art.medium, isotherm[None], 1.0)
                   + art.within(diagram, self.pressure_dome[None], art.medium, dome_colour[None], 1.0)
                   + trail(diagram, path))
-        labels = region_labels((0.2, 0.06), (2.0, 0.12), (3.3, 0.33)) + [
-            art.Label(art.chart_points(critical_volume, critical_pressure), "critical point", dome_colour,
+        labels = region_labels(diagram, (0.2, 0.06), (2.0, 0.12), (3.3, 0.33)) + [
+            art.Label(diagram.at(critical_volume, critical_pressure), "critical point", dome_colour,
                       art.text_size, "lb", (6, 3))]
         names = [art.Floating(art.along([boiling_isotherm[0]], 6), f"T = {self.temperature:g}", isotherm,
                               art.text_size, "lb"),
@@ -194,7 +202,7 @@ class Charts:
                   + art.within(diagram, self.heat_dome[None], art.medium, dome_colour[None], 1.0)
                   + trail(diagram, path))
         bottom = np.argmin(np.abs(dome_sample_temperatures - temperature_range[0] - 0.03))
-        labels = region_labels((-1.15, 1.02), (0.45, 0.665), (2.0, 0.8)) + [
+        labels = region_labels(diagram, (-1.15, 1.02), (0.45, 0.665), (2.0, 0.8)) + [
             art.Label(self.heat_dome[len(dome_sample_temperatures)], "critical point", dome_colour, art.text_size, "lb",
                       (6, 3))] + [
             art.Label(self.fractions[index, bottom], f"{fraction:g}", art.families["level"], art.tick_size, "mt",
@@ -216,8 +224,8 @@ class Charts:
                   + art.polylines(diagram, [self.saturation_curve], art.medium, dome_colour, 1.0, art.SOLID)
                   + art.dots(diagram, self.saturation_curve[-1:], dome_colour)
                   + trail(diagram, path))
-        labels = [art.Label(art.chart_points(0.68, 0.33), "liquid", art.ink, art.text_size, "mm", (0, 0)),
-                  art.Label(art.chart_points(0.98, 0.1), "vapour", art.ink, art.text_size, "mm", (0, 0)),
+        labels = [art.Label(diagram.at(0.68, 0.33), "liquid", art.ink, art.text_size, "mm", (0, 0)),
+                  art.Label(diagram.at(0.98, 0.1), "vapour", art.ink, art.text_size, "mm", (0, 0)),
                   art.Label(self.saturation_curve[-1], "critical point", dome_colour, art.text_size, "rb", (-6, 3))]
         names = [art.Floating(art.along(self.isochores, 4), "V = const", art.families["volume"], art.text_size, "lb"),
                  art.Floating(art.along([self.saturation_curve], 3), "saturation", dome_colour, art.text_size, "lt")]
@@ -227,7 +235,7 @@ class Charts:
 def boiler(volume: solids.Scalar, liquid_volume: solids.Scalar, largest_volume: float, warmth: float) -> np.ndarray:
     """Renders the vertical cylinder under its loaded piston with liquid below and translucent vapour above."""
     height, liquid = volume * height_per_volume, liquid_volume * height_per_volume
-    maximum = solids.mv.scalar([largest_volume * height_per_volume])
+    maximum = solids.mv.scalar([largest_volume * float(height_per_volume.to_array())])
     view = art.cylinder_view(maximum, cylinder_pixels)
     parts = art.cylinder(height, maximum) + art.load(height) + [(art.fill(0.0, liquid), liquid_colour)]
     vapour = art.thermal_colour(warmth) * 0.5 + vapour_colour * 0.5
@@ -239,9 +247,11 @@ def draw_charts(pressure_at: PressureAt, enthalpy_at: EnthalpyAt, coexistence_at
                 isobar_at: IsobarAt, temperature: core.Scalar):
     """Draws the three static property charts with the boiling isotherm and isobar highlighted."""
     charts = Charts(pressure_at, enthalpy_at, coexistence_at, isobar_at, temperature)
-    empty = art.chart_points(np.zeros(0), np.zeros(0))
-    return art.figure(art.beside([charts.pressure_volume_chart(empty), charts.temperature_enthalpy_chart(empty),
-                                  charts.pressure_temperature_chart(empty)]))
+    return art.figure(art.beside([
+        charts.pressure_volume_chart(charts.pressure_volume.at(np.zeros(0), np.zeros(0))),
+        charts.temperature_enthalpy_chart(charts.temperature_enthalpy.at(np.zeros(0), np.zeros(0))),
+        charts.pressure_temperature_chart(charts.pressure_temperature.at(np.zeros(0), np.zeros(0))),
+    ]))
 
 
 def heating(pressure_at: PressureAt, enthalpy_at: EnthalpyAt, coexistence_at: CoexistenceAt, isobar_at: IsobarAt,
@@ -249,13 +259,12 @@ def heating(pressure_at: PressureAt, enthalpy_at: EnthalpyAt, coexistence_at: Co
             ) -> Iterator[np.ndarray]:
     """Streams composite frames showing the cylinder alongside the growing trajectory on all three charts."""
     charts = Charts(pressure_at, enthalpy_at, coexistence_at, isobar_at, temperature)
-    path = []
+    volume_path, temperature_path, enthalpy_path = [], [], []
     for volume, fluid_temperature, enthalpy, liquid_volume in states:
-        path.append(stack((art.context.include_from_algebra(volume),
-                           art.context.include_from_algebra(fluid_temperature),
-                           art.context.include_from_algebra(enthalpy))))
-        history = stack(path)
-        volumes, temperatures, enthalpies = history[:, 0], history[:, 1], history[:, 2]
+        volume_path.append(art.context.include_from_algebra(volume))
+        temperature_path.append(art.context.include_from_algebra(fluid_temperature))
+        enthalpy_path.append(art.context.include_from_algebra(enthalpy))
+        volumes, temperatures, enthalpies = stack(volume_path), stack(temperature_path), stack(enthalpy_path)
         warmth = float(((fluid_temperature - temperature_range[0] * temperature_unit)
                         / ((temperature_range[1] - temperature_range[0]) * temperature_unit)).to_array())
         yield art.beside([boiler(solids.context.include_from_algebra(volume),

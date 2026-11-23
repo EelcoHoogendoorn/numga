@@ -22,33 +22,28 @@ def coupled_solution(
     pinned_vertex: int,
 ) -> tuple[Extensor, Extensor]:
     """The coupled Stokes and current-balance equations `viscous(stream) - coupling(potential) == flow_load` and `-coupling.adjugate()(stream) - conduction(potential) == current_load` determine the stream function and induced potential, holding the lower wall at zero, tying `upper_wall` to one shared volume flux, and pinning `pinned_vertex` at zero potential."""
-    checked = any(
-        value.has_units
-        for value in (viscous.cells, coupling.cells, conduction.cells, flow_load, current_load)
-    )
-    if checked:
-        v_u, c_u, g_u = viscous.cells.unit, coupling.cells.unit, conduction.cells.unit
-        if not flow_load.units.is_zero:
-            stream_unit = flow_load.unit / v_u
-            potential_unit = (
-                current_load.unit / g_u
-                if not current_load.units.is_zero
-                else stream_unit * c_u / g_u
+    v_u, c_u, g_u = viscous.cells.unit, coupling.cells.unit, conduction.cells.unit
+    if not flow_load.units.is_zero:
+        stream_unit = flow_load.unit / v_u
+        potential_unit = (
+            current_load.unit / g_u
+            if not current_load.units.is_zero
+            else stream_unit * c_u / g_u
+        )
+    elif not current_load.units.is_zero:
+        potential_unit = current_load.unit / g_u
+        stream_unit = potential_unit * c_u / v_u
+    else:
+        stream_unit = potential_unit = None
+    if stream_unit is not None:
+        if not flow_load.units.is_zero and c_u * potential_unit != flow_load.unit:
+            raise GATypeError(
+                f"coupling unit {c_u} incompatible with flow load {flow_load.unit} and potential {potential_unit}"
             )
-        elif not current_load.units.is_zero:
-            potential_unit = current_load.unit / g_u
-            stream_unit = potential_unit * c_u / v_u
-        else:
-            stream_unit = potential_unit = None
-        if stream_unit is not None:
-            if not flow_load.units.is_zero and c_u * potential_unit != flow_load.unit:
-                raise GATypeError(
-                    f"coupling unit {c_u} incompatible with flow load {flow_load.unit} and potential {potential_unit}"
-                )
-            if not current_load.units.is_zero and c_u * stream_unit != current_load.unit:
-                raise GATypeError(
-                    f"coupling unit {c_u} incompatible with current load {current_load.unit} and stream {stream_unit}"
-                )
+        if not current_load.units.is_zero and c_u * stream_unit != current_load.unit:
+            raise GATypeError(
+                f"coupling unit {c_u} incompatible with current load {current_load.unit} and stream {stream_unit}"
+            )
     n_vertices = viscous.shape[1]
     # Free interior vertices each take an unknown stream value, while upper-wall vertices share one total-flux unknown.
     n_free, n_upper = len(free_vertices), len(upper_wall)
@@ -76,7 +71,7 @@ def coupled_solution(
         streams[case] = stream_basis @ solution[:stream_basis.shape[1]]
         potentials[case] = potential_basis @ solution[stream_basis.shape[1]:]
     factory = flow_load.context.multivector
-    if checked and stream_unit is not None:
+    if stream_unit is not None:
         return (
             factory.scalar(streams[..., None], unit=stream_unit).field(),
             factory.scalar(potentials[..., None], unit=potential_unit).field(),

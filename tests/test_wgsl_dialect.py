@@ -169,7 +169,7 @@ fn main() {{
 
 
 def test_units_checked_shader_propagates_per_blade_units():
-    pmv = NumpyContext(PGA3D, units=True).multivector
+    pmv = NumpyContext(PGA3D).multivector
     Scalar = PGA3D.gatype.scalar()
     Plane = PGA3D.gatype.vector().derive.projective(dim.length)
     WorldPoint = PGA3D.gatype.antivector().derive.projective(dim.length)
@@ -232,7 +232,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     powers[i] = r & forques[i];
 }
 """
-    shader = Shader(unit_source, PGA3D, unit_types, dict(offset=offset_val), units=True)
+    shader = Shader(unit_source, PGA3D, unit_types, dict(offset=offset_val))
 
     rates = pmv(Rate, [[0.3, -0.2, 0.4, 0.5, -0.1, 0.2], [0.1, 0.4, -0.3, -0.2, 0.6, 0.1], [-0.2, 0.1, 0.5, 0.3, 0.2, -0.4]])
     spins = pmv(SpinRate, [[0.3, -0.2, 0.4], [0.1, 0.4, -0.3], [-0.2, 0.1, 0.5]])
@@ -320,13 +320,13 @@ fn main() {{
 }}
 """
         with pytest.raises(SyntaxError, match="line"):
-            Shader(bad_source, PGA3D, unit_types, {}, units=True)
+            Shader(bad_source, PGA3D, unit_types, {})
 
 
 def test_cast_drops_narrow_traits_for_function_arguments():
     # Embedding a degenerate direction (which carries ReverseProductZero) into a Point argument must emit
-    # the declared `Point` struct, not a separate trait-carrying struct, in both unchecked and checked shaders.
-    unchecked_source = """
+    # the declared `Point` struct, not a separate trait-carrying struct, in both dimensionless and dimensioned shaders.
+    plain_source = """
 var<uniform> camera: Motor;
 var<storage, read_write> out: array<f32>;
 
@@ -340,7 +340,7 @@ fn main() {
     out[0] = read_z(direction);
 }
 """
-    shader = Shader(unchecked_source, PGA3D, dict(Point=PGA3D.gatype.antivector(), Motor=PGA3D.gatype.rotor()), {})
+    shader = Shader(plain_source, PGA3D, dict(Point=PGA3D.gatype.antivector(), Motor=PGA3D.gatype.rotor()), {})
     out = shader((1,), camera=NumpyContext(PGA3D).multivector.rotor())
     assert np.allclose(out["out"], [-1.0])
 
@@ -362,8 +362,8 @@ fn main() {
     out[0] = read_z(direction);
 }
 """
-    mv = NumpyContext(PGA3D, units=True).multivector
-    checked = Shader(checked_source, PGA3D, dict(Point=Point, Motor=Motor, Length=Length), {}, units=True)
+    mv = NumpyContext(PGA3D).multivector
+    checked = Shader(checked_source, PGA3D, dict(Point=Point, Motor=Motor, Length=Length), {})
     out = checked((1,), camera=mv.rotor().retyped(Motor), step=mv.scalar(2.0, unit=dim.length))
     assert np.allclose(out["out"].to_array(), [-2.0])
     assert out["out"].unit == dim.length

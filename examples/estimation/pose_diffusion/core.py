@@ -11,11 +11,11 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import PGA2D
 
 ga = PGA2D
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 # An antibivector line reads a twist through the regressive product.
@@ -79,7 +79,7 @@ def fleet_diffusion(
 ) -> Iterator[tuple[Motor, Covariance, Covariance]]:
     """Yields `(poses, predicted, limit)` every `n_stride` steps across `n_steps` Euler-Maruyama steps of a fleet starting at the set point."""
     rng = np.random.default_rng(seed)
-    errors = mv.zeros(Twist).broadcast_to((n_vessels,))                             # [n_vessels] Twist+
+    errors = mv.zeros(Twist.derive.projective(dim.length)).broadcast_to((n_vessels,))  # [n_vessels] Twist+
     predicted = limit * 0.0                                                         # [] Twist+ <- Line-
     for step_index in range(n_steps):
         # Integrated white noise scales as sqrt(dt), while drift acts on both twist output and line input of predicted.

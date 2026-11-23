@@ -428,7 +428,7 @@ def inside(walk: str, walk_values: dict, topology: Topology, vertices: core.Poin
 
     mv = core.mv
     shader = Shader(supersampled() + walk + inside_source + rest_sight_source + crystals_kept_source, core.ga,
-                    inside_types, dict(background=inside_background, crossing_time=core.crossing_time), units=True)
+                    inside_types, dict(background=inside_background, crossing_time=core.crossing_time))
     axes = stack((mv.x, mv.y, mv.z)).dual()                                     # [3] Point-
     lamp = lamp_placement >> core.origin                                        # [] Point-
     pick = numerical.picking(topology, vertices)

@@ -22,7 +22,7 @@ from numga import Algebra, NumpyContext, dim
 from numga.topology import Topology
 
 ga = Algebra("s0v0")
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 State = ga.gatype.antivector()                              # Antivector-
 Potential = ga.gatype.vector()                              # Vector+

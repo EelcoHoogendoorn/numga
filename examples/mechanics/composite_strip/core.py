@@ -17,7 +17,7 @@ from numga import Algebra, NumpyContext, stack
 from numga.algebras import VGA3D as ga
 from numga.extensor import Extensor
 
-mv = NumpyContext(ga, units=True).multivector
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Positions and directions in the strip are intrinsic, the duals of the planes x, y and z their unit steps.
 Direction = ga.gatype.antivector()                                             # Antivector-

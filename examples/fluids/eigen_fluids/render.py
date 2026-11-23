@@ -13,6 +13,7 @@ from matplotlib.figure import Figure
 
 from examples.fluids.eigen_fluids import core
 from examples.util import charts
+from numga import dim
 from numga.render import flow, meshes, solids
 from examples.util.panels import image_figure
 
@@ -26,7 +27,7 @@ ink_colour = "#263b51"
 energy_colour = "#148d88"
 enstrophy_colour = "#c84b31"
 view_degrees = np.array([18.0, -42.0])
-surface_reach = 0.04
+surface_reach = solids.mv.scalar(0.04, unit=dim.length)
 margin = 0.04
 n_mode_pixels = 380
 n_flow_pixels = 440
@@ -162,7 +163,11 @@ def animate_flow(topology: core.Topology, vertices: core.Point,
     at_vertices = core.spdiag(1 / dual_areas) * corners * core.spdiag(areas)     # Scalar+[V <- F]
     tangential = core.Point - normals.dual() * (normals & core.Point)            # (Point- <- Point-)[V]
     initial_velocity = tangential(at_vertices * first[2])                        # Point-[V]
-    reference_speed = float(np.percentile(initial_velocity.norm().batch().to_array(), 95))
+    speed_unit = dim.none if initial_velocity.units.is_zero else initial_velocity.norm().unit
+    reference_speed = solids.mv.scalar(
+        float(np.percentile(initial_velocity.norm().batch().to_array(), 95)),
+        unit=speed_unit,
+    )
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())   # [V] Point-
     frame = camera_view(points, n_pixels)
     for vorticity, stream, velocity in chain((first,), states):

@@ -51,20 +51,16 @@ class Context(ABC):
     """Subclasses bind one `Algebra` to a coefficient storage representation and contraction executor."""
 
     __slots__ = (
-        "_multivector_factory", "_execution", "_execute_bind", "_applications",
-        "_units", "_unchecked", "_checked", "__weakref__",
+        "_multivector_factory", "_execution", "_execute_bind", "_applications", "__weakref__",
     )
 
-    def __init__(self, execution: Literal["dense", "sparse"] = "dense", *, units: bool = False) -> None:
+    def __init__(self, execution: Literal["dense", "sparse"] = "dense") -> None:
         from numga.multivector import MultivectorFactory
         from .dense import execute_dense_bind
         from .sparse import execute_sparse_bind
 
         object.__setattr__(self, "_applications", {})
         object.__setattr__(self, "_execution", execution)
-        object.__setattr__(self, "_units", bool(units))
-        object.__setattr__(self, "_unchecked", self if not units else None)
-        object.__setattr__(self, "_checked", self if units else None)
         object.__setattr__(self, "_execute_bind", {
             "dense": execute_dense_bind, "sparse": execute_sparse_bind,
         }[execution])
@@ -97,28 +93,6 @@ class Context(ABC):
     @property
     def execution(self) -> str:
         return self._execution
-
-    @property
-    def units(self) -> bool:
-        """Whether values constructed in this context carry checked physical units."""
-        return self._units
-
-    def _with_units(self, units: bool) -> Context:
-        return type(self)(self.algebra, self.dtype, execution=self.execution, units=units)
-
-    @property
-    def unchecked(self) -> Context:
-        """Sibling context on the same backend and dtype with `units=False`."""
-        if self._unchecked is None:
-            object.__setattr__(self, "_unchecked", self._with_units(False))
-        return self._unchecked
-
-    @property
-    def checked(self) -> Context:
-        """Sibling context on the same backend and dtype with `units=True`."""
-        if self._checked is None:
-            object.__setattr__(self, "_checked", self._with_units(True))
-        return self._checked
 
     @property
     def multivector(self) -> MultivectorFactory:
@@ -172,7 +146,7 @@ class Context(ABC):
 
     def with_dtype(self, dtype: object) -> Context:
         """Replacing `dtype` yields a sibling context on the same algebra, device, and execution mode."""
-        return type(self)(self.algebra, dtype, execution=self.execution, units=self._units)
+        return type(self)(self.algebra, dtype, execution=self.execution)
 
     def kernel_dtype(self, kernel: Any) -> np.dtype:
         """Backend storage reports its element type as the corresponding `np.dtype`."""
@@ -243,11 +217,6 @@ class Context(ABC):
             raise UnorientedSubspace()
         if not isinstance(gatype, GAType):
             raise TypeError("extensor construction requires a GAType")
-        if not self.is_exact:
-            if not self._units and gatype.has_units:
-                gatype = gatype.derive.unchecked
-            elif self._units and not gatype.has_units:
-                gatype = gatype.derive.dimensionless
         return Extensor(self, gatype, coefficients)
 
     def lower(self, extensor: Extensor) -> Extensor:
@@ -264,10 +233,6 @@ class Context(ABC):
                 return Extensor._from_prepared_kernel(self, extensor.gatype, extensor._kernel)
             raise ValueError("cannot lower an Extensor from an incompatible Context")
         gatype = extensor.gatype
-        if not self._units and gatype.has_units:
-            gatype = gatype.derive.unchecked
-        elif self._units and not gatype.has_units:
-            gatype = gatype.derive.dimensionless
         if extensor.context.is_compatible_with(self):
             return Extensor._from_prepared_kernel(self, gatype, extensor._kernel)
         if extensor.context.is_exact:
@@ -315,7 +280,7 @@ class Context(ABC):
         """Out-of-place scatter-addition returns a new storage buffer where repeated entries in `index` accumulate."""
 
 
-def context_from_key(algebra: Algebra, key: tuple[object, ...], *, units: bool = False) -> Context:
+def context_from_key(algebra: Algebra, key: tuple[object, ...]) -> Context:
     """Static `key` metadata paired with `algebra` reconstructs the matching immutable `Context` across
     tracing boundaries."""
     if not isinstance(key, tuple) or not key:
@@ -324,7 +289,7 @@ def context_from_key(algebra: Algebra, key: tuple[object, ...], *, units: bool =
     if backend == "numpy":
         from .numpy import NumpyContext
 
-        return NumpyContext.from_key(algebra, key, units=units)
+        return NumpyContext.from_key(algebra, key)
     if backend == "exact":
         from .exact import ExactContext
 
@@ -335,11 +300,11 @@ def context_from_key(algebra: Algebra, key: tuple[object, ...], *, units: bool =
     if backend == "jax":
         from .jax import JaxContext
 
-        return JaxContext.from_key(algebra, key, units=units)
+        return JaxContext.from_key(algebra, key)
     if backend == "torch":
         from .torch import TorchContext
 
-        return TorchContext.from_key(algebra, key, units=units)
+        return TorchContext.from_key(algebra, key)
     raise ValueError(f"unknown Context backend key {backend!r}")
 
 
@@ -368,4 +333,4 @@ def binding_context(
     if any(not other.is_compatible_with(context)
            and not (other.key[0] == "numpy" and other.algebra is context.algebra) for other in concrete):
         raise ValueError("all concrete operands must use compatible Contexts")
-    return context.unchecked if any(not other.units for other in concrete) else context
+    return context
