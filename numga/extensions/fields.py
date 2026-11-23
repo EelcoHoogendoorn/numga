@@ -30,9 +30,10 @@ from typing import Any
 
 import numpy as np
 
+from numga.backend.context import binding_context
 from numga.extensor import Extensor
 from numga.extensor.fields import _aligned
-from numga.gatype import GAType
+from numga.gatype import GAType, GATypeError
 
 from numga.extensions._linalg import _result, _scalars
 
@@ -70,11 +71,16 @@ def solve_field_form(form: Extensor, rhs: Extensor) -> Extensor:
     return _solve(form, 2, 1, rhs, rhs.arity, _exactly(form))
 
 
-@Extensor.lstsq.register(lambda t, rhs: t.over_sites.is_form_system(rhs), fields=True)
-def lstsq_field_form(form: Extensor, rhs: Extensor, *, rcond: float = 1e-15) -> Extensor:
-    """Solving a coupled bilinear form in least squares computes the minimum-coefficient-norm solution
-    of `F(x, y) == rhs(..., y)` across both axes' sites, truncating singular values by `rcond`."""
-    return _solve(form, 2, 1, rhs, rhs.arity, _least_squares(form, rcond))
+@Extensor.lstsq.register(
+    lambda form, rhs: form.over_sites.is_form_system(rhs)
+    or (form.over_sites.is_site_by_site_system(rhs) and form.form.is_system(rhs)),
+    fields=True,
+    staged=True,
+)
+def _lstsq_field_form_requires_metric(form: GAType, rhs: GAType):
+    raise GATypeError(
+        "least squares on a bilinear form requires an explicit metric form: form.lstsq(rhs, metric)"
+    )
 
 
 @Extensor.lstsq.register(
@@ -86,6 +92,8 @@ def lstsq_field_form(form: Extensor, rhs: Extensor, *, rcond: float = 1e-15) -> 
 def lstsq_field_form_metric(form: Extensor, rhs: Extensor, metric: Extensor, *, rcond: float = 1e-15) -> Extensor:
     """Among solutions of `F(x, y) == rhs(..., y)` across coupled sites, diagonalizing `form` against
     `metric` selects the minimum-`metric(x, x)` solution with unit-invariant cutoff `rcond`."""
+    context = binding_context(form.context, (rhs.context, metric.context))
+    form, rhs, metric = context.lower(form), context.lower(rhs), context.lower(metric)
     values, modes = form.eigh(metric)
     xp = values.context.xp
     curvatures = values._kernel[..., 0]
@@ -102,11 +110,24 @@ def solve_site_by_site(operator: Extensor, rhs: Extensor) -> Extensor:
     return _site_by_site(operator, rhs, Extensor.solve)
 
 
-@Extensor.lstsq.register(lambda t, rhs: t.over_sites.is_site_by_site_system(rhs), fields=True)
+@Extensor.lstsq.register(lambda t, rhs: t.over_sites.is_site_by_site_system(rhs) and t.arity == 1, fields=True)
 def lstsq_site_by_site(operator: Extensor, rhs: Extensor, *, rcond: float = 1e-15) -> Extensor:
-    """When `operator` carries no sites and `rhs` is a field, least squares solves the local system
-    independently at every site with singular-value cutoff `rcond`."""
+    """When `operator` carries no sites and `rhs` is a field, least squares solves the local map
+    system independently at every site with singular-value cutoff `rcond`."""
     return _site_by_site(operator, rhs, partial(Extensor.lstsq, rcond=rcond))
+
+
+@Extensor.lstsq.register(
+    lambda form, rhs, metric: form.over_sites.is_site_by_site_system(rhs)
+    and not metric.fields
+    and form.form.matches(metric),
+    fields=True,
+)
+def lstsq_site_by_site_metric(form: Extensor, rhs: Extensor, metric: Extensor, *, rcond: float = 1e-15) -> Extensor:
+    """When `form` and `metric` carry no sites and `rhs` is a field, metric-weighted least squares
+    solves the local form system independently at every site."""
+    aligned_metric = _aligned(metric, (), rhs.gatype.site_shape)
+    return _site_by_site(form, rhs, lambda local, target: local.lstsq(target, aligned_metric, rcond=rcond))
 
 
 def _site_by_site(operator: Extensor, rhs: Extensor, solver: Callable) -> Extensor:

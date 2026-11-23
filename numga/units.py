@@ -1105,10 +1105,10 @@ def _grouped_lstsq_unit(operator: GAType, rhs: GAType) -> UnitGrid | Unit:
 
 
 def lstsq_unit(operator: GAType, rhs: GAType) -> UnitGrid | Unit:
-    """Unweighted least squares allows heterogeneous right-hand sides on uniform maps, forms, or
-    tensor operators whose connected blade components decouple, falling back to uniform ratio for
-    nullary systems."""
-    if operator.arity == 1 or operator.form.is_system(rhs):
+    """Unweighted least squares allows heterogeneous right-hand sides on uniform maps or tensor
+    operators whose connected blade components decouple, falling back to uniform ratio for nullary
+    systems."""
+    if operator.arity == 1:
         _require_uniform(operator, "lstsq")
         return solve_unit(operator, rhs)
     if operator.arity > 1 and rhs.arity < operator.arity:

@@ -83,7 +83,7 @@ Values and maps without sites broadcast identically across every site:
 | `(turn >> Vector)(stiffness)` | turns every output block |
 | `turn >> stiffness(turn << Vector)` | transports the coupled stiffness into the turned frame |
 
-Dense field maps support the full linear-algebra interface across all blocks at once: `lstsq` and `pinv` (leaving singular gauge directions at zero), `inverse`, `det`, `trace`, `cholesky`, `eigh` and `eig` (including against a metric field form, returning modes as a batch of fields), and `svd`. Symmetric forms over fields likewise support `eigh`, `lstsq` and `cholesky`.
+Dense field maps support the full linear-algebra interface across all blocks at once: `lstsq` and `pinv` (leaving singular gauge directions at zero), `inverse`, `det`, `trace`, `cholesky`, `eigh` and `eig` (including against a metric field form, returning modes as a batch of fields), and `svd`. Symmetric forms over fields likewise support `eigh`, `lstsq` against a metric field form, and `cholesky`.
 
 In block-matrix notation a field map is a matrix of blocks, one block per pair of sites, with kernel shape `[4, 4, 3, 3]`: binding is the block matrix-vector product, composition is the block matrix product, and `solve` solves the coupled $4 \cdot 3$ linear system (`Scalar+[n] <- Scalar+[n]` being an ordinary $n \times n$ matrix).
 

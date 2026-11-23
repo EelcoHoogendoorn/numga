@@ -1589,18 +1589,16 @@ def test_lstsq_decoupled_heterogeneous_rhs_and_refusals():
         "x": dim.length * dim.time,
         "y": dim.mass * dim.time,
     }
+    # Unweighted 2-arg `lstsq` on a bilinear form is refused; a metric form is required.
     diag_form = V | diag_map(V)
-    _assert_passive_law(lambda f, b: f.lstsq(b), (diag_form, V | hetero_v), scales)
-    assert _blade_units(diag_form.lstsq(V | hetero_v).gatype) == {
-        "x": dim.length * dim.time,
-        "y": dim.mass * dim.time,
-    }
+    with pytest.raises(TypeError, match="metric"):
+        diag_form.lstsq(V | hetero_v)
 
     # Coupling `x` and `y` in the operator rejects a heterogeneous RHS across those blades.
     coupled_map = diag_map + vmv.x * (vmv.y | V) / dim.time
     with pytest.raises(GATypeError, match="dimensionally inconsistent"):
         coupled_map.lstsq(hetero_v)
-    with pytest.raises(GATypeError, match="dimensionally inconsistent"):
+    with pytest.raises(TypeError, match="metric"):
         (V | coupled_map(V)).lstsq(V | hetero_v)
 
     # A heterogeneous operator is still refused by unweighted 2-arg `lstsq`.

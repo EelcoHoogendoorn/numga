@@ -244,10 +244,9 @@ A form `Scalar+ <- (Space, Space)` has two inputs, so its spectrum, determinant 
 
   In matrix notation this reads as $\det(G^{-1} A)$ for metric $G$ and form $A$.
 * **`.contract()` and `.trace()`**: `.contract()` raises one input with `Space`'s invertible metric and traces; `.trace()` pairs two inputs of complementary spaces through `&`. A form has no singular values because its coefficient matrix depends on basis scaling; evaluate `form(a, b)` to test whether it vanishes.
-* **`.solve(linear)` / `.lstsq(linear, rcond=1e-15)` / `.lstsq(linear, metric, rcond=1e-15)`**: solves `form(x, ·) == linear(..., ·)` for `x` in the form's first input (`form.solve(form(x)) == x`), preserving any leading inputs on `linear`. Supplying a positive-definite `metric` form diagonalizes `form` against `metric`, drops modes with curvature ratio at most `rcond`, and returns the minimum-metric solution:
+* **`.solve(linear)` / `.lstsq(linear, metric, rcond=1e-15)`**: solves `form(x, ·) == linear(..., ·)` for `x` in the form's first input (`form.solve(form(x)) == x`), preserving any leading inputs on `linear`. Least squares on a bilinear form requires an explicit positive-definite `metric` form, diagonalizing `form` against `metric`, dropping modes with curvature ratio at most `rcond`, and returning the minimum-metric solution:
   ```python
   points = (splats + (w & Point) * (w & Point)).solve(w & Point)  # [splats] Point-
-  response = h_pt.lstsq(h_cross, rcond=1e-4)                      # [] Point- <- Twist+
   step = curvature.lstsq(descent, energy, rcond=1e-4)             # [] Twist+
   ```
 * **Normal forms without a metric**: pairing a polarity map `cones` (`Plane+ <- Point-`) with its motion Jacobian builds curvature `cones(motion) & motion` directly, and squaring a scalar residual's Jacobian form `j` (`Scalar+ <- Space`) builds `(j * j).sum(axis=0)`.

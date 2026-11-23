@@ -160,18 +160,17 @@ def test_form_cholesky_aligns_axes_and_preserves_batches(context):
 
 
 def test_form_solve_fills_the_first_axis(context):
-    """value(x, y) == rhs(y) for every y; x lives in the form's first axis."""
+    """value(x, y) == rhs(y) for every y; x lives in the form's first axis, and unweighted form
+    least squares without an explicit metric is refused."""
     ga = context.algebra
     first, second = ga.gatype.vector(), ga.gatype(ga.subspace("xy yz"), orientation=Orientation.extrinsic)
     matrix = np.array([[2.0, 1.0], [0.5, 3.0], [1.0, -1.0]])
     value = form(context, first, second, np.broadcast_to(matrix, (2, 1, 3, 2)))
     target = context.extensor(ga.gatype((ga.gatype.scalar(), second)), np.array([[1.0, 2.0]]))
-    solution = value.lstsq(target)
-    assert solution.axes == (first.output_subspace,)
-    assert solution.shape == (2, 1)
-    probe = context.extensor(second, [0.3, -0.7])
-    np.testing.assert_allclose(value(solution, probe).kernel, np.broadcast_to(target(probe).kernel, (2, 1, 1)), atol=0.0002)
+    with pytest.raises(TypeError, match="metric"):
+        value.lstsq(target)
 
+    probe = context.extensor(second, [0.3, -0.7])
     square = form(context, second, second, np.broadcast_to([[2.0, 1.0], [1.0, 3.0]], (2, 1, 2, 2)))
     exact = square.solve(target)
     assert exact.axes == (second.output_subspace,)

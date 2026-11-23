@@ -1,6 +1,6 @@
 """Camera pose recovery by gradient descent differentiates the reprojection misfit through the motor exponential and projective camera map.
 
-A pinhole camera is modelled as the projective map `(origin & Point) ^ screen`, joining each world point with the optical centre into a sight ray and meeting that ray with the image plane, so pulling world points into the rig's frame `rig << world_points` projects them onto the rig's screen. Two unit-weight image points on the screen differ by an ideal displacement whose antinorm equals their Euclidean separation, and `derivative` differentiates that mean squared misfit into a linear slope form on bivectors that pulls back across `&` to the descent generator.
+A pinhole camera is modelled as the projective map `(origin & Point) ^ screen`, joining each world point with the optical centre into a sight ray and meeting that ray with the image plane, so pulling world points into the rig's frame `rig << world_points` projects them onto the rig's screen. Two unit-weight image points on the screen differ by an ideal displacement whose antinorm equals their Euclidean separation, and `derivative` differentiates that mean squared misfit with respect to an incremental world-frame twist into a linear slope form on bivectors that solves directly against a point-mass inertia form centred on the observed cloud.
 """
 
 from __future__ import annotations
@@ -20,7 +20,9 @@ mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Point = ga.gatype.antivector()                                                # Antivector-
 Bivector = ga.gatype.bivector()                                               # Bivector+
+Motor = ga.gatype.rotor()                                                     # Rotor+
 focal_length = mv.scalar(1.0, unit=dim.length)                                # [] Scalar+
+unit_axes = mv.direction([[1, 0, 0], [0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, -1, 0], [0, 0, -1]])  # [6] Direction-
 
 
 # --- math -----------------------------------------------------------------------------
@@ -48,31 +50,37 @@ def fitted_generator(
     n_steps: int,
     step_size: float,
 ) -> Bivector:
-    """`n_steps` gradient-descent updates of size `step_size` on `reprojection_misfit` refine `initial_generator` (`[] Bivector+`) toward the camera pose."""
-    unit_antiscalar = mv.scalar([1]).dual()                                   # [] Scalar-
-    # Metric inverse on se(3) scales rotational gradients by `1 / focal_length**2` so angle and translation steps share dimensions with `generator`.
-    metric_inverse = Bivector.derive.nondegenerate / focal_length**2 + Bivector.derive.degenerate
+    """`n_steps` inertia-weighted gradient-descent updates of size `step_size` on `reprojection_misfit` refine `initial_generator` (`[] Bivector+`) toward the camera pose."""
+    origin = mv.w.dual()                                                      # [] Point-
+    screen = mv.z - mv.w * focal_length                                       # [] Plane+
+    camera = (origin & Point) ^ screen                                        # [] Point- <- Point-
+    # Six unit masses placed at `focal_length` around the cloud centroid define a unit- and origin-invariant inertia metric on incremental twists.
+    masses = world_points.mean(axis=0) + unit_axes * focal_length             # [6] Point-
+    inertia = Bivector.regressive(masses.regressive(masses.commutator(Bivector)).sum(axis=0)) / 4  # [] Scalar+ <- (Bivector+, Bivector+)
 
-    def misfit(generator: Bivector) -> Scalar:
-        return reprojection_misfit(world_points, target_images, generator)
+    # Full projective generator and motor types carry units through `derivative` and `jax.lax.scan`.
+    Generator = Bivector.derive.projective(dim.length)
+    WorldMotor = Motor.derive.projective(dim.length)
+    zero_delta = mv.zeros(Generator)                                          # [] Bivector+
+
+    def step_misfit(delta: Bivector, rig: Motor) -> Scalar:
+        displacements = camera((delta.exp() * rig) << world_points).normalized() - target_images
+        return displacements.dual().norm_squared().mean(axis=0)               # [] Scalar+
 
     @jax.jit
-    def descent_step(generator: Bivector) -> Bivector:
-        slope = derivative(misfit)(generator)                                 # [] Scalar+ <- Bivector+
-        # Pulling the slope form back across & yields the antibivector gradient, whose dual is mapped through the se(3) metric into a bivector step.
-        gradient = slope.adjugate()(unit_antiscalar).dual()                   # [] Bivector+
-        return generator - step_size * metric_inverse(gradient)               # [] Bivector+
+    def descent_step(rig: Motor) -> Motor:
+        slope = derivative(lambda delta: step_misfit(delta, rig))(zero_delta)  # [] Scalar+ <- Bivector+
+        # Solving the slope form against the cloud inertia yields the least-action incremental twist.
+        delta = -step_size * inertia.solve(slope)                             # [] Bivector+
+        return (delta.exp() * rig).normalized().retyped(WorldMotor)           # [] Motor+
 
-    # Every bivector blade needs concrete units (radians on rotations, length on translations) before `derivative` differentiates.
-    Generator = ((mv.yz + mv.zx + mv.xy) + (mv.xw + mv.yw + mv.zw) * focal_length).gatype
-
-    generator, _ = jax.lax.scan(
-        lambda state, _: (descent_step(state).retyped(Generator), None),
-        initial_generator.retyped(Generator),
+    final_rig, _ = jax.lax.scan(
+        lambda state, _: (descent_step(state), None),
+        initial_generator.exp().retyped(WorldMotor),
         None,
         length=n_steps,
     )
-    return generator
+    return final_rig.log()
 
 
 # --- plumbing -------------------------------------------------------------------------

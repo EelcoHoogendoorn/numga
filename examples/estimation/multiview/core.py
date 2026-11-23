@@ -29,12 +29,12 @@ Camera = ga.gatype((Point, Point))                  # Point- <- Point-
 Quadric = ga.gatype((Plane, Point))                 # Plane+ <- Point-
 Information = ga.gatype((Scalar, Twist, Twist))     # Scalar+ <- (Twist+, Twist+)
 
-# Characteristic length scale weighting rotation against translation in unit-invariant twist solves.
+# Mean squared displacement of unit-lever points around the pinhole defines the camera kinetic-energy metric on twists.
 n_space = len(Direction.output_subspace)
 lever_points = mv.point(np.concatenate((np.eye(n_space), -np.eye(n_space))), unit=dim.length)  # [...] Point-
 basis_planes = mv.vector(np.eye(n_space + 1)[:n_space])                                        # [...] Plane+
 lever_readings = basis_planes[:, None] & Twist.commutator(lever_points)[None, :]               # [..., ...] Scalar+ <- Twist+
-twist_metric = (lever_readings * lever_readings).sum(axis=0).sum(axis=0)                       # [] Scalar+ <- (Twist+, Twist+)
+twist_metric = (lever_readings * lever_readings).sum(axis=0).mean(axis=0)                      # [] Scalar+ <- (Twist+, Twist+)
 unit_length_squared = mv.scalar(1.0, unit=dim.length**2)                                       # [] Scalar+
 
 # Depth-independent uncertainty floor in focal lengths, added in quadrature with pixel noise that grows with depth.
@@ -65,8 +65,8 @@ def triangulation(poses: Motor, cones: Quadric) -> tuple[Point, Quadric]:
 
 
 def alignment_steps(
-    poses: Motor, cones: Quadric, pinhole: Point, free_cameras: np.ndarray,
-    stretch: float, step_cap: Scalar, landmark_depth: Scalar,
+    poses: Motor, cones: Quadric, free_cameras: np.ndarray,
+    stretch: float, step_cap: Scalar,
 ) -> Iterator[tuple[Motor, Quadric, Quadric, Point, Information]]:
     """Yields camera poses, world sight cones, fused splats, triangulated landmarks, and single-camera cost curvature across step-capped alternating Gauss-Newton iterations."""
     while True:
@@ -79,9 +79,8 @@ def alignment_steps(
         slope = (cones(local_centres) & motion).sum(axis=0)              # [...] Scalar+ <- Twist+
         yield poses, world_cones, splats, centres, curvature
         step = curvature.solve(-slope) * free_cameras * stretch          # [...] Twist+
-        # Combine pinhole travel with camera rotation weighted at landmark depth so large initial steps stay bounded.
-        step_motors = (step / 2).exp()                                   # [...] Motor+
-        step_size = ((step_motors >> pinhole) - pinhole).antinorm() + landmark_depth * step.norm()  # [...] Scalar+
+        # Measure each step in the camera's kinetic-energy metric so large initial steps stay bounded.
+        step_size = twist_metric(step, step).square_root()               # [...] Scalar+
         poses = poses * (step * (step_cap / (step_size + step_cap)) / 2).exp()  # [...] Motor+
 
 

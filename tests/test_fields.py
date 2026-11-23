@@ -59,6 +59,10 @@ def test_the_solve_of_a_field_map_or_form_inverts_its_binding():
     blocks = blocks + blocks.transpose(1, 0, 3, 2)
     form = ctx.extensor(VGA3D.gatype((Scalar, Vector, Vector)), blocks[:, :, None]).field(1, 2)
     np.testing.assert_allclose(form.solve(form(values)).kernel, values.kernel, atol=1e-12)
+    field_metric = (mv.scalar(np.eye(sites)[..., None]) * Vector.scalar_product(Vector)).field(1, 2)
+    np.testing.assert_allclose(form.lstsq(form(values), field_metric).kernel, values.kernel, atol=1e-11)
+    with pytest.raises(TypeError, match="metric"):
+        form.lstsq(form(values))
 
 
 
@@ -125,8 +129,10 @@ def test_a_form_without_sites_solved_against_a_form_on_a_field_gives_the_field_i
     metric = -Bivector.scalar_product(Bivector)                             # Scalar <- (Bivector, Bivector)
     readings = ctx.extensor(VGA3D.gatype((Scalar, Bivector)), rng.normal(size=(sites, 1, 3))).field(1)
     probes = mv.bivector(rng.normal(size=(copies, sites, 3))).field()       # [copies] Bivector[sites]
-    for step in (metric.solve(readings), metric.lstsq(readings)):          # Bivector[sites]
+    for step in (metric.solve(readings), metric.lstsq(readings, metric)):          # Bivector[sites]
         np.testing.assert_allclose(metric(step, probes).sites.sum().kernel, readings(probes).kernel, atol=1e-12)
+    with pytest.raises(TypeError, match="metric"):
+        metric.lstsq(readings)
     # A field of the forms the metric reads off each site's bivector solves back to the field.
     np.testing.assert_allclose(metric.solve(metric(probes)).kernel, probes.kernel, atol=1e-12)
     # A bilinear right-hand side keeps the sites of its other input: Bivector[sites] <- Vector[other_sites].

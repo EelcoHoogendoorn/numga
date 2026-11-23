@@ -87,8 +87,8 @@ def test_alternating_alignment_and_pose_uncertainties():
     pinhole = mv.point([0, 0], unit=dim.length)
     states = list(islice(
         core.alignment_steps(
-            initial_motors, local_cones, pinhole, np.array([0.0, 1.0, 0.0]),
-            4.0, mv.scalar(0.08, unit=dim.length), mv.scalar(1.5, unit=dim.length),
+            initial_motors, local_cones, np.array([0.0, 1.0, 0.0]),
+            4.0, mv.scalar(0.08, unit=dim.length),
         ), 6,
     ))
     final_poses, _, _, step_points, final_curvature = states[-1]
@@ -261,8 +261,8 @@ def test_static_figures_and_paced_trajectory_render():
     full_poses, full_cones, full_splats, full_centres, curvature = next(
         core.alignment_steps(
             scenarios.rig_poses(scenarios.camera_offsets, scenarios.camera_turns),
-            local_cones, pinhole, np.array([0.0, 1.0, 0.0]),
-            4.0, mv.scalar(0.08, unit=dim.length), mv.scalar(1.5, unit=dim.length),
+            local_cones, np.array([0.0, 1.0, 0.0]),
+            4.0, mv.scalar(0.08, unit=dim.length),
         )
     )
     ellipsoids, spreads = core.pose_uncertainties(

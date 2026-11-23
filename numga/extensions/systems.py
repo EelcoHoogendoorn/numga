@@ -14,14 +14,15 @@ Determined linear systems dispatch across both unary maps (`arity == 1`) and bil
 test inputs `y`, inverting partial evaluation on the form's first input (`F.solve(F(x)) == x`).
 
 Least-squares solvers separate coordinate norms from metric norms. Two-argument
-`operator.lstsq(rhs)`, `form.lstsq(rhs)`, `basis.lstsq(rhs)` on batched nullary values,
-higher-arity tensor `lstsq`, and `operator.pinv()` compute Moore-Penrose pseudoinverses directly in
-blade coefficient coordinates independently of the Clifford metric. Three-argument
-`form.lstsq(rhs, metric)` diagonalizes a symmetric `form` against a positive-definite `metric`
-form, selecting the minimum-`metric(x, x)` solution and applying `rcond` to generalized eigenvalues
-so mode truncation is invariant to basis choice and units. Pairings, adjoints, adjugates, and
-solving on maps and forms are developed in `articles/frameworks.md`, `articles/common_practice.md`,
-and `docs/tutorial/extensors/07-solving.md` through `10-the-adjugate.md`.
+`operator.lstsq(rhs)`, `basis.lstsq(rhs)` on batched nullary values, higher-arity tensor `lstsq`,
+and `operator.pinv()` compute Moore-Penrose pseudoinverses directly in blade coefficient
+coordinates independently of the Clifford metric. On a bilinear form, least squares requires an
+explicit positive-definite `metric` form: `form.lstsq(rhs, metric)` diagonalizes `form` against
+`metric`, selecting the minimum-`metric(x, x)` solution and applying `rcond` to generalized
+eigenvalues so mode truncation is invariant to basis choice, origin, and units. Pairings,
+adjoints, adjugates, and solving on maps and forms are developed in `articles/frameworks.md`,
+`articles/common_practice.md`, and `docs/tutorial/extensors/07-solving.md` through
+`10-the-adjugate.md`.
 """
 
 from __future__ import annotations
@@ -159,12 +160,11 @@ def solve_form(form: Extensor, rhs: Extensor) -> Extensor:
     return matrix.solve(covector)
 
 
-@Extensor.lstsq.register(lambda form, rhs: form.form.is_system(rhs), position=0)
-def lstsq_form(form: Extensor, rhs: Extensor, *, rcond: float = 1e-15) -> Extensor:
-    """Unweighted form least squares solves `form(x, y) == rhs(..., y)` in blade coordinates,
-    whereas supplying a third `metric` form argument measures norms and mode cutoffs in that metric."""
-    matrix, covector = _form_system(form, rhs)
-    return matrix.lstsq(covector, rcond=rcond)
+@Extensor.lstsq.register(lambda form, rhs: form.form.is_system(rhs), position=0, staged=True)
+def _lstsq_form_requires_metric(form: GAType, rhs: GAType):
+    raise GATypeError(
+        "least squares on a bilinear form requires an explicit metric form: form.lstsq(rhs, metric)"
+    )
 
 
 @Extensor.lstsq.register(lambda form, rhs, metric: form.form.is_system(rhs) and form.form.matches(metric))
@@ -172,6 +172,10 @@ def lstsq_form_metric(form: Extensor, rhs: Extensor, metric: Extensor, *, rcond:
     """Among solutions of `form(x, y) == rhs(..., y)`, diagonalizing `form` against `metric` selects
     the one of minimum `metric(x, x)` and applies `rcond` to generalized eigenvalues so the cutoff
     is independent of basis and units."""
+    context = binding_context(form.context, (rhs.context, metric.context))
+    form, rhs = context.lower(form), context.lower(rhs)
+    if not metric.context.is_exact:
+        metric = context.lower(metric)
     values, modes = form.eigh(metric)
     xp = values.context.xp
     curvatures = values._kernel[..., 0]
@@ -240,6 +244,7 @@ def _grouped_lstsq_plan(operator: GAType, rhs: GAType) -> tuple:
 
 @Extensor.lstsq.register(
     lambda t, r: t.arity > 1
+    and not t.form.is_system(r)
     and r.output_subspace.support_is_subset_of(t.output_subspace)
 )
 def lstsq_tensor(operator: Extensor, rhs: Extensor, *, rcond: float = 1e-15) -> Extensor:
