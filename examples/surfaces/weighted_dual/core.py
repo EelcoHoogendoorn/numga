@@ -16,7 +16,7 @@ from numga import NumpyContext, concatenate, stack
 from numga.algebras import VGA3D as ga
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 # Points and ray directions from the centre are intrinsic antivectors.
 Point = ga.gatype.antivector()                      # Antivector-

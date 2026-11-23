@@ -9,7 +9,7 @@ from operator import mul
 from numga import Algebra, NumpyContext, stack
 
 ga = Algebra("x+y+u-v-")
-context = NumpyContext(ga)
+context = NumpyContext(ga, units=True)
 mv = context.multivector
 Full = ga.gatype.full()                                     # Full+
 State = Full.derive.within(Algebra("x+y+"))                 # Full+

@@ -11,6 +11,7 @@ from numga import stack
 from examples.surfaces.connections import core, scenarios
 
 tolerance = 1e-9
+unit_length = scenarios.unit_length
 
 
 def test_connections_math_and_rendering():
@@ -24,19 +25,19 @@ def test_connections_math_and_rendering():
     diffused_field, = core.heat_diffusion(laplacian, torus_areas, torus_source, scenarios.step_time, 1)
     assert ((diffused_field & torus_patches).batch().antinorm() < tolerance).all()
     mode_energies, modes = core.low_modes(laplacian, torus_patches, torus_areas, scenarios.normal_stiffness, 2)
-    assert ((mode_energies[0] - mode_energies[1]).abs() < tolerance).all()
-    assert ((modes & torus_patches).batch().antinorm() < tolerance).all()
+    assert ((mode_energies[0] - mode_energies[1]).abs() < tolerance / unit_length**2).all()
+    assert ((modes & torus_patches).batch().antinorm() < tolerance / unit_length).all()
 
     topology, vertices, scenes, residuals, energies = scenarios.sphere_field_scenes(0)
     assert (residuals[1].batch().abs() < tolerance).all()
-    assert (energies[1].abs() < tolerance).all()
+    assert (energies[1].abs() < tolerance / unit_length**2).all()
     field, _, _ = scenes[1]
     sphere_patches = core.vertex_patches(topology, vertices)
     turned_frame, = islice(core.turned_fields(sphere_patches, field, 4), 1)
     assert ((turned_frame & sphere_patches).batch().antinorm() < tolerance).all()
 
     stripe_topology, stripe_vertices, patterns, stripe_energies = scenarios.sphere_stripe_scenes(0)
-    assert ((stripe_energies[1][:, 1] - stripe_energies[1][:, 0]).abs() < 1e-5).all()
+    assert ((stripe_energies[1][:, 1] - stripe_energies[1][:, 0]).abs() < 1e-5 / unit_length**2).all()
     _, _, cross_patterns, cross_angles = scenarios.cross_stripe_scenes(0)
     stripe_patches = core.vertex_patches(stripe_topology, stripe_vertices)
     cross_lines, cross_stripes, _ = cross_patterns[0]

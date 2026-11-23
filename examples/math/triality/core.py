@@ -10,7 +10,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 
 ga = Algebra("a-b-c-d-e-f-g-")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                 # Scalar+
 Vector = ga.gatype.vector()                                                 # Vector+
 Octonion = ga.gatype.from_grades([0, 1])                                    # Scalar+ + Vector+

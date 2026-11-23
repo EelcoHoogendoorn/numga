@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.sparse import SparseExtensor, spdiag
 from examples.surfaces.minimal_surfaces import core
 from numga.topology import Topology
@@ -32,7 +32,9 @@ n_spokes = len(meridian_colours)
 # Concentric ring radii as fractions of the planar disk radius.
 ring_shares = np.linspace(0.22, 0.86, n_rings)
 # Reach behind and ahead of each pinned vertex along its outward normal, plus pin-head radius.
-pin_depth, pin_reach, pin_head_radius = 0.16, 0.30, 0.048
+pin_depth = mv.scalar(0.16, unit=dim.length)
+pin_reach = mv.scalar(0.30, unit=dim.length)
+pin_head_radius = 0.048
 # Multiplying an intrinsic normal patch by the unit volume and taking the dual gives the outward normal direction.
 unit_volume = mv.xyz.dual()                                                  # [] Antipseudoscalar-
 plateau_view = np.array([28.0, -38.0])

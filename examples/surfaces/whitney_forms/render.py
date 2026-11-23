@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, contours, flow, meshes, simplices, solids
 from numga.topology import Topology
 from examples.surfaces.whitney_forms import core
@@ -38,8 +38,8 @@ page_opacity = 0.2
 page_width, flux_width = 1.6, 2.0
 flux_tip = 0.026
 edge_chevron = 3.0
-ring_radii = np.array([0.20, 0.31, 0.42])
-n_rings = len(ring_radii)
+ring_radii = core.space_mv.scalar(np.array([0.20, 0.31, 0.42])[..., None], unit=dim.length)
+n_rings = ring_radii.shape[0]
 n_ring_samples = 64
 background = np.ones(3)
 cream = np.array([0.93, 0.94, 0.96])
@@ -72,10 +72,10 @@ def panel_camera(ax: plt.Axes, points: core.Point, margin_ratio: float) -> Camer
     centre = (low + high) / 2
     spans = high - low
     half_span = (1 + margin_ratio) * spans.max() / 2
-    limits = stack((centre - half_span, centre + half_span), axis=-1).to_array()
-    ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+    limits = stack((centre - half_span, centre + half_span), axis=-1)
+    ax.set(aspect="equal")
     ax.set_axis_off()
-    return offset_panel(ax, mv.x, mv.y)
+    return offset_panel(ax, mv.x, mv.y, xlim=limits[0], ylim=limits[1])
 
 
 def ink(colour: str) -> np.ndarray:
@@ -114,7 +114,7 @@ def vertex_forms_figure(
     centroid = corners.mean(axis=0)                                           # [] Point-
     rises = face_gradients.dual()                                             # [3] Point-
     lengths = face_gradients.norm()                                           # [3] Scalar+
-    reaches = rises * (0.24 / lengths.to_array().max())                       # [3] Point-
+    reaches = rises * (core.mv.scalar([0.24], unit=dim.length) / lengths.max())  # [3] Point-
 
     figure, axes = charts.subplots(*row_size, ncols=4)
     figure.subplots_adjust(left=0.01, right=0.99, bottom=0.02, top=0.98, wspace=0.04)
@@ -157,16 +157,17 @@ def edge_forms_figure(
     corners = triangle_vertices.batch()                                       # [3] Point-
     face_forms = corner_forms.batch()[..., 0]                                 # [3, 3] Plane+
     directions = face_forms.dual()                                            # [3, 3] Point-
-    reference_speed = float(np.percentile(face_forms.norm().to_array(), 95))
     first, second = np.where(triangle.orientation[1] > 0, triangle.complements[2, 0], triangle.complements[2, 0][::-1])
     side_starts, side_ends = corners[first], corners[second]                  # [3] Point-, Point-
 
     figure, axes = charts.subplots(*row_size, ncols=4)
     figure.subplots_adjust(left=0.01, right=0.99, bottom=0.02, top=0.98, wspace=0.04)
 
-    for index in range(3):
+    cameras = [panel_camera(axes[index], corners, 0.22) for index in range(3)]
+    projected = ((cameras[0].across & directions).squared() + (cameras[0].up & directions).squared()).square_root()
+    reference_speed = core.mv.scalar(float(np.percentile(projected.to_array(), 95)), unit=projected.unit)
+    for index, camera in enumerate(cameras):
         ax = axes[index]
-        camera = panel_camera(ax, corners, 0.22)
         overlay(ax, [
             contours.picture(corners, triangle, np.zeros(3), ink(paper_colour), camera),
             simplices.strokes(corners, triangle, ink(wall_colour), charts.LINE_PX, camera),
@@ -182,7 +183,8 @@ def edge_forms_figure(
     positions = diamond_corners.reshape(-1)
     seam_directions = shared_corner_forms.dual().batch().reshape(-1)
     split_topology = Topology(3 * F_diamond, np.arange(3 * F_diamond).reshape(3, F_diamond).T)
-    seam_speed = float(np.percentile(shared_corner_forms.batch().norm().to_array(), 95))
+    seam_projected = ((camera.across & seam_directions).squared() + (camera.up & seam_directions).squared()).square_root()
+    seam_speed = core.mv.scalar(float(np.percentile(seam_projected.to_array(), 95)), unit=seam_projected.unit)
     shared_reading = diamond.reading(diamond.interior[1][:1], 1)              # Scalar+[1 <- E_diamond]
     tail, head = (shared_reading * (diamond.incidence[1, 0] * diamond_vertices)).batch()[:, 0]  # [] Point-, Point-
     apexes = (diamond.reading(diamond.facet_opposites[0], 0) * diamond_vertices).batch()  # [2] Point-
@@ -272,8 +274,7 @@ def tetrahedron_forms_figure(
     start = plane_cut / (core.space_mv.w & plane_cut)                         # [] Point-
     radial = (start - ring_centre) / (ring_centre & start).norm()             # [] Point-
     ring_turns = ((ring_axis * unit_volume) * (-np.linspace(0.0, 2 * np.pi, n_ring_samples, endpoint=False) / 2)).exp()  # [n_ring_samples] Motor+
-    radial_circle = ring_turns >> radial                                      # [n_ring_samples] Point-
-    ring_points = ring_centre + ring_radii[:, None] * radial_circle           # [n_rings, n_ring_samples] Point-
+    ring_points = ring_turns[None, :] >> (ring_centre + ring_radii[:, None] * radial)  # [n_rings, n_ring_samples] Point-
     ring_places = solids.origin + solids.context.include_from_algebra(ring_points - centroid)  # [n_rings, n_ring_samples] Point-
     rings = simplices.tubes(ring_places.reshape(-1), Topology.loops([n_ring_samples] * n_rings),
                             np.repeat(np.stack(ring_colours), n_ring_samples, axis=0), 3.2, view, solids.gloss)
@@ -305,7 +306,6 @@ def conduction_figure(
     areas = ((sides[0] & sides[1]) / 2).antinorm()                            # Scalar+[F]
     vertex_averaging = topology.incidence[2, 0].mean(axis=0).adjugate()       # Scalar+[V <- F]
     vertex_current = (vertex_averaging * (areas * current)) / (vertex_averaging * areas)  # [n_cases] Point-[V]
-    reference_speed = float(np.percentile(vertex_current.antinorm().batch().to_array(), 95))
     points = vertices.batch()                                                 # [V] Point-
     directions = vertex_current.batch()                                       # [n_cases, V] Point-
     rim = topology.border
@@ -314,13 +314,16 @@ def conduction_figure(
     transverse = quarter_turn >> fibre                                        # [] Point-
     offsets = np.linspace(-0.85, 0.85, n_chords)                              # [n_chords]
     half_chords = np.sqrt(1 - offsets**2)                                     # [n_chords]
-    chord_ends = transverse * offsets[:, None] + fibre * (half_chords[:, None] * np.array([-1, 1]))  # [n_chords, 2] Point-
+    radius = points.norm().max()                                              # [] Scalar+
+    chord_ends = radius * (transverse * offsets[:, None] + fibre * (half_chords[:, None] * np.array([-1, 1])))  # [n_chords, 2] Point-
 
     figure, axes = charts.subplots(*flow_size, ncols=2)
     figure.subplots_adjust(left=0.015, right=0.985, bottom=0.02, top=0.98, wspace=0.05)
 
-    for index, ax in enumerate(axes):
-        camera = panel_camera(ax, vertices, 0.08)
+    cameras = [panel_camera(ax, vertices, 0.08) for ax in axes]
+    projected = ((cameras[0].across & directions).squared() + (cameras[0].up & directions).squared()).square_root()
+    reference_speed = core.mv.scalar(float(np.percentile(projected.to_array(), 95)), unit=projected.unit)
+    for index, (ax, camera) in enumerate(zip(axes, cameras)):
         colours = potential_colours(Normalize(-1.0, 1.0)(potentials[index]))[:, :3]
         fibres = [simplices.strokes(chord_ends.reshape(-1), Topology.chains([2] * n_chords),
                                     ink(fibre_colour), chord_width, camera, dashes=chord_dots, opacity=0.55)

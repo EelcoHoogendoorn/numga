@@ -4,20 +4,21 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, stack
+from numga import Algebra, dim, stack
 from examples.util import shapes
 from examples.surfaces.minimal_surfaces.core import (
-    Point, Topology, bonnet_family, conjugate_minimal_surface, ga, mv,
+    Point, Scalar, Topology, bonnet_family, conjugate_minimal_surface, ga, mv,
     plateau_states,
 )
 
 # Coordinate planes of x and y across the planar disk domain, whose duals give horizontal displacements.
 Upright = ga.gatype.vector().derive.within(Algebra("x+y+"))                  # Vector+
 
-disk_radius = 1.0
+unit_length = mv.scalar(1.0, unit=dim.length)                                # [] Scalar+
+disk_radius = mv.scalar(1.0, unit=dim.length)                                # [] Scalar+
 n_disk_divisions = 10
-arch_height = 0.35
-dome_height = 0.55
+arch_height = mv.scalar(0.35, unit=dim.length)                               # [] Scalar+
+dome_height = mv.scalar(0.55, unit=dim.length)                               # [] Scalar+
 relaxation_step_size = 0.14
 n_relaxation_steps = 40
 
@@ -34,14 +35,14 @@ frame_duration_ms = 40
 
 # --- plumbing -------------------------------------------------------------------------
 def four_arch_dome(
-    radius: float, n_divisions: int, rim_arch: float, interior_dome: float,
+    radius: Scalar, n_divisions: int, rim_arch: Scalar, interior_dome: Scalar,
 ) -> tuple[Topology, Point, Point]:
     """A solid-harmonic rim arch and parabolic interior dome lift a triangulated disk (`Point-[V]`) onto an initial surface (`Point-[V]`) spanning a four-arch wire."""
-    topology, flat_coordinates = shapes.triangular_disk(radius, n_divisions)
-    flat_vertices = mv(Upright, flat_coordinates).dual().field()             # Point-[V]
+    topology, flat_coordinates = shapes.triangular_disk(float((radius / dim.length).to_array()), n_divisions)
+    flat_vertices = mv(Upright, flat_coordinates, unit=dim.length).dual().field()  # Point-[V]
     vertical_direction = mv.z.dual()                                         # [] Point-
-    # Multiplying each planar point by the unit x-direction forms a planar spinor whose fourth power carries the four-arch solid harmonic in its scalar part.
-    spinors = -flat_vertices * mv.x.dual()                                   # Even+[V]
+    # Multiplying each normalized planar point by the unit x-direction forms a planar spinor whose fourth power carries the four-arch solid harmonic in its scalar part.
+    spinors = -(flat_vertices / radius) * mv.x.dual()                        # Even+[V]
     fourth_power = spinors.squared().squared()                               # Even+[V]
     envelope = 1 - flat_vertices.norm_squared() / radius**2                  # Scalar+[V]
     initial_vertices = flat_vertices + (rim_arch * fourth_power.select[0] + interior_dome * envelope) * vertical_direction  # Point-[V]
@@ -49,7 +50,7 @@ def four_arch_dome(
 
 
 def enneper_disk(
-    radius: float, n_divisions: int,
+    radius: float, n_divisions: int, scale: Scalar = unit_length,
 ) -> tuple[Topology, Point, Point, Point]:
     """Weierstrass spinor powers map a triangulated disk (`Point-[V]`) onto Enneper's minimal surface (`Point-[V]`) and its closed-form harmonic conjugate (`Point-[V]`)."""
     topology, flat_coordinates = shapes.triangular_disk(radius, n_divisions)
@@ -57,13 +58,13 @@ def enneper_disk(
     spinors = -flat_vertices * mv.x.dual()                                   # Even+[V]
     spinors_squared = spinors.squared()                                      # Even+[V]
     spinors_cubed = spinors_squared * spinors                                # Even+[V]
-    enneper = (spinors.reverse() - spinors_cubed / 3) * mv.x.dual() + spinors_squared.select[0] * mv.z.dual()  # Point-[V]
-    exact_conjugate = -(mv.xy * (spinors.reverse() + spinors_cubed / 3)) * mv.x.dual() + (mv.xy * spinors_squared).select[0] * mv.z.dual()  # Point-[V]
+    enneper = scale * ((spinors.reverse() - spinors_cubed / 3) * mv.x.dual() + spinors_squared.select[0] * mv.z.dual())  # Point-[V]
+    exact_conjugate = scale * (-(mv.xy * (spinors.reverse() + spinors_cubed / 3)) * mv.x.dual() + (mv.xy * spinors_squared).select[0] * mv.z.dual())  # Point-[V]
     return topology, flat_vertices, enneper, exact_conjugate
 
 
 def slit_catenoid(
-    height: float, azimuth_span: float, n_heights: int, n_azimuths: int,
+    height: float, azimuth_span: float, n_heights: int, n_azimuths: int, scale: Scalar = unit_length,
 ) -> tuple[Topology, Point, Point, np.ndarray, np.ndarray]:
     """Turning a hyperbolic cosine profile around the vertical axis builds a triangulated slit catenoid (`Point-[V]`), its closed-form helicoid conjugate (`Point-[V]`), and ring (`[n_heights, n_azimuths]`) and meridian (`[n_azimuths, n_heights]`) vertex indices."""
     heights = np.linspace(-height, height, n_heights)
@@ -72,8 +73,8 @@ def slit_catenoid(
     tangent_directions = (mv.xy * (-np.pi / 4)).exp() >> radial_directions   # [n_azimuths] Point-
     vertical_direction = mv.z.dual()                                         # [] Point-
 
-    catenoid = (np.cosh(heights)[:, None] * radial_directions[None, :] + heights[:, None] * vertical_direction).reshape(-1).field()  # Point-[V]
-    helicoid = (np.sinh(heights)[:, None] * tangent_directions[None, :] - azimuths[None, :] * vertical_direction).reshape(-1).field()  # Point-[V]
+    catenoid = (scale * (np.cosh(heights)[:, None] * radial_directions[None, :] + heights[:, None] * vertical_direction)).reshape(-1).field()  # Point-[V]
+    helicoid = (scale * (np.sinh(heights)[:, None] * tangent_directions[None, :] - azimuths[None, :] * vertical_direction)).reshape(-1).field()  # Point-[V]
 
     grid = np.arange(n_heights * n_azimuths).reshape(n_heights, n_azimuths)
     # Split each parameter quad into two counter-clockwise triangles seen from outside.
@@ -143,16 +144,16 @@ def main() -> None:
         (enneper_topology, enneper_flux),
         (catenoid_topology, catenoid_flux),
     ):
-        assert ((topology.reading(topology.interior[0], 0) * flux).norm() < 1e-10).all()
+        assert ((topology.reading(topology.interior[0], 0) * flux).norm() < mv.scalar(1e-10, unit=dim.length)).all()
 
     # Recovered conjugates match the closed-form conjugates up to global translation.
     centred_enneper = enneper_conjugate - enneper_conjugate.sites.mean()     # Point-[V]
     centred_exact_enneper = exact_enneper_conjugate - exact_enneper_conjugate.sites.mean()  # Point-[V]
-    assert ((centred_enneper - centred_exact_enneper).norm() < 2e-2).all()
+    assert ((centred_enneper - centred_exact_enneper).norm() < mv.scalar(2e-2, unit=dim.length)).all()
 
     centred_helicoid = helicoid_vertices - helicoid_vertices.sites.mean()    # Point-[V]
     centred_exact_helicoid = exact_helicoid - exact_helicoid.sites.mean()    # Point-[V]
-    assert ((centred_helicoid - centred_exact_helicoid).norm() < 2e-2).all()
+    assert ((centred_helicoid - centred_exact_helicoid).norm() < mv.scalar(2e-2, unit=dim.length)).all()
 
     # Bonnet's family preserves edge lengths and vertex Gauss normals between catenoid and helicoid.
     catenoid_frame, catenoid_normals = bonnet_states[0]

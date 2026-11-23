@@ -40,7 +40,7 @@ from numga.algebras import VGA3D as ga
 from numga.sparse import Sparse, SparseExtensor, spdiag
 from numga.topology import Topology
 
-context = NumpyContext(ga)
+context = NumpyContext(ga, units=True)
 mv = context.multivector
 Scalar = ga.gatype.scalar()                                  # Scalar+
 # Surface positions and tangent directions are intrinsic antivectors.
@@ -114,7 +114,7 @@ def connection_operators(topology: Topology, transports: Rotor,
 
 
 def heat_diffusion(laplacian: SparseExtensor, areas: Scalar, source: Point,
-                   step_time: float, n_steps: int) -> Iterator[Point]:
+                   step_time: Scalar, n_steps: int) -> Iterator[Point]:
     """Yields the diffused tangent vector field (`Point-[V]`) after each of `n_steps` backward-Euler
     vector heat steps of duration `step_time` from `source`."""
     mass = areas * Point.dual()                                                           # (Plane+ <- Point-)[V]
@@ -180,7 +180,7 @@ def parallel_field(topology: Topology, patches: Patch, areas: Scalar, weights: S
 
 
 def stripe_family(topology: Topology, vertices: Point, patches: Patch, areas: Scalar,
-                  angles: Scalar, field: Point, regular_faces: Scalar, frequency: float,
+                  angles: Scalar, field: Point, regular_faces: Scalar, frequency: Scalar,
                   normal_stiffness: float) -> tuple[Point, Point, Scalar, Scalar]:
     """Adding directional phase advances of `frequency` along `field` (`Point-[V]`) on regular faces
     (`regular_faces`, `Scalar+[F]`) solves for the smoothest unit stripe field (`Point-[V]`), its edge
@@ -213,7 +213,7 @@ def spanning_tree_field(topology: Topology, vertices: Point, patches: Patch, ang
 
 
 def cross_stripes(topology: Topology, vertices: Point, patches: Patch, areas: Scalar,
-                  angles: Scalar, cross: Point, regular_faces: Scalar, frequency: float,
+                  angles: Scalar, cross: Point, regular_faces: Scalar, frequency: Scalar,
                   normal_stiffness: float) -> tuple[Point, Point, Scalar]:
     """Coupling the two orthogonal cross-field lines (`[2] Point-[V]`) across edges where quarter or
     half turns swap or reverse them solves for both coupled unit stripe families (`[2] Point-[V]`)

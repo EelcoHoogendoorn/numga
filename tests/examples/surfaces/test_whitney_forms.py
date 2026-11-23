@@ -7,11 +7,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.figure import Figure
 
-from numga import stack
+from numga import dim, stack
 from numga.sparse import spdiag
 from numga.topology import simplex_parity
 from examples.surfaces.whitney_forms import core, render, scenarios
 from examples.util import shapes
+
+unit_length = scenarios.unit_length
+unit_voltage = scenarios.unit_voltage
+unit_current = scenarios.unit_current
 
 
 def test_vertex_and_edge_whitney_forms_on_triangle_and_diamond():
@@ -21,27 +25,27 @@ def test_vertex_and_edge_whitney_forms_on_triangle_and_diamond():
     vertex_forms = core.vertex_whitney_forms(triangle, vertices, points)     # [3, ...] Scalar+[F]
     corner_values = core.vertex_whitney_forms(triangle, vertices, corners)   # [3, 3] Scalar+[F]
 
-    assert vertex_forms.batch().gatype == core.Scalar
-    assert gradients.batch().gatype == core.Plane
+    assert vertex_forms.batch().gatype.derive.unchecked == core.Scalar
+    assert gradients.batch().gatype.derive.unchecked == core.Plane
     assert ((corner_values - np.eye(3)).abs() < 1e-10).all()
     assert ((vertex_forms.sum(axis=0) - 1).abs() < 1e-10).all()
-    assert (gradients.sum(axis=0).norm() < 1e-10).all()
+    assert (gradients.sum(axis=0).norm() < 1e-10 / unit_length).all()
 
     # Affine functions and their gradients are reproduced exactly from vertex values.
-    true_gradient = 1.4 * core.mv.x - 0.85 * core.mv.y
+    true_gradient = (1.4 * core.mv.x - 0.85 * core.mv.y) / unit_length
     prescribed_corners = 0.6 + (true_gradient & corners)
     prescribed_samples = 0.6 + (true_gradient & points)
     interpolated = (prescribed_corners[:, None] * vertex_forms).sum(axis=0)
     reconstructed_gradient = (prescribed_corners * gradients).sum(axis=0)
     assert ((interpolated - prescribed_samples).abs() < 1e-10).all()
-    assert ((reconstructed_gradient - true_gradient).norm() < 1e-10).all()
+    assert ((reconstructed_gradient - true_gradient).norm() < 1e-10 / unit_length).all()
 
     edge_forms = core.edge_whitney_forms(triangle, vertices, points)         # [3, ...] Plane+[F]
     tails, heads = triangle.corners[2, 1]
     alternating_forms = triangle.orientation[1][0, :, None] * (
         vertex_forms[tails] * gradients[heads, None] - vertex_forms[heads] * gradients[tails, None]
     )
-    assert ((edge_forms - alternating_forms).norm() < 1e-10).all()
+    assert ((edge_forms - alternating_forms).norm() < 1e-10 / unit_length).all()
 
     sides = triangle.boundary[2, 1] * (triangle.d[0] * vertices)             # [3] Point-[F]
     first, second = np.where(triangle.orientation[1] > 0, triangle.complements[2, 0], triangle.complements[2, 0][::-1])
@@ -61,11 +65,11 @@ def test_vertex_and_edge_whitney_forms_on_triangle_and_diamond():
     seams = core.edge_whitney_map(diamond, diamond_vertices, seam_points[None])[0](shared_circulation)
     assert (((seams & seam_edges) - 1).abs() < 1e-10).all()
     normal_readings = (seams & core.mv.x.dual()).batch()
-    assert ((normal_readings[0] - normal_readings[1]).abs() > 0.5).all()
+    assert ((normal_readings[0] - normal_readings[1]).abs() > 0.5 / unit_length).all()
 
     star_topology, star_coordinates = shapes.hexagonal_disk(1.0, 1)
     V_star, E_star, F_star = star_topology.n_elements
-    star_vertices = core.mv.vector(star_coordinates).dual().field()          # Point-[V_star]
+    star_vertices = core.mv.vector(star_coordinates).dual().field() * unit_length  # Point-[V_star]
     vertex_form = core.mv.scalar((np.arange(V_star) == 0)[..., None]).field()  # Scalar+[V_star]
     fig0 = render.vertex_forms_figure(triangle, vertices, gradients, star_topology, star_vertices, vertex_form)
     assert isinstance(fig0, Figure)
@@ -85,10 +89,10 @@ def test_tetrahedral_whitney_forms_helicity_and_render():
     vertex_forms, edge_forms, face_forms = forms
     weights = vertex_forms[:, None] & points[None, :]
 
-    assert vertex_forms.batch().gatype == core.space.gatype.vector()
-    assert weights.batch().gatype == core.SpaceScalar
-    assert (edge_forms[:, None] & points[None, :]).batch().gatype == core.space.gatype.vector()
-    assert (face_forms[:, None] & points[None, :]).batch().gatype.refines(core.space.gatype.bivector())
+    assert vertex_forms.batch().gatype.derive.unchecked == core.space.gatype.vector()
+    assert weights.batch().gatype.derive.unchecked == core.SpaceScalar
+    assert (edge_forms[:, None] & points[None, :]).batch().gatype.derive.unchecked == core.space.gatype.vector()
+    assert (face_forms[:, None] & points[None, :]).batch().gatype.derive.unchecked.refines(core.space.gatype.bivector())
 
     for degree, degree_forms in enumerate(forms):
         spans = reduce(and_, topology.on[3, degree] * vertices)
@@ -105,7 +109,7 @@ def test_tetrahedral_whitney_forms_helicity_and_render():
 
     tet_helicity = core.tetrahedral_helicity(topology, vertices)
     deformed_helicity = core.tetrahedral_helicity(topology, scenarios.deformed_tetrahedron())
-    assert tet_helicity.batch().gatype == core.SpaceScalar
+    assert tet_helicity.batch().gatype.derive.unchecked == core.SpaceScalar
     assert ((tet_helicity - deformed_helicity).abs() < 1e-10).all()
     edge_corners = topology.corners[3, 1].T
     edge_pairs = np.concatenate(np.broadcast_arrays(edge_corners[:, None], edge_corners[None, :]), axis=-1)
@@ -121,22 +125,24 @@ def test_tetrahedral_whitney_forms_helicity_and_render():
 
 
 def test_cochain_commutation_midpoint_quadrature_and_conduction():
+    radius = scenarios.disk_radius
     topology, coordinates = shapes.hexagonal_disk(1.0, 2)
     V, E, F = topology.n_elements
-    vertices = scenarios.mv.vector(coordinates).dual().field()               # Point-[V]
+    vertices = scenarios.mv.vector(coordinates).dual().field() * radius      # Point-[V]
     d0 = topology.d[0] * core.Scalar                                         # (Scalar+ <- Scalar+)[E <- V]
     d1 = topology.d[1] * core.Scalar                                         # (Scalar+ <- Scalar+)[F <- E]
     patches, corner_gradients = core.simplex_gradients(topology, vertices)   # Patch-[F], [3] Plane+[F]
     gradient = core.simplex_gradient_map(topology, vertices)                 # (Plane+ <- Scalar+)[F <- V]
     whitney1, curl, whitney2 = core.cochain_maps(topology, vertices)
 
-    potential_sample = (core.mv.x & vertices) * 0.9 - (core.mv.y & vertices) * 1.3
-    assert (d1(d0(potential_sample)).abs() < 1e-10).all()
-    assert ((whitney1(d0(potential_sample)) - gradient(potential_sample)).norm() < 1e-10).all()
-    cochain = d0(potential_sample) + core.mv.scalar(np.cos(np.arange(E))[..., None]).field()
-    assert ((curl(cochain) - whitney2(d1(cochain))).norm() < 1e-10).all()
+    u, v = (core.mv.x & vertices) / radius, (core.mv.y & vertices) / radius
+    potential_sample = (u * 0.9 - v * 1.3) * unit_voltage
+    assert (d1(d0(potential_sample)).abs() < 1e-10 * unit_voltage).all()
+    assert ((whitney1(d0(potential_sample)) - gradient(potential_sample)).norm() < 1e-10 * unit_voltage / radius).all()
+    cochain = d0(potential_sample) + core.mv.scalar(np.cos(np.arange(E))[..., None], unit=dim.voltage).field()
+    assert ((curl(cochain) - whitney2(d1(cochain))).norm() < 1e-10 * unit_voltage / radius**2).all()
     face_cochain = d1(cochain)
-    assert (((whitney2(face_cochain) & patches) - face_cochain).abs() < 1e-10).all()
+    assert (((whitney2(face_cochain) & patches) - face_cochain).abs() < 1e-10 * unit_voltage).all()
 
     fibre_turn = (core.mv.xy * (-scenarios.fibre_angle / 2)).exp()           # [] Rotor+
     fibre = fibre_turn >> core.mv.x.dual()                                   # [] Point-
@@ -152,11 +158,11 @@ def test_cochain_commutation_midpoint_quadrature_and_conduction():
     areas = patches.antinorm()                                               # Scalar+[F]
     quadrature_weights = ((areas / 3) * conductivity)[..., None]             # [2, 3] (Point- <- Plane+)[F]
     interior_conductances = interior_map.adjugate()(quadrature_weights(interior_map)).sum(axis=-1)
-    assert ((edge_conductances(cochain) - interior_conductances(cochain)).antinorm() < 1e-10).all()
+    assert ((edge_conductances(cochain) - interior_conductances(cochain)).antinorm() < 1e-10 * unit_current).all()
 
     conductance = gradient.adjugate()((areas * conductivity)(gradient))
-    quadratic = (core.mv.x & vertices).squared() - 0.4 * (core.mv.y & vertices).squared()
-    assert ((d0.adjugate()(edge_conductances(d0(quadratic))) - conductance(quadratic)).antinorm() < 1e-10).all()
+    quadratic = (u.squared() - 0.4 * v.squared()) * unit_voltage
+    assert ((d0.adjugate()(edge_conductances(d0(quadratic))) - conductance(quadratic)).antinorm() < 1e-10 * unit_current).all()
 
     obtuse_topology, obtuse_vertices = scenarios.obtuse_diamond()
     V_obtuse, E_obtuse, F_obtuse = obtuse_topology.n_elements
@@ -166,25 +172,25 @@ def test_cochain_commutation_midpoint_quadrature_and_conduction():
         assert ((unit_edge & obtuse_conductance(unit_edge)).sites.sum() > 0).all()
 
     boundary = topology.exterior[0]
-    applied_field = 1.25 * core.mv.x - 0.6 * core.mv.y
+    applied_field = (1.25 * core.mv.x - 0.6 * core.mv.y) * (unit_voltage / unit_length)
     exact_potential = applied_field & vertices
     rim = topology.reading(boundary, 0)
     prescribed_rim = rim.adjugate() * (rim * exact_potential)
     patched_potential, patched_current = core.steady_conduction(topology, vertices, conductivity, boundary, prescribed_rim)
-    assert ((patched_potential - exact_potential).abs() < 1e-10).all()
+    assert ((patched_potential - exact_potential).abs() < 1e-10 * unit_voltage).all()
     expected_current = -conductivity(applied_field)
-    assert ((patched_current.batch() - expected_current[:, None]).antinorm() < 1e-10).all()
+    assert ((patched_current.batch() - expected_current[:, None]).antinorm() < 1e-10 * unit_current / unit_length).all()
 
     exterior = topology.reading(boundary, 0)
     electrodes = boundary[(exterior * (core.mv.x & vertices)).abs() > scenarios.electrode_threshold]
     pinned = topology.reading(electrodes, 0)
-    prescribed = pinned.adjugate() * (pinned * (core.mv.x & vertices))
+    prescribed = pinned.adjugate() * (pinned * ((core.mv.x & vertices) / radius)) * unit_voltage
     potential, current = core.steady_conduction(topology, vertices, conductivity, electrodes, prescribed)
     nodal_source = conductance(potential)
     free_vertices = np.setdiff1d(np.arange(V), electrodes)
     free = topology.reading(free_vertices, 0).adjugate() * core.Scalar
-    assert (free.adjugate()(nodal_source).antinorm() < 1e-9).all()
-    assert (nodal_source.sites.sum().antinorm() < 1e-9).all()
+    assert (free.adjugate()(nodal_source).antinorm() < 1e-9 * unit_current).all()
+    assert (nodal_source.sites.sum().antinorm() < 1e-9 * unit_current).all()
 
     fig = render.conduction_figure(topology, vertices, potential, current, fibre)
     assert isinstance(fig, Figure)

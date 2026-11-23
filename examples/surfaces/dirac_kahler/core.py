@@ -20,7 +20,7 @@ from numga.extensor import Extensor
 from numga.sparse import spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Plane = ga.gatype.vector()                                                   # Vector+
 Bivector = ga.gatype.bivector()                                              # Bivector+
@@ -130,7 +130,7 @@ def wave_divergence(
 
 def wave_states(
     even_gradient: Extensor, even_divergence: Extensor, even_state: Even, face_field: Plane,
-    dt: float, n_steps: int, stride: int,
+    dt: Scalar, n_steps: int, stride: int,
 ) -> Iterator[tuple[Even, Plane]]:
     """Yields every `stride`-th fourth-order Runge–Kutta state (`Even+[V]`, `Plane+[F]`) of the coupled Dirac–Kähler wave."""
     yield even_state, face_field

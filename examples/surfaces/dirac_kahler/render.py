@@ -70,16 +70,17 @@ def vertex_average(topology: core.Topology, field: Extensor) -> Extensor:
     return (corners * field) / (corners * ones)
 
 
-def frame_panel(ax: plt.Axes, vertices: core.Point) -> None:
-    """Sets equal square axis limits slightly wider than `vertices` and hides axis ticks."""
+def frame_panel(ax: plt.Axes, vertices: core.Point) -> Camera:
+    """Sets equal square axis limits slightly wider than `vertices`, hides axis ticks, and returns its planar camera."""
     mv = vertices.context.multivector
     readings = stack((mv.x, mv.y))[:, None] & vertices.batch().reshape(-1)   # [2, ...] Scalar+
     low, high = readings.min(axis=-1), readings.max(axis=-1)                 # [2] Scalar+, [2] Scalar+
     centre = (low + high) / 2
     half_span = 0.54 * (high - low).max()
-    limits = stack((centre - half_span, centre + half_span), axis=-1).to_array()
-    ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+    limits = stack((centre - half_span, centre + half_span), axis=-1)
+    ax.set(aspect="equal")
     ax.set_axis_off()
+    return offset_panel(ax, mv.x, mv.y, xlim=limits[0], ylim=limits[1])
 
 
 def level_curves(topology: core.Topology, vertices: core.Point, potential: core.Scalar, camera: Camera) -> np.ndarray:
@@ -124,12 +125,12 @@ def field_panels(
     """Draws four interpolated face fields on matching panels sharing one streak speed scale."""
     directions = vertex_average(topology, fields).batch()
     points = vertices.batch()
-    reference_speed = float(np.percentile(directions.dual().norm().to_array(), 95))
     figure, axes = panel_figure()
+    cameras = [frame_panel(ax, vertices) for ax in axes]
+    projected = ((cameras[0].across & directions).squared() + (cameras[0].up & directions).squared()).square_root()
+    reference_speed = core.mv.scalar(float(np.percentile(projected.to_array(), 95)), unit=projected.unit)
     rim = topology.border
-    for index, (ax, field, colour) in enumerate(zip(axes, directions, colours)):
-        frame_panel(ax, vertices)
-        camera = offset_panel(ax, core.mv.x, core.mv.y)
+    for index, (ax, camera, field, colour) in enumerate(zip(axes, cameras, directions, colours)):
         levels = [level_curves(topology, vertices, potential, camera)] if index == contoured else []
         overlay(
             ax,

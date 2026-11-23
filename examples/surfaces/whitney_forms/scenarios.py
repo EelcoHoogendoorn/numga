@@ -7,16 +7,22 @@ from operator import and_
 
 import numpy as np
 
-from numga import NumpyContext, stack
+from numga import dim, stack
 from numga.algebras import VGA2D as ga
 from numga.topology import Topology, simplex_parity
+from examples.surfaces.whitney_forms import core
 from examples.surfaces.whitney_forms.core import SpacePoint, space_mv
 from examples.util import shapes
 
-mv = NumpyContext(ga).multivector
-Scalar = ga.gatype.scalar()                                                  # Scalar+
-Plane = ga.gatype.vector()                                                   # Vector+
-Point = ga.gatype.antivector()                                               # Antivector-
+mv = core.mv
+Scalar = core.Scalar                                                         # Scalar+
+Plane = core.Plane                                                           # Vector+
+Point = core.Point                                                           # Antivector-
+
+unit_length = mv.scalar([1.0], unit=dim.length)
+unit_voltage = mv.scalar([1.0], unit=dim.voltage)
+unit_current = mv.scalar([1.0], unit=dim.current)
+conductance_unit = dim.current / dim.voltage
 
 n_triangle_subdivisions = 8
 n_star_divisions = 2
@@ -24,10 +30,11 @@ n_tet_subdivisions = 6
 n_pages = 5
 n_face_cuts = 4
 n_disk_divisions = 9
-disk_radius = 1.0
-electrode_threshold = 0.8
+disk_radius = 1.0 * unit_length
+electrode_threshold = 0.8 * unit_length
+electrode_voltage = 1.0 * unit_voltage
 fibre_angle = np.pi / 6
-principal_conductivities = np.array([[1, 1], [10, 1]])                       # [2, 2]
+principal_conductivities = mv.scalar(np.array([[1.0, 1.0], [10.0, 1.0]])[..., None], unit=conductance_unit)  # [2, 2] Scalar+
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -55,7 +62,7 @@ def triangle_samples(corners: Point, n_subdivisions: int) -> Point:
 
 def single_triangle(n_subdivisions: int) -> tuple[Topology, Point, Point]:
     """Three non-collinear planar points define a single scalene triangle topology, its vertices (`Point-[V]`), and interior sample points (`[...] Point-[F]`)."""
-    horizontal, vertical = mv.x.dual(), mv.y.dual()                          # [] Point-, [] Point-
+    horizontal, vertical = mv.x.dual() * unit_length, mv.y.dual() * unit_length  # [] Point-, [] Point-
     vertices = stack((horizontal * 0.0 + vertical * 0.0,
                       horizontal * 1.2 + vertical * 0.12,
                       horizontal * 0.38 + vertical * 0.96)).field()          # Point-[V]
@@ -65,7 +72,7 @@ def single_triangle(n_subdivisions: int) -> tuple[Topology, Point, Point]:
 
 def edge_diamond() -> tuple[Topology, Point]:
     """Four planar vertices define two triangles sharing a vertical interior edge (`Point-[V]`)."""
-    horizontal, vertical = mv.x.dual(), mv.y.dual()                          # [] Point-, [] Point-
+    horizontal, vertical = mv.x.dual() * unit_length, mv.y.dual() * unit_length  # [] Point-, [] Point-
     bottom, top = -vertical * 0.72, vertical * 0.72                          # [] Point-, [] Point-
     left_apex = -horizontal * 0.95 + vertical * 0.14                         # [] Point-
     right_apex = horizontal * 0.92 - vertical * 0.12                         # [] Point-
@@ -89,7 +96,7 @@ def single_tetrahedron(n_subdivisions: int) -> tuple[Topology, SpacePoint, Space
     vertices = space_mv.point([[-0.56, -0.38, -0.34],
                                [0.62, -0.28, -0.34],
                                [-0.05, 0.68, -0.34],
-                               [0.03, 0.02, 0.66]]).field()                  # Point-[V]
+                               [0.03, 0.02, 0.66]], unit=dim.length).field()  # Point-[V]
     topology = Topology(4, [[0, 1, 2, 3]])
     return topology, vertices, tetrahedron_samples(topology.incidence[3, 0] * vertices, n_subdivisions)
 
@@ -99,12 +106,12 @@ def deformed_tetrahedron() -> SpacePoint:
     return space_mv.point([[0.40, -1.10, 0.25],
                            [2.30, -0.35, -0.15],
                            [0.85, 1.65, 0.55],
-                           [1.15, 0.20, 2.45]]).field()                      # Point-[V]
+                           [1.15, 0.20, 2.45]], unit=dim.length).field()     # Point-[V]
 
 
 def obtuse_diamond() -> tuple[Topology, Point]:
     """Two obtuse triangles sharing a long horizontal edge form a diamond (`Point-[V]`) whose circumcentric Hodge weight is negative."""
-    horizontal, vertical = mv.x.dual(), mv.y.dual()                          # [] Point-, [] Point-
+    horizontal, vertical = mv.x.dual() * unit_length, mv.y.dual() * unit_length  # [] Point-, [] Point-
     vertices = stack((horizontal * 0.0 + vertical * 0.0,
                       horizontal * 2.0 + vertical * 0.0,
                       horizontal * 1.0 + vertical * 0.4,
@@ -135,9 +142,9 @@ def main() -> None:
     triangle, triangle_vertices, sample_points = single_triangle(n_triangle_subdivisions)
     patches, gradients = simplex_gradients(triangle, triangle_vertices)      # Patch-[F], [3] Plane+[F]
     vertex_forms = vertex_whitney_forms(triangle, triangle_vertices, sample_points)  # [3, ...] Scalar+[F]
-    star_topology, star_coordinates = shapes.hexagonal_disk(disk_radius, n_star_divisions)
+    star_topology, star_coordinates = shapes.hexagonal_disk(1.0, n_star_divisions)
     V_star, E_star, F_star = star_topology.n_elements
-    star_vertices = mv.vector(star_coordinates).dual().field()               # Point-[V_star]
+    star_vertices = mv.vector(star_coordinates).dual().field() * disk_radius  # Point-[V_star]
     vertex_form = mv.scalar((np.arange(V_star) == 0)[..., None]).field()     # Scalar+[V_star]
     save_figure(
         render.vertex_forms_figure(triangle, triangle_vertices, gradients, star_topology, star_vertices, vertex_form),
@@ -172,9 +179,9 @@ def main() -> None:
     )
 
     # 4. Commuting cochain maps, exact midpoint quadrature, and anisotropic conduction across a disk.
-    topology, coordinates = shapes.hexagonal_disk(disk_radius, n_disk_divisions)
+    topology, coordinates = shapes.hexagonal_disk(1.0, n_disk_divisions)
     V, E, F = topology.n_elements
-    vertices = mv.vector(coordinates).dual().field()                         # Point-[V]
+    vertices = mv.vector(coordinates).dual().field() * disk_radius           # Point-[V]
     fibre_turn = (mv.xy * (-fibre_angle / 2)).exp()                          # [] Rotor+
     fibre = fibre_turn >> mv.x.dual()                                        # [] Point-
     quarter_turn = (mv.xy * (-np.pi / 4)).exp()                              # [] Rotor+
@@ -185,7 +192,7 @@ def main() -> None:
     exterior = topology.reading(boundary, 0)                                 # Scalar+[V_exterior <- V]
     electrodes = boundary[(exterior * (mv.x & vertices)).abs() > electrode_threshold]
     pinned = topology.reading(electrodes, 0)                                 # Scalar+[V_pinned <- V]
-    prescribed = pinned.adjugate() * (pinned * (mv.x & vertices))            # Scalar+[V]
+    prescribed = pinned.adjugate() * (pinned * ((mv.x & vertices) / disk_radius)) * electrode_voltage  # Scalar+[V]
     potential, current = steady_conduction(topology, vertices, conductivity, electrodes, prescribed)  # [2] Scalar+[V], [2] Point-[F]
     save_figure(
         render.conduction_figure(topology, vertices, potential, current, fibre),
@@ -196,13 +203,13 @@ def main() -> None:
     corner_values = vertex_whitney_forms(triangle, triangle_vertices, triangle_corners)
     assert ((corner_values - np.eye(3)).abs() < 1e-10).all()
     assert ((vertex_forms.sum(axis=0) - 1).abs() < 1e-10).all()
-    assert (gradients.sum(axis=0).norm() < 1e-10).all()
+    assert (gradients.sum(axis=0).norm() < 1e-10 / unit_length).all()
 
     tails, heads = triangle.corners[2, 1]
     alternating_forms = triangle.orientation[1][0, :, None] * (
         vertex_forms[tails] * gradients[heads, None] - vertex_forms[heads] * gradients[tails, None]
     )
-    assert ((edge_forms - alternating_forms).norm() < 1e-10).all()
+    assert ((edge_forms - alternating_forms).norm() < 1e-10 / unit_length).all()
     sides = triangle.boundary[2, 1] * (triangle.d[0] * triangle_vertices)
     triangle_midpoints = triangle.incidence[2, 1] * (triangle.incidence[1, 0].mean(axis=0) * triangle_vertices)
     midpoint_readings = edge_whitney_forms(triangle, triangle_vertices, triangle_midpoints) & sides[None, :]
@@ -245,18 +252,19 @@ def main() -> None:
     d1 = topology.d[1] * Scalar
     gradient = simplex_gradient_map(topology, vertices)
     whitney1, curl, whitney2 = cochain_maps(topology, vertices)
-    linear_potential = (mv.x & vertices) * 0.7 - (mv.y & vertices) * 1.1
-    assert (d1(d0(linear_potential)).abs() < 1e-10).all()
-    assert ((whitney1(d0(linear_potential)) - gradient(linear_potential)).norm() < 1e-10).all()
-    trial_cochain = d0(linear_potential) + mv.scalar(np.sin(np.arange(E))[..., None]).field()
-    assert ((curl(trial_cochain) - whitney2(d1(trial_cochain))).norm() < 1e-10).all()
+    u, v = (mv.x & vertices) / disk_radius, (mv.y & vertices) / disk_radius
+    linear_potential = (u * 0.7 - v * 1.1) * electrode_voltage
+    assert (d1(d0(linear_potential)).abs() < 1e-10 * electrode_voltage).all()
+    assert ((whitney1(d0(linear_potential)) - gradient(linear_potential)).norm() < 1e-10 * electrode_voltage / disk_radius).all()
+    trial_cochain = d0(linear_potential) + mv.scalar(np.sin(np.arange(E))[..., None], unit=dim.voltage).field()
+    assert ((curl(trial_cochain) - whitney2(d1(trial_cochain))).norm() < 1e-10 * electrode_voltage / disk_radius**2).all()
 
     disk_patches, disk_gradients = simplex_gradients(topology, vertices)
     conductance = gradient.adjugate()((disk_patches.antinorm() * conductivity)(gradient))
     edge_conductances = edge_conductance(topology, vertices, conductivity)
-    quadratic_potential = (mv.x & vertices).squared() - 0.5 * (mv.y & vertices)
-    assert ((d0.adjugate()(edge_conductances(d0(quadratic_potential))) - conductance(quadratic_potential)).antinorm() < 1e-10).all()
-    assert (((linear_potential & conductance(quadratic_potential)) - (quadratic_potential & conductance(linear_potential))).sites.sum().abs() < 1e-10).all()
+    quadratic_potential = (u.squared() - 0.5 * v) * electrode_voltage
+    assert ((d0.adjugate()(edge_conductances(d0(quadratic_potential))) - conductance(quadratic_potential)).antinorm() < 1e-10 * unit_current).all()
+    assert (((linear_potential & conductance(quadratic_potential)) - (quadratic_potential & conductance(linear_potential))).sites.sum().abs() < 1e-10 * electrode_voltage * unit_current).all()
 
     obtuse_topology, obtuse_vertices = obtuse_diamond()
     V_obtuse, E_obtuse, F_obtuse = obtuse_topology.n_elements
@@ -266,7 +274,7 @@ def main() -> None:
 
     free_vertices = np.setdiff1d(np.arange(V), electrodes)
     free = topology.reading(free_vertices, 0).adjugate() * Scalar
-    assert (free.adjugate()(conductance(potential)).antinorm() < 1e-9).all()
+    assert (free.adjugate()(conductance(potential)).antinorm() < 1e-9 * unit_current).all()
 
 
 if __name__ == "__main__":

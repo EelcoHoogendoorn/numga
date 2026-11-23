@@ -14,7 +14,7 @@ from numga.algebras import VGA3D as ga
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Even = ga.gatype.even()                             # Even+
@@ -38,13 +38,13 @@ def pulse_states(
     face_areas: SparseExtensor,
     vertex_areas: SparseExtensor,
     initial_spinor: Even,
-    dt: float,
+    dt: Scalar,
     n_steps: int,
 ) -> Iterator[SpinorPair]:
     """Yields `(vertex_spinor, face_spinor)` (`Even+[V]`, `Even-[F]`) across `n_steps` leapfrog steps of step size `dt`."""
     inverse_vertex_areas = spdiag(1 / vertex_areas.diagonal())                  # Scalar+[V <- V]
     vertex_spinor = initial_spinor                                              # Even+[V]
-    face_spinor = dirac * initial_spinor * 0.0                                  # Even-[F]
+    face_spinor = dirac * initial_spinor * (dt * 0)                             # Even-[F]
     for _ in range(n_steps):
         # Advance the staggered face spinor by half a step under the Dirac map.
         face_spinor = face_spinor + dirac * vertex_spinor * dt                  # Even-[F]
@@ -59,7 +59,7 @@ def standing_modes(
     vertex_areas: SparseExtensor,
     level_bounds: np.ndarray,
     probe: Even,
-    frequencies: np.ndarray,
+    frequencies: Scalar,
 ) -> tuple[Scalar, Even, Even]:
     """Eigenfields of `~dirac * face_areas * dirac` against `vertex_areas` determine the squared frequencies (`[n_modes] Scalar+`) and one aligned `(vertex_modes, face_modes)` pair per shell."""
     n_modes = int(level_bounds[-1])

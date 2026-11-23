@@ -6,13 +6,15 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 from examples.surfaces.connections import core
 from examples.util import shapes
 
 mv = core.mv
+unit_length = mv.scalar([1.0], unit=dim.length)
+
 # Subdivision level of the sphere and colatitudes (30, 60, and 90 degrees) of its latitude rings.
 sphere_levels = 3
 colatitudes = np.array([np.pi / 6, np.pi / 3, np.pi / 2])
@@ -23,8 +25,8 @@ major_radius = 2.0
 minor_radius = 0.75
 n_heat_major = 28
 n_heat_minor = 14
-source_width = 0.55
-step_time = 0.1
+source_width = 0.55 * unit_length
+step_time = 0.1 * unit_length**2
 n_heat_steps = 36
 n_modes = 4
 # Icosahedral corner indices carrying singularities on the sphere and their topological indices.
@@ -37,17 +39,17 @@ field_torus_places = [np.zeros((0, 2), dtype=int), np.array([[32, 2], [0, 2]])]
 torus_indices = [[], [1, -1]]
 # Finer sphere and torus parameters for stripe and cross-stripe patterns.
 stripe_sphere_levels = 4
-sphere_frequency = 20.0
+sphere_frequency = 20.0 / unit_length
 n_stripe_major = 80
 n_stripe_minor = 40
 stripe_torus_places = [np.zeros((0, 2), dtype=int), np.array([[64, 4], [0, 4]])]
-torus_frequency = 12.0
+torus_frequency = 12.0 / unit_length
 # Cube and inscribed-tetrahedron singularity directions for quarter-turn and half-turn cross fields.
 cube_directions = [[1, 1, 1], [1, 1, -1], [1, -1, 1], [1, -1, -1],
                    [-1, 1, 1], [-1, 1, -1], [-1, -1, 1], [-1, -1, -1]]
 cross_corners = [cube_directions, [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]]]
 cross_indices = [0.25, 0.5]
-cross_frequency = 20.0
+cross_frequency = 20.0 / unit_length
 cross_scale = 0.5
 normal_stiffness = 100.0
 n_turning_frames = 84
@@ -63,7 +65,7 @@ def holonomy_scene(levels: int, n_steps: int) -> tuple[Topology, core.Point, cor
     alongside three closed latitude loops (`[n_steps + 1, 3] Patch-`) and their meridian start
     tangents (`[3] Point-`)."""
     topology, coordinates = shapes.sphere(levels)
-    vertices = mv.vector(coordinates).dual().field()                                      # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()                     # Point-[V]
     rings, starts = core.latitude_rings(colatitudes, n_steps)                             # [n_steps + 1, 3] Patch-, [3] Point-
     return topology, vertices, rings, starts
 
@@ -75,13 +77,13 @@ def torus_setup(n_major: int, n_minor: int
     and connection Laplacian."""
     topology, coordinates = shapes.torus(major_radius, minor_radius, n_major, n_minor)
     V, E, F = topology.n_elements
-    vertices = mv.vector(coordinates).dual().field()                                      # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()                     # Point-[V]
     patches = core.vertex_patches(topology, vertices)                                     # Patch-[V]
     areas = core.vertex_areas(topology, vertices)                                         # Scalar+[V]
     unit_faces = mv.scalar(np.ones((F, 1))).field()                                       # Scalar+[F]
     weights = core.cotangent_weights(topology, vertices, unit_faces)                      # Scalar+[E]
     batch_patches = patches.batch()                                                       # [V] Patch-
-    centre = (mv.x * (major_radius + minor_radius)).dual()                                # [] Point-
+    centre = (mv.x * ((major_radius + minor_radius) * unit_length)).dual()                # [] Point-
     bump = ((vertices.batch() - centre).norm_squared() * (-0.5 / source_width**2)).exp()  # [V] Scalar+
     direction = (mv.y + mv.z).dual().normalized()                                         # [] Point-
     tangent_direction = direction - batch_patches.dual() * (batch_patches & direction)    # [V] Point-
@@ -110,7 +112,7 @@ def sphere_field_scenes(levels: int
     trivial connections and their unit parallel tangent fields."""
     topology, coordinates = shapes.sphere(levels)
     V, E, F = topology.n_elements
-    vertices = mv.vector(coordinates).dual().field()                                      # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()                     # Point-[V]
     patches = core.vertex_patches(topology, vertices)                                     # Patch-[V]
     areas = core.vertex_areas(topology, vertices)                                         # Scalar+[V]
     weights = core.cotangent_weights(topology, vertices, mv.scalar(np.ones((F, 1))).field())  # Scalar+[E]
@@ -130,7 +132,7 @@ def torus_field_scenes(n_major: int, n_minor: int
     triangulated torus determine two unit parallel tangent fields."""
     topology, coordinates = shapes.torus(major_radius, minor_radius, n_major, n_minor)
     V, E, F = topology.n_elements
-    vertices = mv.vector(coordinates).dual().field()                                      # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()                     # Point-[V]
     patches = core.vertex_patches(topology, vertices)                                     # Patch-[V]
     areas = core.vertex_areas(topology, vertices)                                         # Scalar+[V]
     weights = core.cotangent_weights(topology, vertices, mv.scalar(np.ones((F, 1))).field())  # Scalar+[E]
@@ -147,7 +149,7 @@ def torus_field_scenes(n_major: int, n_minor: int
 
 def orthogonal_pattern(topology: Topology, vertices: core.Point, patches: core.Patch,
                        areas: core.Scalar, weights: core.Scalar, index: np.ndarray,
-                       generators: list[np.ndarray], frequency: float) -> tuple[Pattern, core.Scalar]:
+                       generators: list[np.ndarray], frequency: core.Scalar) -> tuple[Pattern, core.Scalar]:
     """A trivial-connection parallel field and its tangent-plane quarter turn drive orthogonal
     stripe families (`[2] Point-[V]`) at `frequency`, paired with their lowest mode energies
     (`[2, 2] Scalar+`)."""
@@ -166,7 +168,7 @@ def sphere_stripe_scenes(levels: int) -> tuple[Topology, core.Point, list[Patter
     orthogonal stripe patterns and mode-energy pairs."""
     topology, coordinates = shapes.sphere(levels)
     V, E, F = topology.n_elements
-    vertices = mv.vector(coordinates).dual().field()                                      # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()                     # Point-[V]
     patches = core.vertex_patches(topology, vertices)                                     # Patch-[V]
     areas = core.vertex_areas(topology, vertices)                                         # Scalar+[V]
     weights = core.cotangent_weights(topology, vertices, mv.scalar(np.ones((F, 1))).field())  # Scalar+[E]
@@ -183,7 +185,7 @@ def torus_stripe_scenes(n_major: int, n_minor: int
     produce orthogonal stripe patterns and mode-energy pairs."""
     topology, coordinates = shapes.torus(major_radius, minor_radius, n_major, n_minor)
     V, E, F = topology.n_elements
-    vertices = mv.vector(coordinates).dual().field()                                      # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()                     # Point-[V]
     patches = core.vertex_patches(topology, vertices)                                     # Patch-[V]
     areas = core.vertex_areas(topology, vertices)                                         # Scalar+[V]
     weights = core.cotangent_weights(topology, vertices, mv.scalar(np.ones((F, 1))).field())  # Scalar+[E]
@@ -199,7 +201,7 @@ def cross_stripe_scenes(levels: int) -> tuple[Topology, core.Point, list[Pattern
     """Cube-corner (`+1/4`) and tetrahedron-corner (`+1/2`) cross fields on a `levels`-subdivided
     sphere produce coupled two-family stripe patterns."""
     topology, coordinates = shapes.sphere(levels)
-    vertices = mv.vector(coordinates).dual().field()                                      # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()                     # Point-[V]
     patches = core.vertex_patches(topology, vertices)                                     # Patch-[V]
     areas = core.vertex_areas(topology, vertices)                                         # Scalar+[V]
     indices = [face_indices(topology, nearest_faces(topology, vertices, mv.vector(corners)), index)
@@ -321,19 +323,19 @@ def main() -> None:
     assert ((-(carried_tangents[-1] | starts) - expected_cosines).abs() < 2e-3).all()
     # Heat diffusion and low-energy connection modes stay purely tangent, and quarter-turn modes share equal energy.
     assert ((diffused_fields & torus_patches).batch().antinorm() < 1e-10).all()
-    assert ((modes & torus_patches).batch().antinorm() < 1e-10).all()
+    assert ((modes & torus_patches).batch().antinorm() < 1e-10 / unit_length).all()
     assert ((transported_field.norm() - 1).batch().abs() < 1e-10).all()
-    assert ((mode_energies[0::2] - mode_energies[1::2]).abs() < 1e-9).all()
+    assert ((mode_energies[0::2] - mode_energies[1::2]).abs() < 1e-9 / unit_length**2).all()
     edge_weights = spdiag(torus_weights)                                                  # Scalar+[E <- E]
     quarter_turn_modes = modes.batch().commutator(torus_patches.batch().dual()).field()   # [n_modes] Point-[V]
     mode_dirichlet = (edge_weights * covariant(modes).norm_squared()).sites.sum()         # [n_modes] Scalar+
     turned_dirichlet = (edge_weights * covariant(quarter_turn_modes).norm_squared()).sites.sum()  # [n_modes] Scalar+
-    assert ((turned_dirichlet - mode_dirichlet).abs() < 1e-9).all()
+    assert ((turned_dirichlet - mode_dirichlet).abs() < 1e-9 / unit_length**2).all()
     # Trivial connections with Euler-characteristic index sum have zero circulation residual and zero parallel energy.
     all_residuals = concatenate([r.batch() for r in sphere_residuals + torus_residuals])
     all_energies = concatenate(sphere_energies + torus_energies)
     assert (all_residuals.abs() < 1e-10).all()
-    assert (all_energies.abs() < 1e-9).all()
+    assert (all_energies.abs() < 1e-9 / unit_length**2).all()
     for field, _, _ in sphere_scenes:
         assert ((field & sphere_patches).batch().antinorm() < 1e-10).all()
     # Discrete Gauss-Bonnet sums face curvatures to 4 * pi on the sphere, and an index sum short by 1 spreads 2 * pi / F.
@@ -352,7 +354,7 @@ def main() -> None:
         (stripe_torus, stripe_torus_vertices, torus_patterns, torus_stripe_energies),
     ):
         for (pat_lines, pat_stripes, pat_advance), pair in zip(patterns, energies):
-            assert ((pair[:, 1] - pair[:, 0]).abs() < 1e-5 * (pair[:, 0].abs() + 1)).all()
+            assert ((pair[:, 1] - pair[:, 0]).abs() < 1e-5 * (pair[:, 0].abs() + 1 / unit_length**2)).all()
             mismatch = stripe_phase_mismatch(surface_top, surface_verts, pat_lines, pat_stripes, pat_advance)
             n_edges = mismatch.shape[-1]
             median_index = n_edges // 2

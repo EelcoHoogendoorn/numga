@@ -6,6 +6,7 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import dim
 from examples.surfaces.minimal_surfaces import core, render, scenarios
 
 
@@ -19,14 +20,16 @@ def test_minimal_surfaces_math_does_not_import_plotting():
 
 
 def test_the_scenes_run_and_draw():
-    plateau_topology, flat_vertices, initial_vertices = scenarios.four_arch_dome(1.0, 4, 0.35, 0.55)
+    plateau_topology, flat_vertices, initial_vertices = scenarios.four_arch_dome(
+        core.mv.scalar(1.0, unit=dim.length), 4, core.mv.scalar(0.35, unit=dim.length), core.mv.scalar(0.55, unit=dim.length),
+    )
     states = list(core.plateau_states(plateau_topology, initial_vertices, 0.3, 1))
     assert states[1][1] < states[0][1]
     assert len(list(render.plateau_animation(plateau_topology, flat_vertices, states[:1]))) == 1
 
     minimal_vertices, _, _ = states[-1]
     plateau_conjugate, plateau_flux = core.conjugate_minimal_surface(plateau_topology, minimal_vertices)
-    assert ((plateau_topology.reading(plateau_topology.interior[0], 0) * plateau_flux).norm() < 1e-10).all()
+    assert ((plateau_topology.reading(plateau_topology.interior[0], 0) * plateau_flux).norm() < core.mv.scalar(1e-10, unit=dim.length)).all()
     enneper_topology, enneper_flat, enneper_vertices, _ = scenarios.enneper_disk(0.8, 4)
     enneper_conjugate, _ = core.conjugate_minimal_surface(enneper_topology, enneper_vertices)
     plt.close(render.conjugates_figure(

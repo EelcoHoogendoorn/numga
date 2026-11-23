@@ -6,19 +6,20 @@ from collections.abc import Callable, Iterable, Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.sparse import SparseExtensor
 from numga.topology import Topology
 from examples.surfaces.dirac_waves import core
 from examples.util import shapes
 
 mv = core.mv
-# Subdivision depth of the unit icosphere, leapfrog step size, and GIF frame duration in milliseconds.
+# Subdivision depth of the sphere, radius, geometric leapfrog step size, and GIF frame duration in milliseconds.
 n_subdivisions = 3
-dt = 0.04
+sphere_radius = mv.scalar(1.0, unit=dim.length)                                 # [] Scalar+
+dt = mv.scalar(0.04, unit=dim.length)                                           # [] Scalar+
 frame_duration_ms = 40
-# Gaussian bump width and step count slightly past the antipodal focusing time `pi`.
-bump_width = 0.25
+# Gaussian bump width and step count slightly past the antipodal focusing time `pi * sphere_radius`.
+bump_width = mv.scalar(0.25, unit=dim.length)                                   # [] Scalar+
 n_steps = 84
 # Number of nonzero frequency shells (multiplicity `8 * k` after the 4 zero-frequency constant spinors) and phases per period.
 n_levels = 5
@@ -30,11 +31,11 @@ n_phases = 25
 def sphere_bump_setup(
     subdivisions: int,
 ) -> tuple[Topology, core.Point, SparseExtensor, SparseExtensor, SparseExtensor, core.Even]:
-    """Subdivides the unit sphere (`Point-[V]`), builds its Dirac and area maps, and places an xy-plane Gaussian bump at the north pole."""
+    """Subdivides the sphere (`Point-[V]`), builds its Dirac and area maps, and places an xy-plane Gaussian bump at the north pole."""
     topology, coordinates = shapes.sphere(subdivisions)
-    vertices = mv.vector(coordinates).dual().field()                            # Point-[V]
+    vertices = mv.vector(coordinates, unit=dim.length).dual().field()           # Point-[V]
     dirac, face_areas, vertex_areas = core.dirac_system(topology, vertices)
-    initial_spinor = ((vertices - mv.z.dual()).norm_squared() * (-0.5 / bump_width**2)).exp() * mv.xy   # Even+[V]
+    initial_spinor = ((vertices - sphere_radius * mv.z.dual()).norm_squared() * (-0.5 / bump_width**2)).exp() * mv.xy   # Even+[V]
     return topology, vertices, dirac, face_areas, vertex_areas, initial_spinor
 
 
@@ -45,11 +46,11 @@ def sphere_standing_setup(
     face_areas: SparseExtensor,
     vertex_areas: SparseExtensor,
     levels: int,
-) -> tuple[core.Scalar, core.Even, core.Even, core.Even, np.ndarray]:
+) -> tuple[core.Scalar, core.Even, core.Even, core.Even, core.Scalar]:
     """Solves the first `levels` nonzero Dirac frequency shells on the sphere and aligns one standing mode per shell with an equatorial bump."""
     level_bounds = n_constant + 8 * np.cumsum(np.arange(levels + 1))            # [levels + 1] -> [...]
-    probe = ((vertices - mv.x.dual()).norm_squared() * (-0.5 / bump_width**2)).exp() * (mv.yz + mv.zx + mv.xy)   # Even+[V]
-    frequencies = np.arange(1, levels + 1)
+    probe = ((vertices - sphere_radius * mv.x.dual()).norm_squared() * (-0.5 / bump_width**2)).exp() * (mv.yz + mv.zx + mv.xy)   # Even+[V]
+    frequencies = np.arange(1, levels + 1) / sphere_radius                      # [levels] Scalar+
     squared_frequencies, vertex_modes, face_modes = core.standing_modes(
         dirac, face_areas, vertex_areas, level_bounds, probe, frequencies,
     )
@@ -126,15 +127,16 @@ def main() -> None:
     ])                                                                          # [n_steps - 1] Scalar+
     assert ((energies - energies[0]).abs() < 1e-12 * energies[0].abs()).all()
 
-    # At time `pi`, the north-pole pulse focuses onto the south-polar cap (`z < -0.9`).
-    antipodal_spinor = recorded_pulse[int(round(np.pi / dt))][0]                # Even+[V]
+    # At time `pi * sphere_radius`, the north-pole pulse focuses onto the south-polar cap (`z < -0.9 * sphere_radius`).
+    antipodal_spinor = recorded_pulse[int(round(float((np.pi * sphere_radius / dt).to_array())))][0]  # Even+[V]
     vertex_energy = (vertex_areas * antipodal_spinor.scalar_norm_squared()).batch()   # [V] Scalar+
-    south_cap = (mv.z & vertices.batch()) < -0.9
+    south_cap = (mv.z & vertices.batch()) < -0.9 * sphere_radius
     assert bool(vertex_energy[south_cap].sum() > 0.5 * vertex_energy.sum())
 
-    # On the unit sphere, four constant spinors sit at zero frequency followed by integer frequencies `k` of multiplicity `8 * k`.
-    assert (squared_frequencies[:n_constant].abs() < 1e-9).all()
-    expected = np.repeat(frequencies, 8 * frequencies)
+    # On the sphere, four constant spinors sit at zero frequency followed by integer frequencies `k / sphere_radius` of multiplicity `8 * k`.
+    assert (squared_frequencies[:n_constant].abs() < mv.scalar(1e-9, unit=1 / dim.length**2)).all()
+    shell_numbers = np.arange(1, n_levels + 1)
+    expected = np.repeat(shell_numbers, 8 * shell_numbers) / sphere_radius
     assert (((squared_frequencies[n_constant:].square_root() - expected) / expected).abs() < 0.03).all()
 
 
