@@ -26,7 +26,7 @@ measured_colour, lorentz_colour = np.array(to_rgb("#1d4ed8")), np.array(to_rgb("
 n_pixels, current_share = 300, 0.9
 chart_width, chart_height = 300, 220
 # Pendulum rod length, oblique camera skew, pixel width, stroke widths, and axis colour.
-pendulum_length = 3.0 * core.penetration_depth                                # [] Scalar+, length
+pendulum_length = 3.0 * core.penetration_depth                                # [] Scalar+
 skew, pendulum_pixels = 0.5, 320
 pendulum_width, axis_width = 1.5, 1.2
 axis_colour = np.array(to_rgb("#6b7280"))
@@ -40,10 +40,10 @@ def white_canvas(picture: np.ndarray) -> np.ndarray:
 
 def junction_camera(vertices: Extensor) -> Camera:
     """A top-down camera frames the triangulated junction (`Point-[V]`) with `n_pixels` across its longer side."""
-    points = vertices.batch()                                                 # [...] Point-, length
-    half_extents = (stack((mv.x, mv.y)) & points[..., None]).abs().max(axis=0)  # [2] Scalar+, length
+    points = vertices.batch()                                                 # [...] Point-
+    half_extents = (stack((mv.x, mv.y)) & points[..., None]).abs().max(axis=0)  # [2] Scalar+
     width_pixels = round(n_pixels * float((half_extents[0] / half_extents.max()).to_array()))
-    scale = mv.scalar(float(width_pixels), unit=dim.pixel) / (2 * half_extents[0])  # [] Scalar+, pixel/length
+    scale = mv.scalar(float(width_pixels), unit=dim.pixel) / (2 * half_extents[0])  # [] Scalar+
     zero_plane = mv.zeros(core.Plane)
     zero_pixel = mv.scalar(0.0, unit=dim.pixel)
     return Camera(scale * mv.x, scale * mv.y, zero_plane, zero_plane, 1.0,
@@ -83,10 +83,10 @@ def contraction_figure(speeds: np.ndarray, initial_strengths: Extensor, final_st
 def pendulum_frames(pivots: Extensor, phases_stream: Iterable[Extensor]) -> Iterator[np.ndarray]:
     """Yields oblique RGB frames of pendula (`[n_pendula] Phase+`) swinging from `pivots` (`[n_pendula] Point-`) and coloured by tunnelling current."""
     n_pendula = len(pivots)
-    x_positions = mv.x & pivots                                               # [n_pendula] Scalar+, length
-    half_x = (x_positions.max() - x_positions.min()) / 2 + skew * pendulum_length  # [] Scalar+, length
-    half_y = pendulum_length * 1.1                                            # [] Scalar+, length
-    scale = mv.scalar(float(pendulum_pixels), unit=dim.pixel) / (2 * half_x)  # [] Scalar+, pixel/length
+    x_positions = mv.x & pivots                                               # [n_pendula] Scalar+
+    half_x = (x_positions.max() - x_positions.min()) / 2 + skew * pendulum_length  # [] Scalar+
+    half_y = pendulum_length * 1.1                                            # [] Scalar+
+    scale = mv.scalar(float(pendulum_pixels), unit=dim.pixel) / (2 * half_x)  # [] Scalar+
     zero_plane = mv.zeros(core.Plane)
     zero_pixel = mv.scalar(0.0, unit=dim.pixel)
     camera = Camera(scale * (mv.x + skew * mv.b), scale * (-mv.a), zero_plane, zero_plane, 1.0,

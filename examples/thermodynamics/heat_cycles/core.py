@@ -27,12 +27,11 @@ Scalar = ga.gatype.scalar()                                 # Scalar+
 State = ga.gatype.antivector()                              # Antivector-
 Potential = ga.gatype.vector()                              # Vector+
 AreaForm = ga.gatype.bivector()                             # Bivector+
-
 entropy_dim = dim.energy / dim.temperature
-pressure_dim = dim.energy / dim.volume
-gas_constant = mv.scalar(1.0, unit=entropy_dim)             # [] Scalar+, energy/temperature
-reference_temperature = mv.scalar(1.0, unit=dim.temperature)   # [] Scalar+, temperature
-reference_volume = mv.scalar(1.0, unit=dim.volume)          # [] Scalar+, volume
+
+gas_constant = mv.scalar(1.0, unit=entropy_dim)             # [] Scalar+
+reference_temperature = mv.scalar(1.0, unit=dim.temperature)   # [] Scalar+
+reference_volume = mv.scalar(1.0, unit=dim.volume)          # [] Scalar+
 
 entropy = mv.s.dual()                                       # [] State-
 volume = mv.v.dual()                                        # [] State-
@@ -88,7 +87,7 @@ def equilibrium_states(
     """Equilibrium states of the ideal gas at the given entropies and temperatures."""
     volumes = reference_volume * (
         (entropies - capacity * (temperatures / reference_temperature).log()) / gas_constant
-    ).exp()                                                                               # [...] Scalar+, volume
+    ).exp()                                                                               # [...] Scalar+
     return entropy * entropies + volume * volumes
 
 
@@ -106,17 +105,17 @@ def stroke_samples(
     """States and stroke tangents at the given step fractions around the closed loop of corners."""
     V, E = around.n_elements
     by_stroke = around.reading(np.repeat(np.arange(E), n_steps), 1)                       # Scalar+[E * n_steps <- E]
-    entropy_starts = by_stroke * (around.incidence[1, 0][0] * corner_entropy)             # Scalar+[E * n_steps], energy/temperature
-    entropy_steps = by_stroke * (around.d[0] * corner_entropy)                            # Scalar+[E * n_steps], energy/temperature
-    temperature_starts = by_stroke * (around.incidence[1, 0][0] * corner_temperature)     # Scalar+[E * n_steps], temperature
-    temperature_steps = by_stroke * (around.d[0] * corner_temperature)                    # Scalar+[E * n_steps], temperature
-    entropies = entropy_starts + entropy_steps * fractions                                # Scalar+[E * n_steps], energy/temperature
-    temperatures = temperature_starts + temperature_steps * fractions                     # Scalar+[E * n_steps], temperature
+    entropy_starts = by_stroke * (around.incidence[1, 0][0] * corner_entropy)             # Scalar+[E * n_steps]
+    entropy_steps = by_stroke * (around.d[0] * corner_entropy)                            # Scalar+[E * n_steps]
+    temperature_starts = by_stroke * (around.incidence[1, 0][0] * corner_temperature)     # Scalar+[E * n_steps]
+    temperature_steps = by_stroke * (around.d[0] * corner_temperature)                    # Scalar+[E * n_steps]
+    entropies = entropy_starts + entropy_steps * fractions                                # Scalar+[E * n_steps]
+    temperatures = temperature_starts + temperature_steps * fractions                     # Scalar+[E * n_steps]
     states = equilibrium_states(
         entropies, temperatures, capacity, gas_constant, reference_temperature, reference_volume
     )                                                                                     # State-[E * n_steps]
     # Differentiating V = V_0 exp((S - C_V ln(T / T_0)) / nR) along a linear (S, T) stroke gives dV = V (dS - C_V dT / T) / nR.
-    volumes = mv.v & states                                                               # Scalar+[E * n_steps], volume
+    volumes = mv.v & states                                                               # Scalar+[E * n_steps]
     volume_steps = volumes * ((entropy_steps - capacity * temperature_steps / temperatures) / gas_constant)
     tangents = entropy * entropy_steps + volume * volume_steps
     return states, tangents
@@ -149,8 +148,8 @@ def potential_slopes(
 ) -> tuple[Potential, Potential]:
     """State gradients of temperature and pressure across entropy and volume."""
     temperatures = temperature_of(state, capacity, gas_constant, reference_temperature, reference_volume)
-    volumes = mv.v & state                                                                # [...] Scalar+, volume
-    pressures = gas_constant * temperatures / volumes                                     # [...] Scalar+, energy/volume
+    volumes = mv.v & state                                                                # [...] Scalar+
+    pressures = gas_constant * temperatures / volumes                                     # [...] Scalar+
     temperature_slope = (temperatures / capacity) * (mv.s - (gas_constant / volumes) * mv.v)
     pressure_slope = (pressures / capacity) * mv.s - (pressures * (1 + gas_constant / capacity) / volumes) * mv.v
     return temperature_slope, pressure_slope

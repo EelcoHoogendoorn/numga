@@ -62,22 +62,15 @@ lamp_size = 0.995
 lamp_brightness = 5.0
 shadow = 0.22
 
-tile_size = 2.0
-joint_width = 0.02
+u = solids.mv.units
+tile_size = 2.0 * u.length
+joint_width = 0.02 * u.length
 joint_darkness = 0.45
+clearance = 1e-3 * u.length
 
 n_framing_samples = 400
 n_turns = 16
-drift = mv.scalar(0.3, unit=dim.length)
-metre = solids.mv.scalar(1.0, unit=dim.length)
-from_scene = (solids.axes.dual() * (solids.axes & solids.Point) * metre).sum(axis=0) + solids.origin * (solids.mv.w & solids.Point)
-to_scene = (solids.axes.dual() * (solids.axes & solids.Point) / metre).sum(axis=0) + solids.origin * (solids.mv.w & solids.Point)
-
-
-def scene_motor(motor: solids.Motor) -> solids.Motor:
-    """Rescales a `dim.length` projective motor into dimensionless scene units for the WGSL ray tracer."""
-    shift = to_scene((motor >> solids.origin).normalized()) - solids.origin
-    return solids.translator(shift) * motor.cast(solids.Motor.derive.nondegenerate)
+drift = 0.3 * mv.units.length
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -99,16 +92,15 @@ struct Finish {
 var<storage, read> parts: array<Part>;
 var<storage, read> finishes: array<Finish>;
 var<uniform> camera: Motor;
-var<uniform> lamp_in_scene: Point;
-var<uniform> back: f32;
-var<uniform> half_height: f32;
+var<uniform> lamp_in_scene: Direction;
+var<uniform> back: Distance;
+var<uniform> half_height: Distance;
 
 alias Sample = vec3<f32>;
 
 const tolerance = 1e-4;
-const clearance = 1e-3;
 
-fn first_hit(start: Point, direction: Point, nearest: f32) -> SurfaceHit {
+fn first_hit(start: Point, direction: Direction, nearest: Distance) -> SurfaceHit {
     var hit = SurfaceHit(far, 0u, ground_plane);
     for (var index = 0u; index < arrayLength(&parts); index++) {
         let part = parts[index];
@@ -132,10 +124,10 @@ fn noise(spot: vec2<f32>) -> f32 {
                mix(hash(cell + vec2<f32>(0.0, 1.0)), hash(cell + vec2<f32>(1.0, 1.0)), blend.x), blend.y);
 }
 
-fn surroundings(start: Point, direction: Point) -> vec3<f32> {
+fn surroundings(start: Point, direction: Direction) -> vec3<f32> {
     let to_ground = -(ground_plane & start) / (ground_plane & direction);
     let on_ground = start + direction * to_ground;
-    let spot = vec2<f32>(plane_x & on_ground, plane_y & on_ground) / tile_size;
+    let spot = vec2<f32>((plane_x & on_ground) / tile_size, (plane_y & on_ground) / tile_size);
     let off_joint = min(abs(spot.x - round(spot.x)), abs(spot.y - round(spot.y))) * tile_size;
     let joint = clamp(1 - off_joint / joint_width, 0.0, 1.0);
     let tone = 1 + tile_variation * (2 * hash(floor(spot)) - 1);
@@ -148,14 +140,14 @@ fn surroundings(start: Point, direction: Point) -> vec3<f32> {
     return select(sky_colour, floor_colour, (ground_plane & direction) < 0);
 }
 
-fn lit_or_shadowed(hit: SurfaceHit, start: Point, direction: Point) -> vec3<f32> {
+fn lit_or_shadowed(hit: SurfaceHit, start: Point, direction: Direction) -> vec3<f32> {
     let normal = turned(slopes(hit.tangent));
     let lamp_share = select(1.0, 0.0, first_hit(start + direction * hit.distance, lamp_in_scene, clearance).distance < far);
     let finish = finishes[hit.quadric];
     return finish.colour * mix(ambient, brightness(normal), lamp_share) + finish.gloss * lamp_share * glint(normal);
 }
 
-fn seen(start: Point, direction: Point) -> vec3<f32> {
+fn seen(start: Point, direction: Direction) -> vec3<f32> {
     let hit = first_hit(start, direction, clearance);
     if (hit.distance < far) {
         return lit_or_shadowed(hit, start, direction);
@@ -164,8 +156,8 @@ fn seen(start: Point, direction: Point) -> vec3<f32> {
 }
 
 fn sample(place: vec2<f32>) -> Sample {
-    let screen_offset = screen(place) * half_height;
-    let start = camera >> (origin + (axes.dual() * vec3<f32>(screen_offset, back)).sum());
+    let screen_offset = screen(place);
+    let start = camera >> (origin + (axes.dual() * vec3<f32>(screen_offset, back / half_height)).sum() * half_height);
     let direction = camera >> -ground_plane.dual();
     let hit = first_hit(start, direction, 0.0);
     let to_ground = -(ground_plane & start) / (ground_plane & direction);
@@ -175,7 +167,7 @@ fn sample(place: vec2<f32>) -> Sample {
         return mix(surroundings(start, direction), seen(start + direction * to_ground, ground_plane >> direction), reflectance);
     }
     let point = start + direction * hit.distance;
-    let normal = hit.tangent.normalized();
+    let normal = hit.tangent;
     let finish = finishes[hit.quadric];
     let glancing = pow(1 - abs(normal & direction), 5.0);
     let reflectance = finish.colour + (1 - finish.colour) * glancing;
@@ -185,10 +177,11 @@ fn sample(place: vec2<f32>) -> Sample {
     return Shader(
         supersampled() + quadric_regions() + lamp_shading() + solids.tangent_seen() + wgsl_source,
         solids.ga,
-        dict(Point=solids.Point, Plane=solids.Plane, Tangent=solids.Plane, Motor=solids.Motor, Quadric=solids.Quadric),
+        solids.ray_types(dim.length),
         dict(
+            **solids.ray_constants(dim.length),
             axes=solids.axes, origin=solids.origin, plane_x=solids.mv.x, plane_y=solids.mv.y, ground_plane=solids.mv.z,
-            stone=stone, tile_variation=tile_variation, mottling=mottling, mottle_scale=mottle_scale,
+            clearance=clearance, stone=stone, tile_variation=tile_variation, mottling=mottling, mottle_scale=mottle_scale,
             stone_reflectance=stone_reflectance, horizon=horizon, zenith=zenith, lamp_size=lamp_size,
             lamp_brightness=lamp_brightness, shadow=shadow, tile_size=tile_size,
             joint_width=joint_width, joint_darkness=joint_darkness,
@@ -207,8 +200,7 @@ def scene(wood: Quadric, balls: Quadric, motor: Motor) -> dict:
                               np.repeat([steel], n_balls, axis=0)])
     gloss = np.concatenate([[paint_gloss], np.zeros(n_quadrics - 1)])
     mirroring = np.concatenate([np.zeros(n_wood), np.full(n_balls, steel_mirroring)])
-    placed = include(solids.placed(quadrics, motor))
-    return dict(parts=dict(first=starts, end=ends), quadrics=from_scene.adjugate()(placed(from_scene)),
+    return dict(parts=dict(first=starts, end=ends), quadrics=include(solids.placed(quadrics, motor)),
                 finishes=dict(colour=colours, gloss=gloss, mirroring=mirroring))
 
 
@@ -229,9 +221,8 @@ def framing(motors: Motor, samples: Point, elevation: float, azimuth: float, cle
 def picture(wood: Quadric, balls: Quadric, motor: Motor, camera_view: solids.View) -> np.ndarray:
     """Ray tracing the placed quadrics produces one `[n_rows, n_columns, 3]` RGB byte image of the body and its shadow."""
     raw_image = shader()(
-        camera_view.shape, **scene(wood, balls, motor), camera=scene_motor(camera_view.camera),
-        back=float((4 * camera_view.half.max() / metre).to_array()),
-        half_height=float((camera_view.half[1] / metre).to_array()),
+        camera_view.shape, **scene(wood, balls, motor), camera=include(camera_view.camera),
+        back=4 * camera_view.half.max(), half_height=camera_view.half[1],
         lamp=solids.seen_lamp(camera_view, lamp), lamp_in_scene=include(lamp),
         **lighting, **solids.steps(camera_view),
     )["image"]

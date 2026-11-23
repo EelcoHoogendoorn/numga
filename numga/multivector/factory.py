@@ -34,7 +34,7 @@ import numpy as np
 
 from numga.gatype import GAType, Orientation, ROTOR_TRAITS, ReverseProductZero, TraitSet, UnorientedSubspace
 from numga.subspace import SubSpace
-from numga.units import UnitGrid, dim
+from numga.units import Unit, UnitGrid, dim
 
 if TYPE_CHECKING:
     from numga.algebra import Algebra
@@ -46,20 +46,60 @@ _MISSING = object()
 _ZERO_TRAITS = TraitSet((ReverseProductZero,))
 
 
+class UnitNamespace:
+    """Context-bound unit scalar tokens (`u = ctx.units` or `u = mv.units`): `u.length` returns
+    `mv.scalar(1, unit=dim.length)` and `u(unit)` returns `mv.scalar(1, unit=unit)` so dimensional
+    constants and arrays spell `0.55 * u.length` or `values * u(dim.length / dim.time)`."""
+
+    __slots__ = ("_factory", "_cache", "__dict__")
+
+    def __init__(self, factory: MultivectorFactory) -> None:
+        object.__setattr__(self, "_factory", factory)
+        object.__setattr__(self, "_cache", {})
+
+    def __call__(self, unit: Unit) -> Extensor:
+        if not isinstance(unit, Unit):
+            raise TypeError(f"unit token requires a Unit; got {type(unit).__name__}")
+        cached = self._cache.get(unit)
+        if cached is None:
+            cached = self._factory.scalar(1, unit=unit)
+            self._cache[unit] = cached
+        return cached
+
+    def __getattr__(self, name: str) -> Extensor:
+        if name.startswith("_"):
+            raise AttributeError(f"{type(self).__name__} has no attribute {name!r}")
+        value = self(getattr(dim, name))
+        self.__dict__[name] = value
+        return value
+
+    def __setattr__(self, _name: str, _value: object) -> None:
+        raise AttributeError("UnitNamespace is immutable")
+
+    def __repr__(self) -> str:
+        return f"UnitNamespace(context={self._factory.context!r})"
+
+
 class MultivectorFactory:
     """Context-bound constructors bind `algebra.gatype` types and unit basis blades to a single
     backend `Context`."""
 
-    __slots__ = ("_context", "__dict__")
+    __slots__ = ("_context", "_units", "__dict__")
 
     def __init__(self, context: Context) -> None:
         if context is None:
             raise TypeError("a MultivectorFactory requires a Context")
         object.__setattr__(self, "_context", context)
+        object.__setattr__(self, "_units", UnitNamespace(self))
 
     @property
     def context(self) -> Context:
         return self._context
+
+    @property
+    def units(self) -> UnitNamespace:
+        """Unit scalar tokens bound to this context (`u = mv.units`, `0.55 * u.length`, `u(dim.force)`)."""
+        return self._units
 
     @property
     def algebra(self) -> Algebra:

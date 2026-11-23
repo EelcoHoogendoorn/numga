@@ -1270,9 +1270,20 @@ class Compiler:
             if base.type != _MV and (isinstance(base.type, GAType) or base.type in (_ABSTRACT, _BATCH)):
                 return self.method(node.line, base, callee.name, callee.arguments if False else node.arguments, scope)
         if isinstance(callee, TypeName):
-            arguments = ", ".join(self.text(self.value(argument, scope)) for argument in node.arguments)
-            name = template(callee.text)[0]
-            kind = self.resolve(template(callee.text)[1][0]) if name == "bitcast" else callee.text
+            name, type_arguments = template(callee.text)
+            values = [self.value(argument, scope) for argument in node.arguments]
+            if name == "array" and type_arguments:
+                target = self.resolve(type_arguments[0])
+                arguments = ", ".join(self.coerce(value, target, node.line) for value in values)
+            elif name.startswith("vec") and type_arguments:
+                target = self.resolve(type_arguments[0])
+                arguments = ", ".join(
+                    self.coerce(value, target, node.line) if isinstance(value.type, GAType) else self.text(value)
+                    for value in values
+                )
+            else:
+                arguments = ", ".join(self.text(value) for value in values)
+            kind = self.resolve(type_arguments[0]) if name == "bitcast" else callee.text
             return Value(f"{self.wgsl(callee.text)}({arguments})", kind)
         if isinstance(callee, Name) and not any(callee.id in frame for frame in scope) and callee.id not in self.globals:
             name = callee.id

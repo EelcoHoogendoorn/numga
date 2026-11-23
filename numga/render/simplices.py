@@ -369,8 +369,9 @@ def travelled(points: Extensor, edges: np.ndarray, camera: Camera) -> np.ndarray
         if camera.weight.units.is_zero or not np.any(camera.weight.kernel)
         else read(camera.weight, points).to_array() + camera.unit
     )
+    pixel = float(camera.pixel.to_array()) if isinstance(camera.pixel, Extensor) else camera.pixel
     readings = (np.stack([read(camera.across, points).to_array(), read(camera.up, points).to_array()], axis=-1)
-                / weights[..., None]).reshape(-1, 2) / camera.pixel
+                / weights[..., None]).reshape(-1, 2) / pixel
     lengths = np.linalg.norm(readings[edges[:, 1]] - readings[edges[:, 0]], axis=-1)
     starts = np.ones(len(edges), dtype=bool)
     starts[1:] = edges[1:, 0] != edges[:-1, 1]

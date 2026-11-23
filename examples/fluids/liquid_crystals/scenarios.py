@@ -48,7 +48,7 @@ def dense() -> None:
 
     topology, vertices = film(n_dense_side, dense_half_width)
     rng = np.random.default_rng(seed)
-    wavevectors = mv.vector(rng.normal(size=(n_waves, 2))) * wave_number    # [n_waves] Plane+, 1/length
+    wavevectors = mv.vector(rng.normal(size=(n_waves, 2))) * wave_number    # [n_waves] Plane+
     phases = rng.uniform(0, 2 * np.pi, n_waves)
     bearings = mv.xy * rng.uniform(0, np.pi, n_waves)                       # [n_waves] Turn+
     directors = (-bearings / 2).exp() >> mv.x.dual()                        # [n_waves] Point-
@@ -87,14 +87,13 @@ def main() -> None:
     animations and charts."""
     from examples.fluids.liquid_crystals import render
     from examples.util.animation import save_animation, save_figure
-    from numga import stack
 
     topology, vertices = film(n_side, half_width)
     offset_x, offset_y = 0.03 * length_unit, 0.07 * length_unit
     centres = stack((
         mv.x.dual() * (-separation / 2 + offset_x) + mv.y.dual() * offset_y,
         mv.x.dual() * (separation / 2 + offset_x) + mv.y.dual() * offset_y,
-    ))                                                                       # [2] Point-, length
+    ))                                                                       # [2] Point-
     initial = core.defect_pair(vertices, centres, core_radius, mv.xy * 0)
     areas, gradients, dual_areas = core.triangles(topology, vertices)
     stiffness = core.elasticity(topology, areas, gradients)

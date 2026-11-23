@@ -34,6 +34,7 @@ import numpy as np
 from numga import GATypeError, NumpyContext, Unit, concatenate, dim, stack, where
 from numga.algebras import PGA3D as ga
 from numga.extensor import Extensor
+from numga.gatype import GAType
 from numga.topology import Topology
 from numga.wgsl import Resident, Shader, supersampled
 
@@ -119,9 +120,9 @@ def tangent_seen() -> str:
     screen-space normal slopes."""
     return """
 // The steps the camera reads as one across, one up and one toward the viewer.
-var<uniform> step_across: Point;
-var<uniform> step_up: Point;
-var<uniform> step_toward: Point;
+var<uniform> step_across: Direction;
+var<uniform> step_up: Direction;
+var<uniform> step_toward: Direction;
 
 // A tangent plane's slope along the picture's frame: the surface's normal there, as the picture sees it.
 fn slopes(tangent: Tangent) -> vec3<f32> {
@@ -135,38 +136,42 @@ fn lit(colour: vec3<f32>, tangent: Tangent) -> vec3<f32> {
 
 
 def quadric_crossings() -> str:
-    """WGSL source evaluates a quadric along a ray as a scalar quadratic and solves for its surface
-    crossings without catastrophic cancellation."""
+    """WGSL source evaluates a quadric along a ray as a typed scalar quadratic and solves for its
+    surface crossings without catastrophic cancellation."""
     return """
-const far = 1e30;
-
 // A quadric along a ray, from `start` along `direction`: its pairing with the ray's point, a quadratic in the distance
 // t along it, a t^2 + 2 b t + c.
 struct Quadratic {
-    a: f32,
-    b: f32,
+    a: Curvature,
+    b: Slope,
     c: f32,
 }
 
-fn along_ray(quadric: Quadric, start: Point, direction: Point) -> Quadratic {
+// Where a ray crosses a quadric's surface, both roots of the quadratic along it.
+struct Crossings {
+    first: Distance,
+    second: Distance,
+}
+
+fn along_ray(quadric: Quadric, start: Point, direction: Direction) -> Quadratic {
     return Quadratic(quadric(direction) & direction, ((quadric(direction) & start) + (quadric(start) & direction)) / 2,
                      quadric(start) & start);
 }
 
 // Where a ray crosses a quadric's surface, the roots of the quadratic along it, where it has them: both without
 // cancellation; a half-space, with no square term, has only the second, the first at `far`.
-fn crossings(along: Quadratic) -> vec2<f32> {
+fn crossings(along: Quadratic) -> Crossings {
     let discriminant = along.b * along.b - along.a * along.c;
     let q = -(along.b + select(-1.0, 1.0, along.b >= 0) * sqrt(discriminant));
-    return vec2<f32>(select(q / along.a, far, along.a == 0), along.c / q);
+    return Crossings(select(q / along.a, far, along.a == 0), along.c / q);
 }
 
 // Where a ray enters a solid quadric: the crossing where the pairing falls through zero, its slope there, 2 (a t + b),
 // twice the negative square root of the discriminant; the first root where b is positive, the second where it is
 // negative, and `far` where the ray misses the surface or only leaves a half-space.
-fn entry(along: Quadratic) -> f32 {
+fn entry(along: Quadratic) -> Distance {
     let roots = crossings(along);
-    return select(far, select(roots.y, roots.x, along.b >= 0), along.b * along.b - along.a * along.c >= 0);
+    return select(far, select(roots.second, roots.first, along.b >= 0), along.b * along.b - along.a * along.c >= 0);
 }
 """
 
@@ -178,7 +183,7 @@ def quadric_regions() -> str:
 var<storage, read> quadrics: array<Quadric>;
 
 struct SurfaceHit {
-    distance: f32,
+    distance: Distance,
     quadric: u32,
     tangent: Plane,
 }
@@ -192,7 +197,7 @@ fn inside_quadrics(first: u32, end: u32, own: u32, point: Point, tolerance: f32)
     return true;
 }
 
-fn region_hit(first: u32, end: u32, start: Point, direction: Point, nearest: f32, farthest: f32,
+fn region_hit(first: u32, end: u32, start: Point, direction: Direction, nearest: Distance, farthest: Distance,
               tolerance: f32) -> SurfaceHit {
     var hit = SurfaceHit(farthest, 0u, mv.z);
     for (var own = first; own < end; own++) {
@@ -202,11 +207,12 @@ fn region_hit(first: u32, end: u32, start: Point, direction: Point, nearest: f32
             continue;
         }
         let roots = crossings(along);
+        let candidates = array<Distance, 2>(roots.first, roots.second);
         for (var which = 0u; which < 2u; which++) {
-            let distance = roots[which];
+            let distance = candidates[which];
             let point = start + direction * distance;
             if (distance > nearest && distance < hit.distance && inside_quadrics(first, end, own, point, tolerance)) {
-                hit = SurfaceHit(distance, own, quadric(point));
+                hit = SurfaceHit(distance, own, quadric(point).normalized());
             }
         }
     }
@@ -235,7 +241,7 @@ var<storage, read> tile_solids: array<u32>;
 var<uniform> tiles_across: u32;
 const tile = 16.0;
 // A pixel's size in the scene.
-var<uniform> pixel: f32;
+var<uniform> pixel: Distance;
 
 // How far a point may lie outside a quadric and still count as inside, for points on two surfaces.
 const tolerance = 1e-5;
@@ -245,19 +251,19 @@ const tie = 0.01;
 
 // The surface a ray meets: how far along it, its tangent plane there, and its solid.
 struct Hit {
-    distance: f32,
+    distance: Distance,
     tangent: Plane,
     solid: u32,
 }
 
 // Whether a surface, by its distance along a ray and its place in the order of surfaces, comes after another.
-fn after(distance: f32, order: u32, last_distance: f32, last_order: u32) -> bool {
+fn after(distance: Distance, order: u32, last_distance: Distance, last_order: u32) -> bool {
     let close = tie * pixel;
     return distance > last_distance + close || (abs(distance - last_distance) <= close && order > last_order);
 }
 
 // Whether a surface comes before another, among those after the last seen.
-fn before(distance: f32, order: u32, other_distance: f32, other_order: u32) -> bool {
+fn before(distance: Distance, order: u32, other_distance: Distance, other_order: u32) -> bool {
     let close = tie * pixel;
     return distance < other_distance - close || (abs(distance - other_distance) <= close && order < other_order);
 }
@@ -265,7 +271,7 @@ fn before(distance: f32, order: u32, other_distance: f32, other_order: u32) -> b
 // The nearer of a hit and a solid bounded by planes alone, after the last surface seen: along the ray each plane's
 // pairing is linear, 2 b t + c, and the ray is inside where every one is negative, from the last plane it enters to the
 // first it leaves; a cost in the number of planes, not in its square.
-fn planes_hit(solid: Solid, index: u32, start: Point, direction: Point, last_distance: f32, last_order: u32,
+fn planes_hit(solid: Solid, index: u32, start: Point, direction: Direction, last_distance: Distance, last_order: u32,
               nearest: Hit) -> Hit {
     var hit = nearest;
     var entry = -far;
@@ -294,8 +300,8 @@ fn planes_hit(solid: Solid, index: u32, start: Point, direction: Point, last_dis
     if (entry >= exit) {
         return hit;
     }
-    let distances = vec2<f32>(entry, exit);
-    let planes = vec2<u32>(entering, leaving);
+    let distances = array<Distance, 2>(entry, exit);
+    let planes = array<u32, 2>(entering, leaving);
     for (var which = 0u; which < 2u; which++) {
         let distance = distances[which];
         if (planes[which] < solid.end && after(distance, index, last_distance, last_order)
@@ -308,7 +314,7 @@ fn planes_hit(solid: Solid, index: u32, start: Point, direction: Point, last_dis
 
 // The first point a ray meets on a solid's surface after the last surface seen, by distance and then by the solids'
 // order, among the solids its tile of the picture may see: on one of its quadrics, and inside all the others.
-fn first_hit(start: Point, direction: Point, last_distance: f32, last_order: u32, seen: u32) -> Hit {
+fn first_hit(start: Point, direction: Direction, last_distance: Distance, last_order: u32, seen: u32) -> Hit {
     var hit = Hit(far, mv.z, 0u);
     for (var listed = tile_starts[seen]; listed < tile_starts[seen + 1]; listed++) {
         let index = tile_solids[listed];
@@ -329,8 +335,9 @@ fn first_hit(start: Point, direction: Point, last_distance: f32, last_order: u32
                 continue;
             }
             let roots = crossings(along);
+            let candidates = array<Distance, 2>(roots.first, roots.second);
             for (var which = 0u; which < 2u; which++) {
-                let distance = roots[which];
+                let distance = candidates[which];
                 let point = start + direction * distance;
                 if (after(distance, index, last_distance, last_order) && before(distance, index, hit.distance, hit.solid)
                     && inside_quadrics(solid.first, solid.end, own, point, tolerance)) {
@@ -349,7 +356,7 @@ def ink_pass(name: str) -> str:
     """WGSL source paints surface curves from `{name}` where a hit lies within half the ink's pixel
     width of its quadric zero set."""
     return f"""
-fn {name}_painted(hit: Hit, point: Point, slide_across: Point, slide_up: Point, painted: Painted) -> Painted {{
+fn {name}_painted(hit: Hit, point: Point, slide_across: Direction, slide_up: Direction, painted: Painted) -> Painted {{
     var result = painted;
     for (var index = 0u; index < arrayLength(&{name}); index++) {{
         let ink = {name}[index];
@@ -440,7 +447,7 @@ const ink_own = 0.5;
 // picture sees it: an ink's distance to its zero set, in the camera's readings, is its form's value there over how fast
 // the form changes as the picture moves one reading across and one up on the surface, each step slid along the ray back
 // onto the tangent plane.
-fn inked(hit: Hit, point: Point, direction: Point) -> Painted {
+fn inked(hit: Hit, point: Point, direction: Direction) -> Painted {
     let look = looks[hit.solid];
     let slide_across = step_across - direction * ((hit.tangent & step_across) / (hit.tangent & direction));
     let slide_up = step_up - direction * ((hit.tangent & step_up) / (hit.tangent & direction));
@@ -449,7 +456,7 @@ fn inked(hit: Hit, point: Point, direction: Point) -> Painted {
 }
 
 // A hit's colour, lit by the lamp, the sky and the viewer, and its opacity; an ink keeps a share of its own colour.
-fn shade(hit: Hit, start: Point, direction: Point) -> vec4<f32> {
+fn shade(hit: Hit, start: Point, direction: Direction) -> vec4<f32> {
     let normal = turned(slopes(hit.tangent));
     let surface = inked(hit, start + direction * hit.distance, direction);
     let own = select(0.0, ink_own, surface.inked);
@@ -729,12 +736,38 @@ def edges(starts: Extensor, ends: Extensor, radius: Extensor | float) -> tuple[E
 TILE = 16
 
 
+def ray_types(length_unit: Unit = dim.none) -> dict[str, GAType]:
+    """Shader types for ray-tracing `PGA3D` quadrics at `length_unit`: projective `Point`, ideal
+    `Direction`, unit `Plane` and `Tangent`, `Motor`, `Quadric`, and ray scalar types (`Distance`,
+    `Slope`, `Curvature`)."""
+    point = Point.derive.projective(length_unit)
+    direction = Point.derive.degenerate
+    unit_plane = Plane.derive.projective(length_unit)
+    quadric_plane = unit_plane.derive.scaled_unit(1 / length_unit)
+    return dict(
+        Point=point,
+        Direction=direction,
+        Plane=unit_plane,
+        Tangent=unit_plane,
+        Motor=Motor.derive.projective(length_unit),
+        Quadric=ga.gatype((quadric_plane, point)),
+        Distance=Scalar.derive.unit(length_unit),
+        Slope=Scalar.derive.unit(1 / length_unit),
+        Curvature=Scalar.derive.unit(1 / length_unit**2),
+    )
+
+
+def ray_constants(length_unit: Unit = dim.none) -> dict[str, Extensor]:
+    """Shader constants for `quadric_crossings` at `length_unit` (`far` horizon distance)."""
+    return dict(far=mv.scalar(1e30, unit=length_unit))
+
+
 @cache
 def shader() -> Shader:
     """The supersampled `PGA3D` ray-tracing shader composites quadric solids alongside rasterized
     surface slots."""
     return Shader(supersampled() + quadric_tracing() + lamp_shading() + tangent_seen() + source, ga,
-                  dict(Point=Point, Plane=Plane, Tangent=Plane, Quadric=Quadric, Joined=Joined), {})
+                  {**ray_types(), "Joined": Joined}, ray_constants())
 
 
 class Ink(NamedTuple):
@@ -995,8 +1028,9 @@ def seen_lamp(view: View, lamp_direction: Extensor) -> np.ndarray:
 def steps(view: View) -> dict:
     """Uniform bindings for `tangent_seen` hold the camera's preimage unit steps across, up, and
     toward the viewer."""
-    _, across, up, toward = preimage(view._scene_view().to_camera(), Point)
-    return dict(step_across=across, step_up=up, step_toward=toward)
+    _, across, up, toward = preimage(view.to_camera(), Point)
+    Direction = Point.derive.degenerate
+    return dict(step_across=across.cast(Direction), step_up=up.cast(Direction), step_toward=toward.cast(Direction))
 
 
 def layer(parts: list[tuple], view: View, inks: list[Ink],

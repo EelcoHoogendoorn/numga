@@ -9,19 +9,19 @@ from examples.thermodynamics.heat_cycles import core
 from numga import dim, stack
 from numga.topology import Topology
 
-capacity = core.mv.scalar(1.5, unit=core.entropy_dim)                                     # [] Scalar+, energy/temperature
-hot = core.mv.scalar(1.5, unit=dim.temperature)                                           # [] Scalar+, temperature
-cold = core.mv.scalar(1.0, unit=dim.temperature)                                          # [] Scalar+, temperature
-entropy_span = core.mv.scalar(1.0, unit=core.entropy_dim)                                 # [] Scalar+, energy/temperature
+capacity = core.mv.scalar(1.5, unit=core.entropy_dim)                                     # [] Scalar+
+hot = core.mv.scalar(1.5, unit=dim.temperature)                                           # [] Scalar+
+cold = core.mv.scalar(1.0, unit=dim.temperature)                                          # [] Scalar+
+entropy_span = core.mv.scalar(1.0, unit=core.entropy_dim)                                 # [] Scalar+
 n_steps, frame_duration_ms = 28, 40
 
 
 # --- math -----------------------------------------------------------------------------
 def corners() -> tuple[Topology, core.Scalar, core.Scalar]:
     """Corner loop topology and corner entropies and temperatures for the four Carnot strokes."""
-    zero_entropy = core.mv.scalar(0.0, unit=core.entropy_dim)                             # [] Scalar+, energy/temperature
-    corner_entropy = stack((zero_entropy, entropy_span, entropy_span, zero_entropy)).field()   # Scalar+[V], energy/temperature
-    corner_temperature = stack((hot, hot, cold, cold)).field()                            # Scalar+[V], temperature
+    zero_entropy = core.mv.scalar(0.0, unit=core.entropy_dim)                             # [] Scalar+
+    corner_entropy = stack((zero_entropy, entropy_span, entropy_span, zero_entropy)).field()   # Scalar+[V]
+    corner_temperature = stack((hot, hot, cold, cold)).field()                            # Scalar+[V]
     return Topology.loops([corner_entropy.sites.count]), corner_entropy, corner_temperature
 
 

@@ -28,8 +28,8 @@ n_frames = 60
 n_movie_pixels = 211
 frame_duration_ms = 40
 # Null wave propagating along +z with initial electric field along x.
-wavevector = (core.mv.t - core.mv.z) / core.unit_length                      # [] Wavevector+, 1/length
-incident = wavevector ^ (core.potential_amplitude * core.mv.x)               # [] Field+, field
+wavevector = (core.mv.t - core.mv.z) / core.unit_length                      # [] Wavevector+
+incident = wavevector ^ (core.potential_amplitude * core.mv.x)               # [] Field+
 
 
 # --- math -----------------------------------------------------------------------------

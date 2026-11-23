@@ -1648,3 +1648,56 @@ def test_lstsq_tensor_decoupled_heterogeneous_rhs_and_field_form_metric():
     _assert_passive_law(lambda f, r, m: f.lstsq(r, m, rcond=1e-6), (field_form, rhs_field, field_metric), scales)
     solved = field_form.lstsq(rhs_field, field_metric, rcond=1e-6)
     np.testing.assert_allclose(solved.kernel, target.kernel, atol=1e-12)
+
+
+def test_context_unit_namespace():
+    """`ctx.units` and `mv.units` supply cached context-bound scalar unit tokens (`0.55 * u.length`,
+    `arr * u.length`, `u(compound_unit)`) across backends without colliding with blade name `mv.u`."""
+    ctx = NumpyContext(PGA3D)
+    mv = ctx.multivector
+    u = ctx.units
+    assert mv.units is u
+    assert u.length is u.length
+    assert u.length.unit == dim.length
+    assert float(u.length.to_array()) == 1.0
+    assert (0.55 * u.length).unit == dim.length
+    assert float((0.55 * u.length).to_array()) == pytest.approx(0.55)
+    assert (np.full(3, 1.38) * u.length).shape == (3,)
+    assert (np.full(3, 1.38) * u.length).unit == dim.length
+    assert u.none.unit is dim.none
+    force_unit = dim.mass * dim.length / dim.time**2
+    assert u(force_unit) is u(force_unit)
+    assert u(force_unit).unit == force_unit
+    assert (u.length / u.time).unit == dim.length / dim.time
+    with pytest.raises(AttributeError):
+        _ = u._private
+    with pytest.raises(AttributeError):
+        u.length = 1.0
+    with pytest.raises(TypeError):
+        u("length")
+
+    # No collision with basis generator `u` in algebras such as contact geometry (`s0u0`).
+    contact = Algebra("s0u0")
+    cmv = NumpyContext(contact).multivector
+    assert cmv.u.gatype.output_subspace.blade_names == ("u",)
+    assert (2.0 * cmv.units.length * cmv.u).unit == dim.length
+
+    # Exact and JAX contexts (including inside `jax.jit`) support `ctx.units` cleanly.
+    exact_u = PGA3D._exact_context.units
+    assert exact_u.length.unit == dim.length
+    assert exact_u.length.context is PGA3D._exact_context
+
+    import jax
+    import jax.numpy as jnp
+    from numga.backend.jax import JaxContext
+
+    jctx = JaxContext(PGA3D)
+    ju = jctx.units
+
+    @jax.jit
+    def scaled(values):
+        return values * ju.length / ju.time
+
+    speeds = scaled(jnp.array([1.0, 2.5]))
+    assert speeds.unit == dim.length / dim.time
+    np.testing.assert_allclose(speeds.to_array(), [1.0, 2.5])

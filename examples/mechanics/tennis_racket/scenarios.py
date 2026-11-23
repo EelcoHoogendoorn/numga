@@ -55,8 +55,8 @@ def main() -> None:
     assert ((energies / energies[0] - 1).abs() < 1e-4).all()
     worst = {(space_dim, name): drift.max() for space_dim, name, drift in curves}
     for space_dim in compared_dimensions:
-        assert bool(worst[space_dim, "rkmk4"] < 0.1 * worst[space_dim, "verlet"])
-        assert bool(worst[space_dim, "rkmk4"] < 0.1 * worst[space_dim, "rk4"])
+        assert worst[space_dim, "rkmk4"] < 0.1 * worst[space_dim, "verlet"]
+        assert worst[space_dim, "rkmk4"] < 0.1 * worst[space_dim, "rk4"]
 
 
 if __name__ == "__main__":

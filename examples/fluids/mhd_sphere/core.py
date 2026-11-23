@@ -17,7 +17,6 @@ from numga.topology import Topology
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                   # Scalar+
-Antiscalar = ga.gatype.antiscalar()                           # Antiscalar-
 # Spatial planes read coordinates on the sphere and represent triangle gradients.
 Plane = ga.gatype.vector().derive.within(Algebra("x+y+z+"))   # Vector+
 # Spatial directions represent sphere vertices, triangle edges, and tangent velocities.
@@ -29,19 +28,19 @@ diffusivity_dim = dim.length ** 2 / dim.time
 
 class State(NamedTuple):
     """Vertex vorticity (`Scalar+[V], 1/time`) and Alfvén magnetic flux function (`Scalar+[V], length^2/time`)."""
-    vorticity: Scalar                                         # Scalar+[V], 1/time
-    flux: Scalar                                              # Scalar+[V], length^2/time
+    vorticity: Scalar                                         # Scalar+[V]
+    flux: Scalar                                              # Scalar+[V]
 
 
 class Surface(NamedTuple):
     """Precomputed geometric and elliptic operators (`Patch-[F]` and sparse maps between `V` and `F`) act on vertex functions over a triangulated surface."""
     topology: Topology
-    patches: Patch                                            # Patch-[F], length^2
-    gradient: SparseExtensor                                  # (Plane+ <- Scalar+)[F <- V], 1/length
-    velocity: SparseExtensor                                  # (Point- <- Scalar+)[F <- V], 1/length
-    vertex_projection: SparseExtensor                         # Scalar+[V <- F], 1/length^2
+    patches: Patch                                            # Patch-[F]
+    gradient: SparseExtensor                                  # (Plane+ <- Scalar+)[F <- V]
+    velocity: SparseExtensor                                  # (Point- <- Scalar+)[F <- V]
+    vertex_projection: SparseExtensor                         # Scalar+[V <- F]
     stiffness: SparseExtensor                                 # (Antiscalar- <- Scalar+)[V <- V]
-    mass: SparseExtensor                                      # (Antiscalar- <- Scalar+)[V <- V], length^2
+    mass: SparseExtensor                                      # (Antiscalar- <- Scalar+)[V <- V]
     pinned_stiffness: SparseExtensor                          # (Antiscalar- <- Scalar+)[V <- V]
 
 
@@ -49,20 +48,20 @@ class Surface(NamedTuple):
 def surface(topology: Topology, vertices: Point) -> Surface:
     """Triangle patches, simplex gradients, tangent velocity maps, dual-cell projections, and Dirichlet stiffness operators assemble a `Surface` from `vertices` (`Point-[V], length`)."""
     V, E, F = topology.n_elements
-    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                     # [3] Point-[F], length
-    patches = (sides[0] & sides[1]) / 2                                              # Patch-[F], length^2
-    areas = patches.antinorm()                                                       # Scalar+[F], length^2
+    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                     # [3] Point-[F]
+    patches = (sides[0] & sides[1]) / 2                                              # Patch-[F]
+    areas = patches.antinorm()                                                       # Scalar+[F]
     # Each corner's simplex gradient divides the opposite edge by twice the oriented triangle patch.
-    gradients = (sides | patches.inverse()) / 2                                      # [3] Plane+[F], 1/length
-    gradient = (spdiag(gradients * Scalar) * topology.incidence[2, 0]).sum(axis=0)   # (Plane+ <- Scalar+)[F <- V], 1/length
-    velocity = (Plane ^ (patches / areas))(gradient)                                 # (Point- <- Scalar+)[F <- V], 1/length
+    gradients = (sides | patches.inverse()) / 2                                      # [3] Plane+[F]
+    gradient = (spdiag(gradients * Scalar) * topology.incidence[2, 0]).sum(axis=0)   # (Plane+ <- Scalar+)[F <- V]
+    velocity = (Plane ^ (patches / areas))(gradient)                                 # (Point- <- Scalar+)[F <- V]
     # Each vertex dual cell receives one third of each incident triangle's area and integral.
     corner_mean = topology.incidence[2, 0].mean(axis=0)                              # Scalar+[F <- V]
-    dual_areas = corner_mean.adjugate() * areas                                      # Scalar+[V], length^2
-    vertex_projection = spdiag(1 / dual_areas) * corner_mean.adjugate()              # Scalar+[V <- F], 1/length^2
-    momentum = areas * Point.dual()                                                  # (Plane+ <- Point-)[F], length^2
+    dual_areas = corner_mean.adjugate() * areas                                      # Scalar+[V]
+    vertex_projection = spdiag(1 / dual_areas) * corner_mean.adjugate()              # Scalar+[V <- F]
+    momentum = areas * Point.dual()                                                  # (Plane+ <- Point-)[F]
     stiffness = velocity.adjugate()(momentum(velocity))                              # (Antiscalar- <- Scalar+)[V <- V]
-    mass = spdiag(dual_areas * Scalar.dual())                                        # (Antiscalar- <- Scalar+)[V <- V], length^2
+    mass = spdiag(dual_areas * Scalar.dual())                                        # (Antiscalar- <- Scalar+)[V <- V]
     # Pinning vertex zero removes the stream function's free additive constant without altering velocities.
     reference = mv.scalar((np.arange(V) == 0)[:, None]).field()                      # Scalar+[V]
     pinned_stiffness = stiffness + stiffness.diagonal() * reference                  # (Antiscalar- <- Scalar+)[V <- V]
@@ -82,21 +81,21 @@ def laplacian(surface: Surface, function: Scalar) -> Scalar:
 
 def stream_function(surface: Surface, vorticity: Scalar) -> Scalar:
     """Solving the pinned Dirichlet system recovers the zero-pinned vertex stream function (`Scalar+[V], length^2/time`) from `vorticity` (`Scalar+[V], 1/time`)."""
-    return surface.pinned_stiffness.solve(surface.mass(vorticity))                   # Scalar+[V], length^2/time
+    return surface.pinned_stiffness.solve(surface.mass(vorticity))                   # Scalar+[V]
 
 
 def rate(surface: Surface, state: State, viscosity: Scalar, resistivity: Scalar) -> State:
     """Vorticity advection, Lorentz tension, frozen-in flux advection, and diffusive damping determine the time derivative (`State`) of `state` (`State`)."""
-    vorticity, flux = state                                                          # Scalar+[V] (1/time), Scalar+[V] (length^2/time)
-    stream = stream_function(surface, vorticity)                                     # Scalar+[V], length^2/time
-    current = laplacian(surface, flux)                                               # Scalar+[V], 1/time
+    vorticity, flux = state                                                          # Scalar+[V], Scalar+[V]
+    stream = stream_function(surface, vorticity)                                     # Scalar+[V]
+    current = laplacian(surface, flux)                                               # Scalar+[V]
     # Fluid shear advects vorticity while bent magnetic field lines pull back through the flux-current bracket.
     vorticity_rate = (bracket(surface, stream, vorticity) - bracket(surface, flux, current)
-                      - viscosity * laplacian(surface, vorticity))                   # Scalar+[V], 1/time^2
+                      - viscosity * laplacian(surface, vorticity))                   # Scalar+[V]
     # Vanishing pairing of the spacetime flux gradient along fluid worldlines sets ideal advection, slipped by current.
-    flows = surface.gradient(stream) ^ surface.patches                               # Point-[F], length^3/time
-    advection = -(surface.gradient(flux) & flows)                                    # Scalar+[F], length^4/time^2
-    flux_rate = surface.vertex_projection * advection - resistivity * current        # Scalar+[V], length^2/time^2
+    flows = surface.gradient(stream) ^ surface.patches                               # Point-[F]
+    advection = -(surface.gradient(flux) & flows)                                    # Scalar+[F]
+    flux_rate = surface.vertex_projection * advection - resistivity * current        # Scalar+[V]
     return State(vorticity_rate, flux_rate)
 
 

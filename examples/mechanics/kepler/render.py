@@ -10,7 +10,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import NullLocator
 import numpy as np
 
-from numga import Unit, dim, stack
+from numga import Unit, stack
 
 from examples.util import charts
 from examples.util.animation import capture

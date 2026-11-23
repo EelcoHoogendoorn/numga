@@ -34,6 +34,7 @@ Turn = ga.gatype.bivector()                                      # Bivector+
 Couple = ga.gatype.antibivector()                                # Antibivector-
 Order = ga.gatype((Point, Point))                                # Point- <- Point-
 Slope = ga.gatype((Scalar, Turn))                                # Scalar+ <- Turn+
+
 work = Couple & Turn                                             # [] Scalar+ <- (Couple-, Turn+)
 # Rotational viscosity sets the dissipation rate linking molecular torque density to angular velocity.
 rotational_viscosity = mv.scalar(1.0, unit=dim.energy * dim.time / dim.length ** 2)
@@ -55,7 +56,7 @@ def defect_pair(vertices: Point, centres: Point, core_radius: Scalar, bearing: T
     relative_rotor = positive_offset.normalized().dual_inverse() * negative_offset.normalized().dual_inverse()
     rotor = (relative_rotor.log() / 4 - bearing / 2).exp()
     directors = rotor >> mv.x.dual()                             # Point-[V]
-    radii = positive_offset.norm() * negative_offset.norm()      # Scalar+[V], length^2
+    radii = positive_offset.norm() * negative_offset.norm()      # Scalar+[V]
     strength = radii / ((positive_offset.scalar_norm_squared() + core_radius ** 2) *
                         (negative_offset.scalar_norm_squared() + core_radius ** 2)).square_root()
     return alignment(directors, strength)
@@ -75,11 +76,11 @@ def disordered_alignment(vertices: Point, wavevectors: Plane, phases: np.ndarray
 def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
     """Triangle geometry on `vertices` (`Point-[V]`) gives the triangle areas (`Scalar+[F]`),
     simplex gradients (`[3] Plane+[F]`), and lumped dual-cell areas (`Scalar+[V]`)."""
-    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)  # [3] Point-[F], length
-    double_areas = sides[0] & sides[1]                            # Scalar-[F], length^2
-    gradients = sides / double_areas                              # [3] Plane+[F], 1/length
-    areas = double_areas.norm() / 2                               # Scalar+[F], length^2
-    dual_areas = (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)  # Scalar+[V], length^2
+    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)  # [3] Point-[F]
+    double_areas = sides[0] & sides[1]                            # Scalar-[F]
+    gradients = sides / double_areas                              # [3] Plane+[F]
+    areas = double_areas.norm() / 2                               # Scalar+[F]
+    dual_areas = (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)  # Scalar+[V]
     return areas, gradients, dual_areas
 
 
@@ -96,7 +97,7 @@ def free_energy(stiffness: SparseExtensor, dual_areas: Scalar, elastic: Scalar, 
     Landau–de Gennes free energy (`[...] Scalar+`)."""
     # Trace each local alignment map at its vertex without contracting across spatial sites.
     squared_order = order(order).batch().trace().field()          # [...] Scalar+[V]
-    well = bulk * (squared_order - 0.5) ** 2 / 2                  # [...] Scalar+[V], energy/length^2
+    well = bulk * (squared_order - 0.5) ** 2 / 2                  # [...] Scalar+[V]
     distortion = order(stiffness * order).batch().trace().field()  # [...] Scalar+[V]
     return (dual_areas * well + elastic * distortion / 2).sites.sum()
 
@@ -158,7 +159,7 @@ def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: S
     the molecular orientation at fixed order strength."""
     # Rotational friction is a positive form on bivectors. Solving it against the negative derivative
     # gives the angular velocity whose dissipated power is the couple's work.
-    friction = -viscosity * Turn.scalar_product(Turn)             # [] Scalar+ <- (Turn+, Turn+), energy*time/length^2
+    friction = -viscosity * Turn.scalar_product(Turn)             # [] Scalar+ <- (Turn+, Turn+)
     boundary = topology.reading(topology.exterior[0], 0)          # Scalar+[V_exterior <- V]
 
     def step(order: Order, _) -> tuple[Order, None]:
@@ -186,7 +187,7 @@ def active_velocity(topology: Topology, areas: Scalar, gradients: Plane, dual_ar
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]
     face_order = corners * order[..., None]                       # [..., 3] (Point- <- Point-)[F]
     # Isotropic substrate drag turns the stress divergence into a velocity along its force.
-    divergence = face_order(gradients.dual()).sum(axis=-1)        # [...] Point-[F], 1/length
+    divergence = face_order(gradients.dual()).sum(axis=-1)        # [...] Point-[F]
     velocity = -activity * (corners.adjugate() * (areas * divergence / 3)[..., None]).sum(axis=-1) / dual_areas
     boundary = topology.reading(topology.exterior[0], 0)          # Scalar+[V_exterior <- V]
     return velocity - boundary.adjugate() * (boundary * velocity)
@@ -201,8 +202,8 @@ def rate(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar
     velocity = active_velocity(topology, areas, gradients, dual_areas, activity, order)
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]
     local_order = corners * order[..., None]                      # [..., 3] (Point- <- Point-)[F]
-    local_velocity = corners * velocity[..., None]                # [..., 3] Point-[F], length/time
-    face_velocity = local_velocity.mean(axis=-1)                  # [...] Point-[F], length/time
+    local_velocity = corners * velocity[..., None]                # [..., 3] Point-[F]
+    face_velocity = local_velocity.mean(axis=-1)                  # [...] Point-[F]
     advection = (local_order * (gradients & face_velocity[..., None])).sum(axis=-1)
     velocity_gradient = (local_velocity * (gradients & Point)).sum(axis=-1)
     # Half the curl is the plane and rate of the fluid's rotation.

@@ -53,7 +53,7 @@ def main() -> None:
     vertical_directions = stack([-mv.z.dual(), mv.z.dual()])                      # [2] Direction-
     original_down, original_up = core.emission_rates(spin, vertical_directions, asymmetry)
     mirrored_down, mirrored_up = core.emission_rates(mirror >> spin, vertical_directions, asymmetry)
-    assert bool(original_down > original_up) and bool(mirrored_up > mirrored_down)
+    assert original_down > original_up and mirrored_up > mirrored_down
 
 
 if __name__ == "__main__":

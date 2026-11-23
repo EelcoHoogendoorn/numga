@@ -10,22 +10,21 @@ from examples.surfaces.regge_calculus import core
 from examples.util import shapes
 
 mv = core.mv
-Scalar = core.Scalar                                                         # Scalar+
 Point = core.Point                                                           # Antivector-
-unit_length = mv.scalar(1.0, unit=dim.length)                                # [] Scalar+, length
-unit_area = unit_length.squared()                                            # [] Scalar+, length^2
-applied_field = mv.scalar(1.0, unit=dim.voltage / dim.length)                # [] Scalar+, voltage/length
-sheet_conductivity = mv.scalar(1.0, unit=dim.current / dim.voltage)          # [] Scalar+, current/voltage
-unit_current = mv.scalar(1.0, unit=dim.current)                              # [] Scalar+, current
-unit_power = mv.scalar(1.0, unit=dim.voltage * dim.current)                  # [] Scalar+, voltage*current
+unit_length = mv.scalar(1.0, unit=dim.length)                                # [] Scalar+
+unit_area = unit_length.squared()                                            # [] Scalar+
+applied_field = mv.scalar(1.0, unit=dim.voltage / dim.length)                # [] Scalar+
+sheet_conductivity = mv.scalar(1.0, unit=dim.current / dim.voltage)          # [] Scalar+
+unit_current = mv.scalar(1.0, unit=dim.current)                              # [] Scalar+
+unit_power = mv.scalar(1.0, unit=dim.voltage * dim.current)                  # [] Scalar+
 
 n_triangle_subdivisions = 24
 n_disk_divisions = 9
 disk_radius = 1.0 * unit_length
 electrode_threshold = 0.78 * unit_length
 edge_stretches = np.array([1.25, 0.65, 1.45])                                # [3]
-radial_rates = mv.scalar(1.0, unit=1 / dim.length ** 2) * np.array([0.0, 3.2, -0.45])   # [3] Scalar+, 1/length^2
-hoop_rates = mv.scalar(1.0, unit=1 / dim.length ** 2) * np.array([0.0, -0.78, 3.2])     # [3] Scalar+, 1/length^2
+radial_rates = mv.scalar(1.0, unit=1 / dim.length ** 2) * np.array([0.0, 3.2, -0.45])   # [3] Scalar+
+hoop_rates = mv.scalar(1.0, unit=1 / dim.length ** 2) * np.array([0.0, -0.78, 3.2])     # [3] Scalar+
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -36,13 +35,13 @@ def triangle_samples(corners: Point, n_subdivisions: int) -> Point:
     in_triangle = first + second <= n_subdivisions
     weights = np.stack((n_subdivisions - first[in_triangle] - second[in_triangle],
                         first[in_triangle], second[in_triangle]), axis=-1) / n_subdivisions  # [..., 3]
-    return (corners.batch() * weights).sum(axis=-1)                          # [...] Point-, length
+    return (corners.batch() * weights).sum(axis=-1)                          # [...] Point-
 
 
 def single_triangle(n_subdivisions: int) -> tuple[Point, Point]:
     """A scalene reference triangle (`Point-[V], length`) pairs with its interior sample lattice (`[...] Point-, length`)."""
     coordinates = np.array([[0.0, 0.0], [1.2, 0.12], [0.38, 0.96]])          # [3, 2]
-    corners = (mv.vector(coordinates).dual() * dim.length).field()           # Point-[V], length
+    corners = mv.vector(coordinates, unit=dim.length).dual().field()         # Point-[V]
     return corners, triangle_samples(corners, n_subdivisions)
 
 
@@ -56,12 +55,12 @@ def main() -> None:
 
     # 1. Regge edge-metric basis, reconstructed metric ellipse, and corner rotor turns.
     corners, sample_points = single_triangle(n_triangle_subdivisions)
-    triangle_basis = metric_basis(triangle, corners)                         # [3] (Plane+ <- Point-)[F], 1/length^2
+    triangle_basis = metric_basis(triangle, corners)                         # [3] (Plane+ <- Point-)[F]
     triangle_squared_lengths = (
         (triangle.d[0] * corners).norm_squared() * mv.scalar(edge_stretches[:, None]).field()
-    )                                                                        # Scalar+[E], length^2
+    )                                                                        # Scalar+[E]
     triangle_metric = (spdiag(triangle_basis) * triangle.incidence[2, 1]).sum(axis=0) * triangle_squared_lengths  # (Plane+ <- Point-)[F]
-    triangle_area = intrinsic_areas(triangle, corners, triangle_metric)      # Scalar+[F], length^2
+    triangle_area = intrinsic_areas(triangle, corners, triangle_metric)      # Scalar+[F]
     triangle_rotors = corner_rotors(triangle, corners, triangle_metric, triangle_area)  # [3] Rotor+[F]
     triangle_turns = triangle_rotors.log()                                   # [3] Bivector+[F]
     save_figure(
@@ -70,45 +69,45 @@ def main() -> None:
     )
 
     # 2. Intrinsic Gaussian curvature defects and Gauss-Bonnet from edge lengths on a disk.
-    topology, coordinates = shapes.hexagonal_disk(float((disk_radius / unit_length).to_array()), n_disk_divisions)
+    topology, coordinates = shapes.hexagonal_disk(1.0, n_disk_divisions)
     V, E, F = topology.n_elements
-    vertices = (mv.vector(coordinates).dual() * dim.length).field()          # Point-[V], length
-    edges = topology.d[0] * vertices                                         # Point-[E], length
-    midpoints = topology.incidence[1, 0].mean(axis=0) * vertices             # Point-[E], length
+    vertices = (mv.vector(coordinates).dual() * disk_radius).field()         # Point-[V]
+    edges = topology.d[0] * vertices                                         # Point-[E]
+    midpoints = topology.incidence[1, 0].mean(axis=0) * vertices             # Point-[E]
     # The inner product measures radial motion times radius; the join measures swept area,
     # hence circumferential motion times radius. Their squares choose the two length responses.
     edge_squared_lengths = (
         edges.norm_squared()
         + radial_rates * (midpoints | edges).squared()
         + hoop_rates * (midpoints & edges).norm_squared()
-    )                                                                        # [3] Scalar+[E], length^2
-    disk_basis = metric_basis(topology, vertices)                            # [3] (Plane+ <- Point-)[F], 1/length^2
+    )                                                                        # [3] Scalar+[E]
+    disk_basis = metric_basis(topology, vertices)                            # [3] (Plane+ <- Point-)[F]
     metrics = (spdiag(disk_basis) * topology.incidence[2, 1]).sum(axis=0) * edge_squared_lengths  # [3] (Plane+ <- Point-)[F]
-    areas = intrinsic_areas(topology, vertices, metrics)                     # [3] Scalar+[F], length^2
+    areas = intrinsic_areas(topology, vertices, metrics)                     # [3] Scalar+[F]
     turns = corner_rotors(topology, vertices, metrics, areas).log()          # [3, 3] Bivector+[F]
     defects = vertex_defects(topology, vertices, turns)                      # [3] Bivector+[V]
-    dual_areas = topology.incidence[2, 0].mean(axis=0).adjugate() * areas    # [3] Scalar+[V], length^2
-    curvatures = defects / dual_areas                                        # [3] Bivector+[V], 1/length^2
-    centres = topology.incidence[2, 0].mean(axis=0) * vertices               # Point-[F], length
+    dual_areas = topology.incidence[2, 0].mean(axis=0).adjugate() * areas    # [3] Scalar+[V]
+    curvatures = defects / dual_areas                                        # [3] Bivector+[V]
+    centres = topology.incidence[2, 0].mean(axis=0) * vertices               # Point-[F]
     save_figure(
         render.curvature_defects_figure(topology, vertices, centres, metrics, curvatures),
         "regge_curvature_defects",
     )
 
     # 3. Steady conduction across flat, radially stretched, and circumferentially stretched geometry.
-    conductivities = triangle_conductivities(topology, vertices, metrics, areas)  # [3] (Point- <- Plane+)[F], length^2
+    conductivities = triangle_conductivities(topology, vertices, metrics, areas)  # [3] (Point- <- Plane+)[F]
     rim_indices = topology.exterior[0]
     rim = topology.reading(rim_indices, 0)                                   # Scalar+[V_rim <- V]
     electrodes = rim_indices[(mv.x & (rim * vertices)).abs() > electrode_threshold]
     electrode_reading = topology.reading(electrodes, 0)                      # Scalar+[V_electrodes <- V]
-    boundary_potential = applied_field * (electrode_reading.adjugate() * (electrode_reading * (mv.x & vertices)))  # Scalar+[V], voltage
+    boundary_potential = applied_field * (electrode_reading.adjugate() * (electrode_reading * (mv.x & vertices)))  # Scalar+[V]
     free_indices = np.setdiff1d(np.arange(V), electrodes)
-    gradient = simplex_gradient(topology, vertices)                          # (Plane+ <- Scalar+)[F <- V], 1/length
-    conductance = sheet_conductivity * gradient.adjugate()(conductivities(gradient))  # [3] (Antiscalar- <- Scalar+)[V <- V], current/voltage
-    potential = steady_potential(topology, conductance, free_indices, boundary_potential)  # [3] Scalar+[V], voltage
-    reference_sides = topology.boundary[2, 1] * edges                        # [3] Point-[F], length
-    reference_areas = ((reference_sides[0] & reference_sides[1]) / 2).antinorm()  # Scalar+[F], length^2
-    current = -sheet_conductivity * conductivities(gradient(potential)) / reference_areas  # [3] Point-[F], current/length
+    gradient = simplex_gradient(topology, vertices)                          # (Plane+ <- Scalar+)[F <- V]
+    conductance = sheet_conductivity * gradient.adjugate()(conductivities(gradient))  # [3] (Antiscalar- <- Scalar+)[V <- V]
+    potential = steady_potential(topology, conductance, free_indices, boundary_potential)  # [3] Scalar+[V]
+    reference_sides = topology.boundary[2, 1] * edges                        # [3] Point-[F]
+    reference_areas = ((reference_sides[0] & reference_sides[1]) / 2).antinorm()  # Scalar+[F]
+    current = -sheet_conductivity * conductivities(gradient(potential)) / reference_areas  # [3] Point-[F]
     save_figure(
         render.intrinsic_flow_figure(topology, vertices, potential, current),
         "regge_intrinsic_laplacian",

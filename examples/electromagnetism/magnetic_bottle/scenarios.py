@@ -43,7 +43,7 @@ def launch() -> tuple[core.Antivector, core.Antivector]:
     tilts = (mv.zy * (-np.radians(launch_pitches) / 2)).exp()                 # [n_particles] Rotor+
     directions = tilts >> z_axis                                              # [n_particles] Antivector-
     beta = launch_speed / core.light_speed                                    # [] Scalar+
-    velocities = (core.light_speed * time + launch_speed * directions) / (1 - beta.squared()).square_root()   # [n_particles] Antivector-, length/time
+    velocities = (core.light_speed * time + launch_speed * directions) / (1 - beta.squared()).square_root()   # [n_particles] Antivector-
     return x_axis * launch_offsets, velocities
 
 
@@ -52,9 +52,9 @@ def section(
 ) -> tuple[core.Antivector, core.Scalar]:
     """Meridional grid points (`[n_grid, 2 * n_grid] Antivector-, length`) and magnetic field strength
     (`[n_grid, 2 * n_grid] Scalar+, mass/(current*time^2)`) span the viewing plane through the bottle axis."""
-    axial_points = z_axis * (view_half_length * np.linspace(-1.0, 1.0, 2 * n_grid))   # [2 * n_grid] Antivector-, length
-    radial_offsets = x_axis * (view_half_width * np.linspace(-1.0, 1.0, n_grid)[:, None])   # [n_grid, 1] Antivector-, length
-    points = radial_offsets + axial_points                                    # [n_grid, 2 * n_grid] Antivector-, length
+    axial_points = z_axis * (view_half_length * np.linspace(-1.0, 1.0, 2 * n_grid))   # [2 * n_grid] Antivector-
+    radial_offsets = x_axis * (view_half_width * np.linspace(-1.0, 1.0, n_grid)[:, None])   # [n_grid, 1] Antivector-
+    points = radial_offsets + axial_points                                    # [n_grid, 2 * n_grid] Antivector-
     return points, core.field(points, currents, midpoints).norm()
 
 
@@ -64,8 +64,8 @@ def main() -> None:
     from examples.util.animation import save_animation
 
     currents, midpoints = core.coils(coil_radius, coil_heights, coil_current, n_pieces)
-    axis_samples = z_axis * (coil_heights[0] + (coil_heights[-1] - coil_heights[0]) * np.linspace(0.0, 1.0, n_axis))   # [n_axis] Antivector-, length
-    axis_strengths = core.field(axis_samples, currents, midpoints).norm()     # [n_axis] Scalar+, mass/(current*time^2)
+    axis_samples = z_axis * (coil_heights[0] + (coil_heights[-1] - coil_heights[0]) * np.linspace(0.0, 1.0, n_axis))   # [n_axis] Antivector-
+    axis_strengths = core.field(axis_samples, currents, midpoints).norm()     # [n_axis] Scalar+
     loss_cone = (axis_strengths.min() / axis_strengths.max()).square_root().arcsin()   # [] Scalar+
 
     points, strength = section(currents, midpoints, n_grid)
@@ -81,9 +81,9 @@ def main() -> None:
 
     events, velocities = (stack(items) for items in zip(*recorded_states))    # [n_steps, n_particles] Antivector-, Antivector-
     magnetic = core.field(events, currents, midpoints)                        # [n_steps, n_particles] Field+
-    moments = core.moment(velocities, magnetic)                               # [n_steps, n_particles] Scalar+, current*length^2
-    cumulative_moments = moments.cumsum(0)                                    # [n_steps, n_particles] Scalar+, current*length^2
-    means = (cumulative_moments[n_turn:] - cumulative_moments[:-n_turn]) / n_turn   # [n_steps - n_turn, n_particles] Scalar+, current*length^2
+    moments = core.moment(velocities, magnetic)                               # [n_steps, n_particles] Scalar+
+    cumulative_moments = moments.cumsum(0)                                    # [n_steps, n_particles] Scalar+
+    means = (cumulative_moments[n_turn:] - cumulative_moments[:-n_turn]) / n_turn   # [n_steps - n_turn, n_particles] Scalar+
     moment_drift = (means / means[0] - 1).abs().max(axis=0)                   # [n_particles] Scalar+
     escape_mask = (mv.z & events[-1]).abs() > coil_heights[-1]
 

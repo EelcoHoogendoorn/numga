@@ -85,18 +85,18 @@ def main() -> None:
     rest_centres = stack(centres)                                           # [4] Point-
     sideways = (mv.x & displaced_centres) / (mv.w & displaced_centres) - (mv.x & rest_centres) / (mv.w & rest_centres)  # [4] Scalar+
     falls = (mv.y & displaced_centres) / (mv.w & displaced_centres) - (mv.y & rest_centres) / (mv.w & rest_centres)  # [4] Scalar+
-    assert (falls < 0).all() and bool(sideways[0].abs() < mv.scalar(1e-12, unit=dim.length))
-    assert bool(sideways[1:3].abs().min() > 0.5 * falls[1:3].abs().max())
+    assert (falls < 0).all() and sideways[0].abs() < mv.scalar(1e-12, unit=dim.length)
+    assert sideways[1:3].abs().min() > 0.5 * falls[1:3].abs().max()
 
     # Translating the downward load across the slotted tube reverses the twist across the shear centre.
     crossed_points = stack([state[0] for state in crossed_history])         # [n_frames] Point-
     crossed_strains = stack([state[2][0] for state in crossed_history])     # [n_frames] Twist+
     twist_rates = crossed_strains & core.shift_along_beam                   # [n_frames] Scalar+
-    assert bool(twist_rates[0] * twist_rates[-1] < 0)
+    assert twist_rates[0] * twist_rates[-1] < 0
     shear_offsets = ((mv.x & crossed_points) / (mv.w & crossed_points)
                      - (mv.x & shear_centres[tube_index]) / (mv.w & shear_centres[tube_index])).abs()  # [n_frames] Scalar+
     passing_frame = int(shear_offsets.argmin())
-    assert bool(twist_rates[passing_frame].abs() < 0.1 * twist_rates.abs().max())
+    assert twist_rates[passing_frame].abs() < 0.1 * twist_rates.abs().max()
 
     for push_strains, push_stresses, polars in pushes:
         # Pushing inside the kern compresses every wall end; pushing outside puts some wall end in tension.
@@ -104,7 +104,7 @@ def main() -> None:
         # Betti reciprocity holds on the two push strains already solved: each stretches the other's fibre equally.
         reciprocity_gap = ((push_strains[0] & (core.beam_direction & push_points[1]))
                            - (push_strains[1] & (core.beam_direction & push_points[0])))  # [] Scalar+
-        assert bool(reciprocity_gap.abs() < 1e-12)
+        assert reciprocity_gap.abs() < 1e-12
 
 
 def pinned() -> None:

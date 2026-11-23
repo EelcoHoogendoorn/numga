@@ -123,9 +123,9 @@ def animate_cycle(temperature_of: StateFunction, pressure_of: StateFunction, cyc
     """Yield side-by-side cylinder and chart frames as the gas traverses the cycle."""
     cycle_batch = cycle.batch()                                                           # [...] State-
     charts = Charts(temperature_of, pressure_of, cycle_batch)
-    volumes = mv.v & cycle_batch                                                          # [...] Scalar+, volume
+    volumes = mv.v & cycle_batch                                                          # [...] Scalar+
     largest = solids.context.include_from_algebra(volumes.max() / core.reference_volume)
-    temperatures = temperature_of(cycle_batch)                                            # [...] Scalar+, temperature
+    temperatures = temperature_of(cycle_batch)                                            # [...] Scalar+
     cold, hot = temperatures.min(), temperatures.max()
     for travelled, state in enumerate(states):
         warmth = float(((temperature_of(state) - cold) / (hot - cold)).to_array())

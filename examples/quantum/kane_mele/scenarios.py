@@ -209,16 +209,16 @@ def main() -> None:
     half_gaps = (gap_threshold - masses).abs()                                 # [n_masses] Scalar+
     inside_gap = energies[0].abs() < 0.9 * half_gaps[0]
     assert inside_gap.sum() >= 8 and (shares[0][inside_gap] > 0.9).all()
-    assert bool(energies[-1].abs().min() > 0.5 * half_gaps[-1])
+    assert energies[-1].abs().min() > 0.5 * half_gaps[-1]
     # The state nearest zero sits on the rim below the transition and spreads into the interior above it.
     case_shares = (densities * flake.rim).sites.sum() / densities.sites.sum()   # [n_cases] Scalar+
-    assert bool(case_shares[0] > 0.9) and bool(case_shares[-1] < 0.6)
+    assert case_shares[0] > 0.9 and case_shares[-1] < 0.6
     # In the full Even space at zero mass, every in-gap energy is fourfold degenerate and localized on the rim.
     gap_order = in_gap.argsort()
     ordered_gap = in_gap[gap_order]                                            # [n_in_gap] Scalar+
-    assert bool(ordered_gap.abs().max() < gap_threshold)
+    assert ordered_gap.abs().max() < gap_threshold
     assert ((ordered_gap[::4] - ordered_gap[3::4]).abs() < energy_tol).all()
-    assert bool(core.rim_share(flake.rim, edge_states).min() > 0.9)
+    assert core.rim_share(flake.rim, edge_states).min() > 0.9
     # Total edge-projected weight is conserved and stays localized on the rim throughout the circuit.
     density = spins.norm()                                                     # [n_frames + 1] Scalar+[V]
     totals = density.sites.sum()                                               # [n_frames + 1] Scalar+
@@ -232,8 +232,8 @@ def main() -> None:
     start_point = (flake.positions * flake.start_site).sites.sum().normalized()   # [] Point-
     up_centre = ((up_half * flake.positions).sites.sum() / up_half.sites.sum()).normalized()   # [] Point-
     down_centre = ((down_half * flake.positions).sites.sum() / down_half.sites.sum()).normalized()   # [] Point-
-    assert bool(mv.xy & (start_point & up_centre) > 0.5)
-    assert bool(mv.xy & (start_point & down_centre) < -0.5)
+    assert mv.xy & (start_point & up_centre) > 0.5
+    assert mv.xy & (start_point & down_centre) < -0.5
 
 
 def pinned() -> None:

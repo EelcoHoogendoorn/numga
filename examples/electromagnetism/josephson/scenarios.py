@@ -11,8 +11,8 @@ from numga import dim
 from numga.topology import Topology
 
 mv = core.mv
-length_unit = core.penetration_depth                                          # [] Scalar+, length
-time_unit = 1 / core.plasma_frequency                                         # [] Scalar+, time
+length_unit = core.penetration_depth                                          # [] Scalar+
+time_unit = 1 / core.plasma_frequency                                         # [] Scalar+
 
 # Fluxon-antifluxon collision parameters and pendulum sampling stride along the narrow strip.
 collision_offset, collision_rapidity = 8.0 * length_unit, 0.6
@@ -47,19 +47,19 @@ def pendulum_collision(n_columns: int) -> tuple[core.Point, Iterator[core.Phase]
     topology, vertices = junction_grid(n_columns, n_strip_rows, strip_length, strip_height)
     areas, gradients = core.simplex_gradients(topology, vertices)
     tension = core.tension_operator(topology, areas, gradients)
-    first_events = vertices + core.time_step * (core.swihart_speed * (0.0 * time_unit))     # Point-[V], length
-    next_events = vertices + core.time_step * (core.swihart_speed * strip_dt)               # Point-[V], length
+    first_events = vertices + core.time_step * (core.swihart_speed * (0.0 * time_unit))     # Point-[V]
+    next_events = vertices + core.time_step * (core.swihart_speed * strip_dt)               # Point-[V]
     first_turns = (core.fluxon_turn(first_events + core.x_step * collision_offset, collision_rapidity, 1.0) *
                    core.fluxon_turn(first_events - core.x_step * collision_offset, -collision_rapidity, -1.0))
     next_turns = (core.fluxon_turn(next_events + core.x_step * collision_offset, collision_rapidity, 1.0) *
                   core.fluxon_turn(next_events - core.x_step * collision_offset, -collision_rapidity, -1.0))
     phases = first_turns >> mv.a                                              # Phase+[V]
-    rates = (phases ^ (next_turns >> mv.a)) / strip_dt                        # Rate+[V], 1/time
+    rates = (phases ^ (next_turns >> mv.a)) / strip_dt                        # Rate+[V]
     batch_vertices = vertices.batch()
     middle_mask = ((mv.y & batch_vertices).abs() < 1e-9 * length_unit) & ((mv.x & batch_vertices).abs() <= pendulum_reach)
     pendulum_indices = np.flatnonzero(middle_mask)[::pendulum_step]
     n_pendula = len(pendulum_indices)
-    pivots = batch_vertices[pendulum_indices]                                 # [n_pendula] Point-, length
+    pivots = batch_vertices[pendulum_indices]                                 # [n_pendula] Point-
     frames = core.phase_frames(tension, phases, rates, strip_dt, n_collision_steps, collision_stride)
     return pivots, (frame_phases.batch()[pendulum_indices] for frame_phases in frames)
 
@@ -69,14 +69,14 @@ def lorentz_contraction(n_columns: int, n_steps: int) -> tuple[np.ndarray, core.
     topology, vertices = junction_grid(n_columns, n_strip_rows, strip_length, strip_height)
     areas, gradients = core.simplex_gradients(topology, vertices)
     tension = core.tension_operator(topology, areas, gradients)
-    shifted_vertices = vertices - core.x_step * strip_origin                  # Point-[V], length
+    shifted_vertices = vertices - core.x_step * strip_origin                  # Point-[V]
     first_turns = core.fluxon_turn(shifted_vertices + core.time_step * (core.swihart_speed * (0.0 * time_unit)), rapidities, 1.0)
     next_turns = core.fluxon_turn(shifted_vertices + core.time_step * (core.swihart_speed * strip_dt), rapidities, 1.0)
     phases = first_turns >> mv.a                                              # [n_rapidities] Phase+[V]
-    rates = (phases ^ (next_turns >> mv.a)) / strip_dt                        # [n_rapidities] Rate+[V], 1/time
+    rates = (phases ^ (next_turns >> mv.a)) / strip_dt                        # [n_rapidities] Rate+[V]
     snapshots = list(core.phase_frames(tension, phases, rates, strip_dt, n_steps, n_steps))
-    initial_strengths = core.field_strengths(topology, gradients, snapshots[0])  # [n_rapidities] Scalar+[F], 1/length^2
-    final_strengths = core.field_strengths(topology, gradients, snapshots[-1])   # [n_rapidities] Scalar+[F], 1/length^2
+    initial_strengths = core.field_strengths(topology, gradients, snapshots[0])  # [n_rapidities] Scalar+[F]
+    final_strengths = core.field_strengths(topology, gradients, snapshots[-1])   # [n_rapidities] Scalar+[F]
     return np.tanh(rapidities), initial_strengths, final_strengths
 
 
@@ -85,11 +85,11 @@ def collapsing_ring(n_side: int) -> tuple[Topology, core.Point, Iterator[core.Ra
     topology, vertices = junction_grid(n_side, n_side, square_side, square_side)
     areas, gradients = core.simplex_gradients(topology, vertices)
     tension = core.tension_operator(topology, areas, gradients)
-    distances = vertices.antinorm()                                           # Scalar+[V], length
+    distances = vertices.antinorm()                                           # Scalar+[V]
     angles = 4 * ((distances - ring_radius) / core.penetration_depth).exp().arctan()  # Scalar+[V]
     ring_turns = (mv.ab * (-angles / 2)).exp()                                # Turn+[V]
     phases = ring_turns >> mv.a                                               # Phase+[V]
-    zero_rates = mv.scalar(0.0, unit=1 / dim.time) * (mv.a ^ phases)          # Rate+[V], 1/time
+    zero_rates = mv.scalar(0.0, unit=1 / dim.time) * (mv.a ^ phases)          # Rate+[V]
     frames = core.phase_frames(tension, phases, zero_rates, ring_dt, n_ring_steps, ring_stride)
     return topology, vertices, (mv.a ^ frame_phases for frame_phases in frames)
 
@@ -100,13 +100,13 @@ def edge_reflection(n_columns: int, n_rows: int) -> tuple[Topology, core.Point, 
     areas, gradients = core.simplex_gradients(topology, vertices)
     tension = core.tension_operator(topology, areas, gradients)
     tilt_rotor = (mv.xy * (line_tilt / 2)).exp()                              # [] Rotor+
-    shifted_vertices = vertices - core.x_step * line_offset                   # Point-[V], length
+    shifted_vertices = vertices - core.x_step * line_offset                   # Point-[V]
     first_events = tilt_rotor >> (shifted_vertices + core.time_step * (core.swihart_speed * (0.0 * time_unit)))
     next_events = tilt_rotor >> (shifted_vertices + core.time_step * (core.swihart_speed * line_dt))
     first_turns = core.fluxon_turn(first_events, line_rapidity, 1.0)          # Turn+[V]
     next_turns = core.fluxon_turn(next_events, line_rapidity, 1.0)            # Turn+[V]
     phases = first_turns >> mv.a                                              # Phase+[V]
-    rates = (phases ^ (next_turns >> mv.a)) / line_dt                         # Rate+[V], 1/time
+    rates = (phases ^ (next_turns >> mv.a)) / line_dt                         # Rate+[V]
     frames = core.phase_frames(tension, phases, rates, line_dt, n_line_steps, line_stride)
     return topology, vertices, (mv.a ^ frame_phases for frame_phases in frames)
 

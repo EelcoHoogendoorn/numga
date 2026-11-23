@@ -72,7 +72,7 @@ def disc_geometry(topology: Topology,
     """Triangulated disc geometry builds vertex offsets `Point-[V]`, edge displacements and
     midpoints `Point-[E]`, triangle corners and opposite edges `[3] Point-[F]`, areas `Scalar+[F]`,
     centroids `Point-[F]`, and the Whitney field reconstruction `(Field+ <- Scalar+)[F <- E]`."""
-    vertices = (core.mv(core.Spatial, coordinates) * metre).dual().field()   # Point-[V]
+    vertices = core.mv(core.Spatial, coordinates, unit=dim.length).dual().field()  # Point-[V]
     edge_displacements = topology.d[0] * vertices                            # Point-[E]
     edge_midpoints = topology.incidence[1, 0].mean(axis=0) * vertices        # Point-[E]
     corners = topology.incidence[2, 0] * vertices                            # [3] Point-[F]

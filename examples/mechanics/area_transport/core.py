@@ -6,7 +6,7 @@ from itertools import product
 
 import numpy as np
 
-from numga import NumpyContext, concatenate, dim, stack
+from numga import NumpyContext, concatenate, stack
 from numga.algebras import PGA3D, VGA3D
 
 ga = VGA3D
@@ -74,8 +74,8 @@ def projective_placement(thickness: float, shear: float, translation: Projective
 
 def projective_cube(side: ProjectiveScalar) -> tuple[ProjectivePoint, ProjectivePlane]:
     """A centred projective cube of edge length `side` has eight corner points bounded by six face planes."""
-    half = float((side / dim.length).to_array()) / 2
-    corner_points = pga.point(list(product((-half, half), repeat=3)), unit=dim.length)  # [8] ProjectivePoint-
     axes = stack((pga.x, pga.y, pga.z))                                         # [3] ProjectivePlane+
+    offsets = pga.direction(list(product((-0.5, 0.5), repeat=3)))               # [8] ProjectivePoint-
+    corner_points = pga.w.dual() + offsets * side                               # [8] ProjectivePoint-
     face_planes = concatenate([axes, -axes]) - pga.w * (side / 2)               # [6] ProjectivePlane+
     return corner_points, face_planes

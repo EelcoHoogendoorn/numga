@@ -30,11 +30,13 @@ margin = 0.08
 floor_drop, floor_reach, tile = 1.0, 12.0, 3.0
 pin_radius = 0.18
 pixels = 360
+u = mv.units
 # Unit lamp direction, Blinn-Phong lighting weights, and shadow attenuation.
 toward_lamp = mv.direction([0.35, -0.45, 0.82])                                 # [] Point-
 lamp = toward_lamp / toward_lamp.antinorm()                                     # [] Point-
 lighting = dict(ambient=0.3, fill_tilt=0.0, headlight=0.0, gloss=0.3, shininess=40.0)
 shadow = 0.25
+clearance = 1e-6 * u.length
 
 source = '''
 // Each link's motor and colour; a link's solid about its own origin; the pin, placed.
@@ -46,33 +48,34 @@ var<uniform> pin_colour: vec3<f32>;
 var<uniform> octant_contrast: f32;
 // The floor: its plane, the square it covers, and its tiles' side.
 var<uniform> floor_plane: Plane;
-var<uniform> floor_low: vec2<f32>;
-var<uniform> floor_high: vec2<f32>;
-var<uniform> tile: f32;
+var<uniform> floor_low_x: Distance;
+var<uniform> floor_low_y: Distance;
+var<uniform> floor_high_x: Distance;
+var<uniform> floor_high_y: Distance;
+var<uniform> tile: Distance;
 // Orthographic camera looking along its own -z, starting `back` behind the scene centre.
 var<uniform> camera: Motor;
 // Unit lamp direction in the scene along which shadow rays march.
-var<uniform> lamp_in_scene: Point;
-var<uniform> back: f32;
-var<uniform> half_height: f32;
+var<uniform> lamp_in_scene: Direction;
+var<uniform> back: Distance;
+var<uniform> half_height: Distance;
 
 alias Sample = vec3<f32>;
 
 const origin = mv.w.dual();
-const clearance = 1e-6;
 
 // Nearest body met along a ray: either a link index or `arrayLength(&motors)` for the pin.
 struct Hit {
-    distance: f32,
+    distance: Distance,
     body: u32,
 }
 
-fn entered(quadric: Quadric, start: Point, direction: Point) -> f32 {
+fn entered(quadric: Quadric, start: Point, direction: Direction) -> Distance {
     let distance = entry(along_ray(quadric, start, direction));
     return select(far, distance, distance > clearance);
 }
 
-fn nearest(start: Point, direction: Point) -> Hit {
+fn nearest(start: Point, direction: Direction) -> Hit {
     var hit = Hit(entered(pin, start, direction), arrayLength(&motors));
     for (var body = 0u; body < arrayLength(&motors); body++) {
         let distance = entered(link, motors[body] << start, motors[body] << direction);
@@ -83,23 +86,25 @@ fn nearest(start: Point, direction: Point) -> Hit {
     return hit;
 }
 
-fn lit_or_shadowed(colour: vec3<f32>, tangent: Plane, point: Point, direction: Point) -> vec3<f32> {
+fn lit_or_shadowed(colour: vec3<f32>, tangent: Plane, point: Point, direction: Direction) -> vec3<f32> {
     let normal = turned(slopes(tangent));
     let lamp_share = select(1.0, shadow, nearest(point + lamp_in_scene * clearance, lamp_in_scene).distance < far);
     return colour * mix(ambient, brightness(normal), lamp_share) + gloss * lamp_share * glint(normal);
 }
 
 fn sample(place: vec2<f32>) -> Sample {
-    let across = screen(place) * half_height;
-    let start = camera >> (origin + (axes.dual() * vec3<f32>(across, back)).sum());
+    let across = screen(place);
+    let start = camera >> (origin + (axes.dual() * vec3<f32>(across, back / half_height)).sum() * half_height);
     let direction = camera >> -mv.z.dual();
     let hit = nearest(start, direction);
     let to_floor = -(floor_plane & start) / (floor_plane & direction);
     let on_floor = start + direction * to_floor;
-    let floor_place = vec2<f32>(mv.x & on_floor, mv.y & on_floor);
-    let floor_seen = all(floor_place >= floor_low) && all(floor_place <= floor_high) && to_floor < hit.distance;
+    let floor_x = mv.x & on_floor;
+    let floor_y = mv.y & on_floor;
+    let floor_seen = floor_x >= floor_low_x && floor_x <= floor_high_x && floor_y >= floor_low_y
+                     && floor_y <= floor_high_y && to_floor < hit.distance;
     if (floor_seen) {
-        let parity = u32(abs(floor(floor_place.x / tile) + floor(floor_place.y / tile))) % 2;
+        let parity = u32(abs(floor(floor_x / tile) + floor(floor_y / tile))) % 2;
         return lit_or_shadowed(select(floor_dark, floor_light, parity == 0), floor_plane, on_floor, direction);
     }
     if (hit.distance >= far) {
@@ -107,13 +112,13 @@ fn sample(place: vec2<f32>) -> Sample {
     }
     let point = start + direction * hit.distance;
     if (hit.body == arrayLength(&motors)) {
-        return lit_or_shadowed(pin_colour, pin(point), point, direction);
+        return lit_or_shadowed(pin_colour, pin(point).normalized(), point, direction);
     }
     let motor = motors[hit.body];
     let local = motor << point;
     let octant = (select(0, 1, (mv.x & local) > 0) + select(0, 1, (mv.y & local) > 0) + select(0, 1, (mv.z & local) > 0)) % 2;
     let colour = colours[hit.body] * (1 - octant_contrast * f32(octant));
-    return lit_or_shadowed(colour, motor >> link(local), point, direction);
+    return lit_or_shadowed(colour, (motor >> link(local)).normalized(), point, direction);
 }
 '''
 
@@ -123,8 +128,10 @@ fn sample(place: vec2<f32>) -> Sample {
 def shader() -> Shader:
     """Compiles and caches the supersampled WGSL ray-tracing shader for the chain scene."""
     return Shader(supersampled() + quadric_crossings() + lamp_shading() + tangent_seen() + source, ga,
-                  dict(Point=Point, Plane=Plane, Tangent=Plane, Motor=Motor, Quadric=Quadric),
-                  dict(axes=axes, shadow=shadow, floor_light=floor_light, floor_dark=floor_dark, background=background))
+                  solids.ray_types(dim.length),
+                  dict(**solids.ray_constants(dim.length),
+                       axes=axes, clearance=clearance, shadow=shadow,
+                       floor_light=floor_light, floor_dark=floor_dark, background=background))
 
 
 def framing(points: Point, floor: Plane, clearance: solids.Scalar | float) -> solids.View:
@@ -135,14 +142,6 @@ def framing(points: Point, floor: Plane, clearance: solids.Scalar | float) -> so
 
 def animate_chain(semi_axes: np.ndarray, spacing: float, motors: Iterable) -> Iterator[np.ndarray]:
     """Yields one RGB frame per body-motor state for the swinging chain over a tiled floor."""
-    metre = mv.scalar(1.0, unit=dim.length)
-    from_scene = (axes.dual() * (axes & Point) * metre).sum(axis=0) + origin * (mv.w & Point)
-    to_scene = (axes.dual() * (axes & Point) / metre).sum(axis=0) + origin * (mv.w & Point)
-
-    def scene_motor(motor: Motor) -> Motor:
-        shift = to_scene((motor >> origin).normalized()) - origin
-        return solids.translator(shift) * motor.cast(Motor.derive.nondegenerate)
-
     stream = (solids.context.include_from_algebra(state) for state in motors)
     first = next(stream)                                                        # [...] Rotor+
     centres = first >> origin                                                   # [...] Point-
@@ -153,26 +152,23 @@ def animate_chain(semi_axes: np.ndarray, spacing: float, motors: Iterable) -> It
     readings = axes[:, None] & extremes                                         # [3, ...] Scalar+
     low = readings.min(axis=-1)                                                 # [3] Scalar+
     high = readings.max(axis=-1)                                                # [3] Scalar+
-    spacing_length = mv.scalar(spacing, unit=dim.length)                        # [] Scalar+
+    spacing_length = spacing * u.length                                         # [] Scalar+
     floor = mv.z - mv.w * (low[2] - floor_drop * spacing_length)                # [] Plane+
-    view = framing(extremes, floor, mv.scalar(float(semi_axes.max()), unit=dim.length))
+    view = framing(extremes, floor, float(semi_axes.max()) * u.length)
     # Place the spherical pin at the joint joining the fixed body 0 and the first moving link.
     pin = solids.ball(centres[0] + mv.x.dual() * (spacing_length / 2), pin_radius * spacing_length)   # [] Plane+ <- Point-
-    link = solids.ellipsoid(semi_axes * metre)                                  # [] Plane+ <- Point-
-    scene_pin = from_scene.adjugate()(pin(from_scene))                          # [] Plane+ <- Point-
-    scene_link = from_scene.adjugate()(link(from_scene))                        # [] Plane+ <- Point-
-    scene_floor = from_scene.adjugate()(floor / metre)                          # [] Plane+
-    scene_camera = scene_motor(view.camera)                                     # [] Rotor+
+    link = solids.ellipsoid(semi_axes * u.length)                               # [] Plane+ <- Point-
+    floor_low = low[:2] - floor_reach * spacing_length
+    floor_high = high[:2] + floor_reach * spacing_length
     n_links = centres.shape[0] - 1
     for bodies in chain([first], stream):
-        yield np.round(np.clip(shader()(view.shape, motors=scene_motor(bodies[1:]),
+        yield np.round(np.clip(shader()(view.shape, motors=bodies[1:],
                                         colours=link_colours[np.arange(n_links) % 2],
-                                        link=scene_link, pin=scene_pin, pin_colour=pin_colour,
-                                        octant_contrast=octant_contrast, floor_plane=scene_floor,
-                                        floor_low=(low[:2] / metre - floor_reach * spacing).to_array(),
-                                        floor_high=(high[:2] / metre + floor_reach * spacing).to_array(), tile=tile * spacing,
-                                        camera=scene_camera,
-                                        back=float((4 * view.half.max() / metre).to_array()),
-                                        half_height=float((view.half[1] / metre).to_array()),
+                                        link=link, pin=pin, pin_colour=pin_colour,
+                                        octant_contrast=octant_contrast, floor_plane=floor,
+                                        floor_low_x=floor_low[0], floor_low_y=floor_low[1],
+                                        floor_high_x=floor_high[0], floor_high_y=floor_high[1],
+                                        tile=tile * spacing_length, camera=view.camera,
+                                        back=4 * view.half.max(), half_height=view.half[1],
                                         lamp=seen_lamp(view, lamp), lamp_in_scene=lamp, **lighting, **steps(view))["image"],
                                0, 1) * 255).astype(np.uint8)

@@ -84,10 +84,11 @@ def labelled_diagram(window: Window, camera: Camera, layers: list[np.ndarray], l
     pen = ImageDraw.Draw(canvas)
     all_labels = [(ends[0], "x", ink_colour, (0, 12), "mm"), (ends[1], "t", ink_colour, (10, 0), "lm")] + labels
     label_events = stack([event for event, *_ in all_labels])
-    places = ((stack((camera.across, camera.up)) & label_events[..., None]) / (camera.weight & label_events)[..., None]).to_array()
-    left, _, _, top = camera.extent
-    for (x, t), (_, text, colour, offset, anchor) in zip(places, all_labels):
-        place = ((x - left) / camera.pixel + offset[0], (top - t) / camera.pixel + offset[1])
+    places = (stack((camera.across, camera.up)) & label_events[..., None]) / (camera.weight & label_events)[..., None]
+    left, _, _, top = (mv.scalar(value, unit=camera.screen_unit) for value in camera.extent)
+    pixels = stack(((places[:, 0] - left) / camera.pixel, (top - places[:, 1]) / camera.pixel), axis=-1).to_array()
+    for (px, py), (_, text, colour, offset, anchor) in zip(pixels, all_labels):
+        place = (px + offset[0], py + offset[1])
         pen.text(place, text, font=label_font, fill=tuple(np.rint(colour * 255).astype(int)), anchor=anchor)
     return np.asarray(canvas)
 

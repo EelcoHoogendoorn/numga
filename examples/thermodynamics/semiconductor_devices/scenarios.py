@@ -79,7 +79,7 @@ def silicon_scales(device) -> dict:
         gap=mv.scalar(gap, unit=dim.energy),
         temperature=mv.scalar(temperature_value, unit=dim.temperature),
         solar_temperature=mv.scalar(solar_temperature_value, unit=dim.temperature),
-        mobilities=mv.scalar(mobilities[:, None], unit=device.mobility_dim),
+        mobilities=mobilities * mv.units(device.mobility_dim),
         permittivity=mv.scalar(permittivity, unit=device.permittivity_dim),
         rate_constant=mv.scalar(rate_constant, unit=device.rate_dim),
         limit=mv.scalar(limit, unit=dim.energy),
@@ -112,7 +112,7 @@ def bias_sweep() -> diode.Scalar:
     turns = np.array([0.0, forward_bias, reverse_bias, 0.0])
     reach = np.concatenate([[0.0], np.cumsum(np.abs(np.diff(turns)))])
     values = np.interp(np.linspace(0, reach[-1], n_sweep_frames), reach, turns)
-    return diode.mv.scalar(values[:, None], unit=diode.voltage_dim)           # [n_sweep_frames] Scalar+
+    return values * diode.mv.units(diode.voltage_dim)           # [n_sweep_frames] Scalar+
 
 
 def lit_bias_sweep() -> tuple[diode.Scalar, np.ndarray]:
@@ -230,7 +230,7 @@ def lighting_biases() -> tuple[planar.Scalar, np.ndarray]:
     lit_fractions = np.linspace(1 / n_light_frames, 1, n_light_frames)        # [n_light_frames]
     bias_rise = highest_bias * np.sin(np.pi / 2 * np.linspace(0, 1, n_bias_frames + 1)[1:])   # [n_bias_frames]
     values = np.concatenate([[0.0], 0 * lit_fractions, bias_rise])
-    biases = planar.mv.scalar(values[:, None], unit=planar.voltage_dim)       # [1 + n_light_frames + n_bias_frames] Scalar+
+    biases = values * planar.mv.units(planar.voltage_dim)       # [1 + n_light_frames + n_bias_frames] Scalar+
     return biases, np.concatenate([[0.0], lit_fractions, np.ones(n_bias_frames)])
 
 
@@ -487,7 +487,7 @@ def mosfet_animations() -> list[planar.Potentials]:
     mv = planar.mv
     scales = silicon_scales(planar)
     topology, vertices, permittivities, semiconductor, dopants, neutral, contacts = transistor()
-    full = mv.scalar(full_densities[:, None], unit=planar.density_dim)        # [2] Scalar+
+    full = full_densities * mv.units(planar.density_dim)        # [2] Scalar+
     drain_max = mv.scalar(largest_drain, unit=planar.voltage_dim)             # [] Scalar+
     current_limits = mv.scalar(np.array(drain_current_window)[:, None], unit=current_2d_dim)   # [2] Scalar+
     save_figure(render.section_figure(topology, vertices, semiconductor, dopants, contacts, full), "mosfet_section")
@@ -581,18 +581,18 @@ def main() -> None:
         topology, volumes, gradient, semiconductor, dark_states[len(dark_states) // 2], zero_field,
         scales["intrinsic"], scales["thermal_energy"], scales["mobilities"], scales["rate_constant"],
         scales["gap"], scales["temperature"], scales["solar_temperature"])
-    assert bool((transport_s.batch() >= -entropy_rate_tol).all()) and bool((recomb_s.batch() >= -entropy_rate_tol).all())
+    assert (transport_s.batch() >= -entropy_rate_tol).all() and (recomb_s.batch() >= -entropy_rate_tol).all()
     lit_field = diode.mv.scalar(np.full((V, 1), generation_rate), unit=diode.generation_dim).field()   # Scalar+[V]
     _, _, absorb_s = diode.entropy_production(
         topology, volumes, gradient, semiconductor, lit_states[-1], lit_field, scales["intrinsic"],
         scales["thermal_energy"], scales["mobilities"], scales["rate_constant"], scales["gap"],
         scales["temperature"], scales["solar_temperature"])
-    assert bool((absorb_s.batch() >= -entropy_rate_tol).all())
+    assert (absorb_s.batch() >= -entropy_rate_tol).all()
     assert len(mosfet_states) > 0 and len(solar_lit_states) > 0
     best = int(spacing_powers.argmax())
     assert 0 < best < len(finger_spacings) - 1
-    assert bool(spacing_powers[0] < 0.9 * spacing_powers[best])
-    assert bool(spacing_powers[-1] < 0.9 * spacing_powers[best])
+    assert spacing_powers[0] < 0.9 * spacing_powers[best]
+    assert spacing_powers[-1] < 0.9 * spacing_powers[best]
 
 
 if __name__ == "__main__":

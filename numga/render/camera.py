@@ -84,9 +84,14 @@ class Camera(NamedTuple):
         return round(float(2 * self._half_array[0]))
 
     @property
-    def pixel(self) -> float:
-        """One horizontal pixel spans `2 * half[0] / columns` in camera readings (1.0 for pixel-mapped cameras)."""
-        return float(2 * self._half_array[0] / self._columns)
+    def pixel(self) -> Extensor | float:
+        """One horizontal pixel spans `2 * half[0] / columns` in camera readings (`Scalar+` carrying
+        `screen_unit` for dimensional cameras, bare `float` for dimensionless cameras)."""
+        size = float(2 * self._half_array[0] / self._columns)
+        unit = self.screen_unit
+        if unit == dim.none:
+            return size
+        return self.across.context.multivector.scalar(size, unit=unit)
 
     @property
     def shape(self) -> tuple[int, int]:

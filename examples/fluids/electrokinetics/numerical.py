@@ -73,8 +73,8 @@ def coupled_solution(
     factory = flow_load.context.multivector
     if stream_unit is not None:
         return (
-            factory.scalar(streams[..., None], unit=stream_unit).field(),
-            factory.scalar(potentials[..., None], unit=potential_unit).field(),
+            (streams * factory.units(stream_unit)).field(),
+            (potentials * factory.units(potential_unit)).field(),
         )
     return factory.scalar(streams[..., None]).field(), factory.scalar(potentials[..., None]).field()
 

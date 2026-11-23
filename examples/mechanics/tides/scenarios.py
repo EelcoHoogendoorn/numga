@@ -10,7 +10,7 @@ from numga import dim
 from examples.mechanics.tides import core
 
 mass_centres = core.mv.vector([[0, 0, 0]], unit=dim.length).dual()           # [1] Point-
-mass_values = core.mv.scalar([[1.0]], unit=dim.mass)                         # [1] Scalar+
+mass_values = np.array([1.0]) * core.mv.units.mass                           # [1] Scalar+
 mass_core = core.mv.scalar(0.3, unit=dim.length)                             # [] Scalar+
 n_stars = 300
 cluster_radius = core.mv.scalar(0.25, unit=dim.length)                       # [] Scalar+

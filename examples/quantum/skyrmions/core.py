@@ -26,19 +26,19 @@ Spin = ga.gatype.antibivector()                                               # 
 Field = ga.gatype.bivector()                                                  # Bivector+
 Rotor = ga.gatype.rotor()                                                     # Rotor+
 # Exchange energy scale, reduced Planck constant, and Boltzmann constant.
-exchange_coupling = mv.scalar(1.0, unit=dim.energy)                           # [] Scalar+, energy
-hbar = mv.scalar(1.0, unit=dim.energy * dim.time)                             # [] Scalar+, energy*time
-boltzmann = mv.scalar(1.0, unit=dim.energy / dim.temperature)                 # [] Scalar+, energy/temperature
+exchange_coupling = mv.scalar(1.0, unit=dim.energy)                           # [] Scalar+
+hbar = mv.scalar(1.0, unit=dim.energy * dim.time)                             # [] Scalar+
+boltzmann = mv.scalar(1.0, unit=dim.energy / dim.temperature)                 # [] Scalar+
 # Perpendicular applied fields turn spins in the film plane.
 film = mv.xy                                                                  # [] Field+
 # Isotropic exchange maps a neighbour's spin patch to the field plane it exerts.
-exchange = exchange_coupling * Spin.dual()                                    # [] Field+ <- Spin-, energy
+exchange = exchange_coupling * Spin.dual()                                    # [] Field+ <- Spin-
 
 
 def energy(topology: Topology, carriers: Rotor, applied_field: Field, spins: Spin) -> Scalar:
     """Chiral bond exchange across `carriers` (`Rotor+[E]`) and Zeeman pairing with `applied_field` (`[] Field+, energy`) sum to the total energy (`[] Scalar+, energy`) of `spins` (`Spin-[V]`)."""
     tail_spins, head_spins = topology.incidence[1, 0] * spins                 # Spin-[E], Spin-[E]
-    exchange_fields = exchange(carriers >> tail_spins)                        # Field+[E], energy
+    exchange_fields = exchange(carriers >> tail_spins)                        # Field+[E]
     return -(exchange_fields & head_spins).sites.sum() - (applied_field & spins).sites.sum()
 
 
@@ -55,8 +55,8 @@ def effective_field(topology: Topology, carriers: Rotor, applied_field: Field, s
     """Parallel transport of neighbour `spins` (`Spin-[V]`) across `carriers` (`Rotor+[E]`) combines with `applied_field` (`[] Field+, energy`) into the site effective field (`Field+[V], energy`)."""
     tail_spins, head_spins = topology.incidence[1, 0] * spins                 # Spin-[E], Spin-[E]
     # Reversing the rotor sandwich transports a head spin back across its bond to the tail site.
-    tail_fields = exchange(carriers << head_spins)                            # Field+[E], energy
-    head_fields = exchange(carriers >> tail_spins)                            # Field+[E], energy
+    tail_fields = exchange(carriers << head_spins)                            # Field+[E]
+    head_fields = exchange(carriers >> tail_spins)                            # Field+[E]
     return (topology.incidence[1, 0].adjugate() * stack((tail_fields, head_fields))).sum(axis=0) + applied_field
 
 
@@ -76,24 +76,24 @@ def dynamics(
     """Yields the lattice `spins` (`Spin-[V]`) across frames, advancing `n_substeps` damped rotor steps per frame under `applied_fields` (`energy`), current `drifts` (`length/time`), and thermal kicks (`temperature`)."""
     V, E, F = topology.n_elements
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
-    sides = topology.boundary[2, 1] * bonds                                   # [3] Point-[F], length
-    patches = (sides[0] & sides[1]) / 2                                       # Spin-[F], length^2
-    gradients = (sides | patches.inverse()) / 2                               # [3] Plane+[F], 1/length
-    areas = patches.norm()                                                    # Scalar+[F], length^2
-    dual_areas = (corners.adjugate() * (areas / 3)).sum(axis=0)               # Scalar+[V], length^2
+    sides = topology.boundary[2, 1] * bonds                                   # [3] Point-[F]
+    patches = (sides[0] & sides[1]) / 2                                       # Spin-[F]
+    gradients = (sides | patches.inverse()) / 2                               # [3] Plane+[F]
+    areas = patches.norm()                                                    # Scalar+[F]
+    dual_areas = (corners.adjugate() * (areas / 3)).sum(axis=0)               # Scalar+[V]
 
     def substep(spins: Spin, thermal_noise: jax.Array, applied_field: Field, drift: Point, time_step: Scalar) -> Spin:
         """One damped rotor step of duration `time_step` (`time`) updates `spins` (`Spin-[V]`) under its effective field, thermal kick, and drift advection."""
-        field = effective_field(topology, carriers, applied_field, spins)     # Field+[V], energy
+        field = effective_field(topology, carriers, applied_field, spins)     # Field+[V]
         # Fluctuation-dissipation sets the thermal field spread that holds damped spins at the bath temperature.
-        thermal_scale = (2 * damping * hbar * boltzmann * temperature / time_step).square_root()   # [] Scalar+, energy
-        thermal_field = thermal_scale * mv(Field, thermal_noise).field()      # Field+[V], energy
+        thermal_scale = (2 * damping * hbar * boltzmann * temperature / time_step).square_root()   # [] Scalar+
+        thermal_field = thermal_scale * mv(Field, thermal_noise).field()      # Field+[V]
         # Simplex gradients evaluate the directional derivative along the drift on each triangle before dual-area averaging.
-        face_derivatives = ((gradients & drift) * (corners * spins)).sum(axis=0)   # Spin-[F], 1/time
-        drift_derivatives = (corners.adjugate() * (areas / 3 * face_derivatives)).sum(axis=0) / dual_areas   # Spin-[V], 1/time
-        undamped_field = field + thermal_field - hbar * (spins ^ drift_derivatives)   # Field+[V], energy
+        face_derivatives = ((gradients & drift) * (corners * spins)).sum(axis=0)   # Spin-[F]
+        drift_derivatives = (corners.adjugate() * (areas / 3 * face_derivatives)).sum(axis=0) / dual_areas   # Spin-[V]
+        undamped_field = field + thermal_field - hbar * (spins ^ drift_derivatives)   # Field+[V]
         # Gilbert damping adds a quarter turn about each spin, turning the spin toward its field.
-        turning_rate = (undamped_field + damping * undamped_field.commutator(spins.dual())) / (hbar * (1 + damping ** 2))   # Field+[V], 1/time
+        turning_rate = (undamped_field + damping * undamped_field.commutator(spins.dual())) / (hbar * (1 + damping ** 2))   # Field+[V]
         step_rotors = (turning_rate * (-time_step / 2)).exp()                 # Rotor+[V]
         return step_rotors >> spins
 

@@ -68,7 +68,7 @@ def main() -> None:
     population = stack([places for places, _ in recorded])             # [n_steps + 1, n_particles] Point-
     assert ((population + time).squared().abs() < 1e-10).all()
     spread = (population - population.mean(axis=-1)[:, None]).squared().mean(axis=-1).abs()   # [n_steps + 1] Scalar+
-    assert bool(spread[-1] < 0.05 * spread[0])
+    assert spread[-1] < 0.05 * spread[0]
 
 
 if __name__ == "__main__":

@@ -24,9 +24,9 @@ from examples.thermodynamics.ruppeiner import core
 
 mv = core.mv
 Function = Callable[[Extensor], Extensor]
-unit_temperature = mv.scalar(1.0, unit=dim.temperature)                         # [] Scalar+, temperature
-unit_volume = mv.scalar(1.0, unit=dim.volume)                                   # [] Scalar+, volume
-unit_pressure = mv.scalar(1.0, unit=core.pressure_dim)                          # [] Scalar+, energy/volume
+unit_temperature = mv.scalar(1.0, unit=dim.temperature)                         # [] Scalar+
+unit_volume = mv.scalar(1.0, unit=dim.volume)                                   # [] Scalar+
+unit_pressure = mv.scalar(1.0, unit=core.pressure_dim)                          # [] Scalar+
 
 n_rows, n_columns = 310, 340
 volume_range, temperature_range = (0.0, 3.0), (0.7, 2.0)
@@ -80,7 +80,7 @@ class Charts:
         grid = mv.v.dual() * grid_volumes[None, :] + mv.t.dual() * grid_temperatures[:, None]
         # The spinodal curve marks where the mechanical fluctuation entry vanishes.
         with np.errstate(divide="ignore", invalid="ignore"):
-            mechanical = metric_of(grid)(mv.v.dual()) & mv.v.dual()             # [n_grid, n_grid] Scalar+, energy/(temperature*volume^2)
+            mechanical = metric_of(grid)(mv.v.dual()) & mv.v.dual()             # [n_grid, n_grid] Scalar+
             curvature_values = np.where(mechanical > 0, (curvature_of(grid) * core.gas_constant).to_array(), np.nan)
         spinodal = art.Levels(grid, np.asarray((mechanical * unit_volume.squared() / core.gas_constant).to_array()), np.zeros(1))
         curvature = art.Levels(grid, curvature_values, curvature_levels)
@@ -90,7 +90,7 @@ class Charts:
         # Pulling the metric back onto the chart unit frame brings all entries to uniform entropy units before eigvalsh.
         unit_scale = (mv.t.dual() * unit_temperature * core.temperature
                       + mv.v.dual() * unit_volume * core.volume)                # [] State- <- State-
-        scaled_metric = unit_scale.adjugate()(metric_of(lattice)(unit_scale))   # [n_lattice] Potential+ <- State-, energy/temperature
+        scaled_metric = unit_scale.adjugate()(metric_of(lattice)(unit_scale))   # [n_lattice] Potential+ <- State-
         positive_mask = (scaled_metric.dual().eigvalsh() > 0).all(axis=-1)
         stable_states = lattice[positive_mask]
         n_stable = stable_states.shape[0]
@@ -115,7 +115,7 @@ class Charts:
         return art.chart_points(art.context.include_from_algebra((self.mv.v & states) / unit_volume),
                                 art.context.include_from_algebra(self.pressure_of(states) / unit_pressure))
 
-    def pictures(self, state: Extensor, path: list[art.Point]) -> list[np.ndarray]:
+    def pictures(self, state: Extensor, path: list[Extensor]) -> list[np.ndarray]:
         mv = self.mv
         conic = cost_quadrics(self.metric_of, state[None])                      # [1] Plane+ <- Point-
         plane = (self.plane_layers
@@ -127,7 +127,7 @@ class Charts:
             mv.v.dual() * self.volumes + mv.t.dual() * (mv.t & state))          # [n_volumes] Point-
         state_point = self.isotherm_points(state)                               # [] Point-
         # Isothermal pressure slope equals minus the temperature times the mechanical metric entry.
-        pressure_slope = -(mv.t & state) * (self.metric_of(state)(mv.v.dual()) & mv.v.dual())   # [] Scalar+, pressure/volume
+        pressure_slope = -(mv.t & state) * (self.metric_of(state)(mv.v.dual()) & mv.v.dual())   # [] Scalar+
         tangent = art.chart_directions(1.0, art.context.include_from_algebra(pressure_slope * unit_volume / unit_pressure))   # [] Point-
         reach = art.context.include_from_algebra((mv.v & state) / unit_volume) + tangent_span * np.array([-1, 1])
         isotherm = (self.isotherm_layers

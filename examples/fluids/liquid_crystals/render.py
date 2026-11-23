@@ -109,15 +109,17 @@ def texture(topology: Topology, points: core.Point, camera: Camera, order: core.
     # One horizontal pixel step in scene length units pairs back through `camera.across` to 1 pixel.
     across_step = camera.across.dual() / camera.across.scalar_norm_squared() * mv.scalar(1.0, unit=dim.pixel)
     shader = alignment_shader(**reading(points, camera), Order=order.gatype)
+    pixel = camera.pixel
+    pixel_size = float(pixel.to_array()) if hasattr(pixel, "to_array") else pixel
     surface, flow_field, grains = drawn([Draw(shader, camera.shape, 3 * F, dict(
         points=points, faces=topology.elements[2], alignment=order, across_direction=across_step,
-        noise_scale=mv.scalar(camera.pixel * grain_pixels, unit=camera.screen_unit),
+        noise_scale=pixel * grain_pixels,
         speck=speck_pixels / grain_pixels, **camera.uniforms(1.0, points=points)))],
         flow.seeding, samples_per_side())
     result = flow.trace_shader(True)(
         camera.shape, surface=surface, flow=flow_field, grains=grains, background=np.ones(3),
         step_pixels=streak_pixels / flow.n_trace_steps, reference_speed=1.0,
-        downstream_fraction=0.5, depth_limit=6 * camera.pixel, ink_opacity=0.92)
+        downstream_fraction=0.5, depth_limit=6 * pixel_size, ink_opacity=0.92)
     rgba = np.empty(camera.shape + (4,))
     rgba[..., :3] = ink
     rgba[..., 3] = result["coverage"][..., 0]

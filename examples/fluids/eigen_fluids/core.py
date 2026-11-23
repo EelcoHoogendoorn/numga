@@ -113,6 +113,6 @@ def shear_layers(vertices: Point, dual_areas: Scalar, latitude: float, width: fl
 def bunny(size: Scalar) -> tuple[Topology, Point]:
     """The triangulated Stanford bunny stands upright along z, centred on its bounding box and scaled to longest side
     `size`."""
-    topology, coordinates = shapes.surface(bunny_path, float(size.to_array()))
-    vertices = mv.vector(coordinates, unit=dim.length).dual().field()            # Point-[V]
+    topology, coordinates = shapes.surface(bunny_path, 1.0)
+    vertices = mv.vector(coordinates).dual().field() * size                      # Point-[V]
     return topology, upright >> vertices

@@ -35,24 +35,24 @@ time_step = -mv.t.dual()                                                      # 
 # Duality map reading a spatial phase gradient as the supercurrent it drives along the junction.
 supercurrent = Plane.dual()                                                   # [] Point- <- Plane+
 # Josephson penetration depth, plasma frequency, and Swihart wave speed set the spacetime scales.
-penetration_depth = mv.scalar(1.0, unit=dim.length)                           # [] Scalar+, length
-plasma_frequency = mv.scalar(1.0, unit=1 / dim.time)                          # [] Scalar+, 1/time
-swihart_speed = penetration_depth * plasma_frequency                          # [] Scalar+, length/time
+penetration_depth = mv.scalar(1.0, unit=dim.length)                           # [] Scalar+
+plasma_frequency = mv.scalar(1.0, unit=1 / dim.time)                          # [] Scalar+
+swihart_speed = penetration_depth * plasma_frequency                          # [] Scalar+
 
 
 def simplex_gradients(topology: Topology, vertices: Point) -> tuple[Scalar, Plane]:
     """Boundary edges and oriented triangle patches give the triangle areas (`Scalar+[F]`) and corner simplex gradients (`[3] Plane+[F]`)."""
-    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)              # [3] Point-[F], length
-    patches = (sides[0] & sides[1]) / 2                                       # Antibivector-[F], length^2
-    areas = patches.antinorm()                                                # Scalar+[F], length^2
-    gradients = (sides | patches.inverse()) / 2                               # [3] Plane+[F], 1/length
+    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)              # [3] Point-[F]
+    patches = (sides[0] & sides[1]) / 2                                       # Antibivector-[F]
+    areas = patches.antinorm()                                                # Scalar+[F]
+    gradients = (sides | patches.inverse()) / 2                               # [3] Plane+[F]
     return areas, gradients
 
 
 def tension_operator(topology: Topology, areas: Scalar, gradients: Plane) -> SparseExtensor:
     """Pulling the triangle gradient-supercurrent pairing back to vertices and dividing by lumped dual areas forms the field tension (`Scalar+[V <- V]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
-    dual_areas = (corners.adjugate() * (areas / 3)).sum(axis=0)               # Scalar+[V], length^2
+    dual_areas = (corners.adjugate() * (areas / 3)).sum(axis=0)               # Scalar+[V]
     # Pair each corner's simplex gradient with the supercurrent driven by another corner's gradient over the triangle.
     local = (gradients[:, None] & supercurrent(gradients[None, :])) * areas   # [3, 3] Scalar+[F]
     stiffness = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)
@@ -68,7 +68,7 @@ def fluxon_turn(
     """Boosting junction events (`Point-[V]`) into the kink rest frame produces the phase-plane rotors (`[...] Turn+[V]`) of a straight fluxon or antifluxon."""
     # Boost spacetime events into the moving kink's rest frame and read their coordinate normal to the kink line.
     boost = (mv.xt * (-rapidity / 2)).exp()                                   # [...] Rotor+
-    rest_offsets = mv.x & (boost >> events)                                   # [...] Scalar+[V], length
+    rest_offsets = mv.x & (boost >> events)                                   # [...] Scalar+[V]
     angles = 4 * (sense * rest_offsets / penetration_depth).exp().arctan()    # [...] Scalar+[V]
     return (mv.ab * (-angles / 2)).exp()
 
@@ -84,13 +84,13 @@ def phase_frames(
     swihart_speed: Scalar = swihart_speed,
 ) -> Iterator[Phase]:
     """Yields the vertex phase directions (`[...] Phase+[V]`) every `stride` leapfrog steps of `dt` under Josephson tunnelling and field tension."""
-    tunnelling = plasma_frequency.squared() * mv.a                            # [] Phase+, 1/time^2
-    wave_speed_squared = swihart_speed.squared()                              # [] Scalar+, length^2/time^2
+    tunnelling = plasma_frequency.squared() * mv.a                            # [] Phase+
+    wave_speed_squared = swihart_speed.squared()                              # [] Scalar+
     for step_index in range(n_steps + 1):
         if step_index % stride == 0:
             yield phases
-        pull = tunnelling - wave_speed_squared * (tension * phases)           # [...] Phase+[V], 1/time^2
-        rates = rates + dt * (phases ^ pull)                                  # [...] Rate+[V], 1/time
+        pull = tunnelling - wave_speed_squared * (tension * phases)           # [...] Phase+[V]
+        rates = rates + dt * (phases ^ pull)                                  # [...] Rate+[V]
         step_turns = (rates * (-dt / 2)).exp()                                # [...] Turn+[V]
         phases = step_turns >> phases                                         # [...] Phase+[V]
 
@@ -99,5 +99,5 @@ def field_strengths(topology: Topology, gradients: Plane, phases: Phase) -> Scal
     """Wedging triangle simplex gradients with vertex phase directions gives the squared magnetic field strength (`[...] Scalar+[F]`) in each triangle."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     corner_phases = corners * phases[..., None]                               # [..., 3] Phase+[F]
-    fields = (gradients ^ corner_phases).sum(axis=-1)                         # [...] Bivector+[F], 1/length
+    fields = (gradients ^ corner_phases).sum(axis=-1)                         # [...] Bivector+[F]
     return fields.scalar_norm_squared()

@@ -32,9 +32,9 @@ def oscillator_spinor(spinor: Spinor, rate: Spinor, frequency: Scalar, parameter
 def physical_state(spinor: Spinor, rate: Spinor) -> tuple[Point, Point]:
     """The sandwich product and its derivative map `spinor` and `rate` to physical position and velocity (`[...] Point-`, `[...] Point-`)."""
     # The spinor times its reverse equals the distance from the attracting centre at the origin.
-    radius = spinor.scalar_norm_squared()                                # [...] Scalar+, length
+    radius = spinor.scalar_norm_squared()                                # [...] Scalar+
     # Differentiating both factors of the sandwich cancels the scalar gauge rate.
-    velocity = (placement(rate, spinor) + placement(spinor, rate)) / radius  # [...] Point-, length/time
+    velocity = (placement(rate, spinor) + placement(spinor, rate)) / radius  # [...] Point-
     return spinor >> mv.x.dual(), velocity
 
 
@@ -43,15 +43,15 @@ def exact_orbit(spinor: Spinor, rate: Spinor, frequency: Scalar,
     """Closed-form oscillator motion and integrated radius give physical `(time, position, velocity)` at regularized clock `parameter`."""
     phase = frequency * parameter                                        # [...] Scalar+
     sine = phase.sin()                                                   # [...] Scalar+
-    current_spinor = oscillator_spinor(spinor, rate, frequency, parameter)  # [...] Spinor+, length^(1/2)
-    current_rate = rate * phase.cos() - spinor * (frequency * sine)      # [...] Spinor+, length^(3/2)/time
+    current_spinor = oscillator_spinor(spinor, rate, frequency, parameter)  # [...] Spinor+
+    current_rate = rate * phase.cos() - spinor * (frequency * sine)      # [...] Spinor+
     # Physical time advances by the radius, slowing the regularized clock smoothly near the centre.
-    initial_radius = spinor.scalar_norm_squared()                        # [...] Scalar+, length
-    rate_radius = rate.scalar_norm_squared() / frequency.squared()       # [...] Scalar+, length
-    overlap = spinor.scalar_product(~rate) / frequency                   # [...] Scalar+, length
+    initial_radius = spinor.scalar_norm_squared()                        # [...] Scalar+
+    rate_radius = rate.scalar_norm_squared() / frequency.squared()       # [...] Scalar+
+    overlap = spinor.scalar_product(~rate) / frequency                   # [...] Scalar+
     time = ((initial_radius + rate_radius) * parameter / 2
             + (initial_radius - rate_radius) * (2 * phase).sin() / (4 * frequency)
-            + overlap * sine.squared() / frequency)                      # [...] Scalar+, time
+            + overlap * sine.squared() / frequency)                      # [...] Scalar+
     position, velocity = physical_state(current_spinor, current_rate)    # [...] Point-, Point-
     return time, position, velocity
 

@@ -27,7 +27,7 @@ Metric = ga.gatype((Potential, State))                        # Potential+ <- St
 entropy_dim = dim.energy / dim.temperature
 pressure_dim = dim.energy / dim.volume
 attraction_dim = dim.energy * dim.volume
-gas_constant = mv.scalar(1.0, unit=entropy_dim)               # [] Scalar+, energy/temperature
+gas_constant = mv.scalar(1.0, unit=entropy_dim)               # [] Scalar+
 
 # Regressive pairings read coordinates without assuming a metric.
 temperature = mv.t & State                                    # [] Scalar+ <- State-
@@ -46,8 +46,8 @@ def metric(state: State, attraction: Scalar, exclusion: Scalar, capacity: Scalar
     """The Ruppeiner metric maps each state variation to the potential that reads its fluctuation cost."""
     t, v = temperature(state), volume(state)                  # [...] Scalar+, Scalar+
     # Maxwell's relation cancels the cross term between temperature and volume fluctuations.
-    thermal = capacity / t.squared()                          # [...] Scalar+, energy/temperature^3
-    mechanical = gas_constant / (v - exclusion).squared() - 2 * attraction / (t * v ** 3)   # [...] Scalar+, energy/(temperature*volume^2)
+    thermal = capacity / t.squared()                          # [...] Scalar+
+    mechanical = gas_constant / (v - exclusion).squared() - 2 * attraction / (t * v ** 3)   # [...] Scalar+
     return mv.t * thermal * temperature + mv.v * mechanical * volume             # [...] Potential+ <- State-
 
 
@@ -55,12 +55,12 @@ def thermodynamic_curvature(state: State, attraction: Scalar, exclusion: Scalar,
                             gas_constant: Scalar = gas_constant) -> Scalar:
     """Scalar curvature of the fluctuation metric equals twice its Gaussian curvature, which is positive on a sphere."""
     t, v = temperature(state), volume(state)                  # [...] Scalar+, Scalar+
-    thermal = capacity / t.squared()                          # [...] Scalar+, energy/temperature^3
-    mechanical = gas_constant / (v - exclusion).squared() - 2 * attraction / (t * v ** 3)   # [...] Scalar+, energy/(temperature*volume^2)
+    thermal = capacity / t.squared()                          # [...] Scalar+
+    mechanical = gas_constant / (v - exclusion).squared() - 2 * attraction / (t * v ** 3)   # [...] Scalar+
     area_squared = thermal * mechanical                       # [...] Scalar+
     # Because the metric is diagonal and its thermal entry depends on temperature alone, scalar curvature
     # follows from temperature derivatives of the mechanical entry and of the squared area element.
-    slope = 2 * attraction / (t.squared() * v ** 3)                              # [...] Scalar+, energy/(temperature^2*volume^2)
-    slope_change = -4 * attraction / (t ** 3 * v ** 3)                           # [...] Scalar+, energy/(temperature^3*volume^2)
+    slope = 2 * attraction / (t.squared() * v ** 3)                              # [...] Scalar+
+    slope_change = -4 * attraction / (t ** 3 * v ** 3)                           # [...] Scalar+
     area_change = -2 * thermal / t * mechanical + thermal * slope                # [...] Scalar+
     return -slope_change / area_squared + slope * area_change / (2 * area_squared.squared())

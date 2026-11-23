@@ -58,7 +58,7 @@ def animation(topology: core.Topology, vertices: core.Point,
     """WebGPU fragment shading yields RGB frames combining stepped vertex current colour with uniform-width flux contours calibrated to the initial flux range."""
     channel_stream = iter(frame_channels)
     first_frame = next(channel_stream)
-    line_spacing = (first_frame[1].batch().max() - first_frame[1].batch().min()) / n_field_lines   # [] Scalar+, length^2/time
+    line_spacing = (first_frame[1].batch().max() - first_frame[1].batch().min()) / n_field_lines   # [] Scalar+
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())   # [V] Point-
     smooth_normals = meshes.smooth(points, topology)
     frame = camera_view(points)

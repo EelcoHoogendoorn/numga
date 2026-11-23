@@ -26,34 +26,33 @@ Circulation = ga.gatype.antipseudoscalar()                                      
 Parameter = ga.gatype.antipseudoscalar()                                         # Antipseudoscalar-
 # A polygon's vector area, the join of its points, is an intrinsic vector, a patch.
 Patch = ga.gatype.antibivector()                                                 # Antibivector-
-speed_dim = dim.length / dim.time
 circulation_dim = dim.length ** 2 / dim.time
 
 
 # --- math -----------------------------------------------------------------------------
 def edges(points: Point) -> Point:
     """The edges of closed polygons, edge k running from point k to point k + 1."""
-    closed_polyline = concatenate([points, points[..., :1]], axis=-1)            # [...] Point-, length
-    return closed_polyline[..., 1:] - closed_polyline[..., :-1]                  # [...] Point-, length
+    closed_polyline = concatenate([points, points[..., :1]], axis=-1)            # [...] Point-
+    return closed_polyline[..., 1:] - closed_polyline[..., :-1]                  # [...] Point-
 
 
 def velocity(points: Point, circulation: Circulation) -> Point:
     """The smoke ring flow's velocity at each vertex of closed polygonal filaments of the given circulation, twice the
     Cayley parameter of the turn at the vertex times the circulation, over the mean length of its two edges."""
     # The polygon closed at both ends, so that every vertex has an incoming and an outgoing side.
-    wrapped = concatenate([points[..., -1:], points, points[..., :1]], axis=-1)  # [...] Point-, length
-    sides = wrapped[..., 1:] - wrapped[..., :-1]                                 # [...] Point-, length
-    incoming, outgoing = sides[..., :-1], sides[..., 1:]                         # [...] Point-, Point-, length
-    lengths = outgoing.norm() * incoming.norm()                                  # [...] Scalar+, length^2
+    wrapped = concatenate([points[..., -1:], points, points[..., :1]], axis=-1)  # [...] Point-
+    sides = wrapped[..., 1:] - wrapped[..., :-1]                                 # [...] Point-
+    incoming, outgoing = sides[..., :-1], sides[..., 1:]                         # [...] Point-, Point-
+    lengths = outgoing.norm() * incoming.norm()                                  # [...] Scalar+
     # The commutator of the two edges is the bivector of the turn; over the lengths plus the edges paired,
     # it is the tangent of half the turning angle.
-    binormal_step = 2 * incoming.commutator(outgoing) * circulation / (lengths + outgoing.dot(incoming))   # [...] Point-, length^2/time
-    return binormal_step / ((outgoing.norm() + incoming.norm()) / 2)             # [...] Point-, length/time
+    binormal_step = 2 * incoming.commutator(outgoing) * circulation / (lengths + outgoing.dot(incoming))   # [...] Point-
+    return binormal_step / ((outgoing.norm() + incoming.norm()) / 2)             # [...] Point-
 
 
 def impulse(points: Point) -> Patch:
     """The vector area of closed polygons, twice over, the sum of each point joined with the next."""
-    return (points & (points + edges(points))).sum(axis=-1)                      # [...] Patch-, length^2
+    return (points & (points + edges(points))).sum(axis=-1)                      # [...] Patch-
 
 
 def induced_velocity(points: Point, circulations: Circulation, core_radius: Scalar) -> Point:
@@ -61,12 +60,12 @@ def induced_velocity(points: Point, circulations: Circulation, core_radius: Scal
     segment of every filament, the commutator of the vertex's separation from the segment's middle with the segment
     over the softened cube of the separation."""
     n_rings, n_vertices = points.shape
-    segments = edges(points)                                                     # [n_rings, n_vertices] Point-, length
-    separations = points.reshape(-1)[:, None] - (points + segments / 2).reshape(-1)[None, :]   # [n_rings * n_vertices, n_rings * n_vertices] Point-, length
-    soft_squares = separations.norm_squared() + core_radius**2                   # [n_rings * n_vertices, n_rings * n_vertices] Scalar+, length^2
-    strengths = circulations[..., None].broadcast_to(points.shape).reshape(-1) / (4 * np.pi)   # [n_rings * n_vertices] Circulation-, length^2/time
+    segments = edges(points)                                                     # [n_rings, n_vertices] Point-
+    separations = points.reshape(-1)[:, None] - (points + segments / 2).reshape(-1)[None, :]   # [n_rings * n_vertices, n_rings * n_vertices] Point-
+    soft_squares = separations.norm_squared() + core_radius**2                   # [n_rings * n_vertices, n_rings * n_vertices] Scalar+
+    strengths = circulations[..., None].broadcast_to(points.shape).reshape(-1) / (4 * np.pi)   # [n_rings * n_vertices] Circulation-
     pulls = separations.commutator(segments.reshape(-1)) * strengths / (soft_squares * soft_squares.square_root())
-    return pulls.sum(axis=1).reshape(points.shape)                               # [n_rings, n_vertices] Point-, length/time
+    return pulls.sum(axis=1).reshape(points.shape)                               # [n_rings, n_vertices] Point-
 
 
 def flow(points: Point, rate: Callable[[Point], Point], step: Scalar) -> Iterator[Point]:
@@ -89,7 +88,7 @@ def next_offset(edge: Point, offset: Point, twist: Parameter) -> Point:
 def backlund(points: Point, start: Point, twist: Parameter) -> Point:
     """The Bäcklund transformation of open polygons with the given parameter and first offset, every later offset
     the one before folded across the edge between them."""
-    sides = points[..., 1:] - points[..., :-1]                                   # [...] Point-, length
+    sides = points[..., 1:] - points[..., :-1]                                   # [...] Point-
 
     # The offsets are folded one after another; a product of the folds' Lorentz rotors grows from edge to edge until
     # round-off swamps the offsets.
@@ -100,14 +99,14 @@ def backlund(points: Point, start: Point, twist: Parameter) -> Point:
             offset = next_offset(sides[..., index], offset, twist)
             yield offset
 
-    return points + stack(list(offsets()), axis=-1)                              # [...] Point-, length
+    return points + stack(list(offsets()), axis=-1)                              # [...] Point-
 
 
 def periodic_offset(points: Point, twist: Parameter) -> Point:
     """The offset at the first vertex of closed polygons of equal edges that comes round to itself after a lap,
     minus the last edge carried once around by the lap's Lorentz transformation onto its attracting fixed point."""
-    sides = edges(points)                                                        # [...] Point-, length
-    edge_length = sides[..., 0].norm()                                           # [...] Scalar+, length
+    sides = edges(points)                                                        # [...] Point-
+    edge_length = sides[..., 0].norm()                                           # [...] Scalar+
     unit_sides = sides / edge_length[..., None]                                  # [...] Point-
     ratio = twist / edge_length                                                  # [...] Parameter-
     # Every fold is a boost along its edge and a turn about it, the boost's generator the direction the edge's point
@@ -120,14 +119,14 @@ def periodic_offset(points: Point, twist: Parameter) -> Point:
     # one plus the direction it stands for.
     image = lap * (1 - unit_sides[..., -1].dual_inverse()) * lap.reverse()       # [...] Multivector+
     # The paravector's bivector and volume parts are zero.
-    return (image.cast(Vector) / image.cast(Scalar)).dual() * edge_length        # [...] Point-, length
+    return (image.cast(Vector) / image.cast(Scalar)).dual() * edge_length        # [...] Point-
 
 
 def time_step(points: Point, twist: Parameter) -> Point:
     """The closed polygons of equal edges one step of the discrete-time smoke ring flow later, by the Bäcklund
     transformation with periodic offsets relabelled by one vertex."""
-    closed_polyline = concatenate([points, points[..., :1]], axis=-1)            # [...] Point-, length
-    return backlund(closed_polyline, periodic_offset(points, twist), twist)[..., 1:]   # [...] Point-, length
+    closed_polyline = concatenate([points, points[..., :1]], axis=-1)            # [...] Point-
+    return backlund(closed_polyline, periodic_offset(points, twist), twist)[..., 1:]   # [...] Point-
 
 
 def turns(points: Point) -> Rotor:

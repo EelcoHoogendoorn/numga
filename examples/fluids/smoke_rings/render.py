@@ -130,7 +130,7 @@ def animate_trail(curves: core.Point, speeds: core.Scalar) -> Iterator[np.ndarra
     n_times, n_vertices = curves.shape
     points, fastest = solids.origin + solids.context.include_from_algebra(curves), speeds.max()   # [n_times, n_vertices] Point-, [] Scalar+
     # The vertices that move, by the farthest each travels from where it starts.
-    travel = (curves - curves[0]).norm().max(axis=0)                           # [n_vertices] Scalar+, length
+    travel = (curves - curves[0]).norm().max(axis=0)                           # [n_vertices] Scalar+
     moving_points = points[:, travel > moving_share * travel.max()]            # [n_times, ...] Point-
     # The box around their paths, with the margin, as the planes of its faces; what lies outside is left out. Its
     # sides lie along the support planes across x, y and z that touch the paths on either side, and its middle

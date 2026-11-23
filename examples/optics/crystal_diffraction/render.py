@@ -79,7 +79,7 @@ def atom_layer(positions: Extensor, radius: float, camera: Camera) -> np.ndarray
     ends = stack(
         (-camera.half[0] * horizontal_axis, camera.half[0] * horizontal_axis,
          -camera.half[1] * vertical_axis, camera.half[1] * vertical_axis)
-    )                                                                        # [4] Antivector-, length
+    )                                                                        # [4] Antivector-
     return drawing.composited(
         [
             simplices.strokes(
@@ -98,16 +98,14 @@ def atom_layer(positions: Extensor, radius: float, camera: Camera) -> np.ndarray
 def reciprocal_rings(reciprocal: Extensor, scale: float, camera: Camera) -> np.ndarray:
     """Polygonal rings scaled by `scale` outline each wavevector in `reciprocal`
     (`[n_reflections]`) on `camera`."""
-    mv = reciprocal.context.multivector
     n_reflections = len(reciprocal)
     horizontal_step, vertical_step = (
         plane.dual() / read(plane, plane.dual()) for plane in (camera.across, camera.up)
     )
     angles = np.linspace(0, 2 * np.pi, n_ring_vertices, endpoint=False)
     rotors = ((horizontal_step.normalized() ^ vertical_step.normalized()) * (-angles / 2)).exp()   # [n_ring_vertices] Rotor+
-    ring_px = mv.scalar(scale * ring_radius * camera.pixel, unit=dim.pixel)
-    circle = (rotors >> horizontal_step) * ring_px                           # [n_ring_vertices] Vector+, 1/length
-    ring_points = (reciprocal[:, None] + circle).reshape(-1)                 # [n_reflections * n_ring_vertices] Vector+, 1/length
+    circle = (rotors >> horizontal_step) * (scale * ring_radius * camera.pixel)  # [n_ring_vertices] Vector+
+    ring_points = (reciprocal[:, None] + circle).reshape(-1)                 # [n_reflections * n_ring_vertices] Vector+
     return simplices.strokes(
         ring_points,
         Topology.loops([n_ring_vertices] * n_reflections),
@@ -128,10 +126,10 @@ def diffraction_panel(
     `reciprocal` rings on `ax`, yielding the brightness image, ring overlay, and panel camera."""
     mv = transfers.context.multivector
     n_samples = transfers.shape[0] * transfers.shape[1]
-    readings = transfers.reshape(-1) & stack((mv.x.dual(), mv.y.dual()))[:, None]  # [2, n_samples] Scalar+, 1/length
-    low, high = readings.min(axis=-1), readings.max(axis=-1)                 # [2] Scalar+, [2] Scalar+, 1/length
-    half_step = (high - low) / (2 * (np.array(transfers.shape[::-1]) - 1))   # [2] Scalar+, 1/length
-    bounds = stack((low - half_step, high + half_step), axis=-1)             # [2, 2] Scalar+, 1/length
+    readings = transfers.reshape(-1) & stack((mv.x.dual(), mv.y.dual()))[:, None]  # [2, n_samples] Scalar+
+    low, high = readings.min(axis=-1), readings.max(axis=-1)                 # [2] Scalar+, [2] Scalar+
+    half_step = (high - low) / (2 * (np.array(transfers.shape[::-1]) - 1))   # [2] Scalar+
+    bounds = stack((low - half_step, high + half_step), axis=-1)             # [2, 2] Scalar+
     extent = tuple(bounds.reshape(-1).to_array())
     # Rows increase upward in y whereas image rows start from the top.
     image = pinned(ax, brightness.to_array()[::-1], extent)

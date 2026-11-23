@@ -127,7 +127,8 @@ def shader(colour: Colour) -> Shader:
     if key not in shaders:
         # It writes its colour, premultiplied by how much it hides, and its depth, as `drawing.NEAREST` keeps them.
         shaders[key] = Shader(lamp_shading() + tangent_seen() + placing(Plane) + source(colour.source), ga,
-                              dict(Point=Point, AcrossPlane=Plane, UpPlane=Plane, TowardPlane=Plane, WeightPlane=Plane,
+                              dict(Point=Point, Direction=Point.derive.degenerate,
+                                   AcrossPlane=Plane, UpPlane=Plane, TowardPlane=Plane, WeightPlane=Plane,
                                    Screen=solids.Scalar, Depth=solids.Scalar, Weight=solids.Scalar,
                                    RawScreen=solids.Scalar, RawDepth=solids.Scalar, Tangent=solids.Patch),
                               dict(oversampling=float(samples_per_side())) | colour.constants)

@@ -121,7 +121,7 @@ def main() -> None:
     for _, predicted, limit in final_panels:
         residual = (frame[:, None] & (predicted - limit)(frame[None, :])).abs().max()    # [] Scalar+
         scale = (frame[:, None] & limit(frame[None, :])).abs().max()                     # [] Scalar+
-        assert bool(residual < 0.05 * scale)
+        assert residual < 0.05 * scale
 
 
 if __name__ == "__main__":

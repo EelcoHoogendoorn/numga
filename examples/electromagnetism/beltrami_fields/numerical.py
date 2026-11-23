@@ -27,5 +27,5 @@ def coexact_helicity_eigh(stiffness: Form, helicity: Form) -> tuple[Scalar, Scal
     stiffness_unit = stiffness.cells.unit
     mode_unit = stiffness_unit.root(2).inverse()
     inverse_unit = helicity.cells.unit / stiffness_unit
-    free_modes = mv.scalar(mode_table[..., None], unit=mode_unit).field()        # [modes] Scalar+[E_free]
-    return mv.scalar(inverse_values[chiral, None], unit=inverse_unit), free_modes, n_null
+    free_modes = (mode_table * mv.units(mode_unit)).field()                      # [modes] Scalar+[E_free]
+    return inverse_values[chiral] * mv.units(inverse_unit), free_modes, n_null

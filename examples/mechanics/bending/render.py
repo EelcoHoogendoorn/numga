@@ -170,7 +170,7 @@ def section_view_limit(tip_walls: core.Point) -> core.Scalar:
     flat_ends = tip_walls.batch().reshape(-1)                               # [...] Point-
     readings = (stack((mv.x, mv.y))[:, None] & flat_ends) / (mv.w & flat_ends)  # [2, ...] Scalar+
     extent = readings.abs().max() + section_arrow_length                    # [] Scalar+
-    return extent if bool(extent > section_half_width) else section_half_width
+    return extent if extent > section_half_width else section_half_width
 
 
 def section_layers(wall_ends: core.Point, clamp_stress: core.Scalar, principal: core.Strain,

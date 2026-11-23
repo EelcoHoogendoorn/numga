@@ -59,9 +59,9 @@ def tiled_triangles(topology: Topology, vertices: Extensor, bonds: Extensor, per
 def film_camera(periods: Extensor, low: Extensor, high: Extensor, n_view_pixels: int) -> Camera:
     """A planar camera `n_view_pixels` wide frames the rectangle from `low` to `high` (`[2] Scalar+, length`) across the horizontal and vertical coordinate planes."""
     mv = periods.context.multivector
-    span = high - low                                                         # [2] Scalar+, length
-    scale = mv.scalar(float(n_view_pixels), unit=dim.pixel) / span[0]         # [] Scalar+, pixel/length
-    across, up = scale * mv.x, scale * mv.y                                   # [] Plane+, pixel/length
+    span = high - low                                                         # [2] Scalar+
+    scale = mv.scalar(float(n_view_pixels), unit=dim.pixel) / span[0]         # [] Scalar+
+    across, up = scale * mv.x, scale * mv.y                                   # [] Plane+
     weight = 0 * across
     return Camera(across, up, 0 * across, weight, 1.0, scale * ((low + high) / 2), scale * (span / 2))
 
@@ -69,7 +69,7 @@ def film_camera(periods: Extensor, low: Extensor, high: Extensor, n_view_pixels:
 def period_bounds(periods: Extensor) -> Extensor:
     """Coordinate-plane pairings with `periods` (`[2] Point-, length`) give the horizontal and vertical extent (`[2] Scalar+, length`) of the tiled viewport."""
     mv = periods.context.multivector
-    return (stack((mv.x, mv.y))[None] & periods[:, None]).abs().max(axis=0)   # [2] Scalar+, length
+    return (stack((mv.x, mv.y))[None] & periods[:, None]).abs().max(axis=0)   # [2] Scalar+
 
 
 def spin_layers(topology: Topology, spins: Extensor, places: Extensor, tile_topology: Topology, view: Camera) -> list:
@@ -102,14 +102,14 @@ def lattice_figure(topology: Topology, vertices: Extensor, bonds: Extensor, peri
     """A close-up around the lattice origin shows tiled bonds, sites, and the dashed fundamental periods where opposite edges wrap."""
     V, E, F = topology.n_elements
     mv = periods.context.multivector
-    reach = mv.scalar(1.0, unit=dim.length) * np.full(2, corner_reach)        # [2] Scalar+, length
+    reach = mv.scalar(1.0, unit=dim.length) * np.full(2, corner_reach)        # [2] Scalar+
     view = film_camera(periods, -reach / 4, reach, n_pixels)
-    tail_sites = (topology.incidence[1, 0][0] * vertices).batch()             # [E] Point-, length
-    bond_ends = stack((tail_sites, tail_sites + bonds.batch()), axis=-1)      # [E, 2] Point-, length
-    shifts = lattice_shifts(periods)                                          # [9] Point-, length
-    bond_strokes = (bond_ends[None] + shifts[:, None, None]).reshape(-1)      # [18 * E] Point-, length
-    tiled_sites = (vertices.batch()[None] + shifts[:, None]).reshape(-1)      # [9 * V] Point-, length
-    wrap_strokes = stack((-periods, periods), axis=-1).reshape(-1)            # [4] Point-, length
+    tail_sites = (topology.incidence[1, 0][0] * vertices).batch()             # [E] Point-
+    bond_ends = stack((tail_sites, tail_sites + bonds.batch()), axis=-1)      # [E, 2] Point-
+    shifts = lattice_shifts(periods)                                          # [9] Point-
+    bond_strokes = (bond_ends[None] + shifts[:, None, None]).reshape(-1)      # [18 * E] Point-
+    tiled_sites = (vertices.batch()[None] + shifts[:, None]).reshape(-1)      # [9 * V] Point-
+    wrap_strokes = stack((-periods, periods), axis=-1).reshape(-1)            # [4] Point-
     n_bond_chains, n_wrap_chains = bond_strokes.shape[0] // 2, wrap_strokes.shape[0] // 2
     return image_figure(white_composite(composited([
         simplices.strokes(bond_strokes, Topology.chains([2] * n_bond_chains), bond_colour, bond_width, view),

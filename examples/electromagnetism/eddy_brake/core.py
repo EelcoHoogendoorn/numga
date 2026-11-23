@@ -29,16 +29,14 @@ from numga.topology import Topology
 
 # Planar spacetime of the conducting disc, with spatial directions positive and time negative.
 ga = STA2D
+mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Point = ga.gatype.antivector()                                               # Antivector-
 Vector = ga.gatype.vector()                                                  # Vector+
 Bivector = ga.gatype.bivector()                                              # Bivector+
 Rotor = ga.gatype.rotor()                                                    # Rotor+
-
-mv = NumpyContext(ga).multivector
 Spatial = Vector.derive.within(Algebra("x+y+"))                              # Vector+
 Field = Bivector.derive.touching(Algebra("t-"))                              # Bivector+
-Excitation = Field.derive.dual                                               # Antibivector-
 Current = Spatial.derive.dual                                                # Antivector-
 Amount = ga.gatype.antiscalar()                                              # Antiscalar-
 Moment = ga.gatype.antibivector()                                            # Antibivector-

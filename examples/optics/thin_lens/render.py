@@ -17,9 +17,9 @@ from numga.topology import Topology
 
 # Colours for ray segments before, between, and after lenses, plus lead-in and run-out distances.
 leg_colours = ("tab:orange", "tab:green", "tab:blue")
-lead_distance = core_mv.scalar(1.0, unit=dim.length)                            # [] Scalar+, length
-past_distance = core_mv.scalar(0.5, unit=dim.length)                            # [] Scalar+, length
-onward_distance = core_mv.scalar(2.5, unit=dim.length)                          # [] Scalar+, length
+lead_distance = core_mv.scalar(1.0, unit=dim.length)                            # [] Scalar+
+past_distance = core_mv.scalar(0.5, unit=dim.length)                            # [] Scalar+
+onward_distance = core_mv.scalar(2.5, unit=dim.length)                          # [] Scalar+
 # Figure dimensions in inches at 100 dpi, stroke widths and marker radius in pixels, and element-plane colour.
 lenses_size, train_size, dpi = (4.2, 3.3), (3.2, 2.5), 100
 ray_width, plane_width = 1.0, 1.5
@@ -66,7 +66,7 @@ def lenses_figure(
     )
     fig, axes = plt.subplots(2, 1, figsize=lenses_size, dpi=dpi, sharex=True)
     drawn = []
-    half_lens = mv.scalar(1.0, unit=dim.length)                                 # [] Scalar+, length
+    half_lens = mv.scalar(1.0, unit=dim.length)                                 # [] Scalar+
     for ax, (bundles, lens_planes, start, stop) in zip(axes, systems):
         limits = [start, *lens_planes, stop]
         colours = leg_colours[:len(lens_planes)] + leg_colours[-1:]
@@ -76,14 +76,14 @@ def lenses_figure(
         ]
         elements = [segment_topology(*plane_endpoints(plane[None], half_lens)) for plane in lens_planes]
         endpoints = concatenate([pts for (pts, _), _ in legs] + [pts for pts, _ in elements])  # [...] Point-
-        readings = (stack((mv.x, mv.y))[:, None] & endpoints) / (mv.w & endpoints)  # [2, ...] Scalar+, length
+        readings = (stack((mv.x, mv.y))[:, None] & endpoints) / (mv.w & endpoints)  # [2, ...] Scalar+
         ax.update_datalim(stack((readings.min(axis=-1), readings.max(axis=-1))).to_array())
         drawn.append((legs, elements))
         ax.set_axis_off()
         ax.set_aspect("equal")
     for ax in axes:
         ax.autoscale_view()
-    unit_length = mv.scalar(1.0, unit=dim.length)                               # [] Scalar+, length
+    unit_length = mv.scalar(1.0, unit=dim.length)                               # [] Scalar+
     for ax, (legs, elements) in zip(axes, drawn):
         camera = panel(
             ax, mv.x, mv.y, mv.w,
@@ -106,7 +106,7 @@ def bundle_segments(subject: Point, planes: Plane, legs: Line, train: LineMap) -
     stops = [legs[stage] ^ planes[stage] for stage in range(n_elements)]
     starts, stops = ([pt / (mv.w & pt) for pt in pts] for pts in (starts, stops))
     # Orientation-reversing reflections flip `train.det()` sign, reversing ray propagation relative to line orientation.
-    agreement = (starts[0] & stops[0]).scalar_product(legs[0])                  # [...] Scalar+, length^2
+    agreement = (starts[0] & stops[0]).scalar_product(legs[0])                  # [...] Scalar+
     heading = np.asarray(agreement > 0, dtype=int) - np.asarray(agreement < 0, dtype=int)
     determinant = train.det()                                                   # [] Scalar+
     handedness = heading * (np.asarray(determinant > 0, dtype=int) - np.asarray(determinant < 0, dtype=int))
@@ -150,7 +150,7 @@ def train_animation(
     iterator = iter(states)
     first = next(iterator)
     mv = first[0].context.multivector
-    unit_length = mv.scalar(1.0, unit=dim.length)                               # [] Scalar+, length
+    unit_length = mv.scalar(1.0, unit=dim.length)                               # [] Scalar+
     camera = panel(
         ax, mv.x, mv.y, mv.w,
         xlim=unit_length * np.array([-1.3, 4.7]),

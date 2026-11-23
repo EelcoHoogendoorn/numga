@@ -38,8 +38,8 @@ def thin_lens_map(plane: Plane, focal: Scalar) -> LineMap:
 
 
 # Four optical elements defined in the home plane: converging lens, thin prism, diverging lens, and flat mirror.
-converging_focal = mv.scalar(1.0, unit=dim.length)                              # [] Scalar+, length
-diverging_focal = mv.scalar(-2.0, unit=dim.length)                              # [] Scalar+, length
+converging_focal = mv.scalar(1.0, unit=dim.length)                              # [] Scalar+
+diverging_focal = mv.scalar(-2.0, unit=dim.length)                              # [] Scalar+
 prism_deflection = 0.15
 train_elements = (
     Line - (Line & origin) * (home / converging_focal),                         # [] Line- <- Line-

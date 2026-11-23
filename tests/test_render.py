@@ -146,6 +146,10 @@ def test_units_checked_solids_meshes_and_2d_render():
         np.array([1.0, 1.0]) * mv2.scalar(1.0, unit=dim.length) * px_per_m,
     )
     assert cam2.shape == (64, 64)
+    assert cam2.pixel.unit == dim.pixel
+    assert float(cam2.pixel.to_array()) == pytest.approx(1.0)
+    assert cam_view.to_camera().pixel.unit == dim.length
+    assert isinstance(solids.View(solids.mv.rotor(), np.ones(2), 32).to_camera().pixel, float)
     origin, step_x, step_y, _ = camera.preimage(cam2, Point2)
     assert (mv2.w & origin).unit is dim.none
     assert (mv2.x & step_x).unit == dim.length / dim.pixel

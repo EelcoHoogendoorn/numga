@@ -367,3 +367,61 @@ fn main() {
     out = checked((1,), camera=mv.rotor().retyped(Motor), step=mv.scalar(2.0, unit=dim.length))
     assert np.allclose(out["out"].to_array(), [-2.0])
     assert out["out"].unit == dim.length
+
+
+def test_quadric_crossings_and_typed_array_constructors():
+    """`solids.quadric_crossings` returns a unit-typed `Crossings` struct rather than `vec2<f32>`,
+    and `vecN`/`array` constructors enforce element physical units."""
+    from numga.render import solids
+
+    u = solids.mv.units
+    source = """
+var<uniform> quadric: Quadric;
+var<uniform> start: Point;
+var<uniform> direction: Direction;
+var<storage, read_write> out: array<Distance>;
+
+@compute @workgroup_size(1)
+fn main() {
+    let along = along_ray(quadric, start, direction);
+    let roots = crossings(along);
+    let pair = array<Distance, 2>(roots.first, roots.second);
+    out[0] = entry(along);
+    out[1] = pair[0];
+    out[2] = pair[1];
+}
+"""
+    shader = Shader(
+        solids.quadric_crossings() + source,
+        PGA3D,
+        solids.ray_types(dim.length),
+        solids.ray_constants(dim.length),
+    )
+    sphere = solids.ball(solids.origin, 2.0 * u.length)
+    start = solids.origin + solids.mv.z.dual() * (5.0 * u.length)
+    direction = -solids.mv.z.dual()
+    out = shader((3,), quadric=sphere, start=start, direction=direction)["out"]
+    assert out.unit == dim.length
+    assert np.allclose(out.to_array(), [3.0, 7.0, 3.0], atol=1e-5)
+
+    # Putting a dimensioned scalar into `vec2<f32>` or a wrong-unit scalar into `array<Distance, 2>` fails compilation.
+    for bad_line in (
+        "let bad = vec2<f32>(roots.first, roots.second);",
+        "let bad = array<Distance, 2>(roots.first, along.b);",
+    ):
+        bad_src = f"""
+var<uniform> quadric: Quadric;
+var<uniform> start: Point;
+var<uniform> direction: Direction;
+var<storage, read_write> out: array<Distance>;
+
+@compute @workgroup_size(1)
+fn main() {{
+    let along = along_ray(quadric, start, direction);
+    let roots = crossings(along);
+    {bad_line}
+    out[0] = roots.first;
+}}
+"""
+        with pytest.raises(SyntaxError, match="line"):
+            Shader(solids.quadric_crossings() + bad_src, PGA3D, solids.ray_types(dim.length), solids.ray_constants(dim.length))

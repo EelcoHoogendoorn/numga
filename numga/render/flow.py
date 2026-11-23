@@ -249,7 +249,8 @@ seeding = Target(("rgba8unorm", "rgba32float", "rgba32float"), False)
 def seed_shader(grain: str) -> Shader:
     return Shader(solids.lamp_shading() + solids.tangent_seen() + placing(solids.Plane) + surface_source + grain,
                   solids.ga,
-                  dict(Point=solids.Point, AcrossPlane=solids.Plane, UpPlane=solids.Plane,
+                  dict(Point=solids.Point, Direction=solids.Point.derive.degenerate,
+                       AcrossPlane=solids.Plane, UpPlane=solids.Plane,
                        TowardPlane=solids.Plane, WeightPlane=solids.Plane,
                        Screen=solids.Scalar, Depth=solids.Scalar, Weight=solids.Scalar,
                        RawScreen=solids.Scalar, RawDepth=solids.Scalar, Tangent=solids.Patch),
@@ -373,15 +374,17 @@ def layer(points: Extensor, topology: Topology, field: Extensor, camera: Camera,
     FieldSpeed = points.algebra.gatype.scalar().derive.unit(speed_unit)
     seeds = planar_shader(**reading(points, camera), Field=whole(field, points.algebra), FieldSpeed=FieldSpeed)
     mv = points.context.multivector
+    pixel = camera.pixel
+    pixel_size = float(pixel.to_array()) if isinstance(pixel, Extensor) else pixel
     surface, projected, grains = drawn([Draw(seeds, camera.shape, 3 * topology.n_elements[2], dict(
         points=points, faces=topology.elements[2], field=field,
-        noise_scale=mv.scalar(camera.pixel * grain_pixels, unit=camera.screen_unit),
+        noise_scale=pixel * grain_pixels,
         speed_scale=mv.scalar(1.0, unit=speed_unit),
         speck=speck_pixels / grain_pixels, **camera.uniforms(1.0, points=points)))], seeding, samples_per_side())
     result = trace_shader(False)(camera.shape, surface=surface, flow=projected, grains=grains, background=np.ones(3),
                             step_pixels=length_val / n_trace_steps,
                             reference_speed=max(ref_speed_val, np.finfo(np.float32).tiny),
-                            downstream_fraction=downstream_fraction, depth_limit=6 * camera.pixel,
+                            downstream_fraction=downstream_fraction, depth_limit=6 * pixel_size,
                             ink_opacity=ink_opacity)
     rgba = np.empty(camera.shape + (4,))
     rgba[..., :3] = colour

@@ -107,9 +107,9 @@ def generator_efficiency() -> core.Scalar:
     topology, coordinates, edge_shifts, lower_wall, upper_wall, charges, lengths = generators()
     vertices, edges = core.strip_placement(topology, coordinates, edge_shifts)
     areas, sides, gradients, outflow, circulation, dual_areas = core.channel_operators(topology, edges)
-    wall_charges = mv.scalar(charges[..., None], unit=dim.charge).field()     # [n_widths, n_charges] Scalar+[V]
+    wall_charges = (charges * mv.units.charge).field()     # [n_widths, n_charges] Scalar+[V]
     potentials = core.double_layer(outflow, dual_areas, wall_charges, valences, bulk, n_newton_steps)
-    periods = mv.scalar(lengths[..., None], unit=dim.length)                  # [n_widths, n_charges] Scalar+
+    periods = lengths * mv.units.length                  # [n_widths, n_charges] Scalar+
     _, _, channel_fluxes, *_ = core.transport(
         topology, areas, sides, gradients, circulation, dual_areas, potentials, valences, bulk,
         viscosity, mobilities, periods, lower_wall, upper_wall, experiments[:, None, None],
@@ -125,7 +125,7 @@ def capillary_transport(swing: float):
     vertices, edges = core.strip_placement(topology, coordinates, edge_shifts)
     areas, sides, gradients, outflow, circulation, dual_areas = core.channel_operators(topology, edges)
     potentials = core.double_layer(
-        outflow, dual_areas, mv.scalar(charges[:, None], unit=dim.charge).field(), valences, bulk, n_newton_steps)
+        outflow, dual_areas, (charges * mv.units.charge).field(), valences, bulk, n_newton_steps)
     _, induced_potentials, channel_fluxes, velocities, field, _ = core.transport(
         topology, areas, sides, gradients, circulation, dual_areas, potentials, valences, bulk,
         viscosity, mobilities, capillary_period, lower_wall, upper_wall, experiments,
@@ -156,7 +156,7 @@ def channel_flows(n_stations: int, n_across: int):
     topology, coordinates, edge_shifts, lower_wall, upper_wall, charges, wall_charges = channels(n_stations, n_across)
     vertices, edges = core.strip_placement(topology, coordinates, edge_shifts)
     areas, sides, gradients, outflow, circulation, dual_areas = core.channel_operators(topology, edges)
-    wall_charge_field = mv.scalar(charges[..., None], unit=dim.charge).field()  # [n_channels] Scalar+[V]
+    wall_charge_field = (charges * mv.units.charge).field()  # [n_channels] Scalar+[V]
     potentials = core.double_layer(outflow, dual_areas, wall_charge_field, valences, bulk, n_newton_steps)
     density = core.elementary_charge * (valences * bulk * (-valences * potentials[..., None] / core.thermal_voltage).exp()).sum(axis=-1)  # [n_channels] Scalar+[V]
     drives = battery * np.ones(n_channels)                                    # [n_channels] Drive+

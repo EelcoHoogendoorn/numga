@@ -40,8 +40,8 @@ row_size, disk_row_size = (780, 195), (780, 260)
 def panel_frame(ax: plt.Axes, points: core.Point, margin_ratio: float) -> core.Scalar:
     """Point extents along `x` and `y` configure an equal-aspect axis and return square limits (`[2, 2] Scalar+, length`)."""
     mv = points.context.multivector
-    readings = stack((mv.x, mv.y))[:, None] & points.batch().reshape(-1)      # [2, ...] Scalar+, length
-    low, high = readings.min(axis=-1), readings.max(axis=-1)                  # [2] Scalar+, Scalar+, length
+    readings = stack((mv.x, mv.y))[:, None] & points.batch().reshape(-1)      # [2, ...] Scalar+
+    low, high = readings.min(axis=-1), readings.max(axis=-1)                  # [2] Scalar+, Scalar+
     centre = (low + high) / 2
     half_span = (1 + margin_ratio) * (high - low).max() / 2
     ax.set(aspect="equal")
@@ -67,10 +67,10 @@ def rim_strokes(topology: core.Topology, points: core.Point, camera: Camera) -> 
 
 def spaced_faces(centres: core.Point, max_radius: core.Scalar, min_separation: core.Scalar) -> list[int]:
     """Greedy radial filtering selects interior face indices within `max_radius` of the origin separated by at least `min_separation`."""
-    face_centres = centres.batch()                                             # [...] Point-, length
+    face_centres = centres.batch()                                             # [...] Point-
     n_faces = len(face_centres)
-    reach = face_centres.antinorm()                                            # [n_faces] Scalar+, length
-    separations = (face_centres[:, None] - face_centres[None, :]).antinorm()   # [n_faces, n_faces] Scalar+, length
+    reach = face_centres.antinorm()                                            # [n_faces] Scalar+
+    separations = (face_centres[:, None] - face_centres[None, :]).antinorm()   # [n_faces, n_faces] Scalar+
     face_indices: list[int] = []
     for face in reach.argsort():
         if reach[face] < max_radius and all(separations[face, other] > min_separation for other in face_indices):
@@ -82,11 +82,11 @@ def metric_basis_figure(corners: core.Point, sample_points: core.Point,
                         basis: core.Metric, metric: core.Metric) -> plt.Figure:
     """Four panels display the three hyperbolic edge-metric basis forms and their sum into a positive-definite metric ellipse."""
     sample_topology, _ = shapes.delaunay(((stack((core.mv.x, core.mv.y)) & sample_points[..., None]) / dim.length).to_array())
-    corner_points = corners.batch()                                            # [3] Point-, length
-    triangle_basis = basis.batch()[:, 0]                                       # [3] Plane+ <- Point-, 1/length^2
+    corner_points = corners.batch()                                            # [3] Point-
+    triangle_basis = basis.batch()[:, 0]                                       # [3] Plane+ <- Point-
     triangle_metric = metric.batch()[0]                                        # [] Plane+ <- Point-
-    centroid = corner_points.mean()                                            # [] Point-, length
-    offsets = sample_points - centroid                                         # [...] Point-, length
+    centroid = corner_points.mean()                                            # [] Point-
+    offsets = sample_points - centroid                                         # [...] Point-
 
     basis_forms = np.asarray((triangle_basis[:, None](offsets[None, :]) & offsets[None, :]).to_array())
     metric_form = np.asarray(((triangle_metric(offsets) & offsets) / dim.length ** 2).to_array())
@@ -143,7 +143,7 @@ def curvature_defects_figure(topology: core.Topology, vertices: core.Point, cent
     unit_length = mv.scalar(1.0, unit=dim.length)
     interior = topology.reading(topology.interior[0], 0)                       # Scalar+[V_interior <- V]
     curvature_values = np.asarray(((interior.adjugate() * (interior * curvatures)).batch() & mv.xy.dual()).to_array())
-    points = vertices.batch()                                                  # [V] Point-, length
+    points = vertices.batch()                                                  # [V] Point-
     bound = np.abs(curvature_values).max()
 
     ellipse_faces = spaced_faces(centres, 0.84 * unit_length, 0.24 * unit_length)
@@ -152,17 +152,17 @@ def curvature_defects_figure(topology: core.Topology, vertices: core.Point, cent
     radius_sq = float((radius.squared() / dim.length ** 2).to_array())
     span = radius * np.linspace(-1.6, 1.6, n_ellipse_grid)
     grid_x, grid_y = span[:, None], span[None, :]
-    grid_offsets = mv.x.dual() * grid_x + mv.y.dual() * grid_y                 # [n_ellipse_grid, n_ellipse_grid] Point-, length
+    grid_offsets = mv.x.dual() * grid_x + mv.y.dual() * grid_y                 # [n_ellipse_grid, n_ellipse_grid] Point-
     sample_reading = topology.reading(np.array(ellipse_faces), 2)              # Scalar+[F_sampled <- F]
     sample_metrics = (sample_reading * metrics).batch()                        # [3, n_samples] Plane+ <- Point-
     # Implicit evaluation of each face's Regge metric quadratic form on the local displacement grid.
     quadrics = np.asarray(((sample_metrics[:, :, None, None](grid_offsets) & grid_offsets) / dim.length ** 2).to_array())
     reference_quadric = (grid_offsets.norm_squared() / dim.length ** 2).to_array()   # [n_ellipse_grid, n_ellipse_grid]
-    sample_centres = (sample_reading * centres).batch()                        # [n_samples] Point-, length
+    sample_centres = (sample_reading * centres).batch()                        # [n_samples] Point-
     # Place a local sample grid at each chosen face centroid and combine all local grids into one triangulation.
     grid = Topology.grid(n_ellipse_grid, n_ellipse_grid)
     V_grid, E_grid, F_grid = grid.n_elements
-    grid_points = (sample_centres[:, None, None] + grid_offsets).reshape(n_samples, -1)  # [n_samples, V_grid] Point-, length
+    grid_points = (sample_centres[:, None, None] + grid_offsets).reshape(n_samples, -1)  # [n_samples, V_grid] Point-
     grids = Topology(n_samples * V_grid,
                      (grid.elements[2] + V_grid * np.arange(n_samples)[:, None, None]).reshape(-1, 3))
     reference_circles = contours.Level(radius_sq, np.append(to_rgb(wall_colour), 0.65), 0.75)
@@ -214,16 +214,16 @@ def intrinsic_flow_figure(topology: core.Topology, vertices: core.Point,
     potential_levels = tuple(contours.Level(level, np.append(to_rgb(wall_colour), 0.45), 1.0)
                              for level in np.linspace(-0.85, 0.85, n_contours + 2)[1:-1])
     # Area-weighted vertex currents give a continuous streak field from the facewise solution.
-    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)               # [3] Point-[F], length
-    areas = ((sides[0] & sides[1]) / 2).antinorm()                             # Scalar+[F], length^2
+    sides = topology.boundary[2, 1] * (topology.d[0] * vertices)               # [3] Point-[F]
+    areas = ((sides[0] & sides[1]) / 2).antinorm()                             # Scalar+[F]
     vertex_weights = topology.incidence[2, 0].mean(axis=0).adjugate()          # Scalar+[V <- F]
-    vertex_current = (vertex_weights * (areas * current)) / (vertex_weights * areas)  # [3] Point-[V], current/length
+    vertex_current = (vertex_weights * (areas * current)) / (vertex_weights * areas)  # [3] Point-[V]
     reference_current = core.mv.scalar(
         float(np.percentile(vertex_current.antinorm().batch().to_array(), 95)),
         unit=current.unit,
-    )                                                                          # [] Scalar+, current/length
-    points = vertices.batch()                                                  # [V] Point-, length
-    directions = vertex_current.batch()                                        # [3, V] Point-, current/length
+    )                                                                          # [] Scalar+
+    points = vertices.batch()                                                  # [V] Point-
+    directions = vertex_current.batch()                                        # [3, V] Point-
 
     figure, axes = charts.subplots(*disk_row_size, ncols=3)
     figure.subplots_adjust(left=0.01, right=0.99, bottom=0.02, top=0.98, wspace=0.04)
@@ -231,7 +231,7 @@ def intrinsic_flow_figure(topology: core.Topology, vertices: core.Point,
     for index, ax in enumerate(axes):
         limits = panel_frame(ax, vertices, 0.08)
         camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=limits[0], ylim=limits[1])
-        reference_speed = reference_current * camera.across.norm()             # [] Scalar+, pixel*current/length^2
+        reference_speed = reference_current * camera.across.norm()             # [] Scalar+
         colours = diverging_colours(Normalize(-1.0, 1.0)(potentials[index]))[:, :3]
         overlay(ax, [
             contours.picture(points, topology, potentials[index], colours, camera, levels=potential_levels),

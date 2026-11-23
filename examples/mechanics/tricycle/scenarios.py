@@ -77,13 +77,13 @@ def main() -> None:
     for core, (contacts, forward, _, _) in zip(scenes.values(), drives.values()):
         wheelbase_length = core.mv.scalar(wheelbase, unit=dim.length)           # [] Scalar+
         rolling = (contacts[:-1].normalized() & forward[:-1].normalized() & contacts[1:].normalized()).norm()  # [n_steps - 1, 3] Scalar+
-        assert bool((rolling < 0.1 * (step * wheelbase_length) ** 2).all())
+        assert (rolling < 0.1 * (step * wheelbase_length) ** 2).all()
         front_chords = (contacts[1:, 2].normalized() & contacts[:-1, 2].normalized()).norm()  # [n_steps - 1] Scalar+
-        assert bool(((front_chords - step * wheelbase_length).abs() < 1e-3 * step * wheelbase_length).all())
+        assert ((front_chords - step * wheelbase_length).abs() < 1e-3 * step * wheelbase_length).all()
         rear, front, _ = core.axles(wheelbase_length, np.zeros(1))              # [] Plane+, [1] Plane+, [1] Motor+
-        assert bool(((core.mv.w ^ (rear ^ front)).scalar_norm_squared() < 1e-24).all())
+        assert ((core.mv.w ^ (rear ^ front)).scalar_norm_squared() < 1e-24).all()
     plane_track, space_track = (ground_coordinates(trajectory[3]) for trajectory in drives.values())
-    assert bool((np.abs(plane_track - space_track) < 1e-9).all())
+    assert (np.abs(plane_track - space_track) < 1e-9).all()
 
 
 if __name__ == "__main__":

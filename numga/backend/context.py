@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     from numga.algebra import Algebra
     from numga.binding import AxisTransform, BindingPlan
     from numga.extensor import Extensor
-    from numga.multivector import MultivectorFactory
+    from numga.multivector import MultivectorFactory, UnitNamespace
     from numga.gatype import GATypeFactory
     from numga.operator.kernel import SymbolicKernel
     from numga.subspace import SubSpaceFactory
@@ -98,6 +98,11 @@ class Context(ABC):
     def multivector(self) -> MultivectorFactory:
         """Attribute and call access constructs nullary extensors directly in this context."""
         return self._multivector_factory
+
+    @property
+    def units(self) -> UnitNamespace:
+        """Context-bound unit scalar tokens (`u = ctx.units`, `0.55 * u.length`, `u(dim.force)`)."""
+        return self._multivector_factory.units
 
     def include_from_algebra(self, extensor: Extensor) -> Extensor:
         """Generator-name inclusion embeds `extensor` into `self.algebra` whenever every generator active in
