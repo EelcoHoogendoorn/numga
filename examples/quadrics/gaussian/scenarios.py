@@ -6,12 +6,13 @@ from functools import partial
 
 import numpy as np
 
+from numga import dim
 from examples.quadrics.gaussian.core import Point, gaussian_density, gaussian_fit, mv
 
 n_points = 400
 spread = np.array([1.5, 0.5])
 seed = 4
-shift = (0.6, 0.3)
+shift = (mv.scalar(0.6, unit=dim.length), mv.scalar(0.3, unit=dim.length))
 turn = 0.3
 
 
@@ -19,8 +20,8 @@ turn = 0.3
 def point_cloud() -> Point:
     """An anisotropic normal sample placed by a rigid motor forms the test cloud (`[n_points] Point-`)."""
     rng = np.random.default_rng(seed)
-    rest_points = mv.point(rng.normal(size=(n_points, 2)) * spread)            # [n_points] Point-
-    placement = (mv.xw * shift[0] - mv.yw * shift[1]).exp() * (mv.xy * turn).exp()  # [] Motor+
+    rest_points = mv.point(rng.normal(size=(n_points, 2)) * spread, unit=dim.length)  # [n_points] Point-
+    placement = (mv.xw * shift[0] - mv.yw * shift[1]).exp() * (mv.xy * turn).exp()   # [] Motor+
     return placement >> rest_points
 
 

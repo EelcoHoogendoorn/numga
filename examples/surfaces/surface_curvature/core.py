@@ -11,7 +11,7 @@ from numga import NumpyContext, stack, where
 from numga.algebras import PGA3D
 
 ga = PGA3D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                 # Scalar+
 # Finite points carry homogeneous weight, and directions are ideal points of weight zero.
 Point = ga.gatype.antivector()                              # Antivector-
@@ -29,17 +29,17 @@ metric = Direction.dual() | Direction.dual()                # [] Scalar+ <- (Dir
 
 
 # --- math -----------------------------------------------------------------------------
-def central_quadric(weights: np.ndarray) -> Quadric:
+def central_quadric(weights: Scalar) -> Quadric:
     """Coordinate plane dyads weighted by `weights` (`[3]`) minus the plane-at-infinity dyad form a central quadric (`[] Plane+ <- Point-`)."""
     return (axes * (axes & Point) * weights).sum() - w * (w & Point)                    # [] Plane+ <- Point-
 
 
 def nearest_root(quadratic: Scalar, linear: Scalar, discriminant: Scalar) -> Scalar:
     """The smaller positive root of `quadratic * t**2 + 2 * linear * t + constant` gives the first ray step (`[...] Scalar+`), or zero."""
-    zero = discriminant * 0                                                             # [...] Scalar+
-    root = where(discriminant > 0, discriminant, zero).square_root()                    # [...] Scalar+
+    root = where(discriminant > 0, discriminant, discriminant * 0).square_root()        # [...] Scalar+
     with np.errstate(divide="ignore", invalid="ignore"):
         first, second = (-linear - root) / quadratic, (-linear + root) / quadratic      # [...] Scalar+, Scalar+
+    zero = second * 0                                                                   # [...] Scalar+
     positive = where(second > 0, second, zero)                                          # [...] Scalar+
     smaller = where((first > 0) & (~(second > 0) | (first < second)), first, positive)  # [...] Scalar+
     return where(smaller.isfinite(), smaller, zero)                                     # [...] Scalar+

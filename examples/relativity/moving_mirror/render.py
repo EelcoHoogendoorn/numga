@@ -9,7 +9,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 from matplotlib.patches import Rectangle
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.relativity.moving_mirror import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -45,15 +45,16 @@ cone_dashes = (5.5, 2.5)
 
 
 # --- plumbing -------------------------------------------------------------------------
-def frame_panel(ax: plt.Axes, events: core.Point, margin_ratio: float) -> None:
+def frame_panel(ax: plt.Axes, events: core.Point, margin_ratio: float) -> Camera:
     """Frames `ax` as a square equal-aspect viewport around `events` (`[...] Point-`) without axes or ticks."""
     readings = stack((mv.x, mv.t))[:, None] & events                           # [2, ...] Scalar+
     low, high = readings.min(axis=-1), readings.max(axis=-1)                   # [2] Scalar+, Scalar+
     centre = (low + high) / 2                                                  # [2] Scalar+
     half_span = (1 + margin_ratio) * (high - low).max() / 2                    # [] Scalar+
-    limits = stack((centre - half_span, centre + half_span), axis=-1).to_array()
-    ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+    limits = stack((centre - half_span, centre + half_span), axis=-1)          # [2, 2] Scalar+
+    ax.set_aspect("equal")
     ax.set_axis_off()
+    return offset_panel(ax, mv.x, mv.t, xlim=limits[0], ylim=limits[1])
 
 
 def plain_axes(ax: plt.Axes) -> None:
@@ -101,7 +102,7 @@ def ringed_markers(
     ]
 
 
-def null_rays(event: core.Point, before: float, after: float) -> core.Point:
+def null_rays(event: core.Point, before: core.Scalar, after: core.Scalar) -> core.Point:
     """Constructs the two 45-degree null segments (`[2, 2] Point-`) through `event` from `before` to `after`."""
     nulls = stack((core.time - core.space, core.time + core.space))            # [2] Point-
     return stack((event - before * nulls, event + after * nulls), axis=1)      # [2, 2] Point-
@@ -112,7 +113,7 @@ def picture_length(directions: core.Point) -> core.Scalar:
     return ((mv.x & directions).squared() + (mv.t & directions).squared()).square_root()  # [...] Scalar+
 
 
-def light_cone_cross(origin: core.Point, arm_length: float, camera: Camera, opacity: float) -> np.ndarray:
+def light_cone_cross(origin: core.Point, arm_length: core.Scalar, camera: Camera, opacity: float) -> np.ndarray:
     """Draws dashed 45-degree null rays of `arm_length` through `origin`."""
     return simplices.strokes(
         null_rays(origin, arm_length, arm_length).reshape(-1),
@@ -188,11 +189,10 @@ def light_cone_figure(
     others = [tails[index], heads[index]]
     levels = np.linspace(0, 1, n_contours + 2)[1:-1]
     level_ends = corner_events[index] + (1 - levels[:, None]) * (corner_events[others] - corner_events[index])  # [n_contours, 2] Point-
-    frame_panel(gradient_ax, corner_events, 0.22)
-    camera = offset_panel(gradient_ax, mv.x, mv.t)
+    camera = frame_panel(gradient_ax, corner_events, 0.22)
     lorentz_dual = gradients[index].dual()                                     # [] Point-
     euclidean_normal = -(mv.t >> lorentz_dual)                                 # [] Point-
-    scale = 0.28 / picture_length(lorentz_dual)                                # [] Scalar+
+    scale = mv.scalar(0.28, unit=dim.length) / picture_length(lorentz_dual)    # [] Scalar+
     tips = centroid + scale * stack((euclidean_normal, lorentz_dual))          # [2] Point-
     overlay(
         gradient_ax,
@@ -208,7 +208,7 @@ def light_cone_figure(
             ),
             simplices.strokes(corner_events, core.triangle, ink(wall_colour), charts.LINE_PX, camera),
             simplices.strokes(corner_events[others], Topology.chains([2]), ink(wall_colour), bold_px, camera),
-            light_cone_cross(centroid, 0.38, camera, 0.82),
+            light_cone_cross(centroid, mv.scalar(0.38, unit=dim.length), camera, 0.82),
             simplices.markers(corner_events, ink(wall_colour), charts.MARKER_PX / 2, camera),
             *ringed_markers(corner_events[index][None], accent_colour, highlight_radius, camera),
             simplices.strokes(
@@ -227,8 +227,7 @@ def light_cone_figure(
 
     # Panel 2: Spacetime edge Whitney 1-form circulating around its opposite corner.
     edge_index = 0
-    frame_panel(edge_ax, corner_events, 0.22)
-    camera = offset_panel(edge_ax, mv.x, mv.t)
+    camera = frame_panel(edge_ax, corner_events, 0.22)
     sample_weights = 1 + (gradients[:, None] & (points[None, :] - corner_events[:, None]))  # [3, ...] Scalar+
     corner_field = edge_forms[edge_index, sample_weights.argmax(axis=-1)].dual()  # [3] Point-
     start, end = corner_events[tails[edge_index]], corner_events[heads[edge_index]]  # [] Point-, Point-
@@ -241,28 +240,29 @@ def light_cone_figure(
             contours.picture(corner_events, core.triangle, np.zeros(3), ink(paper_colour), camera),
             simplices.strokes(corner_events, core.triangle, ink(wall_colour), charts.LINE_PX, camera),
             simplices.strokes(curves, chains, ink(primal_colour), charts.LINE_PX, camera),
-            light_cone_cross(corner_events[edge_index], 0.42, camera, 0.82),
+            light_cone_cross(corner_events[edge_index], mv.scalar(0.42, unit=dim.length), camera, 0.82),
             simplices.strokes(stack((start, end)), Topology.chains([2]), ink(accent_colour), bold_px, camera),
             *ringed_markers(corner_events[edge_index][None], primal_colour, highlight_radius, camera),
         ],
     )
 
     # Panel 3: Causal forward light-cone wake from a localized spacetime source event.
-    wake_vals = np.asarray(wake.batch().to_array())
+    wake_vals = np.asarray((wake.batch() / dim.length ** 2).to_array())
     wake_limit = float(np.percentile(np.abs(wake_vals), 99.2))
-    duration = float((mv.t & wake_vertices.batch()).max().to_array())
+    duration = (mv.t & wake_vertices.batch()).max()                            # [] Scalar+
+    duration_val = float((duration / dim.length).to_array())
     wake_ax.set(
-        xlim=(0.0, 1.0),
-        ylim=(0.0, duration),
         aspect="equal",
         xticks=[0.0, 0.5, 1.0],
-        yticks=[0.0, round(duration, 2)],
+        yticks=[0.0, round(duration_val, 2)],
         xlabel="space $x$",
         ylabel="time $t$",
     )
     plain_axes(wake_ax)
-    camera = offset_panel(wake_ax, mv.x, mv.t)
-    rays = null_rays(source_event, 0.0, 0.50).reshape(-1)                      # [4] Point-
+    xlim = np.array([0.0, 1.0]) * mv.scalar(1.0, unit=dim.length)
+    ylim = stack([0 * duration, duration])
+    camera = offset_panel(wake_ax, mv.x, mv.t, xlim=xlim, ylim=ylim)
+    rays = null_rays(source_event, mv.scalar(0.0, unit=dim.length), mv.scalar(0.50, unit=dim.length)).reshape(-1)  # [4] Point-
     diagram(
         wake_ax,
         [
@@ -326,13 +326,15 @@ def doppler_figure(
 ) -> plt.Figure:
     """Renders the moving-mirror worldsheet, incident and Doppler-compressed waveforms, and slab energy curve."""
     grid = strip_grid(vertices, n_space, n_time)                               # [n_time, n_space] Point-
-    wave_rate_vals = np.asarray(wave_rate.batch().to_array())
+    wave_rate_vals = np.asarray((wave_rate.batch() * dim.length).to_array())
     wave_rate_grid = wave_rate_vals.reshape(n_time, n_space)
-    energies = np.asarray(slice_energies.to_array())
+    energies = np.asarray((slice_energies * dim.length).to_array())
     field_limit = float(np.percentile(np.abs(wave_rate_vals), 99.4))
-    row_times = (mv.t & grid[:, 0]).to_array()                                 # [n_time]
+    row_times_scalar = mv.t & grid[:, 0]                                       # [n_time] Scalar+
+    row_times = (row_times_scalar / dim.length).to_array()                     # [n_time]
+    duration_scalar = row_times_scalar[-1]                                     # [] Scalar+
     duration = float(row_times[-1])
-    final_mirror = float((mv.x & grid[-1, -1]).to_array())
+    final_mirror = float(((mv.x & grid[-1, -1]) / dim.length).to_array())
 
     figure = plt.figure(figsize=(doppler_width_px / charts.DPI, doppler_height_px / charts.DPI))
     world_ax = figure.add_axes((0.07, 0.17, 0.24, 0.80))
@@ -340,8 +342,6 @@ def doppler_figure(
     energy_ax = figure.add_axes((0.77, 0.17, 0.21, 0.80))
 
     world_ax.set(
-        xlim=(0.0, 1.02),
-        ylim=(0.0, duration),
         aspect="equal",
         xticks=[0.0, round(final_mirror, 2), 1.0],
         yticks=[
@@ -354,7 +354,9 @@ def doppler_figure(
         ylabel="time $t$",
     )
     plain_axes(world_ax)
-    camera = offset_panel(world_ax, mv.x, mv.t)
+    world_xlim = np.array([0.0, 1.02]) * mv.scalar(1.0, unit=dim.length)
+    world_ylim = stack([0 * duration_scalar, duration_scalar])
+    camera = offset_panel(world_ax, mv.x, mv.t, xlim=world_xlim, ylim=world_ylim)
     diagram(
         world_ax,
         [worldsheet(vertices.batch(), topology, wave_rate_vals, field_limit, camera)]
@@ -375,8 +377,8 @@ def doppler_figure(
     peak_before = float(np.abs(wave_rate_grid[before_row]).max())
     before_profile = wave_rate_grid[before_row] / peak_before
     after_profile = wave_rate_grid[after_row] / peak_before
-    x_before = (mv.x & grid[before_row]).to_array()
-    x_after = (mv.x & grid[after_row]).to_array()
+    x_before = ((mv.x & grid[before_row]) / dim.length).to_array()
+    x_after = ((mv.x & grid[after_row]) / dim.length).to_array()
     wave_ax.axhline(0.0, color="0.82", linewidth=charts.FRAME_WIDTH, zorder=1)
     wave_ax.fill_between(x_before, 0.0, before_profile, color=primal_colour, alpha=0.14, zorder=2)
     wave_ax.plot(x_before, before_profile, color=primal_colour, zorder=3)
@@ -394,7 +396,7 @@ def doppler_figure(
     )
     plain_axes(wave_ax)
 
-    layer_times = (mv.t & (grid[:-1, 0] + grid[1:, 0]) / 2).to_array()
+    layer_times = ((mv.t & (grid[:-1, 0] + grid[1:, 0]) / 2) / dim.length).to_array()
     relative_energy = energies / energies[before_row]
     final_ratio = round(float(relative_energy[after_row]), 2)
     energy_ax.axhline(1.0, color="0.84", linestyle=":", linewidth=charts.FRAME_WIDTH, zorder=1)
@@ -428,15 +430,16 @@ def cavity_animation(
 ) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames of the sweeping worldsheet simultaneity slice and moving-mirror cavity."""
     grid = strip_grid(vertices, n_space, n_time)                               # [n_time, n_space] Point-
-    wave_rate_vals = np.asarray(wave_rate.batch().to_array())
+    wave_rate_vals = np.asarray((wave_rate.batch() * dim.length).to_array())
     wave_rate_grid = wave_rate_vals.reshape(n_time, n_space)
-    places = (mv.x & grid).to_array()                                          # [n_time, n_space]
+    places = ((mv.x & grid) / dim.length).to_array()                           # [n_time, n_space]
 
     field_limit = float(np.percentile(np.abs(wave_rate_vals), 99.4))
     peak_initial = float(np.abs(wave_rate_grid[20]).max())
     normalized_grid = wave_rate_grid / peak_initial
     y_limit = float(np.abs(normalized_grid).max() * 1.12)
-    duration = float((mv.t & grid[-1, 0]).to_array())
+    duration_scalar = mv.t & grid[-1, 0]                                       # [] Scalar+
+    duration = float((duration_scalar / dim.length).to_array())
 
     with charts.style():
         figure = plt.figure(figsize=(animation_width_px / charts.DPI, animation_height_px / charts.DPI))
@@ -444,8 +447,6 @@ def cavity_animation(
         cavity_ax = figure.add_axes((0.54, 0.17, 0.44, 0.79))
 
         world_ax.set(
-            xlim=(0.0, 1.02),
-            ylim=(0.0, duration),
             aspect="equal",
             xticks=[0.0, 1.0],
             yticks=[0.0, round(duration, 2)],
@@ -453,7 +454,9 @@ def cavity_animation(
             ylabel="time $t$",
         )
         plain_axes(world_ax)
-        camera = offset_panel(world_ax, mv.x, mv.t)
+        world_xlim = np.array([0.0, 1.02]) * mv.scalar(1.0, unit=dim.length)
+        world_ylim = stack([0 * duration_scalar, duration_scalar])
+        camera = offset_panel(world_ax, mv.x, mv.t, xlim=world_xlim, ylim=world_ylim)
         sheet = drawing.composited(
             [worldsheet(vertices.batch(), topology, wave_rate_vals, field_limit, camera)]
             + world_lines(grid, 0.1, camera)

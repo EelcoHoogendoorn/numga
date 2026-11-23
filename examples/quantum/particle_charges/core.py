@@ -13,7 +13,7 @@ import numpy as np
 from numga import Algebra, NumpyContext
 
 ga = Algebra("a+b+c+d+e+f+g+h+i+j+")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                # Scalar+
 Bivector = ga.gatype.bivector()                                            # Bivector+
 Even = ga.gatype.even()                                                    # Even+

@@ -24,7 +24,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Bivector = ga.gatype.bivector()                                              # Bivector+
 Isospin = ga.gatype.antibivector()                                           # Antibivector-
@@ -59,23 +59,22 @@ def flavor_probabilities(isospin: Isospin) -> tuple[Scalar, Scalar]:
     return 0.5 * (one + electron_part), 0.5 * (one - electron_part)
 
 
-def vacuum_hamiltonian(omega: float, theta: float) -> Bivector:
+def vacuum_hamiltonian(omega: Scalar, theta: float) -> Bivector:
     """Tilting `-phase_plane` by mixing angle `theta` in `mixing_plane` gives the vacuum Hamiltonian bivector at
-    rate `omega` (`[] Bivector+`)."""
+    rate `omega`."""
     mixing = (mixing_plane * (-theta)).exp()                                 # [] Rotor+
     return omega * (mixing >> (-phase_plane))                                # [] Bivector+
 
 
 def relaxation(process: Bivector) -> Rates:
     """Sandwiching a state in `process` and subtracting half the squared reverse norm on each side gives a
-    trace-preserving Lindblad rate map (`[] State- <- State-`)."""
+    trace-preserving Lindblad rate map."""
     back = process.reverse().symmetric_reverse_product()                     # [] Scalar+
     return (process >> State) - back.anticommutator(State)                   # [] State- <- State-
 
 
-def step_evolution(rates: Rates, step_size: float) -> Evolution:
-    """Truncating the exponential series of `rates * step_size` at fifth order gives the single-step transfer map
-    (`[...] State- <- State-`)."""
+def step_evolution(rates: Rates, step_size: Scalar) -> Evolution:
+    """Truncating the exponential series of `rates * step_size` at fifth order gives the single-step transfer map."""
     small = rates * step_size                                                # [...] State- <- State-
     term = total = State
     for order in range(1, 6):
@@ -85,14 +84,14 @@ def step_evolution(rates: Rates, step_size: float) -> Evolution:
 
 
 def channel_isospins(initial_state: State, transfer: Evolution, n_steps: int) -> Iterator[Isospin]:
-    """Yields the state's isospin (`[] Isospin-`) across `n_steps` applications of `transfer`."""
+    """Yields the state's isospin across `n_steps` applications of `transfer`."""
     density = initial_state                                                  # [] State-
     for _ in range(n_steps):
         yield 2 * density.select[1]                                          # [] Isospin-
         density = transfer(density)                                          # [] State-
 
 
-def adiabatic_isospins(initial_state: State, rates: Rates, planes: Bivector, step_size: float
+def adiabatic_isospins(initial_state: State, rates: Rates, planes: Bivector, step_size: Scalar
                        ) -> Iterator[tuple[Isospin, Bivector]]:
     """Yields the local isospin and Hamiltonian plane (`[] Isospin-`, `[] Bivector+`) as `rates` (`[n_steps]`)
     varies along the trajectory."""

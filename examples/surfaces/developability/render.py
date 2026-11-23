@@ -10,10 +10,12 @@ import numpy as np
 
 from examples.surfaces.developability import core
 from examples.util.panels import image_figure
+from numga import NumpyContext
 from numga.render.drawing import Draw, Target, drawn
 from numga.topology import Topology
 from numga.wgsl import Shader, samples_per_side
 
+render_context = NumpyContext(core.ga)
 Rotor = core.ga.gatype.rotor()                      # Rotor+
 
 surface_colour = np.array([0.90, 0.89, 0.86])
@@ -87,7 +89,7 @@ def surface_image(topology: Topology, vertices: core.Point) -> np.ndarray:
     turn, eye = camera_pose()
     # Supersample each pixel on the GPU and composite the premultiplied colour over the white background.
     surface, = drawn([Draw(surface_shader(), frame_shape, 3 * F, dict(
-        points=vertices.batch(), faces=topology.elements[2], turn=turn, eye=eye, lamp=light_direction.normalized(),
+        points=render_context.lower(vertices.batch()), faces=topology.elements[2], turn=turn, eye=eye, lamp=light_direction.normalized(),
         half_view=half_view, colour=surface_colour, ambient=ambient))], Target(("rgba32float",), False), samples_per_side())
     shown = surface[..., :3] + (1 - surface[..., 3:]) * background
     return np.round(np.clip(shown, 0, 1) * 255).astype(np.uint8)

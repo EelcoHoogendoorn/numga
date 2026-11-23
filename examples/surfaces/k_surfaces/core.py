@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, concatenate
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Plane = ga.gatype.vector()                          # Vector+
 Point = ga.gatype.antivector()                      # Antivector-
 Rotor = ga.gatype.rotor()                           # Rotor+
@@ -93,7 +93,7 @@ def saddle_patch(n_half: int, extent: float, corner_angle: float, radius: Antisc
     # Alternating signs on adjacent columns allow one reflection rule to serve both grid directions.
     mid_v = alternating * (turns_v >> reference_normal)                         # [n_vertices] Plane+
     normals = normal_net(mid_u, mid_v, quad_normal)                             # [n_vertices, n_vertices] Plane+
-    points = surface_points(normals, radius, reference_normal.dual() * 0)       # [n_vertices, n_vertices] Point-
+    points = surface_points(normals, radius, reference_normal.dual() * (radius.antinorm() * 0))  # [n_vertices, n_vertices] Point-
     return normals, points - points[n_half, n_half]
 
 

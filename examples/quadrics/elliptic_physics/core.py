@@ -75,7 +75,7 @@ def midpoint_step(
     motors: Motor,
     momenta: Momentum,
     inverse_inertias: InverseInertia,
-    dt: float,
+    dt: Scalar,
 ) -> tuple[Motor, Momentum]:
     """Advancing `motors` and body-frame `momenta` by `dt` with a Lie midpoint step updates placements and body momenta (`[n_bodies] Motor+, [n_bodies] Momentum-`)."""
     # Step halfway along the present body rate, evaluate the midpoint rate, and advance across the full step.
@@ -151,7 +151,7 @@ def elastic_collision(
     inverse_inertias: InverseInertia,
     first_indices: np.ndarray,
     second_indices: np.ndarray,
-    dt: float,
+    dt: Scalar,
 ) -> tuple[Momentum, int]:
     """Sequential elastic impulses across approaching overlapping pairs `(first_indices, second_indices)` update `momenta` (`[n_bodies] Momentum-`) and count applied impulses."""
     margin, first_forque, second_forque = contact_forques(
@@ -198,7 +198,7 @@ def collision_frames(
     inverse_inertias: InverseInertia,
     bounding_radii: Scalar,
     n_frames: int,
-    dt: float,
+    dt: Scalar,
     n_substeps: int,
 ) -> Iterator[tuple[Motor, Momentum, int]]:
     """Yields `n_frames` states `(motors, momenta, cumulative_impulses)` separated by `n_substeps` midpoint and collision substeps across `dt`."""
@@ -234,7 +234,7 @@ def body_state(
 
 def interior_samples(
     duals: DualQuadric,
-    masses: np.ndarray,
+    masses: Scalar,
     n_samples: int,
     rng: np.random.Generator,
 ) -> tuple[Point, Scalar]:

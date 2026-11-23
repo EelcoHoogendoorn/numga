@@ -9,7 +9,7 @@ import numpy as np
 from examples import MODEL_DIR
 from examples.surfaces.developability import core
 from examples.util import shapes
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 
 mv = core.mv
@@ -36,7 +36,7 @@ def bunny_flow(n_kept: int, n_step_stride: int) -> tuple[Topology, Iterator[tupl
 def bunny_surface() -> tuple[Topology, core.Point]:
     """Loads the triangulated Stanford bunny centred in a box of width `box_size` with its upright vertex field (`Point-[V]`)."""
     topology, coordinates = shapes.surface(bunny_path, box_size)
-    raw_vertices = mv.vector(coordinates).dual().field()                        # Point-[V]
+    raw_vertices = mv.vector(coordinates, unit=dim.length).dual().field()       # Point-[V]
     return topology, upright_turn >> raw_vertices
 
 

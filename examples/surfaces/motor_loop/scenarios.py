@@ -6,12 +6,13 @@ from collections.abc import Callable, Iterable, Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.surfaces.motor_loop import core
 
 # Control-grid vertex counts along z and across x, physical dimensions, and pinned corner indices.
 n_along, n_across = 5, 3
-length, width = 4.0, 1.2
+length = core.mv.scalar(4.0, unit=dim.length)                               # [] Scalar+
+width = core.mv.scalar(1.2, unit=dim.length)                                # [] Scalar+
 corner_indices = [0, n_across - 1, n_along * n_across - n_across, n_along * n_across - 1]
 # Peak twist angle at the far end of the ribbon, frame count, and smooth frame duration in milliseconds.
 twist_angle = 3 * np.pi
@@ -22,21 +23,21 @@ turn_amplitude = np.pi / 3
 turn_seed = 2
 # Loop refinement depth and rendered axis-arrow length.
 n_loop_steps = 3
-axis_length = 0.3
+axis_length = core.mv.scalar(0.3, unit=dim.length)                          # [] Scalar+
 
 
 # --- plumbing -------------------------------------------------------------------------
-def ribbon_grid(n_rows: int, n_columns: int, span_z: float, span_x: float) -> tuple[np.ndarray, np.ndarray]:
+def ribbon_grid(n_rows: int, n_columns: int, span_z: core.Scalar, span_x: core.Scalar) -> tuple[core.Scalar, core.Scalar]:
     """Flattened coordinates along `z` and across `x` place the `[V]` vertices of an `n_rows`-by-`n_columns` ribbon grid."""
-    z_coords, x_coords = np.meshgrid(
-        np.linspace(-span_z / 2, span_z / 2, n_rows),
-        np.linspace(-span_x / 2, span_x / 2, n_columns),
+    z_fraction, x_fraction = np.meshgrid(
+        np.linspace(-0.5, 0.5, n_rows),
+        np.linspace(-0.5, 0.5, n_columns),
         indexing="ij",
     )
-    return z_coords.reshape(-1), x_coords.reshape(-1)
+    return z_fraction.reshape(-1) * span_z, x_fraction.reshape(-1) * span_x
 
 
-def ribbon_setup() -> tuple[core.Topology, core.SubdividedTopology, np.ndarray, np.ndarray]:
+def ribbon_setup() -> tuple[core.Topology, core.SubdividedTopology, core.Scalar, core.Scalar]:
     """Coarse `Topology.grid`, corner-pinned Loop refinement, and `[V]` grid coordinates define the ribbon surface."""
     control_topology = core.Topology.grid(n_along, n_across)
     V, E, F = control_topology.n_elements
@@ -55,7 +56,7 @@ def turning_axes(topology: core.Topology) -> tuple[core.Line, np.ndarray]:
     return axes, phases
 
 
-def winding_bounds(rest_motors: core.Motor, markers: core.Point, z_coords: np.ndarray) -> core.Point:
+def winding_bounds(rest_motors: core.Motor, markers: core.Point, z_coords: core.Scalar) -> core.Point:
     """Rest and peak-twist frame markers (`[2, 4] Point-[V]`) bound the ribbon across its wind-up."""
     twist_profile = ((z_coords + length / 2) / length) ** 2                 # [V]
     peak_turn = (core.mv.xy * (-twist_angle * twist_profile / 2)).exp()     # [V] Motor+
@@ -110,23 +111,23 @@ def main() -> None:
 
     # checks
     # Untwisted, both schemes agree; wound up, point subdivision wrings the ribbon inward while motor subdivision keeps its width.
-    centre_line = core.origin & core.mv.point([0.0, 0.0, 1.0])              # [] Antibivector-
+    centre_line = core.origin & core.mv.z.dual()                            # [] Antibivector-
     winding_endpoints = stack([recorded_winding[0][1], recorded_winding[n_frames // 2][1]]).batch()  # [2, 2, V_refined] Point-
     radial_distance = (centre_line & winding_endpoints).norm().mean(axis=-1)  # [2, 2] Scalar+
     (points_rest, motors_rest), (points_peak, motors_peak) = radial_distance
-    assert (points_rest - motors_rest).abs() < 1e-12
+    assert (points_rest - motors_rest).abs() < core.mv.scalar(1e-12, unit=dim.length)
     assert points_peak < 0.7 * points_rest and motors_peak >= motors_rest
 
     # Turning frames in place leaves the point-subdivided surface fixed while bowing the motor-subdivided surface.
     turning_pair = stack([state[1] for state in recorded_turning]).batch()  # [n_frames, 2, V_refined] Point-
     point_surfaces, motor_surfaces = turning_pair[:, 0], turning_pair[:, 1]  # [n_frames, V_refined] Point-, [n_frames, V_refined] Point-
-    assert ((point_surfaces & point_surfaces[:1]).norm() < 1e-12).all()
-    assert ((motor_surfaces & point_surfaces).norm() > 0.05).any()
+    assert ((point_surfaces & point_surfaces[:1]).norm() < core.mv.scalar(1e-12, unit=dim.length)).all()
+    assert ((motor_surfaces & point_surfaces).norm() > core.mv.scalar(0.05, unit=dim.length)).any()
 
     # Right-multiplying every vertex motor by a common local rotation leaves the subdivided motor surface unchanged.
     shared_turn = (core.mv.yz * (-0.7 / 2)).exp()                           # [] Motor+
     shared_pair = (core.subdivided_motors(refined_topology, stack([rest_motors, rest_motors * shared_turn]).field()) >> core.origin).batch()  # [2, V_refined] Point-
-    assert ((shared_pair[0] & shared_pair[1]).norm() < 1e-12).all()
+    assert ((shared_pair[0] & shared_pair[1]).norm() < core.mv.scalar(1e-12, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

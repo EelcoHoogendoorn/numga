@@ -27,14 +27,15 @@ def surface_panel(frames: core.Point, surface: core.Point, control_topology: cor
     V, E, F = control_topology.n_elements
     pixel = view.pixel
     faces = refined_topology.elements[2]
+    surface = solids.context.lower(surface)
     sheet = meshes.samples(surface, faces, surface_colour, meshes.smooth(surface, refined_topology), view,
                            face_values=np.zeros(4), colour=meshes.plain, gloss=solids.gloss)
-    origins, tips = frames[0], frames[1:].batch()                           # Point-[V], [3, V] Point-
+    origins, tips = frames[0], solids.context.lower(frames[1:].batch())     # Point-[V], [3, V] Point-
     # Divide each control edge into 2 * n_dashes - 1 equal segments so alternating segments form n_dashes dashes.
-    starts, ends = (control_topology.incidence[1, 0] * origins).batch()     # [E] Point-, [E] Point-
+    starts, ends = solids.context.lower((control_topology.incidence[1, 0] * origins).batch())  # [E] Point-, [E] Point-
     shares = np.linspace(0, 1, 2 * n_dashes).reshape(n_dashes, 2)           # [n_dashes, 2]
     dashes = starts[:, None, None] * (1 - shares) + ends[:, None, None] * shares  # [E, n_dashes, 2] Point-
-    shafts = solids.rods(origins.batch()[None], tips, axis_width / 2 * pixel)  # [3, V, 3] Plane+ <- Point-
+    shafts = solids.rods(solids.context.lower(origins.batch())[None], tips, axis_width / 2 * pixel)  # [3, V, 3] Plane+ <- Point-
     balls = solids.ball(tips.reshape(-1), tip_radius * pixel)[:, None]      # [3 * V, 1] Plane+ <- Point-
     colours = np.repeat(axis_colours, V, axis=0)                            # [3 * V, 3]
     marks = [(solids.rods(dashes[..., 0], dashes[..., 1], net_width / 2 * pixel).reshape(-1, 3), control_colour),
@@ -44,7 +45,7 @@ def surface_panel(frames: core.Point, surface: core.Point, control_topology: cor
 
 def ribbon_view(bounds: core.Point) -> solids.View:
     """Orthographic camera bounds framing `bounds` keep the viewport fixed across streamed frames."""
-    return solids.view([bounds.batch()], 0.0, elevation, azimuth, margin, n_pixels)
+    return solids.view([solids.context.lower(bounds.batch())], 0.0, elevation, azimuth, margin, n_pixels)
 
 
 def surface_animation(control_topology: core.Topology, refined_topology: core.Topology, view: solids.View,

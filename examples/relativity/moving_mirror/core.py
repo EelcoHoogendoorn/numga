@@ -17,7 +17,7 @@ from numga.sparse import Sparse, spdiag
 from numga.topology import Topology
 
 ga = Algebra("x+t-")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Plane = ga.gatype.vector()                                                     # Vector+
 Point = ga.gatype.antivector()                                                 # Antivector-
@@ -74,7 +74,7 @@ def causal_wake(
     n_space: int,
     n_time: int,
     source_event: Point,
-    source_width: float,
+    source_width: Scalar,
 ) -> Scalar:
     """Solving the spacetime wave equation with two quiet initial rows radiates the causal light-cone wake (`Scalar+[V]`) from `source_event`."""
     displacements = vertices - source_event                                    # Point-[V]
@@ -98,10 +98,10 @@ def moving_mirror_wave(
     areas: Scalar,
     n_space: int,
     n_time: int,
-    dt: float,
-    pulse_centre: float,
-    pulse_width: float,
-    wavelength: float,
+    dt: Scalar,
+    pulse_centre: Scalar,
+    pulse_width: Scalar,
+    wavelength: Scalar,
 ) -> tuple[Scalar, Plane, Scalar, Scalar]:
     """Solving for a right-moving wave packet reflecting off the moving boundary gives the potential (`Scalar+[V]`), gradient (`Plane+[F]`), nodal wave rate (`Scalar+[V]`), and slab energies (`[n_time - 1] Scalar+`)."""
     # Pairing with the null plane `mv.x - mv.t` reads the phase of the right-moving incident wave at every event.

@@ -10,6 +10,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 
 from numga import stack
+from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Topology
 
@@ -100,17 +101,16 @@ def loop_layer(points: core.Antivector, colour: str, width: float, camera: Camer
     return simplices.strokes(points, Topology.loops([points.shape[0]]), rgb_colour(colour), width, camera)
 
 
-def planar_canvas(centre: tuple[float, float], half_width: float) -> tuple[plt.Figure, plt.Axes, Camera]:
+def planar_canvas(centre: tuple[float, float], half_width: float | core.Scalar) -> tuple[plt.Figure, plt.Axes, Camera]:
     """Creates a borderless square figure, axes, and planar camera of `half_width` around `centre`."""
     figure, ax = plt.subplots(figsize=(frame_inches, frame_inches), dpi=frame_dpi)
-    ax.set(
-        xlim=(centre[0] - half_width, centre[0] + half_width),
-        ylim=(centre[1] - half_width, centre[1] + half_width),
-        aspect="equal",
-    )
+    ax.set(aspect="equal")
     ax.set_axis_off()
     figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
-    return figure, ax, offset_panel(ax, core.mv.x, core.mv.y)
+    half = half_width if isinstance(half_width, Extensor) else core.mv.scalar(float(half_width))
+    xlim = core.mv.scalar(float(centre[0]), unit=half.unit) + stack((-half, half))
+    ylim = core.mv.scalar(float(centre[1]), unit=half.unit) + stack((-half, half))
+    return figure, ax, offset_panel(ax, core.mv.x, core.mv.y, xlim=xlim, ylim=ylim)
 
 
 def disk_rim(camera: Camera) -> np.ndarray:
@@ -196,7 +196,7 @@ def orbits_animation(
 
 
 def box_animation(
-    half_width: float,
+    half_width: core.Scalar,
     wall_midpoints: core.Antivector,
     states: Iterable[tuple[core.Antivector, core.Spin]],
 ) -> Iterator[np.ndarray]:
@@ -231,7 +231,7 @@ def ring_animation(
     """Yields RGB frames of a muon circulating around `ring_points` (`[...] Antivector-`) with momentum and spin arrows."""
     radii = ring_points.antinorm()                                                 # [...] Scalar+
     radius = radii.max()                                                           # [] Scalar+
-    figure, ax, camera = planar_canvas((0, 0), float((1.3 * radius).to_array()))
+    figure, ax, camera = planar_canvas((0, 0), 1.3 * radius)
     beneath = [loop_layer(ring_points, faint_colour, bold_width, camera)]
     shown = overlay(ax, beneath)
     for position, velocity, spin in states:
@@ -255,11 +255,12 @@ def ring_animation(
 
 
 @charts.style()
-def magic_momentum_figure(electric: np.ndarray, rate_ratios: core.Scalar) -> plt.Figure:
+def magic_momentum_figure(electric: core.Scalar, rate_ratios: core.Scalar) -> plt.Figure:
     """Plots normalized anomalous precession `rate_ratios` (`[n_gammas, n_fields] Scalar+`) against the electric-to-magnetic field ratio."""
     figure, ax = charts.subplots(420, 300, layout="constrained")
+    field_ratios = electric.to_array()
     for values, colour in zip(rate_ratios.to_array(), line_colours):
-        ax.plot(electric, values, "o-", color=colour)
+        ax.plot(field_ratios, values, "o-", color=colour)
     ax.axhline(1.0, color=faint_colour, linewidth=charts.FRAME_WIDTH, zorder=0)
     ax.set(
         ylim=(0, None),

@@ -13,7 +13,7 @@ from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 from numga.topology import Topology
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 # Each terrain face is an extrinsic plane vector, and each vertex is an intrinsic point antivector.
 Plane = ga.gatype.vector()                          # Vector+
@@ -63,13 +63,13 @@ def breathing_states(
     points: Point,
     base_heights: Scalar,
     phases: np.ndarray,
-    amplitude: float,
+    amplitude: Scalar,
     n_frames: int,
 ) -> Iterator[tuple[Scalar, Scalar, Plane]]:
     """Yields `(heights, stresses, dual_vertices)` (`(Scalar+[V], Scalar+[E_interior], Plane+[F])`) across `n_frames` frames of one harmonic oscillation around `base_heights`."""
     for step in range(n_frames):
         angle = 2 * np.pi * step / n_frames
-        heights = base_heights + mv.scalar((amplitude * np.sin(angle + phases))[:, None]).field()  # Scalar+[V]
+        heights = base_heights + (amplitude * np.sin(angle + phases)).field()                      # Scalar+[V]
         stresses = bar_stresses(topology, points, heights)                                         # Scalar+[E_interior]
         dual_vertices = (face_planes(topology, points, heights) ^ mv.z) * mv.z                     # Plane+[F]
         yield heights, stresses, dual_vertices

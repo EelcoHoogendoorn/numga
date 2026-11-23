@@ -7,6 +7,7 @@ from functools import partial
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import dim
 from examples.quadrics.gaussian import render, scenarios
 from examples.quadrics.gaussian.core import gaussian_density, gaussian_fit, mv
 
@@ -17,8 +18,8 @@ def test_gaussian_fit_matches_mahalanobis_distance_and_mirrors():
     rng = np.random.default_rng(0)
     coordinates = rng.normal(size=(n_samples, 2)) * [2.0, 0.5] + [1.0, -1.0]
     query_coordinates = np.array([[0.0, 0.0], [2.0, 1.0], [-1.0, -3.0]])
-    samples = mv.point(coordinates)                                            # [n_samples] Point-
-    queries = mv.point(query_coordinates)                                      # [n_queries] Point-
+    samples = mv.point(coordinates, unit=dim.length)                           # [n_samples] Point-
+    queries = mv.point(query_coordinates, unit=dim.length)                     # [n_queries] Point-
     precision, ellipsoid = gaussian_fit(samples)                               # [] Plane+ <- Point-, Plane+ <- Point-
     mean = samples.mean(axis=0)                                                # [] Point-
 

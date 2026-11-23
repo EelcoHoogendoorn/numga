@@ -8,23 +8,21 @@ gives the mechanical power as an extrinsic scalar that reflection leaves unchang
 
 from __future__ import annotations
 
-import numpy as np
-
 from numga import NumpyContext
 from numga.algebras import PGA2D
 
 ga = PGA2D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Point = ga.gatype.antivector()                                                  # Antivector-
 Rate = ga.gatype.bivector()                                                     # Bivector+
 Scalar = ga.gatype.scalar()                                                     # Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
-def crank_motion(handles: Point, forces: Point, rates: Rate, times: np.ndarray) -> tuple[Point, Point, Point, Scalar]:
+def crank_motion(handles: Point, forces: Point, rates: Rate, times: Scalar) -> tuple[Point, Point, Point, Scalar]:
     """Turning `handles` and `forces` (`[n_cranks] Point-`) at `rates` (`[n_cranks] Rate+`) across `times`
-    (`[n_steps]`) produces `[n_steps, n_cranks]` displaced handles, handle velocities, turned forces, and mechanical
-    powers."""
+    (`[n_steps] Scalar+`) produces `[n_steps, n_cranks]` displaced handles, handle velocities, turned forces, and
+    mechanical powers."""
     poses = (rates[None, :] * (-times[:, None] / 2)).exp()                      # [...] Motor+
     turned_handles = poses >> handles                                           # [...] Point-
     turned_forces = poses >> forces                                             # [...] Point-

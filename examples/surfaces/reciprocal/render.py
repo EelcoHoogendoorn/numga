@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import TwoSlopeNorm, to_rgb
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.render import drawing, meshes, simplices, solids
 from numga.topology import Topology
 from examples.surfaces.reciprocal import core
@@ -30,7 +30,7 @@ n_pixels = 1000
 terrain_opacity = 0.16
 crease_width, boundary_width = 2.2, 1.5
 # Extra vertical headroom around the initial terrain so breathing heights stay inside the camera frustum.
-height_swing = 0.02
+height_swing = core.mv.scalar(0.02, unit=dim.length**2)                         # [] Scalar+
 background = np.ones(3)
 
 
@@ -101,11 +101,12 @@ def dual_panels(
     framing = fitted(framing, terrain_axes)
     picture = show(terrain_axes, np.zeros(framing.shape + (3,), dtype=np.uint8), framing)
     plane_axes = figure.add_axes((0.5, 0.05, 0.5, 0.9))
-    plane_axes.set(xlim=(-reach, reach), ylim=(-reach, reach), aspect="equal")
+    plane_axes.set(aspect="equal")
     plane_axes.set_axis_off()
-    camera = offset_panel(plane_axes, core.mv.x, core.mv.y)
+    span = np.array([-reach, reach]) * core.mv.scalar(1.0, unit=dim.length)
+    camera = offset_panel(plane_axes, core.mv.x, core.mv.y, xlim=span, ylim=span)
     # Pairing reciprocal plane vectors directly with the x and y directions reads out each face's horizontal slope components.
-    slope_camera = offset_panel(plane_axes, core.mv.x.dual(), core.mv.y.dual())
+    slope_camera = offset_panel(plane_axes, core.mv.x.dual(), core.mv.y.dual(), xlim=span, ylim=span)
     boundary = simplices.strokes(places, rim, rim_colour, line_width, camera)
     truss = overlay(plane_axes, [boundary])
 

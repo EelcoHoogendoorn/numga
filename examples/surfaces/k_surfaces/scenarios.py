@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.surfaces.k_surfaces import core
 
 mv = core.mv
@@ -15,7 +15,7 @@ mv = core.mv
 n_half = 12
 n_vertices = 2 * n_half + 1
 extent = 0.8
-curvature_radius = 1
+curvature_radius = mv.scalar(1.0, unit=dim.length)                                  # [] Scalar+
 n_frames = 84
 n_bend_states = n_frames // 2 + 1
 frame_duration_ms = 40
@@ -89,11 +89,11 @@ def main() -> None:
     # while lying in the tangent planes of both sheets.
     bent_patches = stack([recorded[0], recorded[-1]])                               # [2, n_vertices, n_vertices] Point-
     edge_lengths = (bent_patches[:, 1:, :] - bent_patches[:, :-1, :]).antinorm()    # [2, n_vertices - 1, n_vertices] Scalar+
-    assert ((edge_lengths - edge_lengths[0, 0, 0]).abs() < 1e-10).all()
+    assert ((edge_lengths - edge_lengths[0, 0, 0]).abs() < mv.scalar(1e-10, unit=dim.length)).all()
     connectors = transformed_points - points                                        # [n_vertices, n_vertices] Point-
-    assert ((connectors.antinorm() - connectors[0, 0].antinorm()).abs() < 1e-10).all()
-    assert ((normals & connectors).abs() < 1e-10).all()
-    assert ((transformed_normals & connectors).abs() < 1e-10).all()
+    assert ((connectors.antinorm() - connectors[0, 0].antinorm()).abs() < mv.scalar(1e-10, unit=dim.length)).all()
+    assert ((normals & connectors).abs() < mv.scalar(1e-10, unit=dim.length)).all()
+    assert ((transformed_normals & connectors).abs() < mv.scalar(1e-10, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

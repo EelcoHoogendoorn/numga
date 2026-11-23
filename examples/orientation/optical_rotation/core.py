@@ -5,13 +5,11 @@ Spacetime geometric algebra models the propagation direction and polarizer axis 
 
 from __future__ import annotations
 
-import numpy as np
-
 from numga import NumpyContext, stack
 from numga.algebras import STA
 
 ga = STA
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 # Propagation directions and polarizer axes are intrinsic spacetime antivectors.
 Direction = ga.gatype.antivector()                                                # Antivector-
@@ -33,8 +31,8 @@ polarization_field = (Direction & time).dual()                                  
 
 # --- math -----------------------------------------------------------------------------
 def round_trip_fields(outgoing_rate: TurnRate, returning_rate: TurnRate, incident_field: Field,
-                      depths: np.ndarray) -> Field:
-    """Propagating `incident_field` over `depths` (`[n_depths]`) at `outgoing_rate` to a far-end reflector
+                      depths: Scalar) -> Field:
+    """Propagating `incident_field` over `depths` (`[n_depths] Scalar+`) at `outgoing_rate` to a far-end reflector
     and back at `returning_rate` traces the outgoing and returning electric fields (`[2, n_depths] Field+`)."""
     outgoing_rotors = (outgoing_rate * (-depths / 2)).exp()                       # [n_depths] Rotor+
     outgoing = outgoing_rotors >> incident_field                                  # [n_depths] Field+
@@ -44,9 +42,9 @@ def round_trip_fields(outgoing_rate: TurnRate, returning_rate: TurnRate, inciden
 
 
 def media_round_trips(direction: Direction, cross_section: CrossSection, rotary_power: RotaryPower,
-                      magnetic_field: Field, verdet_constant: float, incident_field: Field,
-                      depths: np.ndarray) -> Field:
-    """Propagating `incident_field` out and back across `depths` (`[n_depths]`) through a chiral medium
+                      magnetic_field: Field, verdet_constant: Scalar, incident_field: Field,
+                      depths: Scalar) -> Field:
+    """Propagating `incident_field` out and back across `depths` (`[n_depths] Scalar+`) through a chiral medium
     and a Faraday rotator yields both media's outgoing and returning fields (`[2, 2, n_depths] Field+`)."""
     # Multiplying the intrinsic travel-time plane by the intrinsic rotary power yields an extrinsic spatial turn rate.
     outgoing_sweep, returning_sweep = direction & time, -direction & time         # [] Antibivector-, Antibivector-

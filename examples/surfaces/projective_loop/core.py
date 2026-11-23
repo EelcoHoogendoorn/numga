@@ -9,7 +9,7 @@ from numga import NumpyContext
 from numga.algebras import PGA3D as ga
 from numga.topology import Topology
 
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 Point = ga.gatype.antivector()                      # Antivector-
 

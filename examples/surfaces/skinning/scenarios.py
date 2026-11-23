@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from numga import dim
 from examples.surfaces.skinning.core import Point, blend_skin, cylinder, mv
 
 # The cylinder's rings along the bones and vertices around each, and how far the tip bone is twisted.
@@ -32,10 +33,11 @@ def main() -> None:
     # checks
     # Both motor blends stay rigid about the axis so every vertex keeps unit radius, whereas the
     # point-map blend averages two circle points onto the chord between them.
-    assert (((mv.yz & motor_skin.normalized()).norm() - 1).abs() < 1e-12).all()
-    assert (((mv.yz & slerp_skin.normalized()).norm() - 1).abs() < 1e-12).all()
-    chord_radius = np.sqrt(1 - 2 * weights * (1 - weights) * (1 - np.cos(twist_angle)))
-    assert (((mv.yz & matrix_skin.normalized()).norm() - chord_radius).abs() < 1e-12).all()
+    radius = mv.scalar(1.0, unit=dim.length)
+    assert (((mv.yz & motor_skin.normalized()).norm() - radius).abs() < mv.scalar(1e-12, unit=dim.length)).all()
+    assert (((mv.yz & slerp_skin.normalized()).norm() - radius).abs() < mv.scalar(1e-12, unit=dim.length)).all()
+    chord_radius = np.sqrt(1 - 2 * weights * (1 - weights) * (1 - np.cos(twist_angle))) * radius
+    assert (((mv.yz & matrix_skin.normalized()).norm() - chord_radius).abs() < mv.scalar(1e-12, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

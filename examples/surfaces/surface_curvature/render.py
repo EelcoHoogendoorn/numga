@@ -17,14 +17,14 @@ line_width = 1.2
 lamp_rise, lamp_swing = np.radians(22.0), np.radians(22.0)
 
 
-def view_rays(elevation: float, azimuth: float, extent: float, n_pixels: int) -> tuple[core.Point, core.Direction]:
+def view_rays(elevation: float, azimuth: float, extent: core.Scalar, n_pixels: int) -> tuple[core.Point, core.Direction]:
     """An orthographic screen (`[n_pixels, n_pixels] Point-`) and view heading (`[] Direction-`) turn by `elevation` and `azimuth`."""
     mv = core.mv
     turn = (mv.xy * (-np.radians(azimuth) / 2)).exp() * (mv.xz * (-np.radians(elevation) / 2)).exp()  # [] Rotor+
-    span = np.linspace(-extent, extent, n_pixels)
+    span = np.linspace(-1.0, 1.0, n_pixels) * extent
     # Place the screen behind the scene along x, across it along y, and up along z.
-    screen = np.stack(np.broadcast_arrays(10 * extent, span[None, :], span[::-1, None]), axis=-1)
-    origins = turn >> mv.point(screen)                                                  # [n_pixels, n_pixels] Point-
+    screen = mv.w.dual() + (10 * extent) * mv.x.dual() + span[None, :] * mv.y.dual() + span[::-1, None] * mv.z.dual()
+    origins = turn >> screen                                                            # [n_pixels, n_pixels] Point-
     heading = turn >> -mv.x.dual()                                                      # [] Direction-
     return origins, heading
 
@@ -48,7 +48,7 @@ def surface_shading(
     discriminant: core.Scalar,
     tangents: core.Plane,
     heading: core.Direction,
-    height: float,
+    height: core.Scalar,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Visible pixels (`[n_pixels, n_pixels]`) lie below `height`, lit diffusely by how squarely their tangent planes face the lamp."""
     mv = core.mv
@@ -65,10 +65,10 @@ def surface_shading(
     return covered, 0.4 + 0.6 * facing.to_array()
 
 
-def gaussian_colors(curvatures: core.Scalar, scale: float) -> np.ndarray:
+def gaussian_colors(curvatures: core.Scalar, scale: core.Scalar) -> np.ndarray:
     """Maps Gaussian curvature, the product of the two principal curvatures, to red when positive and blue when negative."""
-    gaussian = (curvatures[..., 0] * curvatures[..., 1]).to_array()
-    return cm.RdBu_r(colors.Normalize(-scale, scale)(gaussian))[..., :3]
+    gaussian = ((curvatures[..., 0] * curvatures[..., 1]) / scale).to_array()
+    return cm.RdBu_r(colors.Normalize(-1.0, 1.0)(gaussian))[..., :3]
 
 
 def line_overlay(rgb: np.ndarray, parameters: core.Scalar, covered: np.ndarray) -> np.ndarray:
@@ -86,7 +86,7 @@ def panel_figure(images: list[tuple[np.ndarray, np.ndarray]]) -> plt.Figure:
     return image_figure(np.concatenate(panels, axis=1))
 
 
-def surfaces_figure(scenes: list[tuple[core.Point, core.Scalar, core.Plane, core.Direction]], heights: tuple[float, float]) -> plt.Figure:
+def surfaces_figure(scenes: list[tuple[core.Point, core.Scalar, core.Plane, core.Direction]], heights: tuple[core.Scalar, core.Scalar]) -> plt.Figure:
     """Renders the lit quadric surfaces in neutral grey."""
     images = []
     for scene, height in zip(scenes, heights):
@@ -98,8 +98,8 @@ def surfaces_figure(scenes: list[tuple[core.Point, core.Scalar, core.Plane, core
 def gaussian_curvature_figure(
     scenes: list[tuple[core.Point, core.Scalar, core.Plane, core.Direction]],
     curvatures: list[core.Scalar],
-    heights: tuple[float, float],
-    scale: float,
+    heights: tuple[core.Scalar, core.Scalar],
+    scale: core.Scalar,
 ) -> plt.Figure:
     """Renders the quadric surfaces coloured by Gaussian curvature."""
     images = []
@@ -113,8 +113,8 @@ def curvature_lines_figure(
     scenes: list[tuple[core.Point, core.Scalar, core.Plane, core.Direction]],
     curvatures: list[core.Scalar],
     parameters: list[core.Scalar],
-    heights: tuple[float, float],
-    scale: float,
+    heights: tuple[core.Scalar, core.Scalar],
+    scale: core.Scalar,
 ) -> plt.Figure:
     """Renders the quadric surfaces coloured by Gaussian curvature with inked lines of curvature."""
     images = []

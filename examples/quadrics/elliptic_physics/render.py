@@ -18,8 +18,8 @@ from examples.quadrics.s3_raytracer.render import picture as trace_s3
 from examples.util import charts
 from examples.util.panels import image_figure, show_pixels
 
-S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D)
-S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga)
+S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D, units=True)
+S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga, units=True)
 
 background_colour, disk_colour, rim_colour = "#0a0f1d", "#111827", "#334155"
 # Squared screen radius beyond which pixels inside the unit disk belong to the sphere's rim.
@@ -167,12 +167,12 @@ def s2_animation(
 
 
 @charts.style()
-def tumbling_figure(rates: S2.Rate, dt: float) -> plt.Figure:
+def tumbling_figure(rates: S2.Rate, dt: S2.Scalar) -> plt.Figure:
     """Body-frame `rates` (`[n_frames] Rate+`) paired with the three coordinate turning patches plot the intermediate-axis reversals against time."""
     n_frames = rates.shape[0]
     patches = stack((S2.mv.yz, S2.mv.zx, S2.mv.xy)).dual()                      # [3] Point-
     spin_components = (rates[:, None] & patches).to_array()                     # [n_frames, 3]
-    times = np.arange(n_frames) * dt
+    times = (np.arange(n_frames) * dt).to_array()
     figure, ax = charts.subplots(520, 220, layout="constrained")
     for spin, colour, label in zip(
         spin_components.T,

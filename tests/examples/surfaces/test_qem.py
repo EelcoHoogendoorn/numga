@@ -6,23 +6,23 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from numga import stack
+from numga import dim, stack
 from examples.surfaces.qem import core, render, scenarios
 from examples.surfaces.qem.core import Point, mv
 
 
 def test_plane_dyad_evaluates_to_squared_perpendicular_distance():
     """A rank-1 plane dyad `plane * (plane & Point)` evaluates to `(plane & point)**2`."""
-    plane = mv.y - mv.w * 0.5                                                   # [] Plane+
+    plane = mv.y - mv.w * mv.scalar(0.5, unit=dim.length)                       # [] Plane+
     quadric = plane * (plane & Point)                                           # [] Plane+ <- Point-
 
-    above = mv.point([1.0, 2.5, -0.5])                                          # [] Point-
-    below = mv.point([0.0, -1.5, 3.0])                                          # [] Point-
-    on_plane = mv.point([1.0, 0.5, -0.5])                                       # [] Point-
+    above = mv.point([1.0, 2.5, -0.5], unit=dim.length)                         # [] Point-
+    below = mv.point([0.0, -1.5, 3.0], unit=dim.length)                         # [] Point-
+    on_plane = mv.point([1.0, 0.5, -0.5], unit=dim.length)                      # [] Point-
 
-    assert ((quadric(above) & above) - 4).abs() < 1e-12
-    assert ((quadric(below) & below) - 4).abs() < 1e-12
-    assert (quadric(on_plane) & on_plane).abs() < 1e-12
+    assert ((quadric(above) & above) - mv.scalar(4.0, unit=dim.length**2)).abs() < mv.scalar(1e-12, unit=dim.length**2)
+    assert ((quadric(below) & below) - mv.scalar(4.0, unit=dim.length**2)).abs() < mv.scalar(1e-12, unit=dim.length**2)
+    assert (quadric(on_plane) & on_plane).abs() < mv.scalar(1e-12, unit=dim.length**2)
 
 
 def test_edge_collapse_minimizes_joint_error():
@@ -33,14 +33,14 @@ def test_edge_collapse_minimizes_joint_error():
 
     flank_planes = face_planes[[0, 1]]                                          # [2] Plane-
     vertex_a, vertex_b = (ridge.reading(scenarios.ridge_edge, 0) * vertices).batch()    # [] Point-, Point-
-    assert ((flank_planes & vertex_a).abs() < 1e-12).all()
-    assert ((flank_planes & vertex_b).abs() < 1e-12).all()
+    assert ((flank_planes & vertex_a).abs() < mv.scalar(1e-12, unit=dim.length)).all()
+    assert ((flank_planes & vertex_b).abs() < mv.scalar(1e-12, unit=dim.length)).all()
 
-    sample_point = mv.point([3, 4, 5])                                          # [] Point-
+    sample_point = mv.point([3, 4, 5], unit=dim.length)                         # [] Point-
     error_sum = (quadric_a(sample_point) & sample_point) + (quadric_b(sample_point) & sample_point)
-    assert ((edge_quadric(sample_point) & sample_point) - error_sum).abs() < 1e-12
+    assert ((edge_quadric(sample_point) & sample_point) - error_sum).abs() < mv.scalar(1e-12, unit=dim.length**2)
 
-    assert (mv.y & optimum).abs() < 1e-12
+    assert (mv.y & optimum).abs() < mv.scalar(1e-12, unit=dim.length)
     assert 0 < (mv.x & optimum) < (mv.x & vertex_a)
     assert (edge_quadric(optimum) & optimum) < (edge_quadric(vertex_a) & vertex_a)
     assert (edge_quadric(optimum) & optimum) < (edge_quadric(vertex_b) & vertex_b)
@@ -48,24 +48,24 @@ def test_edge_collapse_minimizes_joint_error():
 
 @pytest.mark.parametrize("height", [0.0, 1.0])
 def test_planar_collapse_preserves_affine_weight_and_unconstrained_position(height):
-    plane = mv.z - height * mv.w                                                # [] Plane+
-    midpoint = mv.point([2.0, -3.0, height + 1.4])                              # [] Point-
+    plane = mv.z - mv.scalar(height, unit=dim.length) * mv.w                    # [] Plane+
+    midpoint = mv.point([2.0, -3.0, height + 1.4], unit=dim.length)             # [] Point-
     quadric = plane * (plane & Point)                                           # [] Plane+ <- Point-
     optimum = core.collapse_position(quadric, midpoint)                         # [] Point-
 
     assert ((mv.w & optimum) - 1).abs() < 1e-12
-    assert (optimum - mv.point([2.0, -3.0, height])).antinorm() < 1e-12
-    assert (plane & optimum).abs() < 1e-12
+    assert (optimum - mv.point([2.0, -3.0, height], unit=dim.length)).antinorm() < mv.scalar(1e-12, unit=dim.length)
+    assert (plane & optimum).abs() < mv.scalar(1e-12, unit=dim.length)
 
 
 def test_crease_collapse_preserves_position_along_the_free_direction():
-    planes = stack((mv.x - 2 * mv.w, mv.z - mv.w))                              # [2] Plane+
+    planes = stack((mv.x - mv.scalar(2.0, unit=dim.length) * mv.w, mv.z - mv.scalar(1.0, unit=dim.length) * mv.w))  # [2] Plane+
     quadric = (planes * (planes & Point)).sum(axis=0)                           # [] Plane+ <- Point-
-    optimum = core.collapse_position(quadric, mv.point([4.0, -3.0, 5.0]))       # [] Point-
+    optimum = core.collapse_position(quadric, mv.point([4.0, -3.0, 5.0], unit=dim.length))  # [] Point-
 
     assert ((mv.w & optimum) - 1).abs() < 1e-12
-    assert (optimum - mv.point([2.0, -3.0, 1.0])).antinorm() < 1e-12
-    assert ((planes & optimum).abs() < 1e-12).all()
+    assert (optimum - mv.point([2.0, -3.0, 1.0], unit=dim.length)).antinorm() < mv.scalar(1e-12, unit=dim.length)
+    assert ((planes & optimum).abs() < mv.scalar(1e-12, unit=dim.length)).all()
 
 
 def icosahedron():
@@ -84,7 +84,7 @@ def icosahedron():
         [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
         [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
     ])
-    return core.Topology(len(positions), faces), mv.point(positions).field()
+    return core.Topology(len(positions), faces), mv.point(positions, unit=dim.length).field()
 
 
 def test_repeated_collapses_preserve_closed_surface_and_initial_plane_error():
@@ -132,7 +132,7 @@ def test_repeated_collapses_preserve_closed_surface_and_initial_plane_error():
         cluster_vertices = topology.reading(np.array(sorted(merged_cluster)), 0)
         cluster_quadric = ((cluster_vertices * (topology.incidence[2, 0].sum(axis=0).adjugate() * initial_quadrics)).batch()).sum(axis=0)
         optimum = new_batch[added_indices[0]]
-        assert cluster_quadric(optimum).norm() < 1e-9
+        assert cluster_quadric(optimum).norm() < mv.scalar(1e-9, unit=dim.length)
         clusters = next_clusters
 
 

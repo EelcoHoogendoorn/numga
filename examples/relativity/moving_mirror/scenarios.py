@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 from examples.relativity.moving_mirror.core import (
     Plane,
     Point,
+    Scalar,
     causal_wake,
     cavity_slices,
     corner_interpolation,
@@ -24,20 +25,21 @@ from examples.relativity.moving_mirror.core import (
 n_triangle_subdivisions = 7
 n_wake_space = 81
 n_wake_time = 140
-wake_duration = 0.78
-source_x, source_t = 0.5, 0.12
-source_width = 0.032
+wake_duration = mv.scalar(0.78, unit=dim.length)
+source_x = mv.scalar(0.5, unit=dim.length)
+source_t = mv.scalar(0.12, unit=dim.length)
+source_width = mv.scalar(0.032, unit=dim.length)
 
 n_mirror_space = 85
 n_mirror_time = 380
-mirror_duration = 1.25
-initial_length = 1.0
-stroke = 0.36
-inflection_time = 0.54
-transition_time = 0.42
-pulse_centre = 0.28
-pulse_width = 0.085
-wavelength = 0.17
+mirror_duration = mv.scalar(1.25, unit=dim.length)
+initial_length = mv.scalar(1.0, unit=dim.length)
+stroke = mv.scalar(0.36, unit=dim.length)
+inflection_time = mv.scalar(0.54, unit=dim.length)
+transition_time = mv.scalar(0.42, unit=dim.length)
+pulse_centre = mv.scalar(0.28, unit=dim.length)
+pulse_width = mv.scalar(0.085, unit=dim.length)
+wavelength = mv.scalar(0.17, unit=dim.length)
 before_row = 72
 after_row = 310
 n_frames = 66
@@ -65,19 +67,19 @@ def single_triangle(space_axis: Point, time_axis: Point, n_subdivisions: int) ->
             1.15 * space_axis + 0.16 * time_axis,
             0.30 * space_axis + 0.92 * time_axis,
         )
-    ).field()                                                                  # Point-[3]
+    ).field() * dim.length                                                     # Point-[3]
     return corners, triangle_samples(corners, n_subdivisions)
 
 
 def mirror_trajectory(
-    times: np.ndarray,
-    length: float,
-    wall_stroke: float,
-    inflection: float,
-    transition: float,
-) -> np.ndarray:
-    """Smooth timelike right-mirror spatial positions (`[n_time]`) advancing inward by `wall_stroke`."""
-    return length - wall_stroke * (1 + np.tanh((times - inflection) / transition)) / 2
+    times: Scalar,
+    length: Scalar,
+    wall_stroke: Scalar,
+    inflection: Scalar,
+    transition: Scalar,
+) -> Scalar:
+    """Smooth timelike right-mirror spatial positions (`[n_time] Scalar+`) advancing inward by `wall_stroke`."""
+    return length - wall_stroke * (1 + ((times - inflection) / transition).tanh()) / 2
 
 
 def spacetime_strip(
@@ -85,17 +87,17 @@ def spacetime_strip(
     time_axis: Point,
     n_space: int,
     n_time: int,
-    wall_positions: np.ndarray,
-    duration: float,
-) -> tuple[Topology, Point, float]:
+    wall_positions: Scalar,
+    duration: Scalar,
+) -> tuple[Topology, Point, Scalar]:
     """Triangulated spacetime strip `Topology`, event field (`Point-[V]`), and time step `dt` between `0` and `wall_positions`."""
     reference_x = np.linspace(0, 1, n_space)
-    times = np.linspace(0, duration, n_time)
-    dt = float(times[1] - times[0])
-    positions_x = reference_x[None, :] * wall_positions[:, None]
-    positions_t = np.broadcast_to(times[:, None], positions_x.shape)
+    times = np.linspace(0, 1, n_time) * duration                               # [n_time] Scalar+
+    dt = times[1] - times[0]                                                   # [] Scalar+
+    positions_x = reference_x[None, :] * wall_positions[:, None]               # [n_time, n_space] Scalar+
+    positions_t = times[:, None].broadcast_to(positions_x.shape)               # [n_time, n_space] Scalar+
     n_vertices = n_space * n_time
-    vertices = (positions_x.ravel() * space_axis + positions_t.ravel() * time_axis).field()  # Point-[V]
+    vertices = (positions_x.reshape(-1) * space_axis + positions_t.reshape(-1) * time_axis).field()  # Point-[V]
 
     columns, rows = np.meshgrid(np.arange(n_space - 1), np.arange(n_time - 1), indexing="xy")
     v00 = rows * n_space + columns
@@ -121,7 +123,7 @@ def main() -> None:
     weights, gradients, _ = corner_interpolation(corners, points)
     edge_forms = edge_whitney_forms(corners, points)                           # [3, ...] Plane+
     wake_topology, wake_vertices, _ = spacetime_strip(
-        space, time, n_wake_space, n_wake_time, np.ones(n_wake_time), wake_duration,
+        space, time, n_wake_space, n_wake_time, np.ones(n_wake_time) * initial_length, wake_duration,
     )
     _, wake_wave_operator, wake_areas = spacetime_operators(wake_topology, wake_vertices)
     source_event = source_x * space + source_t * time                          # [] Point-
@@ -143,7 +145,7 @@ def main() -> None:
     )
 
     # 2. Relativistic moving-mirror cavity and Doppler compression.
-    mirror_times = np.linspace(0, mirror_duration, n_mirror_time)
+    mirror_times = np.linspace(0, 1, n_mirror_time) * mirror_duration
     wall_positions = mirror_trajectory(
         mirror_times, initial_length, stroke, inflection_time, transition_time,
     )
@@ -203,15 +205,15 @@ def main() -> None:
     assert ((corner_weights - np.eye(3)).abs() < 1e-10).all()
     assert ((weights.sum(axis=0) - 1).abs() < 1e-10).all()
     gradient_sum = gradients.sum(axis=0)                                       # [] Plane+
-    assert ((gradient_sum & space).abs() < 1e-10) and ((gradient_sum & time).abs() < 1e-10)
+    assert ((gradient_sum & space).abs() * dim.length < 1e-10) and ((gradient_sum & time).abs() * dim.length < 1e-10)
 
     tails, heads = triangle.corners[2, 1]
     classic_forms = (
         weights[tails] * gradients[heads, None] - weights[heads] * gradients[tails, None]
     ) * triangle.orientation[1].T
     form_residual = edge_forms - classic_forms                                 # [3, ...] Plane+
-    assert ((form_residual & space).abs() < 1e-10).all()
-    assert ((form_residual & time).abs() < 1e-10).all()
+    assert ((form_residual & space).abs() * dim.length < 1e-10).all()
+    assert ((form_residual & time).abs() * dim.length < 1e-10).all()
     sides = (triangle.boundary[2, 1] * (triangle.d[0] * corners)).batch()[:, 0]  # [3] Point-
     midpoints = (triangle.incidence[2, 1] * (triangle.incidence[1, 0].mean(axis=0) * corners)).batch()[:, 0]  # [3] Point-
     midpoint_readings = edge_whitney_forms(corners, midpoints) & sides[None, :]  # [3, 3] Scalar+
@@ -224,7 +226,7 @@ def main() -> None:
     displacements = wake_vertices.batch() - source_event
     distances = (mv.x & displacements).abs()
     delays = mv.t & displacements
-    outside_cone = (distances > delays + 0.14) | (delays < -0.10)
+    outside_cone = (distances > delays + mv.scalar(0.14, unit=dim.length)) | (delays < mv.scalar(-0.10, unit=dim.length))
     wake_batch = wake.batch()
     assert wake_batch[outside_cone].abs().max() < 0.02 * wake_batch.abs().max()
 

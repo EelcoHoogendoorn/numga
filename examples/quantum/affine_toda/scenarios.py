@@ -6,6 +6,7 @@ from itertools import combinations_with_replacement
 
 import numpy as np
 
+from numga import dim
 from examples.math.e8 import core as e8
 from examples.math.e8.scenarios import root_system
 from examples.quantum.affine_toda import core
@@ -14,7 +15,7 @@ from examples.quantum.affine_toda.core import CubicForm, Field, MassForm, Root, 
 # The highest root's coefficients on the simple roots, followed by the unit weight of its negative.
 marks = np.array([2, 3, 4, 6, 5, 4, 3, 2, 1])
 # IN12 peak positions in meV from Gaussian fits to neutron-scattering data in BaCo2V2O8.
-measured_energies = np.array([1.26, 2.05, 2.49])
+measured_energies = np.array([1.26, 2.05, 2.49]) * e8.mv.scalar(1.0, unit=dim.energy)
 # Three illustrative species triples: 1-1-2 and 1-2-3 close and couple, whereas 2-3-5 does neither.
 example_species = np.array([[0, 0, 1], [0, 1, 2], [1, 2, 4]])
 
@@ -60,7 +61,7 @@ def main() -> None:
     save_figure(render.draw_roots(roots, horizontal, vertical), "affine_toda_masses")
 
     print("species:", example_species + 1)
-    print("|coupling|:", couplings.abs().to_array())
+    print("|coupling|:", (couplings.abs() / dim.mass**2).to_array())
     print("root closure:", closure.square_root().to_array())
     save_figure(render.triangles_figure(triangles, roots, example_species, horizontal, vertical), "affine_toda_triangles")
 
@@ -69,8 +70,8 @@ def main() -> None:
     # and the cubic couplings of closed triangles match their scaled Coxeter-plane areas.
     assert ((radii / radii[0] - masses / masses[0]).abs() < 1e-8).all()
     np.testing.assert_array_equal(closed, [True, True, False])
-    np.testing.assert_array_equal(couplings.abs() > 1e-6, [True, True, False])
-    assert ((couplings[closed].abs() - predicted).abs() < 1e-8).all()
+    np.testing.assert_array_equal(couplings.abs() > 1e-6 * core.mass_unit**2, [True, True, False])
+    assert ((couplings[closed].abs() - predicted).abs() < 1e-8 * core.mass_unit**2).all()
 
 
 if __name__ == "__main__":

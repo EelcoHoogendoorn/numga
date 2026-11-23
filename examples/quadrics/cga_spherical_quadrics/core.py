@@ -19,7 +19,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 
 ga = Algebra("x+y+z+w-")
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 
 # A circle on the unit sphere is the plane that cuts it out.

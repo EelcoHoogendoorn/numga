@@ -12,19 +12,19 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.relativity.dirac import core
 
 mv = core.mv
-mass = 1.0
+mass = mv.scalar(1.0, unit=dim.mass)                                            # [] Scalar+
 # Negative-energy probability shares for the blue, purple, and red trajectories.
 mixtures = np.array([0.1, 0.25, 0.5])
 # Drift momentum along +z, total integration span, frame count, substeps per frame, and frame delay.
 drift_coordinates = [0.0, 0.0, 0.3]
-duration_seconds = 12.0
+duration_seconds = mv.scalar(12.0, unit=dim.time)                               # [] Scalar+
 n_frames, n_substeps = 100, 6
 n_times = n_frames * n_substeps
-dt = duration_seconds / (n_times - 1)
+dt = duration_seconds / (n_times - 1)                                           # [] Scalar+
 frame_duration_ms = 40
 
 
@@ -32,7 +32,7 @@ frame_duration_ms = 40
 def zitterbewegung_states() -> Iterator[tuple[core.Antivector, core.Spinor]]:
     """Yields `(trail, spinor)` states (`[3, ...] Antivector-`, `[3] Spinor+`) for the three
     negative-energy shares drifting along `drift_coordinates`."""
-    momentum = mv(core.Spatial, drift_coordinates)                              # [] Vector+
+    momentum = mv(core.Spatial, drift_coordinates, unit=core.momentum_dim)      # [] Vector+
     initial = core.mixed_spinors(momentum, mass, mixtures)                      # [3] Spinor+
     return core.trembling_states(momentum, mass, initial, dt, n_frames, n_substeps)
 
@@ -59,14 +59,14 @@ def main() -> None:
     frame_spinors = stack([psi for _, psi in recorded], axis=-1)                # [3, n_frames] Spinor+
     densities = mv.t & (frame_spinors >> core.time)                             # [3, n_frames] Scalar+
     assert ((densities - densities[:, :1]).abs() < 1e-10).all()
-    assert ((mv.z & final_paths[-1]).abs() < 1e-2).all()
+    assert ((mv.z & final_paths[-1]).abs() / dim.length < 1e-2).all()
 
-    momentum = mv(core.Spatial, drift_coordinates)                              # [] Vector+
+    momentum = mv(core.Spatial, drift_coordinates, unit=core.momentum_dim)      # [] Vector+
     hamiltonian = core.plane_wave_hamiltonian(momentum, mass)                   # [] Spinor+ <- Spinor+
     probe = mv(core.Spinor, np.random.default_rng(0).normal(size=8))            # [] Spinor+
     commutator_residual = hamiltonian(core.phase_unit(probe)) - core.phase_unit(hamiltonian(probe))
     residual_norm = commutator_residual.scalar_product(mv.t * commutator_residual.reverse() * mv.t.inverse())
-    assert (residual_norm.abs() < 1e-12).all()
+    assert (residual_norm.abs() / core.energy_dim ** 2 < 1e-12).all()
 
 
 if __name__ == "__main__":

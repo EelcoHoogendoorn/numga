@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.surfaces.projective_loop import core
 
 # The octahedron's six vertices, with top_vertex at the +z apex, and its eight counter-clockwise faces.
@@ -23,7 +23,7 @@ stretch = np.array([1.0, 1.0, 1.5])
 offset = np.array([0.0, 0.0, 1.6])
 centre = core.mv.w.dual()                                                   # Antivector-
 axis = core.mv.z                                                            # Vector+
-strength = 1.0
+strength = core.mv.scalar(1.0, unit=1 / dim.length)                         # Scalar+
 # Bounds, frame count, and frame duration for sweeping the top vertex weight from light to heavy and back.
 weight_bounds = (0.25, 4.0)
 n_sweep_frames = 72
@@ -39,7 +39,7 @@ subdivision = refined_topology.subdivision                                  # Sc
 # --- math -----------------------------------------------------------------------------
 def weighted_cases() -> tuple[core.Point, core.Point, core.Topology]:
     """Subdivides the octahedron across the three static vertex-weight cases (`[3] Point-[V]`, `[3] Point-[V_refined]`)."""
-    controls = (core.mv.point(octahedron) * case_weights).field()           # [3] Point-[V]
+    controls = (core.mv.point(octahedron, unit=dim.length) * case_weights).field()  # [3] Point-[V]
     surfaces = subdivision * controls                                       # [3] Point-[V_refined]
     return controls, surfaces, refined_topology
 
@@ -52,13 +52,13 @@ def weight_sweep() -> tuple[Iterator[tuple[core.Point, core.Point]], core.Topolo
     phase = np.linspace(0, np.pi, n_half_frames)                            # [n_half_frames]
     top_weights = np.exp(np.log(weight_bounds).mean() - np.log(weight_bounds[1] / weight_bounds[0]) / 2 * np.cos(phase))  # [n_half_frames]
     weights = np.where(np.arange(V) == top_vertex, top_weights[:, None], 1.0)  # [n_half_frames, V]
-    controls = ((core.mv.point(octahedron) * weight).field() for weight in weights)
+    controls = ((core.mv.point(octahedron, unit=dim.length) * weight).field() for weight in weights)
     return ((control, subdivision * control) for control in controls), refined_topology
 
 
 def perspective_orders() -> tuple[core.Point, core.Point, core.Point, core.Topology]:
     """Subdivides the octahedron before and after a central collineation (`[2] Point-[V_refined]`) for weighted projective points and for normalised Euclidean positions."""
-    rest_control = core.mv.point(octahedron * stretch + offset).field()     # [] Point-[V]
+    rest_control = core.mv.point(octahedron * stretch + offset, unit=dim.length).field()  # [] Point-[V]
     # The central collineation shifts each point along its line through the centre in proportion to its
     # signed distance from the axis plane.
     collineation = core.Point + centre * (axis & core.Point) * strength     # [] Point- <- Point-
@@ -88,10 +88,10 @@ def main() -> None:
     # Refining points with their weights commutes with the perspective; refining positions does not.
     weighted_unit = weighted_orders.normalized()                            # [2] Point-[V_refined]
     positional_unit = positional_orders.normalized()                        # [2] Point-[V_refined]
-    assert ((weighted_unit[0] & weighted_unit[1]).norm() < 1e-12).all()
-    assert ((positional_unit[0] & positional_unit[1]).norm() > 1e-2).any()
+    assert ((weighted_unit[0] & weighted_unit[1]).norm() < core.mv.scalar(1e-12, unit=dim.length)).all()
+    assert ((positional_unit[0] & positional_unit[1]).norm() > core.mv.scalar(1e-2, unit=dim.length)).any()
     # With all weights alike the two schemes agree.
-    assert ((surfaces[0] & surfaces[0].normalized()).norm() < 1e-12).all()
+    assert ((surfaces[0] & surfaces[0].normalized()).norm() < core.mv.scalar(1e-12, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

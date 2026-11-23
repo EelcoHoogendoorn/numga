@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from numga import stack
+from numga import dim, stack
 
 from examples.relativity.curvature import render, scenarios
 from examples.relativity.curvature.core import (
@@ -122,12 +122,13 @@ def test_strain_map_matches_integrated_ring_and_reconstructs_curvature() -> None
         assert (((plus_strain(separation) - image) & basis_directions).abs() < 1e-10).all()
 
     plus, cross = polarization_curvatures()
-    reference = rest_ring(8)
+    reference = rest_ring(8) * dim.length
     basis_slices = stack((mv.t, mv.x, mv.y, mv.z))
+    duration = mv.scalar(6.0, unit=dim.time)
     max_errors = []
     for n_steps in (161, 321):
-        time = np.linspace(0.0, 6.0, n_steps)
-        profiles, second_derivatives = wave_packet(time, 6.0, 3, 1e-4)
+        time = np.linspace(0.0, 1.0, n_steps) * duration
+        profiles, second_derivatives = wave_packet(time, duration, 3, 1e-4)
         curvature_weights = -0.5 * second_derivatives[:, None] * scenarios.polarization_weights
         waves = curvature_weights[..., 0] * plus + curvature_weights[..., 1] * cross
         response = tidal_map(waves, time_direction)
@@ -141,16 +142,16 @@ def test_strain_map_matches_integrated_ring_and_reconstructs_curvature() -> None
         max_errors.append(component_errors.max())
 
     assert max_errors[1] < max_errors[0] / 10
-    assert max_errors[1] < 1e-8
-    assert (predicted.antinorm().max() > 4e-5)
+    assert max_errors[1] / dim.length < 1e-8
+    assert predicted.antinorm().max() / dim.length > 4e-5
 
     second_weights = 0.5 * second_derivatives[:, None] * scenarios.polarization_weights
     second_strain = second_weights[..., 0] * plus_strain + second_weights[..., 1] * cross_strain
-    assert ((response + second_strain).svdvals() < 1e-10).all()
+    assert ((response + second_strain).svdvals() * dim.time ** 2 < 1e-10).all()
 
     two_form = curvature_of_strain(wave_vector, second_strain)
     sample_edge = mv.vector(np.random.default_rng(5).normal(size=4)).dual()
-    assert ((two_form(sample_edge) - waves(sample_edge & Antivector)).svdvals() < 1e-10).all()
+    assert ((two_form(sample_edge) - waves(sample_edge & Antivector)).svdvals() * dim.time ** 2 < 1e-10).all()
 
 
 def test_figures_and_animation_render() -> None:

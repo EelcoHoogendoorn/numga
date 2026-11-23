@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import dim, stack
 from examples.util.animation import capture
 from examples.quantum.neutrino_isospin import core
 from examples.util import charts
@@ -70,7 +70,7 @@ def flavor_sphere(start_plane: core.Bivector, end_plane: core.Bivector, ax: plt.
                                             (circle_places, circle_dot_radius, plane_colour),
                                             (solids.origin + flavor_directions, flavor_radius, flavor_colours))]
     ball = [(solids.ball(solids.origin, 1.0)[None, None], sphere_colour, sphere_opacity)]
-    end_circle = solids.context.include_from_algebra(end_plane.dual()[None] * unit_volume)   # [1] Plane+
+    end_circle = solids.context.include_from_algebra(end_plane.normalized().dual()[None] * unit_volume)   # [1] Plane+
     circles = [(solids.axes, grid_colour, grid_width / view.pixel, grid_opacity),
                (end_circle, plane_colour, plane_width / view.pixel, 1.0)]
     return parts, ball, circles, view
@@ -108,14 +108,15 @@ def sphere_panel(ax: plt.Axes, sphere: tuple[list, list, list, solids.View], tra
     flavor_labels(ax, view)
 
 
-def probability_curves(ax: plt.Axes, distances: np.ndarray, electron: np.ndarray) -> tuple[plt.Line2D, plt.Line2D]:
+def probability_curves(ax: plt.Axes, distances: core.Scalar, electron: np.ndarray) -> tuple[plt.Line2D, plt.Line2D]:
     """Plots electron and muon flavor probabilities against `distances` in `ax`."""
-    electron_line, = ax.plot(distances, electron, color=flavor_colours[0])
-    muon_line, = ax.plot(distances, 1 - electron, color=flavor_colours[1], linestyle="--")
+    distance_values = (distances / dim.length).to_array()
+    electron_line, = ax.plot(distance_values, electron, color=flavor_colours[0])
+    muon_line, = ax.plot(distance_values, 1 - electron, color=flavor_colours[1], linestyle="--")
     for level, style in ((0.5, ":"), (1.0, "-")):
         ax.axhline(level, color="#cbd5e1", linestyle=style, linewidth=charts.FRAME_WIDTH)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.set(xticks=[], yticks=[], ylim=(0, 1.05), xlim=(distances[0], distances[-1]), xlabel="distance",
+    ax.set(xticks=[], yticks=[], ylim=(0, 1.05), xlim=(distance_values[0], distance_values[-1]), xlabel="distance",
            ylabel="probability")
     return electron_line, muon_line
 
@@ -129,7 +130,7 @@ def panels() -> tuple[plt.Figure, plt.Axes, plt.Axes]:
 
 
 @charts.style()
-def precession_figure(states: Iterable[core.Isospin], plane: core.Bivector, distances: np.ndarray) -> plt.Figure:
+def precession_figure(states: Iterable[core.Isospin], plane: core.Bivector, distances: core.Scalar) -> plt.Figure:
     """Two-panel figure of coherent precession in `plane` alongside oscillating flavor probabilities."""
     trajectory = stack(list(states), axis=0)                                 # [...] Isospin-
     figure, sphere, probabilities = panels()
@@ -140,7 +141,7 @@ def precession_figure(states: Iterable[core.Isospin], plane: core.Bivector, dist
 
 
 @charts.style()
-def decoherence_figure(states: Iterable[core.Isospin], plane: core.Bivector, distances: np.ndarray,
+def decoherence_figure(states: Iterable[core.Isospin], plane: core.Bivector, distances: core.Scalar,
                        asymptotic_probability: float) -> plt.Figure:
     """Two-panel figure of inward isospin spiralling and damping toward `asymptotic_probability`."""
     trajectory = stack(list(states), axis=0)                                 # [...] Isospin-
@@ -153,26 +154,28 @@ def decoherence_figure(states: Iterable[core.Isospin], plane: core.Bivector, dis
 
 
 @charts.style()
-def adiabatic_figure(steps: Iterable[tuple[core.Isospin, core.Bivector]], distances: np.ndarray,
-                     potentials: np.ndarray) -> plt.Figure:
+def adiabatic_figure(steps: Iterable[tuple[core.Isospin, core.Bivector]], distances: core.Scalar,
+                     potentials: core.Scalar) -> plt.Figure:
     """Two-panel figure of adiabatic conversion as the Hamiltonian plane tilts with falling `potentials`."""
     pairs = list(steps)
     trajectory = stack([isospin for isospin, _ in pairs], axis=0)            # [...] Isospin-
+    distance_values = (distances / dim.length).to_array()
     figure, sphere, probabilities = panels()
     probability_curves(probabilities, distances, electron_probability(trajectory))
-    probabilities.plot(distances, potentials / potentials.max(), color="#94a3b8", linestyle=":")
+    probabilities.plot(distance_values, (potentials / potentials.max()).to_array(), color="#94a3b8", linestyle=":")
     figure.tight_layout()
     sphere_panel(sphere, flavor_sphere(pairs[0][1], pairs[-1][1], sphere), trajectory)
     return figure
 
 
-def precession_animation(plane: core.Bivector, distances: np.ndarray, n_frames: int,
+def precession_animation(plane: core.Bivector, distances: core.Scalar, n_frames: int,
                          states: Iterable[core.Isospin]) -> Iterator[np.ndarray]:
     """Yields `n_frames` RGB frames growing the flavor-sphere path and survival probabilities as `states`
     streams in."""
+    distance_values = (distances / dim.length).to_array()
     with charts.style():
         figure, sphere, probabilities = panels()
-        electron_line, muon_line = probability_curves(probabilities, distances, np.full(len(distances), np.nan))
+        electron_line, muon_line = probability_curves(probabilities, distances, np.full(len(distance_values), np.nan))
         figure.tight_layout()
         parts, ball, circles, view = flavor_sphere(plane, plane, sphere)
         scene = Scene(view, np.ones(3), parts, [], inks=circle_inks(circles, len(parts) + 1), translucent=ball)
@@ -180,24 +183,25 @@ def precession_animation(plane: core.Bivector, distances: np.ndarray, n_frames: 
         flavor_labels(sphere, view)
         stream = iter(states)
         path, electron = [], []
-        for end in np.linspace(2, len(distances), n_frames, dtype=int):
+        for end in np.linspace(2, len(distance_values), n_frames, dtype=int):
             for isospin in islice(stream, end - len(path)):
                 path.append(isospin)
                 electron.append(electron_probability(isospin))
             stroke, ends = path_marks(stack(path), view)
             image.set_data(scene.draw([ends], inks=[], translucent=[], meshes=[(stroke, 1.0)]))
-            electron_line.set_data(distances[:end], electron)
-            muon_line.set_data(distances[:end], 1 - np.array(electron))
+            electron_line.set_data(distance_values[:end], electron)
+            muon_line.set_data(distance_values[:end], 1 - np.array(electron))
             yield capture(figure)
         plt.close(figure)
 
 
-def decoherence_animation(plane: core.Bivector, distances: np.ndarray, asymptotic_probability: float, n_frames: int,
+def decoherence_animation(plane: core.Bivector, distances: core.Scalar, asymptotic_probability: float, n_frames: int,
                           states: Iterable[core.Isospin]) -> Iterator[np.ndarray]:
     """Yields `n_frames` RGB frames of wavepacket decoherence spiralling inward toward `asymptotic_probability`."""
+    distance_values = (distances / dim.length).to_array()
     with charts.style():
         figure, sphere, probabilities = panels()
-        electron_line, muon_line = probability_curves(probabilities, distances, np.full(len(distances), np.nan))
+        electron_line, muon_line = probability_curves(probabilities, distances, np.full(len(distance_values), np.nan))
         probabilities.axhline(asymptotic_probability, color="#64748b", linestyle="--")
         figure.tight_layout()
         parts, ball, circles, view = flavor_sphere(plane, plane, sphere)
@@ -206,26 +210,27 @@ def decoherence_animation(plane: core.Bivector, distances: np.ndarray, asymptoti
         flavor_labels(sphere, view)
         stream = iter(states)
         path, electron = [], []
-        for end in np.linspace(2, len(distances), n_frames, dtype=int):
+        for end in np.linspace(2, len(distance_values), n_frames, dtype=int):
             for isospin in islice(stream, end - len(path)):
                 path.append(isospin)
                 electron.append(electron_probability(isospin))
             stroke, ends = path_marks(stack(path), view)
             image.set_data(scene.draw([ends], inks=[], translucent=[], meshes=[(stroke, 1.0)]))
-            electron_line.set_data(distances[:end], electron)
-            muon_line.set_data(distances[:end], 1 - np.array(electron))
+            electron_line.set_data(distance_values[:end], electron)
+            muon_line.set_data(distance_values[:end], 1 - np.array(electron))
             yield capture(figure)
         plt.close(figure)
 
 
-def adiabatic_animation(distances: np.ndarray, potentials: np.ndarray, start_plane: core.Bivector,
+def adiabatic_animation(distances: core.Scalar, potentials: core.Scalar, start_plane: core.Bivector,
                         end_plane: core.Bivector, n_frames: int,
                         steps: Iterable[tuple[core.Isospin, core.Bivector]]) -> Iterator[np.ndarray]:
     """Yields `n_frames` RGB frames of solar adiabatic flavor conversion as the local Hamiltonian plane tilts."""
+    distance_values = (distances / dim.length).to_array()
     with charts.style():
         figure, sphere, probabilities = panels()
-        electron_line, muon_line = probability_curves(probabilities, distances, np.full(len(distances), np.nan))
-        probabilities.plot(distances, potentials / potentials.max(), color="#94a3b8", linestyle=":")
+        electron_line, muon_line = probability_curves(probabilities, distances, np.full(len(distance_values), np.nan))
+        probabilities.plot(distance_values, (potentials / potentials.max()).to_array(), color="#94a3b8", linestyle=":")
         figure.tight_layout()
         parts, ball, _, view = flavor_sphere(start_plane, end_plane, sphere)
         grid_circles = [(solids.axes, grid_colour, grid_width / view.pixel, grid_opacity)]
@@ -235,15 +240,15 @@ def adiabatic_animation(distances: np.ndarray, potentials: np.ndarray, start_pla
         stream = iter(steps)
         path, electron = [], []
         current_plane = start_plane
-        for end in np.linspace(2, len(distances), n_frames, dtype=int):
+        for end in np.linspace(2, len(distance_values), n_frames, dtype=int):
             for isospin, current_plane in islice(stream, end - len(path)):
                 path.append(isospin)
                 electron.append(electron_probability(isospin))
             stroke, ends = path_marks(stack(path), view)
-            active_circle = solids.context.include_from_algebra(current_plane.dual()[None] * unit_volume)   # [1] Plane+
+            active_circle = solids.context.include_from_algebra(current_plane.normalized().dual()[None] * unit_volume)   # [1] Plane+
             plane_ink = circle_inks([(active_circle, plane_colour, plane_width / view.pixel, 1.0)], len(parts) + 1)
             image.set_data(scene.draw([ends], inks=plane_ink, translucent=[], meshes=[(stroke, 1.0)]))
-            electron_line.set_data(distances[:end], electron)
-            muon_line.set_data(distances[:end], 1 - np.array(electron))
+            electron_line.set_data(distance_values[:end], electron)
+            muon_line.set_data(distance_values[:end], 1 - np.array(electron))
             yield capture(figure)
         plt.close(figure)

@@ -10,7 +10,7 @@ import numpy as np
 from numga import NumpyContext, concatenate, stack
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Bivector = ga.gatype.bivector()                     # Bivector+
 Spin = ga.gatype.antibivector()                     # Antibivector-
@@ -107,7 +107,7 @@ def hyperboloid_velocity(spatial: Antivector) -> Antivector:
     return spatial + time * (1 + spatial.squared()).square_root()               # [...] Antivector-
 
 
-def box_trajectory(half_width: float, momentum: float, n_flight: int, n_bounce: int) -> tuple[Antivector, Antivector]:
+def box_trajectory(half_width: Scalar, momentum: float, n_flight: int, n_bounce: int) -> tuple[Antivector, Antivector]:
     """Straight wall-to-wall flights and wall bounces build one diamond round trip of positions and four-velocities (`[4 * (n_flight + n_bounce)] Antivector-`)."""
     quarter_turns = (mv.xy * (-np.arange(-1, 5) * np.pi / 4)).exp()             # [6] Rotor+
     walls = quarter_turns >> (half_width * mv.x.dual())                         # [6] Antivector-
@@ -143,7 +143,7 @@ def bmt_generator(field: Bivector, velocity: Antivector, anomaly: float) -> Bive
     return (1 + anomaly) * field - anomaly * (rest_slice ^ force)               # [...] Bivector+
 
 
-def ring_field(event: Antivector, magnetic: float, electric: np.ndarray) -> Bivector:
+def ring_field(event: Antivector, magnetic: Scalar, electric: Scalar) -> Bivector:
     """Vertical `magnetic` bending and radial `electric` focusing form the storage-ring field bivector (`[...] Bivector+`) at `event`."""
     position = event - (mv.t & event) * time                                    # [...] Antivector-
     outward = position / position.antinorm()                                    # [...] Antivector-
@@ -153,10 +153,10 @@ def ring_field(event: Antivector, magnetic: float, electric: np.ndarray) -> Bive
 def bmt_step(
     event: Antivector,
     frame: Rotor,
-    magnetic: float,
-    electric: np.ndarray,
+    magnetic: Scalar,
+    electric: Scalar,
     anomaly: float,
-    proper_step: np.ndarray,
+    proper_step: Scalar,
 ) -> tuple[Antivector, Rotor]:
     """Midpoint proper-time integration advances `event` (`[...] Antivector-`) and `frame` (`[...] Rotor+`) by `proper_step` in the storage-ring field."""
     velocity = frame >> time                                                    # [...] Antivector-
@@ -173,10 +173,10 @@ def bmt_step(
 def bmt_trajectory(
     event: Antivector,
     frame: Rotor,
-    magnetic: float,
-    electric: np.ndarray,
+    magnetic: Scalar,
+    electric: Scalar,
     anomaly: float,
-    proper_step: np.ndarray,
+    proper_step: Scalar,
 ) -> Iterator[tuple[Antivector, Rotor]]:
     """Yields successive particle events and Lorentz frames (`[...] Antivector-`, `[...] Rotor+`) integrated by `proper_step`."""
     while True:
@@ -184,13 +184,13 @@ def bmt_trajectory(
         event, frame = bmt_step(event, frame, magnetic, electric, anomaly, proper_step)
 
 
-def ring_radius(gamma: np.ndarray, magnetic: float, electric: np.ndarray) -> np.ndarray:
+def ring_radius(gamma: np.ndarray, magnetic: Scalar, electric: Scalar) -> Scalar:
     """Radial force balance between `magnetic` bending and `electric` focusing sets the circular orbit radius at Lorentz factor `gamma`."""
     speed = np.sqrt(1 - 1 / gamma**2)
     return gamma * speed**2 / (speed * magnetic - electric)
 
 
-def ring_start(gamma: np.ndarray, magnetic: float, electric: np.ndarray) -> tuple[Antivector, Rotor]:
+def ring_start(gamma: np.ndarray, magnetic: Scalar, electric: Scalar) -> tuple[Antivector, Rotor]:
     """Initial position on the horizontal axis and pure boost along the tangent initialize a circular storage-ring orbit (`[...] Antivector-`, `[...] Rotor+`)."""
     event = mv.x.dual() * ring_radius(gamma, magnetic, electric)                # [...] Antivector-
     frame = pure_boost(mv.y.dual(), np.arccosh(gamma))                          # [...] Rotor+
@@ -199,8 +199,8 @@ def ring_start(gamma: np.ndarray, magnetic: float, electric: np.ndarray) -> tupl
 
 def ring_states(
     gamma: float,
-    magnetic: float,
-    electric: float,
+    magnetic: Scalar,
+    electric: Scalar,
     anomaly: float,
     muon_spin: Spin,
     n_turns: int,
@@ -228,18 +228,18 @@ def anomalous_angle(velocity: Antivector, spin: Spin) -> Scalar:
 
 def anomalous_rates(
     gammas: np.ndarray,
-    magnetic: float,
-    electric: np.ndarray,
+    magnetic: Scalar,
+    electric: Scalar,
     anomaly: float,
     muon_spin: Spin,
-    lab_duration: float,
+    lab_duration: Scalar,
     n_steps: int,
 ) -> Scalar:
     """Proper-time integration over `lab_duration` returns the normalized anomalous precession rate (`[n_gammas, n_fields] Scalar+`) across Lorentz factors and electric fields."""
     n_gammas = len(gammas)
     n_fields = len(electric)
     event, frame = ring_start(gammas[:, None], magnetic, electric)              # [n_gammas, n_fields] Antivector-, Rotor+
-    proper_step = lab_duration / (gammas[:, None] * n_steps)                    # [n_gammas, 1]
+    proper_step = lab_duration / (gammas[:, None] * n_steps)                    # [n_gammas, 1] Scalar+
     *_, (event, frame) = islice(
         bmt_trajectory(event, frame, magnetic, electric, anomaly, proper_step),
         n_steps + 1,

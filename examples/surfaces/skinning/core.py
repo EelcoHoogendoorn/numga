@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext
+from numga import NumpyContext, dim
 from numga.algebras import PGA3D
 
 
 ga = PGA3D
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 Point = ga.gatype.antivector()                      # Antivector-
 Motor = ga.gatype.rotor()                           # Rotor+
@@ -26,7 +26,7 @@ def cylinder(n_rings: int, n_around: int) -> tuple[Point, np.ndarray]:
         indexing="ij",
     )
     # Turn the meridian line at y = 1, z = 0 around the x axis by each azimuth angle.
-    meridian = mv.point(np.stack([weights, np.ones_like(weights), np.zeros_like(weights)], axis=-1))  # [n_rings, n_around] Point-
+    meridian = mv.point(np.stack([weights, np.ones_like(weights), np.zeros_like(weights)], axis=-1), unit=dim.length)  # [n_rings, n_around] Point-
     turns = (mv.yz * (-angles / 2)).exp()                                                             # [n_rings, n_around] Motor+
     vertices = (turns >> meridian).reshape(-1)                                                        # [n_rings * n_around] Point-
     return vertices, weights.reshape(-1)

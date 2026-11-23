@@ -6,10 +6,11 @@ from collections.abc import Callable, Iterable, Iterator
 
 import numpy as np
 
-from numga import concatenate
+from numga import concatenate, dim
 from examples.relativity.thomas_precession import core
 
 mv = core.mv
+field_dim = 1 / dim.length
 frame_duration_ms = 40
 
 n_boost_frames = 120
@@ -21,7 +22,7 @@ orbit_gammas = np.array([1.25, 1.5, 1.75])
 n_orbit_steps = 448
 n_orbit_stride = 4
 
-box_half_width = 1.0
+box_half_width = mv.scalar(1.0, unit=dim.length)
 box_momentum = 0.8
 n_flight_frames = 13
 n_bounce_steps = 12
@@ -29,17 +30,17 @@ n_loops = 3
 gyroscope_spin = mv.yz.dual()                                                   # [] Spin-
 
 muon_anomaly = 0.1
-ring_magnetic = 1.0
-ring_electric = 0.0
+ring_magnetic = mv.scalar(1.0, unit=field_dim)
+ring_electric = mv.scalar(0.0, unit=field_dim)
 n_ring_turns = 3
 n_ring_turn_steps = 300
 n_ring_stride = 6
 n_ring_samples = 127
 muon_spin = mv.zx.dual()                                                        # [] Spin-
 
-electric_fields = np.linspace(-0.3, 0.3, 7)
+electric_fields = np.linspace(-0.3, 0.3, 7) * mv.scalar(1.0, unit=field_dim)
 sweep_gammas = np.array([2.0, np.sqrt(1 + 1 / muon_anomaly)])
-sweep_lab_duration = 10.0
+sweep_lab_duration = mv.scalar(10.0, unit=dim.length)
 n_sweep_steps = 200
 
 

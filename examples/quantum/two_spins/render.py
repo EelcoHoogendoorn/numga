@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from numga.render import Scene, simplices, solids
 from numga.render.drawing import Draw
 from numga.topology import Topology
@@ -216,19 +216,20 @@ def draw_entanglement(angles: np.ndarray, singular_values: Extensor, first_spin:
 
 
 @charts.style()
-def draw_levels(fields: np.ndarray, energies: Extensor, spins: Extensor) -> plt.Figure:
+def draw_levels(fields: Extensor, energies: Extensor, spins: Extensor) -> plt.Figure:
     """Two panels show the four linear eigenstate energy levels and the ground-state spin across `fields`."""
-    values = energies.to_array()                                               # [..., 4]
+    field_values = (fields * dim.time).to_array()                              # [...]
+    values = (energies / dim.energy).to_array()                                # [..., 4]
     lowest_index = energies.argmin(axis=-1)                                    # [...]
     figure, (levels_ax, spin_ax) = charts.subplots(680, 320, ncols=2, layout="constrained")
     for column, (name, colour) in enumerate(zip(four_names, (together_colour, "0.55", first_colour, second_colour))):
-        levels_ax.plot(fields, values[:, column], color=colour, label=name)
-    levels_ax.plot(fields, values.min(axis=-1), color="0.1", linewidth=charts.points(3 * charts.LINE_PX), alpha=0.25)
-    levels_ax.set(xlim=(fields[0], fields[-1]))
+        levels_ax.plot(field_values, values[:, column], color=colour, label=name)
+    levels_ax.plot(field_values, values.min(axis=-1), color="0.1", linewidth=charts.points(3 * charts.LINE_PX), alpha=0.25)
+    levels_ax.set(xlim=(field_values[0], field_values[-1]))
     figure.legend(*levels_ax.get_legend_handles_labels(), frameon=False, loc="outside lower center", ncol=len(four_names))
     plain_axes(levels_ax, "field", "energy")
-    spin_ax.plot(fields, spins.to_array()[lowest_index], color="0.2")
-    spin_ax.set(xlim=(fields[0], fields[-1]), ylim=(-0.1, 2.1))
+    spin_ax.plot(field_values, spins.to_array()[lowest_index], color="0.2")
+    spin_ax.set(xlim=(field_values[0], field_values[-1]), ylim=(-0.1, 2.1))
     plain_axes(spin_ax, "field", "total spin, lowest state")
     return figure
 
@@ -238,12 +239,14 @@ def draw_qubit(
     imbalance: Extensor,
     phase_coordinate: Extensor,
     singlet_balance: Extensor,
-    times: np.ndarray,
+    times: Extensor,
     singlet_return: Extensor,
-    exchange_rates: np.ndarray,
+    exchange_rates: Extensor,
 ) -> plt.Figure:
     """A 3D sphere and companion chart display precession paths and singlet return probabilities across `exchange_rates`."""
     n_rates, n_times = imbalance.shape
+    time_values = (times / dim.time).to_array()                                # [n_times]
+    rate_values = (exchange_rates * dim.time).to_array()                       # [n_rates]
     readings = stack((imbalance, phase_coordinate, singlet_balance), axis=-1)  # [n_rates, n_times, 3] Scalar+
     paths = solids.origin + (solids.axes.dual() * solids.context.include_from_algebra(readings)).sum(axis=-1)   # [n_rates, n_times] Point-
     shades = (together_colour, first_colour, second_colour)
@@ -276,9 +279,9 @@ def draw_qubit(
         color=label_colour,
     )
     curves = figure.add_axes((0.53, 0.18, 0.44, 0.7))
-    for rate, curve, colour in zip(exchange_rates, singlet_return.to_array(), shades):
-        curves.plot(times, curve, color=colour, label=f"exchange rate {rate:g}")
-    curves.set(xlim=(times[0], times[-1]), ylim=(-0.05, 1.05))
+    for rate, curve, colour in zip(rate_values, singlet_return.to_array(), shades):
+        curves.plot(time_values, curve, color=colour, label=f"exchange rate {rate:g}")
+    curves.set(xlim=(time_values[0], time_values[-1]), ylim=(-0.05, 1.05))
     curves.legend(frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncol=3)
     plain_axes(curves, "time", "back in the singlet")
     return figure

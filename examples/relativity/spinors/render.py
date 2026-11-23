@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Topology
 from examples.relativity.spinors import core
@@ -34,8 +34,12 @@ def rgb_colour(colour: str) -> np.ndarray:
 
 
 def camera_units(camera: Camera) -> tuple[core.Antivector, core.Antivector]:
-    """Dualizing the camera planes and dividing each by its self-pairing gives unit horizontal and vertical directions."""
-    return tuple(plane.dual() / (plane & plane.dual()) for plane in (camera.across, camera.up))
+    """Normalizing each pixel-mapped camera plane before dualizing gives unit horizontal and vertical directions."""
+    def unit_direction(plane):
+        unit_plane = plane / (plane & plane.dual()).abs().square_root()
+        return unit_plane.dual() / (unit_plane & unit_plane.dual())
+
+    return unit_direction(camera.across), unit_direction(camera.up)
 
 
 def origin_cross(ax: plt.Axes, camera: Camera, horizontal_label: str, vertical_label: str) -> np.ndarray:
@@ -85,7 +89,9 @@ def rotation_animation(
         spin_overlay = overlay(spin_axis, base_layers)
         lamp_camera = offset_panel(port_axis, mv.x, mv.z)
         centres = stack([place * horizontal for place in port_places])          # [2] Antivector-
-        rim_px = rim_radius / lamp_camera.pixel
+        pixel_scale = lamp_camera.across.norm()                                 # [] Scalar+
+        rim_px = float((rim_radius * pixel_scale / dim.pixel).to_array())
+        port_px = float((port_radius * pixel_scale / dim.pixel).to_array())
         port_layers = [
             simplices.markers(centres, rgb_colour(port_rim), rim_px, lamp_camera),
             simplices.markers(centres, rgb_colour(port_face), rim_px - charts.FRAME_PX, lamp_camera),
@@ -98,7 +104,7 @@ def rotation_animation(
                 simplices.strokes(arrow, Topology.chains([2]), rgb_colour(ink_colour), spin_width, camera,
                                   chevrons=np.ones(1), chevron=chevron_length * spin_width, cap=simplices.Cap.BUTT)]))
             port_overlay.set_data(drawing.composited(port_layers + [
-                simplices.markers(centres[port][None], rgb_colour(port_colour), port_radius / lamp_camera.pixel,
+                simplices.markers(centres[port][None], rgb_colour(port_colour), port_px,
                                   lamp_camera, opacity=float(intensity))
                 for port, intensity in enumerate(intensities)]))
             yield capture(figure)

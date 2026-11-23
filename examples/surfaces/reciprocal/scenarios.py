@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 from examples.surfaces.reciprocal import core
 from examples.util import shapes
@@ -14,7 +14,7 @@ n_side = 5
 jitter = 0.08
 grid_seed = 11
 # Harmonic height amplitude around the paraboloid, phase seed, frame count, and frame duration.
-amplitude = 0.02
+amplitude = core.mv.scalar(0.02, unit=dim.length**2)                        # [] Scalar+
 phase_seed = 3
 n_frames = 96
 frame_duration_ms = 40
@@ -28,8 +28,7 @@ def paraboloid_grid() -> tuple[Topology, core.Point, core.Scalar]:
     is_interior = (np.abs(coordinates) < 1).all(axis=-1)                        # [n_side * n_side]
     coordinates[is_interior] += jitter * np.random.default_rng(grid_seed).normal(size=(is_interior.sum(), 2))
     topology, coordinates = shapes.delaunay(coordinates)
-    V, E, F = topology.n_elements
-    points = core.mv.vector(np.concatenate([coordinates, np.zeros((V, 1))], axis=-1)).dual().field()  # Point-[V]
+    points = (stack((core.mv.x, core.mv.y)) * coordinates).sum(axis=-1).dual().field() * core.mv.scalar(1.0, unit=dim.length)  # Point-[V]
     return topology, points, points.scalar_norm_squared() / 2                   # Scalar+[V]
 
 
@@ -72,12 +71,12 @@ def main() -> None:
     # Every reciprocal edge is orthogonal to its primal bar because adjacent face planes agree along their shared edge.
     interior = topology.reading(topology.interior[1], 1)                        # Scalar+[E_interior <- E]
     bars = interior * (topology.d[0] * points)                                  # Point-[E_interior]
-    assert (((interior * (topology.d[1].adjugate() * breath_duals)) & bars).abs() < 1e-10).all()
+    assert (((interior * (topology.d[1].adjugate() * breath_duals)) & bars).abs() < core.mv.scalar(1e-10, unit=dim.length**2)).all()
     # Summing axial bar forces onto vertices leaves every interior truss joint in static equilibrium.
     pulls = bars * breath_stresses                                              # [n_frames] Point-[E_interior]
     bar_ends = interior * topology.d[0]                                         # Scalar+[E_interior <- V]
     net_forces = -(bar_ends.adjugate() * pulls)                                 # [n_frames] Point-[V]
-    assert ((topology.reading(topology.interior[0], 0) * net_forces).antinorm() < 1e-10).all()
+    assert ((topology.reading(topology.interior[0], 0) * net_forces).antinorm() < core.mv.scalar(1e-10, unit=dim.length)).all()
     # On the paraboloid lift, bar stresses equal the cotangent weights and reciprocal vertices lie at the triangle circumcentres.
     directed_sides = topology.boundary[2, 1] * (topology.d[0] * points)         # [3] Point-[F]
     first_sides, second_sides = topology.corners[2, 1]                          # [3], [3]
@@ -87,8 +86,8 @@ def main() -> None:
     assert ((lifted_stresses - interior * cotangent_weights).abs() < 1e-10).all()
     corners = topology.incidence[2, 0] * points                                 # [3] Point-[F]
     squared_distances = (lifted_duals.dual() - corners).scalar_norm_squared()   # [3] Scalar+[F]
-    assert ((squared_distances[0] - squared_distances[1]).abs() < 1e-10).all()
-    assert ((squared_distances[0] - squared_distances[2]).abs() < 1e-10).all()
+    assert ((squared_distances[0] - squared_distances[1]).abs() < core.mv.scalar(1e-10, unit=dim.length**2)).all()
+    assert ((squared_distances[0] - squared_distances[2]).abs() < core.mv.scalar(1e-10, unit=dim.length**2)).all()
 
 
 if __name__ == "__main__":

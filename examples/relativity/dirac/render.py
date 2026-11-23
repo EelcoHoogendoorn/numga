@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import dim, stack
 from numga.render import simplices, solids
 from numga.topology import Topology
 from examples.relativity.dirac import core
@@ -26,7 +26,7 @@ background = np.ones(3)
 elevation, azimuth = np.radians(12.0), np.radians(30.0)
 margin = 0.1
 # Display length of unit spin axes in Compton wavelengths, tube stroke widths in pixels, and chevron length.
-spin_length = 0.4
+spin_length = core.mv.scalar(0.4, unit=dim.length)
 path_width, arrow_width = 1.5, 1.5
 chevron_length = 4.0
 static_width_px, static_height_px = 260, 350
@@ -72,11 +72,12 @@ def paths_figure(states: Iterable[tuple[core.Antivector, core.Spinor]]) -> plt.F
     collected = list(states)
     final_paths, final_spinors = collected[-1]
     frame_spinors = stack([psi for _, psi in collected], axis=-1)               # [..., ...] Spinor+
-    places = solids.origin + solids.context.include_from_algebra(space_slice(final_paths))
     stride = max(1, final_paths.shape[-1] // len(collected))
-    sampled_places = places[:, stride - 1 :: stride]
-    all_tips = sampled_places + solids.context.include_from_algebra(space_slice(spin_offset(frame_spinors)))
-    tip_ends = places[:, -1] + solids.context.include_from_algebra(space_slice(spin_offset(final_spinors)))
+    all_tip_positions = final_paths[:, stride - 1 :: stride] + spin_offset(frame_spinors)
+    final_tip_positions = final_paths[:, -1] + spin_offset(final_spinors)
+    places = solids.origin + solids.context.include_from_algebra(space_slice(final_paths))
+    all_tips = solids.origin + solids.context.include_from_algebra(space_slice(all_tip_positions))
+    tip_ends = solids.origin + solids.context.include_from_algebra(space_slice(final_tip_positions))
     figure = plt.figure(figsize=(static_width_px / charts.DPI, static_height_px / charts.DPI))
     ax = figure.add_axes((0, 0, 1, 1))
     view = camera_framing(ax, places, all_tips)
@@ -90,10 +91,10 @@ def paths_animation(states: Iterable[tuple[core.Antivector, core.Spinor]]) -> It
     collected = list(states)
     final_paths = collected[-1][0]                                              # [..., ...] Antivector-
     frame_spinors = stack([psi for _, psi in collected], axis=-1)               # [..., ...] Spinor+
-    all_places = solids.origin + solids.context.include_from_algebra(space_slice(final_paths))
     stride = max(1, final_paths.shape[-1] // len(collected))
-    sampled_places = all_places[:, stride - 1 :: stride]
-    all_tips = sampled_places + solids.context.include_from_algebra(space_slice(spin_offset(frame_spinors)))
+    all_tip_positions = final_paths[:, stride - 1 :: stride] + spin_offset(frame_spinors)
+    all_places = solids.origin + solids.context.include_from_algebra(space_slice(final_paths))
+    all_tips = solids.origin + solids.context.include_from_algebra(space_slice(all_tip_positions))
     with charts.style():
         figure = plt.figure(figsize=(animation_width_px / charts.DPI, animation_height_px / charts.DPI))
         ax = figure.add_axes((0, 0, 1, 1))
@@ -101,7 +102,7 @@ def paths_animation(states: Iterable[tuple[core.Antivector, core.Spinor]]) -> It
         shown = None
         for trail, psi in collected:
             places = solids.origin + solids.context.include_from_algebra(space_slice(trail))
-            tip_ends = places[:, -1] + solids.context.include_from_algebra(space_slice(spin_offset(psi)))
+            tip_ends = solids.origin + solids.context.include_from_algebra(space_slice(trail[:, -1] + spin_offset(psi)))
             image = scene_picture(places, tip_ends, view)
             if shown is None:
                 shown = show(ax, image, view)

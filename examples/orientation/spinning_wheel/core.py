@@ -13,8 +13,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-import numpy as np
-
 from numga import Algebra
 from numga.backend.context import Context
 
@@ -31,7 +29,7 @@ Scalar = ga.gatype.scalar()                                                     
 
 
 # --- math -----------------------------------------------------------------------------
-def readings(points: Point, masses: np.ndarray, handles: Point, pushes: Point,
+def readings(points: Point, masses: Scalar, handles: Point, pushes: Point,
              rates: Rate) -> tuple[Momentum, Scalar, Torque, Scalar]:
     """Mass positions `points` (`[n_wheels, n_masses] Point-`), `handles` (`[n_wheels] Point-`), `pushes` (`[n_wheels] Point-`),
     and `rates` (`[n_wheels] Rate+`) determine each wheel's angular momentum, kinetic energy, torque, and mechanical power."""
@@ -45,7 +43,7 @@ def readings(points: Point, masses: np.ndarray, handles: Point, pushes: Point,
     return momenta, energies, torques, powers
 
 
-def turning(points: Point, pushes: Point, rates: Rate, times: np.ndarray) -> Iterator[tuple[Point, Point, Point]]:
+def turning(points: Point, pushes: Point, rates: Rate, times: Scalar) -> Iterator[tuple[Point, Point, Point]]:
     """Yields turned mass positions (`[n_wheels, n_masses] Point-`), mass velocities, and handle pushes across `times`."""
     for time in times:
         turns = (rates * (-time / 2)).exp()                                     # [n_wheels] Rotor+

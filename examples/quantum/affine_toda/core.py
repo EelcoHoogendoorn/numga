@@ -7,35 +7,36 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 
 from examples.math.e8 import core as e8
-from examples.math.e8.core import Bivector, Scalar, Vector, ga
+from examples.math.e8.core import Bivector, Scalar, Vector, ga, mv
 
 # The field's values are antivectors; the roots that read them are mirrors, vectors.
-Field = ga.gatype.antivector()  # Antivector-
-Root = Vector                   # Vector+
+Field = ga.gatype.antivector()                      # Antivector-
+Root = Vector                                       # Vector+
 MassForm = ga.gatype((Scalar, Field, Field))
 CubicForm = ga.gatype((Scalar, Field, Field, Field))
+mass_unit = mv.scalar(1.0, unit=dim.mass)           # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
 def interaction_roots(simple_roots: Root, marks: np.ndarray) -> Root:
-    """The eight simple roots and the negative highest root (`[9] Root+`) have a vanishing marked sum at the vacuum."""
+    """The eight simple roots and the negative highest root have a vanishing marked sum at the vacuum."""
     affine_root = -(marks[:-1] * simple_roots).sum(axis=0)                      # [] Root+
     return concatenate((simple_roots, affine_root[None]))                       # [9] Root+
 
 
 def potential(field: Field, roots: Root, marks: np.ndarray) -> Scalar:
-    """The marked Toda potential density relative to the vacuum (`[...] Scalar+`) sums each root's exponentiated reading less one."""
-    return (marks * ((roots & field[..., None]).exp() - 1)).sum(axis=-1)        # [...] Scalar+
+    """The marked Toda potential density relative to the vacuum sums each root's exponentiated reading less one."""
+    return mass_unit**2 * (marks * ((roots & field[..., None]).exp() - 1)).sum(axis=-1)  # [...] Scalar+
 
 
 def vacuum_forms(roots: Root, marks: np.ndarray) -> tuple[MassForm, CubicForm]:
     """The marked products of root readings give the quadratic mass form and cubic interaction form on the field."""
     reading = roots & Field                                                     # [9] Scalar+ <- Field-
-    curvature = (marks * reading * reading).sum(axis=0)                         # [] Scalar+ <- (Field-, Field-)
-    cubic = (marks * reading * reading * reading).sum(axis=0)                   # [] Scalar+ <- (Field-, Field-, Field-)
+    curvature = mass_unit**2 * (marks * reading * reading).sum(axis=0)          # [] Scalar+ <- (Field-, Field-)
+    cubic = mass_unit**2 * (marks * reading * reading * reading).sum(axis=0)    # [] Scalar+ <- (Field-, Field-, Field-)
     return curvature, cubic
 
 

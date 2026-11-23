@@ -38,13 +38,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import Algebra, NumpyContext
+from numga import Algebra, NumpyContext, dim
 
 # Two copies of spacetime, one per spin, and the observer's spatial subalgebra in each copy.
 ga = Algebra("t-x+y+z+T-X+Y+Z+")
 first_space = Algebra("x+y+z+")
 second_space = Algebra("X+Y+Z+")
-context = NumpyContext(ga)
+context = NumpyContext(ga, units=True)
 mv = context.multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Bivector = ga.gatype.bivector()                                                # Bivector+
@@ -54,6 +54,7 @@ FirstSpinor = ga.gatype.even().derive.within(first_space)                      #
 SecondSpinor = ga.gatype.even().derive.within(second_space)                    # Even+
 Spinor = ga.gatype(FirstSpinor * SecondSpinor)                                 # Even+
 JointMap = ga.gatype((FirstPlanes, SecondPlanes))                              # FirstPlanes+ <- SecondPlanes+
+hbar = mv.scalar(1.0, unit=dim.energy * dim.time)                              # [] Scalar+
 # Correlator idempotent and reference spin shared on the right by both copies.
 correlator = 0.5 * (1 - mv.xy * mv.XY)                                         # [] Spinor+
 reference_spin = correlator * mv.xy                                            # [] Spinor+
@@ -116,22 +117,26 @@ def steered_spin(state: Spinor, plane: FirstPlanes) -> tuple[Scalar, SecondPlane
     return probability, second_plane
 
 
-def energy(state: Spinor, exchange_rate: np.ndarray, field: np.ndarray) -> Scalar:
-    """Shifted exchange coupling and a uniform xy-plane magnetic field give the expected state energy (`[...] Scalar+`)."""
+def energy(state: Spinor, exchange_rate: Scalar, field: Scalar) -> Scalar:
+    """Shifted exchange coupling and a uniform xy-plane magnetic field give the expected state energy."""
     first_plane, second_plane = spin_planes(state)                             # [...] FirstPlanes+, SecondPlanes+
-    return exchange_rate * expectation(0.5 * (1 - coupling), state) - 0.5 * field * field_plane.dot(first_plane + second_plane)   # [...] Scalar+
+    return hbar * (
+        exchange_rate * expectation(0.5 * (1 - coupling), state)
+        - 0.5 * field * field_plane.dot(first_plane + second_plane)
+    )                                                                          # [...] Scalar+
 
 
-def time_generator(state: Spinor, exchange_rate: np.ndarray, field: Bivector) -> Spinor:
-    """Shifted exchange about `reference_spin` and spatial bivector `field` drive the infinitesimal time rate (`[...] Spinor+`) of `state`."""
+def time_generator(state: Spinor, exchange_rate: Scalar, field: Bivector) -> Spinor:
+    """Shifted exchange about `reference_spin` and spatial bivector `field` drive the infinitesimal time rate of `state`."""
     return -exchange_rate * (0.5 * (1 - coupling) * state) * reference_spin - field * state   # [...] Spinor+
 
 
-def qubit_state(state: Spinor, exchange_rate: np.ndarray, difference: np.ndarray, times: np.ndarray) -> Spinor:
-    """Harmonic precession under `exchange_rate` and field `difference` carries a zero-net-spin `state` to `times` (`[...] Spinor+`)."""
-    rate = np.sqrt(exchange_rate**2 + difference**2)
+def qubit_state(state: Spinor, exchange_rate: Scalar, difference: Scalar, times: Scalar) -> Spinor:
+    """Harmonic precession under `exchange_rate` and field `difference` carries a zero-net-spin `state` to `times`."""
+    rate = (exchange_rate**2 + difference**2).square_root()                    # [...] Scalar+
     step_generator = time_generator(state, exchange_rate, difference * difference_plane)   # [...] Spinor+
-    return np.cos(rate * times) * state + np.sin(rate * times) / rate * step_generator     # [...] Spinor+
+    phase = rate * times                                                       # [...] Scalar+
+    return phase.cos() * state + (phase.sin() / rate) * step_generator         # [...] Spinor+
 
 
 def qubit_coordinates(state: Spinor) -> tuple[Scalar, Scalar, Scalar]:

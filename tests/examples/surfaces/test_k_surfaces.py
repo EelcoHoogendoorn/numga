@@ -4,10 +4,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from numga import stack
+from numga import dim, stack
 from examples.surfaces.k_surfaces import core, render, scenarios
 
 tolerance = 1e-10
+length_tolerance = core.mv.scalar(tolerance, unit=dim.length)
 
 
 def crossing_normals(n_half: int, extent: float, corner_angles: np.ndarray) -> tuple[core.Plane, core.Plane]:
@@ -29,8 +30,8 @@ def crossing_normals(n_half: int, extent: float, corner_angles: np.ndarray) -> t
 def test_saddle_deformation_preserves_edge_lengths_and_planar_stars(n_half: int):
     extent = 0.75
     corner_angles = np.array([np.pi / 3, np.pi / 2, 2 * np.pi / 3])                      # [3]
-    radius = core.mv.xyz.dual()                                                          # [] Antiscalar-
-    origin = core.mv.z.dual() * 0                                                        # [] Point-
+    radius = core.mv.scalar(1.0, unit=dim.length) * core.mv.xyz.dual()                   # [] Antiscalar-
+    origin = core.mv.z.dual() * core.mv.scalar(0.0, unit=dim.length)                     # [] Point-
     mid_u, mid_v = crossing_normals(n_half, extent, corner_angles)
     normals = core.normal_net(mid_u, mid_v, core.quad_normal)                            # [3, n_vertices, n_vertices] Plane+
     points = core.surface_points(normals, radius, origin)                                # [3, n_vertices, n_vertices] Point-
@@ -40,24 +41,24 @@ def test_saddle_deformation_preserves_edge_lengths_and_planar_stars(n_half: int)
     centre = points[..., 1:-1, 1:-1]
     star = stack([points[..., 2:, 1:-1] - centre, points[..., :-2, 1:-1] - centre,
                   points[..., 1:-1, 2:] - centre, points[..., 1:-1, :-2] - centre], axis=-1)
-    expected_length = np.sin(extent / n_half)
+    expected_length = np.sin(extent / n_half) * radius.antinorm()
     diagonal_lengths = (points[..., -1, -1] - points[..., 0, 0]).antinorm()              # [3] Scalar+
 
     assert ((normals.scalar_norm_squared() - 1).abs() < tolerance).all()
-    assert (closure.antinorm() < tolerance).all()
-    assert ((normals[..., 1:-1, 1:-1, None] & star).abs() < tolerance).all()
-    assert ((edges_u.antinorm() - expected_length).abs() < tolerance).all()
-    assert ((edges_v.antinorm() - expected_length).abs() < tolerance).all()
-    assert ((points[..., 1:, :] - points[..., :-1, :] - edges_u).antinorm() < tolerance).all()
-    assert ((points[..., :, 1:] - points[..., :, :-1] - edges_v).antinorm() < tolerance).all()
-    assert diagonal_lengths.max() - diagonal_lengths.min() > 0.2
+    assert (closure.antinorm() < length_tolerance).all()
+    assert ((normals[..., 1:-1, 1:-1, None] & star).abs() < length_tolerance).all()
+    assert ((edges_u.antinorm() - expected_length).abs() < length_tolerance).all()
+    assert ((edges_v.antinorm() - expected_length).abs() < length_tolerance).all()
+    assert ((points[..., 1:, :] - points[..., :-1, :] - edges_u).antinorm() < length_tolerance).all()
+    assert ((points[..., :, 1:] - points[..., :, :-1] - edges_v).antinorm() < length_tolerance).all()
+    assert diagonal_lengths.max() - diagonal_lengths.min() > core.mv.scalar(0.2, unit=dim.length)
 
 
 def test_backlund_connectors_and_bianchi_completion_integrate_to_same_surface():
     n_half, extent = 5, 0.65
     corner_angles = np.array([1.15, 1.55])                                               # [2]
-    radius = core.mv.xyz.dual()                                                          # [] Antiscalar-
-    origin = core.mv.z.dual() * 0                                                        # [] Point-
+    radius = core.mv.scalar(1.0, unit=dim.length) * core.mv.xyz.dual()                   # [] Antiscalar-
+    origin = core.mv.z.dual() * core.mv.scalar(0.0, unit=dim.length)                     # [] Point-
     mid_u, mid_v = crossing_normals(n_half, extent, corner_angles)
     normals = core.normal_net(mid_u, mid_v, core.quad_normal)                            # [2, n_vertices, n_vertices] Plane+
     points = core.surface_points(normals, radius, origin)                                # [2, n_vertices, n_vertices] Point-
@@ -78,12 +79,12 @@ def test_backlund_connectors_and_bianchi_completion_integrate_to_same_surface():
     propagated_ab_b = core.backlund_normals(normal_b, normal_ab[..., 0, 0], core.quad_normal)
 
     assert ((transformed.scalar_norm_squared() - 1).abs() < tolerance).all()
-    assert ((connectors.antinorm() - connectors[..., :1, :1].antinorm()).abs() < tolerance).all()
-    assert ((normals & connectors).abs() < tolerance).all()
-    assert ((transformed & connectors).abs() < tolerance).all()
-    assert ((independent - transformed_points).antinorm() < tolerance).all()
-    assert ((point_ab_a - point_ab_b).antinorm() < tolerance).all()
-    assert ((independent_ab - point_ab_a).antinorm() < tolerance).all()
+    assert ((connectors.antinorm() - connectors[..., :1, :1].antinorm()).abs() < length_tolerance).all()
+    assert ((normals & connectors).abs() < length_tolerance).all()
+    assert ((transformed & connectors).abs() < length_tolerance).all()
+    assert ((independent - transformed_points).antinorm() < length_tolerance).all()
+    assert ((point_ab_a - point_ab_b).antinorm() < length_tolerance).all()
+    assert ((independent_ab - point_ab_a).antinorm() < length_tolerance).all()
     assert ((propagated_ab_a - normal_ab).norm() < tolerance).all()
     assert ((propagated_ab_b - normal_ab).norm() < tolerance).all()
 
@@ -91,8 +92,8 @@ def test_backlund_connectors_and_bianchi_completion_integrate_to_same_surface():
 def test_reflecting_input_frame_reflects_saddle_and_backlund_surface():
     n_half, extent = 5, 0.65
     corner_angles = np.array([1.2, 1.6])                                                 # [2]
-    radius = core.mv.xyz.dual()                                                          # [] Antiscalar-
-    origin = core.mv.vector([0.2, -0.1, 0.3]).dual()                                     # [] Point-
+    radius = core.mv.scalar(1.0, unit=dim.length) * core.mv.xyz.dual()                   # [] Antiscalar-
+    origin = core.mv.vector([0.2, -0.1, 0.3], unit=dim.length).dual()                    # [] Point-
     mirror = core.mv.vector([2, -1, 3]).normalized()                                     # [] Plane+
     mid_u, mid_v = crossing_normals(n_half, extent, corner_angles)
     normals = core.normal_net(mid_u, mid_v, core.quad_normal)                            # [2, n_vertices, n_vertices] Plane+
@@ -107,8 +108,8 @@ def test_reflecting_input_frame_reflects_saddle_and_backlund_surface():
     reflected_transformed_points = reflected_points + (mirror >> radius) * reflected_transformed.commutator(reflected_normals)
 
     assert ((reflected_normals - (mirror >> normals)).norm() < tolerance).all()
-    assert ((reflected_points - (mirror >> points)).antinorm() < tolerance).all()
-    assert ((reflected_transformed_points - (mirror >> transformed_points)).antinorm() < tolerance).all()
+    assert ((reflected_points - (mirror >> points)).antinorm() < length_tolerance).all()
+    assert ((reflected_transformed_points - (mirror >> transformed_points)).antinorm() < length_tolerance).all()
 
 
 def test_saddle_and_backlund_renderers_produce_figures_and_frames():

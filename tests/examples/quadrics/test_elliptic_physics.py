@@ -5,7 +5,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.quadrics.elliptic_physics import render, scenarios
 from examples.quadrics.elliptic_physics.scenarios import S2, S3
 
@@ -40,13 +40,13 @@ def test_overlap_margin_sign():
 
 def test_ellipse_inertia_has_an_intermediate_axis():
     """A 35-by-10-degree ellipse of unit mass has three distinct principal moments `Iz < Ix < Iy`."""
-    points, masses = scenarios.ellipse_samples(np.radians([[35.0, 10.0]]), np.array([1.0]), 384, 10)
+    points, masses = scenarios.ellipse_samples(np.radians([[35.0, 10.0]]), np.array([1.0]) * scenarios.s2_mass, 384, 10)
     inertia = S2.cloud_inertia(points, masses)[0]
     axes = stack((S2.mv.yz, S2.mv.zx, S2.mv.xy))
     moments = (axes & inertia(axes)).abs()
     assert bool(moments[2] < moments[0]) and bool(moments[0] < moments[1])
-    expected = S2.mv.scalar(np.array([0.913, 0.992, 0.094])[:, None])
-    assert ((moments - expected).abs() < 0.03).all()
+    expected = S2.mv.scalar(np.array([0.913, 0.992, 0.094])[:, None], unit=dim.mass)
+    assert ((moments - expected).abs() < S2.mv.scalar(0.03, unit=dim.mass)).all()
 
 
 def test_collision_conserves_energy_and_momentum():
@@ -54,9 +54,9 @@ def test_collision_conserves_energy_and_momentum():
     placements = (S2.mv.yz * (-np.radians([0.0, 28.0]) / 2)).exp()
     _, motors, momenta, duals, forms, inverse_inertias, _ = scenarios.ellipse_population(
         np.array([[25.0, 15.0], [25.0, 15.0]]),
-        np.array([1.0, 1.0]),
+        np.array([1.0, 1.0]) * scenarios.s2_mass,
         placements,
-        np.array([[-2.5, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+        np.array([[-2.5, 0.0, 0.0], [2.0, 0.0, 0.0]]) * scenarios.s2_rate,
         ["#38bdf8", "#f43f5e"],
         96,
     )
@@ -64,7 +64,7 @@ def test_collision_conserves_energy_and_momentum():
     energy_before = S2.kinetic_energy(inverse_inertias(momenta), momenta)
     momentum_before = S2.world_momentum(motors, momenta)
     momenta_after, applied = S2.elastic_collision(
-        motors, momenta, forms, duals, inverse_inertias, np.array([0]), np.array([1]), 0.001,
+        motors, momenta, forms, duals, inverse_inertias, np.array([0]), np.array([1]), S2.mv.scalar(0.001, unit=dim.time),
     )
     assert applied == 1
     energy_after = S2.kinetic_energy(inverse_inertias(momenta_after), momenta_after)
@@ -80,10 +80,10 @@ def test_interior_samples_lie_inside_with_the_given_mass():
         S3.ellipsoid_quadric(np.array([[0.3, 0.2, 0.1]])),
         S3.diagonal_quadric(np.array([[-1.0, -1.0, 2.0, 3.0]])),
     ):
-        points, masses = S3.interior_samples(dual, np.array([2.0]), 64, rng)
+        points, masses = S3.interior_samples(dual, np.array([2.0]) * scenarios.s3_mass, 64, rng)
         form = dual.inverse()
         assert ((points & form[:, None](points)) < 0).all()
-        assert ((masses.sum(axis=-1) - 2).abs() < 1e-12).all()
+        assert ((masses.sum(axis=-1) - 2.0 * scenarios.s3_mass).abs() < S3.mv.scalar(1e-12, unit=dim.mass)).all()
 
 
 def test_a_scene_on_each_sphere_steps_and_draws():

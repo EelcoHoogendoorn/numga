@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate
+from numga import concatenate, dim, stack
 from numga.render import drawing, simplices
 from numga.topology import Topology
 from examples.util.animation import capture
@@ -40,20 +40,23 @@ def pairs(n_pairs: int) -> Topology:
 class WheelView:
     """A planar GPU view holds the static mirror line, wheel rims, and hubs while updating spokes, masses, and arrows."""
 
-    def __init__(self, points, rates, masses: np.ndarray) -> None:
+    def __init__(self, points, rates, masses) -> None:
         mv = points.context.multivector
         n_wheels, n_masses = points.shape
-        self.masses = masses
+        self.mass_scales = (masses / dim.mass).square_root().to_array()
+        self.radius = points.antinorm().max()                                   # [] Scalar+
         # Place the two wheel hubs symmetrically to either side of the mirror x = 0.
-        self.hubs = mv.x.dual() * (separation * np.array([-1.0, 1.0]))          # [n_wheels] Point-
-        reach = 1 + margin
+        self.hubs = mv.x.dual() * (separation * self.radius * np.array([-1.0, 1.0]))  # [n_wheels] Point-
+        reach = (1 + margin) * self.radius                                      # [] Scalar+
+        half_width = separation * self.radius + reach                           # [] Scalar+
+        xlim, ylim = stack([-half_width, half_width]), stack([-reach, reach])   # [2] Scalar+, [2] Scalar+
         self.figure, ax = plt.subplots(figsize=np.array(figure_pixels) / dpi, dpi=dpi)
         self.figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
-        ax.set(xlim=(-separation - reach, separation + reach), ylim=(-reach, reach), aspect="equal")
+        ax.set_aspect("equal")
         ax.set_axis_off()
-        self.camera = offset_panel(ax, mv.x, mv.y)
+        self.camera = offset_panel(ax, mv.x, mv.y, xlim=xlim, ylim=ylim)
         # Endpoints of the mirror plane x = 0 spanning the vertical frame.
-        mirror = mv.y.dual() * np.array([-reach, reach])                        # [2] Point-
+        mirror = mv.y.dual() * ylim                                             # [2] Point-
         # Carry the first mass around each wheel's turning plane to trace its rim.
         angles = np.linspace(0, 2 * np.pi, n_rim, endpoint=False)
         rounds = (rates.normalized()[:, None] * (-angles / 2)).exp()            # [n_wheels, n_rim] Rotor+
@@ -71,10 +74,10 @@ class WheelView:
         n_wheels, n_masses = places.shape
         drawn = (self.hubs[:, None] + places).reshape(-1)                       # [n_wheels * n_masses] Point-
         colours = np.tile(mass_colours[:n_masses], (n_wheels, 1))
-        # Scale velocity and push arrows by their peak antinorms.
-        tips = drawn + velocities.reshape(-1) * (velocity_reach / velocities.antinorm().max())   # [n_wheels * n_masses] Point-
+        # Scale velocity and push arrows by their peak antinorms into rim-radius multiples.
+        tips = drawn + velocities.reshape(-1) * (velocity_reach * self.radius / velocities.antinorm().max())  # [n_wheels * n_masses] Point-
         push_tails = self.hubs + (1 + push_offset) * places[:, 0]               # [n_wheels] Point-
-        push_tips = push_tails + pushes * (push_reach / pushes.antinorm().max())   # [n_wheels] Point-
+        push_tips = push_tails + pushes * (push_reach * self.radius / pushes.antinorm().max())  # [n_wheels] Point-
         self.image.set_data(drawing.composited(self.fixed + [
             simplices.strokes(concatenate([self.spoke_hubs, drawn]), pairs(n_wheels * n_masses), spoke_colour,
                               spoke_width, self.camera),
@@ -83,16 +86,16 @@ class WheelView:
                               self.camera, chevrons=np.ones(n_wheels * n_masses), chevron=arrow_chevron),
             simplices.strokes(concatenate([push_tails, push_tips]), pairs(n_wheels), push_colour, arrow_width,
                               self.camera, chevrons=np.ones(n_wheels), chevron=arrow_chevron),
-            simplices.markers(drawn, colours, np.tile(mass_radius * np.sqrt(self.masses), n_wheels), self.camera)]))
+            simplices.markers(drawn, colours, np.tile(mass_radius * self.mass_scales, n_wheels), self.camera)]))
         return self.figure
 
 
-def draw_wheels(points, rates, masses: np.ndarray, state: tuple) -> plt.Figure:
+def draw_wheels(points, rates, masses, state: tuple) -> plt.Figure:
     """Renders a still figure of the wheel and its mirror image (`[n_wheels, n_masses] Point-`) in one state."""
     return WheelView(points, rates, masses).update(*state)
 
 
-def animate(points, rates, masses: np.ndarray, states: Iterable[tuple]) -> Iterator[np.ndarray]:
+def animate(points, rates, masses, states: Iterable[tuple]) -> Iterator[np.ndarray]:
     """Yields RGB frames as the wheel and its mirror image turn through `states`."""
     view = WheelView(points, rates, masses)
     try:

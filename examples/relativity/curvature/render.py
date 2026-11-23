@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import NumpyContext, concatenate, stack
+from numga import NumpyContext, concatenate, dim, stack
 from numga.algebras import VGA2D
 from numga.render import drawing, simplices, solids
 from numga.render.drawing import Draw
@@ -52,7 +52,7 @@ n_rest_samples = 199
 rest_dots = (1.5, 2.5)
 arrow_reach, arrow_width = 0.31, 2.0
 
-page = NumpyContext(VGA2D).multivector
+page = NumpyContext(VGA2D, units=True).multivector
 map_arrow_width = 1.5
 
 
@@ -144,17 +144,23 @@ def curvature_map_figure(
 
 # --- the strain packet and the Doppler check ------------------------------------------
 @charts.style()
-def packet_figure(time: np.ndarray, strains: np.ndarray, curvatures: np.ndarray) -> plt.Figure:
+def packet_figure(time: Scalar, strains: Scalar, curvatures: Scalar) -> plt.Figure:
     """Two stacked time-series panels plot the plus and cross strain profiles above their curvature weights."""
+    time_values = (time / dim.time).to_array()
+    strain_values = strains.to_array()
+    curvature_values = (curvatures * dim.time ** 2).to_array()
     fig, (top, bottom) = charts.subplots(440, 260, nrows=2, sharex=True, facecolor="white", layout="constrained")
-    for ax, values, y_label, x_label in ((top, strains, "strain", ""), (bottom, curvatures, "curvature", "time")):
-        ax.plot(time, values[:, 0], color=blue_colour)
-        ax.plot(time, values[:, 1], color=orange_colour)
+    for ax, values, y_label, x_label in (
+        (top, strain_values, "strain", ""),
+        (bottom, curvature_values, "curvature", "time"),
+    ):
+        ax.plot(time_values, values[:, 0], color=blue_colour)
+        ax.plot(time_values, values[:, 1], color=orange_colour)
         plain_axes(ax, x_label, y_label)
-    crests = strains.argmax(axis=0)                                                  # [2]
-    for crest, values, name, colour, side in ((crests[0], strains[:, 0], "plus", blue_colour, -1),
-                                              (crests[1], strains[:, 1], "cross", orange_colour, 1)):
-        top.annotate(name, (time[crest], values[crest]), xytext=(side * 10, 0), textcoords="offset points",
+    crests = strain_values.argmax(axis=0)                                            # [2]
+    for crest, values, name, colour, side in ((crests[0], strain_values[:, 0], "plus", blue_colour, -1),
+                                              (crests[1], strain_values[:, 1], "cross", orange_colour, 1)):
+        top.annotate(name, (time_values[crest], values[crest]), xytext=(side * 10, 0), textcoords="offset points",
                      ha="right" if side < 0 else "left", va="center", color=colour)
     return fig
 
@@ -176,7 +182,7 @@ def doppler_figure(rapidities: np.ndarray, amplitudes: Scalar) -> plt.Figure:
 
 # --- the detector ring ----------------------------------------------------------------
 def detector_layout(
-    time: np.ndarray, reference: Antivector, displacement: Antivector, acceleration: Antivector, amplification: float,
+    time: Scalar, reference: Antivector, displacement: Antivector, acceleration: Antivector, amplification: float,
 ) -> tuple[np.ndarray, Antivector, Antivector, Antivector, float, int]:
     """Normalized bead positions, fixed-scale tidal arrow tips, view half-width, and peak frame index."""
     n_times, n_polarizations, n_beads = displacement.shape
@@ -189,7 +195,7 @@ def detector_layout(
     tips = positions + accelerations * (arrow_reach / largest)                       # [n_times, n_polarizations, n_beads] Antivector-
     limit = max(1.35, float(farthest.to_array()) + arrow_reach)
     most_deformed = int(displacement.squared().sum(axis=(1, 2)).argmax())
-    return np.asarray(time), unit_reference, positions, tips, limit, most_deformed
+    return np.asarray((time / dim.time).to_array()), unit_reference, positions, tips, limit, most_deformed
 
 
 def ring_axes(fig: plt.Figure, limit: float) -> list[plt.Axes]:
@@ -276,7 +282,7 @@ def ring_updater(
 
 @charts.style()
 def detector_figure(
-    time: np.ndarray, reference: Antivector, displacement: Antivector, acceleration: Antivector,
+    time: Scalar, reference: Antivector, displacement: Antivector, acceleration: Antivector,
     amplification: float,
 ) -> plt.Figure:
     """Three side-by-side panels show the plus, cross, and circular bead rings at peak deformation."""
@@ -291,7 +297,7 @@ def detector_figure(
 
 
 def detector_animation(
-    time: np.ndarray, reference: Antivector, displacement: Antivector, acceleration: Antivector, amplification: float,
+    time: Scalar, reference: Antivector, displacement: Antivector, acceleration: Antivector, amplification: float,
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames of the bead ring responding to the circularly polarized wave packet."""
     sample_times, unit_reference, positions, tips, limit, _ = detector_layout(

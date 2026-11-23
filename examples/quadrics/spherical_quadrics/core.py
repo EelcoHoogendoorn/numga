@@ -16,7 +16,7 @@ from numga import NumpyContext, stack
 from numga.algebras import Spherical3D
 
 ga = Spherical3D
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 
 Scalar = ga.gatype.scalar()                         # Scalar+

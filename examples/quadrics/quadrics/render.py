@@ -26,7 +26,6 @@ n_latitudes, n_longitudes = 33, 64
 patch_share = 0.22
 square_across, square_up = np.array([-1, 1, 1, -1]), np.array([-1, -1, 1, 1])
 axes = stack((mv.x, mv.y, mv.z))                                             # [3] Plane+
-origin = mv.w.dual()                                                         # Point-
 
 
 def surface_samples(quadric: DualQuadric) -> Point:
@@ -41,10 +40,11 @@ def surface_samples(quadric: DualQuadric) -> Point:
 def tangent_patch(quadric: DualQuadric, tangent: Plane, contact: Point) -> Point:
     """Places the four corners (`[4] Point-`) of a square patch on `tangent` centred at `contact`."""
     contact = contact.normalized()                                           # [] Point-
-    # Shifting the tangent plane through the origin isolates its normal plane, whose dual is the normal direction.
-    normal_plane = tangent - mv.w * (tangent & origin)                       # [] Plane+
-    _, _, alignment = solids.aligned(contact, contact + normal_plane.dual()) # [] Rotor+
-    across, up = alignment >> axes[:2].dual()                                # [] Point-, Point-
+    normal_plane = tangent.cast(Plane.derive.nondegenerate)                  # [] Plane+
+    _, _, alignment = solids.aligned(
+        solids.origin, solids.origin + solids.context.include_from_algebra(normal_plane.dual()),
+    )                                                                        # [] Rotor+
+    across, up = mv.context.lower(alignment) >> axes[:2].dual()              # [] Point-, Point-
     far = quadric(support_plane(quadric, axes)).normalized()                 # [3] Point-
     near = quadric(support_plane(quadric, -axes)).normalized()               # [3] Point-
     widths = axes & (far - near)                                             # [3] Scalar+
@@ -55,18 +55,23 @@ def tangent_patch(quadric: DualQuadric, tangent: Plane, contact: Point) -> Point
 def draw_panels(panels: list[tuple[DualQuadric, Plane, Point]]) -> plt.Figure:
     """Draws one panel per `(quadric, tangent, contact)` triple at a shared camera scale."""
     patches = [tangent_patch(quadric, tangent, contact) for quadric, tangent, contact in panels]
-    views = [solids.view([surface_samples(quadric), patch], 0.0, elevation, azimuth, margin, n_pixels)
-             for (quadric, _, _), patch in zip(panels, patches)]
+    views = [
+        solids.view(
+            [solids.context.lower(surface_samples(quadric)), solids.context.lower(patch)],
+            0.0, elevation, azimuth, margin, n_pixels,
+        )
+        for (quadric, _, _), patch in zip(panels, patches)
+    ]
     half = np.max([view.half for view in views], axis=0)
     n_panels = len(panels)
     figure = plt.figure(figsize=(n_panels * n_pixels / 100, views[0]._replace(half=half).shape[0] / 100), dpi=100)
     for index, ((quadric, _, contact), patch, view) in enumerate(zip(panels, patches, views)):
         view = view._replace(half=half)
         # Inverting the dual quadric gives the point quadric that pairs each surface point with its tangent plane.
-        point_quadric = quadric.inverse()[None, None]                        # [1, 1] Plane+ <- Point-
-        plate = solids.plates(patch[None], patch_thickness * view.pixel)     # [1, 6] Plane+
-        marks = [(solids.ball(quadric(mv.w), centre_radius * view.pixel)[None, None], ellipsoid_colour),
-                 (solids.ball(contact, contact_radius * view.pixel)[None, None], contact_colour)]
+        point_quadric = solids.context.lower(quadric.inverse())[None, None]  # [1, 1] Plane+ <- Point-
+        plate = solids.plates(solids.context.lower(patch)[None], patch_thickness * view.pixel)  # [1, 6] Plane+
+        marks = [(solids.ball(solids.context.lower(quadric(mv.w)), centre_radius * view.pixel)[None, None], ellipsoid_colour),
+                 (solids.ball(solids.context.lower(contact), contact_radius * view.pixel)[None, None], contact_colour)]
         image = solids.draw(marks, view, background,
                             inks=[],
                             translucent=[(point_quadric, ellipsoid_colour, ellipsoid_opacity),

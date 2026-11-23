@@ -7,47 +7,49 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.quantum.neutrino_isospin import core
-from examples.quantum.neutrino_isospin.core import Bivector, Isospin
+from examples.quantum.neutrino_isospin.core import Bivector, Isospin, Scalar, mv
 
-omega = 1.0
+omega = mv.scalar(1.0, unit=1 / dim.length)
 theta_degrees = 30.0
 n_steps = 300
-gamma = 0.05
-decoherence_distance = 100.0
+gamma = mv.scalar(0.05, unit=1 / dim.length)
+decoherence_distance = mv.scalar(100.0, unit=dim.length)
 n_decoherence_steps = 400
 solar_theta_degrees = 10.0
-solar_distance = 100.0
+solar_distance = mv.scalar(100.0, unit=dim.length)
 n_solar_steps = 600
 core_over_resonance = 3.0
-density_scale = 25.0
+density_scale = mv.scalar(25.0, unit=dim.length)
 n_frames = 63
 frame_duration_ms = 40
 
 
 # --- math -----------------------------------------------------------------------------
-def vacuum_oscillations(theta_degrees: float, omega: float, n_steps: int
-                        ) -> tuple[Iterator[Isospin], Bivector, np.ndarray]:
+def vacuum_oscillations(theta_degrees: float, omega: Scalar, n_steps: int
+                        ) -> tuple[Iterator[Isospin], Bivector, Scalar]:
     """Coherent vacuum propagation over two oscillation wavelengths yields the `n_steps` isospin stream,
-    Hamiltonian plane (`[] Bivector+`), and baseline distances."""
+    Hamiltonian plane, and baseline distances."""
     plane = core.vacuum_hamiltonian(omega, np.radians(theta_degrees))        # [] Bivector+
-    wavelength = 4.0 * np.pi / omega
-    distances, step_size = np.linspace(0.0, 2.0 * wavelength, n_steps, retstep=True)
+    wavelength = 4.0 * np.pi / omega                                         # [] Scalar+
+    fractions, step_fraction = np.linspace(0.0, 2.0, n_steps, retstep=True)
+    distances, step_size = fractions * wavelength, step_fraction * wavelength  # [n_steps] Scalar+, [] Scalar+
     rates = core.coherent_generator(plane)                                   # [] State- <- State-
     transfer = core.step_evolution(rates, step_size)                         # [] State- <- State-
     return core.channel_isospins(core.density_state(core.flavor_e), transfer, n_steps), plane, distances
 
 
-def wavepacket_decoherence(theta_degrees: float, omega: float, gamma: float, distance: float, n_steps: int
-                           ) -> tuple[Iterator[Isospin], Bivector, np.ndarray, float]:
+def wavepacket_decoherence(theta_degrees: float, omega: Scalar, gamma: Scalar, distance: Scalar, n_steps: int
+                           ) -> tuple[Iterator[Isospin], Bivector, Scalar, float]:
     """Wavepacket separation at rate `gamma` in the mass plane damps the `n_steps` isospin stream toward the
     incoherent survival probability `1 - 0.5 * sin(2 * theta)**2`."""
     theta = np.radians(theta_degrees)
     plane = core.vacuum_hamiltonian(omega, theta)                            # [] Bivector+
     mixing = (core.mixing_plane * (-theta)).exp()                            # [] Rotor+
     mass_plane = mixing >> core.phase_plane                                  # [] Bivector+
-    distances, step_size = np.linspace(0.0, distance, n_steps, retstep=True)
+    fractions, step_fraction = np.linspace(0.0, 1.0, n_steps, retstep=True)
+    distances, step_size = fractions * distance, step_fraction * distance    # [n_steps] Scalar+, [] Scalar+
     turning = core.coherent_generator(plane)                                 # [] State- <- State-
     dephasing = gamma * core.relaxation(mass_plane)                          # [] State- <- State-
     transfer = core.step_evolution(turning + dephasing, step_size)           # [] State- <- State-
@@ -56,15 +58,16 @@ def wavepacket_decoherence(theta_degrees: float, omega: float, gamma: float, dis
             plane, distances, asymptotic_probability)
 
 
-def solar_adiabatic(theta_degrees: float, omega: float, distance: float, n_steps: int
-                    ) -> tuple[Iterator[tuple[Isospin, Bivector]], Bivector, Bivector, np.ndarray, np.ndarray]:
+def solar_adiabatic(theta_degrees: float, omega: Scalar, distance: Scalar, n_steps: int
+                    ) -> tuple[Iterator[tuple[Isospin, Bivector]], Bivector, Bivector, Scalar, Scalar]:
     """Exponentially falling solar electron potential tilts the local Hamiltonian plane across `n_steps` steps
     from above MSW resonance down toward vacuum."""
     theta = np.radians(theta_degrees)
     vacuum = core.vacuum_hamiltonian(omega, theta)                           # [] Bivector+
-    resonance = omega * np.cos(2.0 * theta)
-    distances, step_size = np.linspace(0.0, distance, n_steps, retstep=True)
-    potentials = core_over_resonance * resonance * np.exp(-distances / density_scale)
+    resonance = omega * np.cos(2.0 * theta)                                  # [] Scalar+
+    fractions, step_fraction = np.linspace(0.0, 1.0, n_steps, retstep=True)
+    distances, step_size = fractions * distance, step_fraction * distance    # [n_steps] Scalar+, [] Scalar+
+    potentials = core_over_resonance * resonance * (-distances / density_scale).exp()  # [n_steps] Scalar+
     planes = vacuum + potentials * core.phase_plane                          # [n_steps] Bivector+
     rates = core.coherent_generator(planes)                                  # [n_steps] State- <- State-
     stream = core.adiabatic_isospins(core.density_state(core.flavor_e), rates, planes, step_size)
@@ -120,7 +123,7 @@ def main() -> None:
     # checks
     vacuum_path = stack(vacuum_history)                                      # [n_steps] Isospin-
     vacuum_electron, vacuum_muon = core.flavor_probabilities(vacuum_path)    # [n_steps] Scalar+, [n_steps] Scalar+
-    expected_vacuum = 1.0 - np.sin(2.0 * np.radians(theta_degrees)) ** 2 * np.sin(0.5 * omega * vacuum_distances) ** 2
+    expected_vacuum = 1.0 - np.sin(2.0 * np.radians(theta_degrees)) ** 2 * (0.5 * omega * vacuum_distances).sin() ** 2
     assert ((vacuum_electron + vacuum_muon - 1).abs() < 1e-10).all()
     assert ((vacuum_electron - expected_vacuum).abs() < 1e-4).all()
 

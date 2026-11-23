@@ -17,7 +17,7 @@ from numga.algebras import PGA2D
 from numga.topology import Topology
 
 ga = PGA2D
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 
 # Points are intrinsic antivectors and planes are extrinsic vectors with a side, as polars and mirrors

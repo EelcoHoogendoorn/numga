@@ -24,10 +24,10 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
 Vector = ga.gatype.vector()                         # Vector+
 Bivector = ga.gatype.bivector()                     # Bivector+
@@ -44,6 +44,11 @@ Frame = ga.gatype((Vector, Vector))                 # Vector+ <- Vector+
 Duality = ga.gatype((Bivector, Bivector))           # Bivector+ <- Bivector+
 # Plane-wave Dirac operator acting linearly on spinors.
 Hamiltonian = ga.gatype((Spinor, Spinor))           # Spinor+ <- Spinor+
+
+speed_of_light = mv.scalar(1.0, unit=dim.length / dim.time)   # [] Scalar+
+momentum_dim = dim.mass * dim.length / dim.time
+energy_dim = momentum_dim * dim.length / dim.time
+hbar = mv.scalar(1.0, unit=energy_dim * dim.time)             # [] Scalar+
 
 # Observer time direction pairing to +1 with the time slice; the minus offsets the negative square of t.
 time = -mv.t.dual()                                 # [] Antivector-
@@ -74,7 +79,7 @@ def current_velocity(psi: Spinor) -> Antivector:
     and subtracting the observer's time direction leaves the spatial drift velocity (`[...] Antivector-`)."""
     flow = psi >> time                                  # [...] Antivector-
     charge_density = mv.t & flow                        # [...] Scalar+
-    return flow / charge_density - time                 # [...] Antivector-
+    return (flow / charge_density - time) * speed_of_light  # [...] Antivector-
 
 
 def spin_axis(psi: Spinor) -> Antivector:
@@ -84,19 +89,19 @@ def spin_axis(psi: Spinor) -> Antivector:
     return spin_patch ^ mv.t                            # [...] Antivector-
 
 
-def plane_wave_hamiltonian(momentum: Vector, mass: float) -> Hamiltonian:
-    """Left multiplication by the relative momentum and slice reflection scaled by `mass` form the
-    plane-wave Dirac Hamiltonian on spinors (`[...] Spinor+ <- Spinor+`)."""
-    return (momentum * mv.t) * Spinor + mass * (mv.t * Spinor * mv.t.inverse())
+def plane_wave_hamiltonian(momentum: Vector, mass: Scalar) -> Hamiltonian:
+    """Left multiplication by the relative momentum and slice reflection scaled by rest energy form
+    the plane-wave Dirac Hamiltonian on spinors (`[...] Spinor+ <- Spinor+`)."""
+    return (momentum * mv.t) * Spinor * speed_of_light + (mass * speed_of_light ** 2) * (mv.t * Spinor * mv.t.inverse())
 
 
-def plane_wave_energy(momentum: Vector, mass: float) -> Scalar:
+def plane_wave_energy(momentum: Vector, mass: Scalar) -> Scalar:
     """Mass and spatial momentum determine the positive relativistic energy of a free plane wave
     (`[...] Scalar+`)."""
-    return (mass**2 + (momentum | momentum)).square_root()
+    return ((mass * speed_of_light ** 2) ** 2 + (momentum | momentum) * speed_of_light ** 2).square_root()
 
 
-def mixed_spinors(momentum: Vector, mass: float, mixtures: np.ndarray) -> Spinor:
+def mixed_spinors(momentum: Vector, mass: Scalar, mixtures: np.ndarray) -> Spinor:
     """Superposing unit-density positive-energy and negative-energy eigenstates of `momentum`
     produces initial spinors (`[n_mixtures] Spinor+`) with negative-energy weights `mixtures`."""
     hamiltonian = plane_wave_hamiltonian(momentum, mass)                        # [] Spinor+ <- Spinor+
@@ -111,7 +116,7 @@ def mixed_spinors(momentum: Vector, mass: float, mixtures: np.ndarray) -> Spinor
 
 
 def trembling_states(
-    momentum: Vector, mass: float, initial: Spinor, dt: float, n_frames: int, n_substeps: int
+    momentum: Vector, mass: Scalar, initial: Spinor, dt: Scalar, n_frames: int, n_substeps: int
 ) -> Iterator[tuple[Antivector, Spinor]]:
     """Yields `(trail, spinor)` states (`[n_mixtures, ...] Antivector-`, `[n_mixtures] Spinor+`) as
     positive-energy and negative-energy spinor components counter-rotate in `spin_plane`."""
@@ -119,8 +124,8 @@ def trembling_states(
     energy = plane_wave_energy(momentum, mass)                                  # [] Scalar+
     positive = 0.5 * (initial + hamiltonian(initial) / energy)                  # [n_mixtures] Spinor+
     negative = initial - positive                                               # [n_mixtures] Spinor+
-    step_turn = (spin_plane * (energy * dt)).exp()                              # [] Spinor+
-    position = 0 * (initial >> time)                                            # [n_mixtures] Antivector-
+    step_turn = (spin_plane * (energy * dt / hbar)).exp()                       # [] Spinor+
+    position = mv.scalar(0.0, unit=dim.length) * (initial >> time)              # [n_mixtures] Antivector-
     positions: list[Antivector] = []
     for _ in range(n_frames):
         for _ in range(n_substeps):

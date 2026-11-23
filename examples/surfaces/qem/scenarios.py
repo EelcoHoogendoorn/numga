@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from numga import dim
 from examples import MODEL_DIR
 from examples.util import shapes
 from examples.surfaces.qem.core import Point, Topology, collapse_position, mv, simplify
@@ -37,7 +38,7 @@ surface_size, frame_duration_ms = 2, 600
 def qem():
     """The ridge edge `(a, b)` of a six-triangle patch contracts to its quadric-optimal vertex."""
     ridge = Topology(len(ridge_vertices), ridge_faces)
-    vertices = mv.point(ridge_vertices).field()                                 # Point-[V]
+    vertices = mv.point(ridge_vertices, unit=dim.length).field()                # Point-[V]
     # Join each triangle's three corners into its unit supporting plane.
     corners = ridge.incidence[2, 0] * vertices                                  # [3] Point-[F]
     face_planes = (corners[0] & corners[1] & corners[2]).normalized()           # Plane-[F]
@@ -58,7 +59,7 @@ def bunny() -> tuple[Topology, Point]:
     """The bundled Stanford bunny triangulated surface stands centred and upright (`Point-[V]`)."""
     topology, coordinates = shapes.surface(MODEL_DIR / "bunny.obj", surface_size)
     upright = (mv.yz * (-np.pi / 4)).exp()                                      # [] Rotor+
-    return topology, upright >> mv.point(coordinates).field()
+    return topology, upright >> mv.point(coordinates, unit=dim.length).field()
 
 
 def main() -> None:
@@ -80,7 +81,7 @@ def main() -> None:
     # checks
     # At the optimum, the spatial part of the polar plane vanishes and the joint error undercuts both endpoints.
     ridge, vertices, _, _, _, _, edge_quadric, optimum, _, _ = scene
-    assert edge_quadric(optimum).norm() < 1e-9
+    assert edge_quadric(optimum).norm() < mv.scalar(1e-9, unit=dim.length)
     endpoints = (ridge.reading(ridge_edge, 0) * vertices).batch()               # [2] Point-
     assert ((edge_quadric(optimum) & optimum) < (edge_quadric(endpoints) & endpoints)).all()
     V, E, F = topology.n_elements

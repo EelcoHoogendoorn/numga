@@ -14,7 +14,8 @@ from numga import NumpyContext
 from numga.algebras import PGA3D
 
 ga = PGA3D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                                     # Scalar+
 Point = ga.gatype.antivector()                                                  # Antivector-
 Plane = ga.gatype.vector()                                                      # Vector+
 Surface = ga.gatype(Point & Point & Point)                                      # Antitrivector-

@@ -19,7 +19,7 @@ connection_colours = np.array([to_rgb(colour) for colour in ("#4a9ea3", "#8a6fc4
 connection_width, connection_opacity = 2.7, 0.82
 dot_radius, hole_radius = 6.0, 4.0
 # The diagram plane represents places as intrinsic antivectors, separating multiplets by weak charges and tilting colour offsets slightly clockwise.
-diagram = NumpyContext(VGA2D).multivector
+diagram = NumpyContext(VGA2D, units=True).multivector
 horizontal_offset, vertical_offset = diagram.x.dual(), diagram.y.dual()    # [] Antivector-, Antivector-
 weak_spacing, colour_share = 4, 0.85
 colour_tilt = (diagram.xy * (np.radians(12) / 2)).exp()                    # [] Rotor+

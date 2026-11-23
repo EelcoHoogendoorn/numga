@@ -12,11 +12,12 @@ from collections.abc import Iterable, Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import NumpyContext, stack
 from numga.render.solids import quadric_regions
 from numga.wgsl import Shader, supersampled
 from examples.quadrics.csg_raytracer import core
 
+gpu_context = NumpyContext(core.ga)
 types = dict(Point=core.Point, Plane=core.Plane, Motor=core.Motor, Quadric=core.Quadric)
 
 source = '''
@@ -113,13 +114,21 @@ fn sample(place: vec2<f32>) -> Sample {
 def shader() -> Shader:
     """Compiles the supersampled quadric-intersection WGSL ray-tracing shader."""
     return Shader(supersampled() + quadric_regions() + source, core.ga, types,
-                  dict(frame=stack((core.mv.x, core.mv.y, core.mv.z)).dual()))
+                  dict(frame=gpu_context.lower(stack((core.mv.x, core.mv.y, core.mv.z)).dual())))
 
 
 def frames(tracer: Shader, quadrics: core.Quadric, solids: dict, cameras: Iterable[core.Motor], lamp: core.Point,
            half_view: float, shape: tuple[int, int]) -> Iterator[np.ndarray]:
     """Yields `[rows, columns, 3]` RGB `uint8` images traced from each pose motor in `cameras`."""
+    gpu_quadrics = gpu_context.lower(quadrics)
+    gpu_solids = {
+        **solids,
+        "first_stripe": gpu_context.lower(solids["first_stripe"]),
+        "second_stripe": gpu_context.lower(solids["second_stripe"]),
+    }
+    gpu_lamp = gpu_context.lower(lamp)
     for camera in cameras:
-        traced = tracer(shape, quadrics=quadrics, solids=solids, camera=camera, eye=camera >> core.origin,
-                        lamp=lamp, half_view=half_view)["image"]
+        gpu_camera = gpu_context.lower(camera)
+        traced = tracer(shape, quadrics=gpu_quadrics, solids=gpu_solids, camera=gpu_camera,
+                        eye=gpu_context.lower(camera >> core.origin), lamp=gpu_lamp, half_view=half_view)["image"]
         yield np.round(np.clip(traced, 0, 1) * 255).astype(np.uint8)

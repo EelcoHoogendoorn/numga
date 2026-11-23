@@ -9,7 +9,7 @@ import numpy as np
 from examples.quadrics.cayley_klein.core import Line, Plane, Point, Polarity, Scalar, mv
 from examples.util import charts
 from examples.util.panels import overlay, panel
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, quadrics, read, simplices
 from numga.render.drawing import Draw
 from numga.topology import Topology
@@ -24,7 +24,7 @@ frame_width = 1.2
 def chart_coordinates(points: Point) -> np.ndarray:
     """Euclidean chart coordinates (`[..., 2]`) read by pairing unit-weighted `points` with `x` and `y`."""
     flat_points = points.batch()                                           # [...] Point-
-    return ((stack((mv.x, mv.y)) & flat_points[..., None]) / (mv.w & flat_points)[..., None]).to_array()
+    return (((stack((mv.x, mv.y)) & flat_points[..., None]) / (mv.w & flat_points)[..., None]) / dim.length).to_array()
 
 
 def rgb_colour(colour: str) -> np.ndarray:
@@ -34,11 +34,12 @@ def rgb_colour(colour: str) -> np.ndarray:
 
 def panel_cameras(ax: plt.Axes) -> tuple[Camera, Camera]:
     """Point-reading plane camera and meet-reading line camera sharing `ax`'s view box."""
-    ax.set(xlim=view_box[:2], ylim=view_box[2:])
+    xlim = np.array(view_box[:2]) * mv.scalar(1.0, unit=dim.length)
+    ylim = np.array(view_box[2:]) * mv.scalar(1.0, unit=dim.length)
     origin = mv.w.dual()                                                   # [] Point-
     # Coordinate lines through the origin and the line at infinity pair with meets of planes.
-    line_camera = panel(ax, mv.y.dual() & origin, origin & mv.x.dual(), mv.x.dual() & mv.y.dual())
-    return panel(ax, mv.x, mv.y, mv.w), line_camera
+    line_camera = panel(ax, mv.y.dual() & origin, origin & mv.x.dual(), mv.x.dual() & mv.y.dual(), xlim=xlim, ylim=ylim)
+    return panel(ax, mv.x, mv.y, mv.w, xlim=xlim, ylim=ylim), line_camera
 
 
 def disc_marks(points: Point, colour: str, area: float, camera: Camera) -> Draw:
@@ -51,7 +52,7 @@ def square_marks(points: Point, colour: str, area: float, turn_angle: float, cam
     """Outlined four-corner markers of `area` square points turned by `turn_angle` from screen horizontal."""
     screen_step = camera.across.dual() / read(camera.across, camera.across.dual())  # [] Point-
     turns = (mv.xy * (-(turn_angle + np.pi / 2 * np.arange(4)) / 2)).exp()          # [4] Even+
-    half_diagonal = np.sqrt(2 * area) / 2 * pixels_per_point * camera.pixel
+    half_diagonal = mv.scalar(np.sqrt(2 * area) / 2 * pixels_per_point, unit=dim.pixel)
     corner_offsets = (turns >> screen_step) * half_diagonal                         # [4] Point-
     flat_points = points.batch().reshape(-1)                                        # [n_points] Point-
     n_points = len(flat_points)

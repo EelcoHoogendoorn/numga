@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.quantum.two_spins import core
 
 mv = core.mv
@@ -27,11 +27,13 @@ n_around = 24
 n_down = 12
 frame_duration_ms = 40
 seed = 0
-exchange_rate = 1.0
+unit_rate = mv.scalar(1.0, unit=1 / dim.time)
+unit_time = mv.scalar(1.0, unit=dim.time)
+exchange_rate = 1.0 * unit_rate
 n_fields = 201
-max_field = 4.0
-difference = 1.0
-exchange_rates = np.array([0.0, 1.0, 3.0])
+max_field = 4.0 * unit_rate
+difference = 1.0 * unit_rate
+exchange_rates = np.array([0.0, 1.0, 3.0]) * unit_rate
 n_times = 241
 
 
@@ -57,18 +59,18 @@ def steering_grid(
     return planes, probability, second_planes
 
 
-def field_sweep(fields: np.ndarray, coupling_rate: float) -> core.Scalar:
-    """The four definite-spin states trace linear Zeeman energies (`[..., 4] Scalar+`) across `fields`."""
-    return core.energy(basis_states, np.asarray(coupling_rate), fields[:, None])   # [..., 4] Scalar+
+def field_sweep(fields: core.Scalar, coupling_rate: core.Scalar) -> core.Scalar:
+    """The four definite-spin states trace linear Zeeman energies across `fields`."""
+    return core.energy(basis_states, coupling_rate, fields[:, None])           # [..., 4] Scalar+
 
 
 def singlet_oscillation(
-    times: np.ndarray,
-    rates: np.ndarray,
-    field_difference: float,
+    times: core.Scalar,
+    rates: core.Scalar,
+    field_difference: core.Scalar,
 ) -> tuple[core.Spinor, core.Scalar]:
     """Differential driving `field_difference` against `rates` precesses the singlet across `times` and tracks its return probability."""
-    states = core.qubit_state(basis_states[0], rates[:, None], np.asarray(field_difference), times)   # [..., ...] Spinor+
+    states = core.qubit_state(basis_states[0], rates[:, None], field_difference, times)   # [..., ...] Spinor+
     return_probability = core.expectation(core.singlet_part, states)           # [..., ...] Scalar+
     return states, return_probability
 
@@ -106,14 +108,14 @@ def main() -> None:
         "two_spins_steering",
         frame_duration_ms,
     )
-    fields = np.linspace(0.0, max_field, n_fields)
+    fields = np.linspace(0.0, 1.0, n_fields) * max_field
     basis_first, basis_second = core.spin_planes(basis_states)                 # [4] FirstPlanes+, SecondPlanes+
     energies = field_sweep(fields, exchange_rate)                              # [n_fields, 4] Scalar+
     save_figure(
         render.draw_levels(fields, energies, core.field_plane.dot(basis_first + basis_second)),
         "two_spins_levels",
     )
-    times = np.linspace(0.0, np.pi, n_times)
+    times = np.linspace(0.0, np.pi, n_times) * unit_time
     qubit_states, singlet_return = singlet_oscillation(times, exchange_rates, difference)
     imbalance, phase_coordinate, singlet_balance = core.qubit_coordinates(qubit_states)   # [3, n_times] Scalar+, Scalar+, Scalar+
     save_figure(
@@ -157,14 +159,14 @@ def main() -> None:
     assert ((first_planes.scalar_norm_squared() + singular_values[:, 1] ** 2 - 1).abs() < 1e-9).all()
 
     # Field levels cross at twice the exchange rate, and differential driving stays on the singlet-triplet sphere.
-    expected_energies = np.stack(
-        [-exchange_rate + 0 * fields, exchange_rate + 0 * fields, exchange_rate - fields, exchange_rate + fields],
+    expected_energies = core.hbar * stack(
+        (-exchange_rate + 0 * fields, exchange_rate + 0 * fields, exchange_rate - fields, exchange_rate + fields),
         axis=-1,
     )
-    assert ((energies - expected_energies).abs() < 1e-12).all()
+    assert ((energies - expected_energies).abs() < mv.scalar(1e-12, unit=dim.energy)).all()
     assert ((2 * qubit_states.scalar_norm_squared() - 1).abs() < 1e-12).all()
-    generalized_rate = np.hypot(exchange_rates[:, None], difference)
-    expected_return = 1 - (difference / generalized_rate) ** 2 * np.sin(generalized_rate * times) ** 2
+    generalized_rate = (exchange_rates[:, None] ** 2 + difference**2).square_root()
+    expected_return = 1 - (difference / generalized_rate) ** 2 * (generalized_rate * times).sin() ** 2
     assert ((singlet_return - expected_return).abs() < 1e-12).all()
     assert ((imbalance * imbalance + phase_coordinate * phase_coordinate + singlet_balance * singlet_balance - 1).abs() < 1e-12).all()
     qubit_first, _ = core.spin_planes(qubit_states)                            # [3, n_times] FirstPlanes+

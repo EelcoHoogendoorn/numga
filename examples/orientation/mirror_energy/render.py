@@ -9,9 +9,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 
-from examples.orientation.mirror_energy.core import Point
+from examples.orientation.mirror_energy.core import Point, Scalar
 from numga.topology import Topology
 from numga.render import Scene, simplices, solids
 from examples.util.panels import image_figure
@@ -48,7 +48,7 @@ def scenes(paths: solids.Point) -> list[Scene]:
             for case in range(n_cases)]
 
 
-def case_image(scene: Scene, places: solids.Point, velocities: solids.Point, masses: np.ndarray) -> np.ndarray:
+def case_image(scene: Scene, places: solids.Point, tips: solids.Point, mass_scales: np.ndarray) -> np.ndarray:
     """Renders one case at one instant (`[n_masses] Point-`), drawing the mass balls, connecting rods, and tangent
     velocity arrows inside `scene`."""
     view = scene.view
@@ -57,9 +57,8 @@ def case_image(scene: Scene, places: solids.Point, velocities: solids.Point, mas
     next_places = places[(np.arange(n_masses) + 1) % n_masses]                  # [n_masses] Point-
     shape_rods = solids.rods(places, next_places, shape_radius * view.pixel)
     # Each mass is drawn as a ball whose projected area scales with its mass.
-    balls = [solids.ball(places[mass:mass + 1], mass_radius * np.sqrt(masses[mass]) * view.pixel)
+    balls = [solids.ball(places[mass:mass + 1], mass_radius * mass_scales[mass] * view.pixel)
              for mass in range(n_masses)]
-    tips = places + velocity_length * velocities                                # [n_masses] Point-
     arrows = simplices.tubes(stack((places, tips), axis=-1).reshape(-1), Topology.chains([2] * n_masses),
                              mass_colours, arrow_width, view, gloss=solids.gloss, chevrons=np.ones(n_masses),
                              chevron=chevron_length)
@@ -67,23 +66,26 @@ def case_image(scene: Scene, places: solids.Point, velocities: solids.Point, mas
     return scene.draw(parts, [], [], [(arrows, 1.0)])
 
 
-def frames(positions: Point, velocities: Point, masses: np.ndarray, moments: range) -> Iterator[np.ndarray]:
+def frames(positions: Point, velocities: Point, masses: Scalar, moments: range) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames of the body and its mirror image (`[n_frames, n_cases, n_masses] Point-`) at
     `moments`."""
-    # Embed the spherical positions at unit weight and the tangent velocities as ideal directions in PGA3D.
+    mv = positions.context.multivector
+    mass_scales = (masses / dim.mass).square_root().to_array()
+    # Step along each tangent velocity over the visual arrow interval before lowering to unchecked solids.
+    tip_positions = positions + velocities * mv.scalar(velocity_length, unit=dim.time)  # [...] Point-
     places = solids.origin + solids.context.include_from_algebra(positions)     # [...] Point-
-    reaches = solids.context.include_from_algebra(velocities)                   # [...] Point-
+    tips = solids.origin + solids.context.include_from_algebra(tip_positions)   # [...] Point-
     case_scenes = scenes(places)
     for time in moments:
-        yield np.concatenate([case_image(scene, places[time, case], reaches[time, case], masses)
+        yield np.concatenate([case_image(scene, places[time, case], tips[time, case], mass_scales)
                               for case, scene in enumerate(case_scenes)], axis=1)
 
 
-def motion_figure(positions: Point, velocities: Point, masses: np.ndarray) -> plt.Figure:
+def motion_figure(positions: Point, velocities: Point, masses: Scalar) -> plt.Figure:
     """Renders the initial still figure of the turning masses and their mirror image."""
     return image_figure(next(frames(positions, velocities, masses, range(1))))
 
 
-def motion_animation(positions: Point, velocities: Point, masses: np.ndarray) -> Iterator[np.ndarray]:
+def motion_animation(positions: Point, velocities: Point, masses: Scalar) -> Iterator[np.ndarray]:
     """Yields RGB frames across every sampled instant of the spherical motion and its mirror image."""
     return frames(positions, velocities, masses, range(positions.shape[0]))

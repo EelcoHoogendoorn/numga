@@ -6,8 +6,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate
-from examples.orientation.optical_rotation.core import Direction, Field, mv
+from numga import concatenate, dim, stack
+from examples.orientation.optical_rotation.core import Direction, Field, Scalar, mv
 from numga.render import solids
 from examples.util.panels import show
 
@@ -34,19 +34,19 @@ upright_turn = ((sm.yz + sm.xy) * (np.pi / (2 * np.sqrt(2)))).exp()             
 
 
 # --- plumbing -------------------------------------------------------------------------
-def isolator_figure(fields: Field, depths: np.ndarray) -> plt.Figure:
+def isolator_figure(fields: Field, depths: Scalar) -> plt.Figure:
     """Unfolded outgoing and returning electric `fields` (`[n_media, n_setups, 2, n_depths] Field+`)
-    sampled at `depths` (`[n_depths]`) render as one 3D polarization panel per medium and setup."""
+    sampled at `depths` (`[n_depths] Scalar+`) render as one 3D polarization panel per medium and setup."""
     # Intersecting each field's dual plane with the rest-frame time 1-form recovers its spatial polarization direction.
     polarizations = fields.dual_inverse() ^ mv.t                                  # [n_media, n_setups, 2, n_depths] Direction-
     beam_axis = mv.z.dual()                                                       # [] Direction-
-    path_length = depths[-1]
-    beam_places = np.stack([depths, path_length + depths]) * beam_axis            # [2, n_depths] Direction-
-    end_places = np.array([0.0, 2 * path_length]) * beam_axis                     # [2] Direction-
+    path_length = depths[-1]                                                      # [] Scalar+
+    beam_places = stack([depths, path_length + depths]) * beam_axis               # [2, n_depths] Direction-
+    end_places = stack([0 * path_length, 2 * path_length]) * beam_axis            # [2] Direction-
     n_media, n_setups = fields.shape[:2]
 
     # Far-end reflector plate and bounding corners spanning both unfolded legs.
-    reflector_half_width = reflector_reach * line_half_width
+    reflector_half_width = mv.scalar(reflector_reach * line_half_width, unit=dim.length)  # [] Scalar+
     reflector_square = (reflector_half_width * (mv.x.dual() * np.array([-1, 1, 1, -1])
                                                 + mv.y.dual() * np.array([-1, -1, 1, 1]))
                         + path_length * beam_axis)                                # [4] Direction-

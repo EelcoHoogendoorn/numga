@@ -13,8 +13,9 @@ from numga import NumpyContext, stack
 from numga.algebras import PGA3D as ga
 from numga.topology import SubdividedTopology, Topology
 
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
+Scalar = ga.gatype.scalar()                                                 # Scalar+
 Line = ga.gatype.bivector()                                                 # Bivector+
 Point = ga.gatype.antivector()                                              # Antivector-
 Motor = ga.gatype.rotor()                                                   # Rotor+
@@ -28,13 +29,13 @@ def subdivided_motors(topology: SubdividedTopology, motors: Motor) -> Motor:
     return motors
 
 
-def frame_markers(axis_length: float) -> Point:
+def frame_markers(axis_length: Scalar) -> Point:
     """Four reference points mark a frame's origin followed by the tips of its three axes at `axis_length` (`[4] Point-`)."""
     return stack([
         origin,
-        mv.point([axis_length, 0.0, 0.0]),
-        mv.point([0.0, axis_length, 0.0]),
-        mv.point([0.0, 0.0, axis_length]),
+        origin + axis_length * mv.x.dual(),
+        origin + axis_length * mv.y.dual(),
+        origin + axis_length * mv.z.dual(),
     ])                                                                      # [4] Point-
 
 
@@ -45,7 +46,7 @@ def subdivided_surfaces(topology: SubdividedTopology, motors: Motor) -> Point:
     return stack([point_surface, motor_surface], axis=-1)                   # [..., 2] Point-[V_refined]
 
 
-def ribbon_rest_motors(z_coords: np.ndarray, x_coords: np.ndarray) -> Motor:
+def ribbon_rest_motors(z_coords: Scalar, x_coords: Scalar) -> Motor:
     """Translations along `z_coords` and across `x_coords` place flat vertex frames across a `[V]` ribbon grid (`[V] Motor+`)."""
     return (mv.zw * (z_coords / 2)).exp() * (mv.xw * (x_coords / 2)).exp()  # [V] Motor+
 
@@ -57,7 +58,7 @@ def ribbon_states(topology: SubdividedTopology, markers: Point, motors: Motor) -
 
 
 def winding_states(topology: SubdividedTopology, markers: Point, rest_motors: Motor,
-                   z_coords: np.ndarray, length: float, twist_angle: float, n_frames: int) -> Iterator[tuple[Point, Point]]:
+                   z_coords: Scalar, length: Scalar, twist_angle: float, n_frames: int) -> Iterator[tuple[Point, Point]]:
     """Yields `(control_frames, surfaces)` across `n_frames` as the ribbon winds up to `twist_angle` and unwinds back to rest."""
     twist_angles = twist_angle * (1 - np.cos(np.linspace(0, 2 * np.pi, n_frames, endpoint=False))) / 2  # [n_frames]
     twist_profile = ((z_coords + length / 2) / length) ** 2                 # [V]

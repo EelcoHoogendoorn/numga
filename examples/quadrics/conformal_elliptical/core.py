@@ -7,7 +7,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 
 ga = Algebra("x+y+z+")
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 Plane = ga.gatype.vector()                          # Vector+
 Point = ga.gatype.antivector()                      # Antivector-

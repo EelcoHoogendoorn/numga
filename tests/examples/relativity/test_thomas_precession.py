@@ -5,9 +5,11 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import dim
 from examples.relativity.thomas_precession import core, render, scenarios
 
 mv = core.mv
+field_dim = 1 / dim.length
 
 
 def test_two_equal_perpendicular_boosts_leave_closed_form_wigner_turn() -> None:
@@ -22,7 +24,7 @@ def test_two_equal_perpendicular_boosts_leave_closed_form_wigner_turn() -> None:
 def test_box_round_trip_turns_spin_by_velocity_square_area() -> None:
     """One diamond round trip in the box rotates the gyroscope spin by the hyperbolic area of its square of momenta."""
     momentum = 0.8
-    positions, velocities = core.box_trajectory(1.0, momentum, 2, 60)
+    positions, velocities = core.box_trajectory(mv.scalar(1.0, unit=dim.length), momentum, 2, 60)
     initial_spin = core.step_boost(core.time, velocities[0]) >> scenarios.gyroscope_spin
     *_, (_, final_spin) = core.box_states(positions, velocities, initial_spin)
     square_area = 4 * (
@@ -40,15 +42,20 @@ def test_scenes_stream_and_render() -> None:
     velocities = core.orbit_velocities(np.array([1.25, 1.5, 1.75]), 1)
     initial_spins = core.step_boost(core.time, velocities[0]) >> scenarios.gyroscope_spin
     assert len(list(render.orbits_animation(velocities, core.orbit_states(velocities, initial_spins, 1)))) == 2
-    positions, box_velocities = core.box_trajectory(1.0, 0.8, 1, 1)
+    half_width = mv.scalar(1.0, unit=dim.length)
+    positions, box_velocities = core.box_trajectory(half_width, 0.8, 1, 1)
     wall_turns = (mv.xy * (-np.arange(4) * np.pi / 4)).exp()
-    wall_midpoints = wall_turns >> mv.x.dual()
+    wall_midpoints = wall_turns >> (half_width * mv.x.dual())
     box_spin = core.step_boost(core.time, box_velocities[0]) >> scenarios.gyroscope_spin
-    assert len(list(render.box_animation(1.0, wall_midpoints, core.box_states(positions[:1], box_velocities[:1], box_spin)))) == 1
+    assert len(list(render.box_animation(half_width, wall_midpoints, core.box_states(positions[:1], box_velocities[:1], box_spin)))) == 1
     ring_turns = (mv.xy * (-np.linspace(0, 2 * np.pi, 7, endpoint=False) / 2)).exp()
-    ring_points = ring_turns >> mv.x.dual()
-    assert len(list(render.ring_animation(ring_points, core.ring_states(2.0, 1.0, 0.0, 0.1, scenarios.muon_spin, 1, 1, 1)))) == 2
-    rate_ratios = core.anomalous_rates(np.array([2.0]), 1.0, np.array([0.0]), 0.1, scenarios.muon_spin, 5.0, 1)
-    figure = render.magic_momentum_figure(np.zeros(1), rate_ratios)
+    ring_points = ring_turns >> (half_width * mv.x.dual())
+    magnetic = mv.scalar(1.0, unit=field_dim)
+    electric = mv.scalar(0.0, unit=field_dim)
+    assert len(list(render.ring_animation(ring_points, core.ring_states(2.0, magnetic, electric, 0.1, scenarios.muon_spin, 1, 1, 1)))) == 2
+    rate_ratios = core.anomalous_rates(
+        np.array([2.0]), magnetic, np.zeros(1) * mv.scalar(1.0, unit=field_dim), 0.1, scenarios.muon_spin, mv.scalar(5.0, unit=dim.length), 1,
+    )
+    figure = render.magic_momentum_figure(np.zeros(1) * mv.scalar(1.0), rate_ratios)
     assert isinstance(figure, plt.Figure)
     plt.close(figure)

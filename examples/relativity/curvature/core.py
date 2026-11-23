@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import NumpyContext, concatenate
+from numga import NumpyContext, concatenate, stack
 from numga.algebras import STA
 
-mv = NumpyContext(STA).multivector
+mv = NumpyContext(STA, units=True).multivector
 Scalar = STA.gatype.scalar()                        # Scalar+
 # Wave vectors and the planes fields and curvature turn in are extrinsic vectors and bivectors.
 Vector = STA.gatype.vector()                        # Vector+
@@ -67,9 +67,9 @@ def boosted_observers(rapidities: np.ndarray, direction: Antivector) -> Antivect
     return boosts >> time_direction                                     # [...] Antivector-
 
 
-def cumulative_integral(step: float, values: Antivector) -> Antivector:
+def cumulative_integral(step: Scalar, values: Antivector) -> Antivector:
     """Symmetric cubic quadrature accumulates the time integral of `values` along the first batch axis from zero."""
-    zero = 0 * values[:1]                                               # [...] Antivector-
+    zero = 0 * step * values[:1]                                        # [...] Antivector-
     if values.shape[0] < 4:
         steps = (step / 2) * (values[:-1] + values[1:])                 # [...] Antivector-
         return concatenate((zero, steps)).cumsum(axis=0)                # [...] Antivector-
@@ -79,11 +79,11 @@ def cumulative_integral(step: float, values: Antivector) -> Antivector:
     return concatenate((zero, first_step, interior_steps, last_step)).cumsum(axis=0)   # [...] Antivector-
 
 
-def integrated_displacements(time: np.ndarray, acceleration: Antivector) -> Antivector:
+def integrated_displacements(time: Scalar, acceleration: Antivector) -> Antivector:
     """Repeated cumulative quadrature integrates `acceleration` twice from rest along the uniform `time` axis."""
     if len(time) < 2:
-        return 0 * acceleration                                         # [...] Antivector-
-    step = float(time[1] - time[0])
+        return 0 * (time[0] ** 2) * acceleration                        # [...] Antivector-
+    step = time[1] - time[0]                                            # [] Scalar+
     velocities = cumulative_integral(step, acceleration)                # [...] Antivector-
     return cumulative_integral(step, velocities)                        # [...] Antivector-
 
@@ -103,15 +103,20 @@ def curvature_of_strain(wave: Vector, second_strain: Strain) -> CurvatureForm:
 
 # --- plumbing -------------------------------------------------------------------------
 def wave_packet(
-    time: np.ndarray, duration: float, n_cycles: int, amplitude: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """A complex Gaussian carrier evaluates the plus and cross strain profiles (`[..., 2]`) and their second derivatives."""
-    centered_time = time - duration / 2
-    envelope_width = duration / 12
-    carrier_rate = 2 * np.pi * n_cycles / duration
-    # Both quadrature profiles and their second derivatives follow from one complex Gaussian carrier.
-    complex_profile = amplitude * np.exp(-centered_time**2 / (2 * envelope_width**2) + 1j * carrier_rate * centered_time)
-    complex_second = ((-centered_time / envelope_width**2 + 1j * carrier_rate) ** 2 - 1 / envelope_width**2) * complex_profile
-    strains = np.stack([complex_profile.real, complex_profile.imag], axis=-1)
-    second_derivatives = np.stack([complex_second.real, complex_second.imag], axis=-1)
-    return strains, second_derivatives
+    time: Scalar, duration: Scalar, n_cycles: int, amplitude: float,
+) -> tuple[Scalar, Scalar]:
+    """A Gaussian carrier evaluates the plus and cross strain profiles (`[..., 2] Scalar+`) and their second time derivatives."""
+    centered_time = time - duration / 2                                 # [...] Scalar+
+    envelope_width = duration / 12                                      # [] Scalar+
+    carrier_rate = (2 * np.pi * n_cycles) / duration                    # [] Scalar+
+    envelope = amplitude * (-(centered_time / envelope_width) ** 2 / 2).exp()  # [...] Scalar+
+    phase = carrier_rate * centered_time                                # [...] Scalar+
+    plus_strain = envelope * phase.cos()                                # [...] Scalar+
+    cross_strain = envelope * phase.sin()                               # [...] Scalar+
+    # Product rule on the complex Gaussian carrier separates real and quadrature parts of the second derivative.
+    decay_rate = -centered_time / envelope_width ** 2                   # [...] Scalar+
+    real_factor = decay_rate ** 2 - carrier_rate ** 2 - 1 / envelope_width ** 2  # [...] Scalar+
+    imag_factor = 2 * decay_rate * carrier_rate                         # [...] Scalar+
+    plus_second = real_factor * plus_strain - imag_factor * cross_strain   # [...] Scalar+
+    cross_second = imag_factor * plus_strain + real_factor * cross_strain  # [...] Scalar+
+    return stack([plus_strain, cross_strain], axis=-1), stack([plus_second, cross_second], axis=-1)

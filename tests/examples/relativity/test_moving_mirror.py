@@ -5,6 +5,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import dim
 from examples.relativity.moving_mirror import core, render, scenarios
 
 
@@ -15,22 +16,22 @@ def test_spacetime_simplex_gradients_edge_forms_and_lorentzian_dual():
     corner_events = corners.batch()
     corner_weights, _, _ = core.corner_interpolation(corners, corner_events)
 
-    assert weights.gatype == core.Scalar
-    assert gradients.gatype == core.Plane
-    assert patch.gatype == core.Patch
+    assert weights.gatype == core.Scalar.derive.unit(dim.none)
+    assert gradients.gatype == core.Plane.derive.unit(1 / dim.length)
+    assert patch.gatype == core.Patch.derive.unit(dim.length ** 2)
     assert ((corner_weights - np.eye(3)).abs() < 1e-10).all()
     assert ((weights.sum(axis=0) - 1).abs() < 1e-10).all()
     gradient_sum = gradients.sum(axis=0)
-    assert ((gradient_sum & core.space).abs() < 1e-10) and ((gradient_sum & core.time).abs() < 1e-10)
+    assert ((gradient_sum & core.space).abs() * dim.length < 1e-10) and ((gradient_sum & core.time).abs() * dim.length < 1e-10)
 
-    true_gradient = 1.3 * core.mv.x - 0.75 * core.mv.t
+    true_gradient = (1.3 * core.mv.x - 0.75 * core.mv.t) / dim.length
     corner_values = 0.4 + (true_gradient & corner_events)
     sample_values = 0.4 + (true_gradient & points)
     interpolated = (corner_values[:, None] * weights).sum(axis=0)
     reconstructed_gradient = (corner_values * gradients).sum(axis=0)
     assert ((interpolated - sample_values).abs() < 1e-10).all()
     gradient_residual = reconstructed_gradient - true_gradient
-    assert ((gradient_residual & core.space).abs() < 1e-10) and ((gradient_residual & core.time).abs() < 1e-10)
+    assert ((gradient_residual & core.space).abs() * dim.length < 1e-10) and ((gradient_residual & core.time).abs() * dim.length < 1e-10)
 
     edge_forms = core.edge_whitney_forms(corners, points)
     tails, heads = core.triangle.corners[2, 1]
@@ -38,8 +39,8 @@ def test_spacetime_simplex_gradients_edge_forms_and_lorentzian_dual():
         weights[tails] * gradients[heads, None] - weights[heads] * gradients[tails, None]
     ) * core.triangle.orientation[1].T
     form_residual = edge_forms - classic_forms
-    assert ((form_residual & core.space).abs() < 1e-10).all()
-    assert ((form_residual & core.time).abs() < 1e-10).all()
+    assert ((form_residual & core.space).abs() * dim.length < 1e-10).all()
+    assert ((form_residual & core.time).abs() * dim.length < 1e-10).all()
 
     sides = (core.triangle.boundary[2, 1] * (core.triangle.d[0] * corners)).batch()[:, 0]
     edge_events = corner_events[tails] * 0.5 + corner_events[heads] * 0.5
@@ -61,7 +62,7 @@ def test_wake_and_moving_mirror_wave_run_and_draw():
     _, gradients, _ = core.corner_interpolation(corners, points)
     edge_forms = core.edge_whitney_forms(corners, points)
     wake_topology, wake_vertices, _ = scenarios.spacetime_strip(
-        core.space, core.time, n_space, n_time, np.ones(n_time), scenarios.wake_duration,
+        core.space, core.time, n_space, n_time, np.ones(n_time) * scenarios.initial_length, scenarios.wake_duration,
     )
     _, wake_wave_operator, wake_areas = core.spacetime_operators(wake_topology, wake_vertices)
     source_event = scenarios.source_x * core.space + scenarios.source_t * core.time
@@ -76,7 +77,7 @@ def test_wake_and_moving_mirror_wave_run_and_draw():
     )
 
     n_time = 24
-    times = np.linspace(0, scenarios.mirror_duration, n_time)
+    times = np.linspace(0, 1, n_time) * scenarios.mirror_duration
     wall_positions = scenarios.mirror_trajectory(
         times, scenarios.initial_length, scenarios.stroke, scenarios.inflection_time, scenarios.transition_time,
     )

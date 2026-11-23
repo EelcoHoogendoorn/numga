@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.orientation.optical_rotation import core
-from examples.orientation.optical_rotation.core import Field, mv
+from examples.orientation.optical_rotation.core import Field, Scalar, mv
+
+verdet_dim = 1 / (dim.length * dim.magnetic_field)
 
 # Medium length in mm and depth sample count per pass.
-path_length = 2.0
+path_length = mv.scalar(2.0, unit=dim.length)                                     # [] Scalar+
 n_depths = 9
 # Rotary power in rad/mm (22.5 deg/mm gives a 45-degree single-pass turn over 2 mm, close to quartz's 21.7 deg/mm).
-quartz_rotary_power = np.deg2rad(22.5)
+quartz_rotary_power = mv.scalar(np.deg2rad(22.5), unit=1 / dim.length)            # [] Scalar+
 # Verdet constant in rad/(mm*T) and axial magnetic field strength in tesla, matched for a 45-degree single-pass turn.
-verdet_constant = np.deg2rad(22.5)
-field_strength = 1.0
+verdet_constant = mv.scalar(np.deg2rad(22.5), unit=verdet_dim)                    # [] Scalar+
+field_strength = mv.scalar(1.0, unit=dim.magnetic_field)                          # [] Scalar+
 
 # Beam travel along `z`, input polarizer axis along `x`, and mirror plane `x = 0` containing the beam.
 propagation_direction = mv.z.dual()                                               # [] Direction-
@@ -24,18 +26,18 @@ mirror = mv.x                                                                   
 
 
 # --- math -----------------------------------------------------------------------------
-def isolator_comparison() -> tuple[Field, np.ndarray]:
+def isolator_comparison() -> tuple[Field, Scalar]:
     """Propagating `x`-polarized light out and back along `z` through quartz and a Faraday rotator,
     together with the reflected setups across `x = 0`, yields `[2, 2, 2, n_depths] Field+` electric
-    fields and the `[n_depths]` sample depths."""
+    fields and the `[n_depths] Scalar+` sample depths."""
     incident_field = core.polarization_field(polarizer_axis)                      # [] Field+
     # Transverse beam patch spanned by the two directions across the path.
     cross_section = mv.xy.dual()                                                  # [] CrossSection-
     # Chiral rotary power measured against the basis volume orientation.
-    rotary_power = mv(core.RotaryPower, [quartz_rotary_power])                    # [] RotaryPower-
+    rotary_power = mv(core.RotaryPower, [1.0]) * quartz_rotary_power              # [] RotaryPower-
     # Magnetic field in the transverse spatial plane across the path.
     magnetic_field = mv.xy * field_strength                                       # [] Field+
-    depths = np.linspace(0, path_length, n_depths)
+    depths = np.linspace(0, 1, n_depths) * path_length                            # [n_depths] Scalar+
 
     original_fields = core.media_round_trips(
         propagation_direction, cross_section, rotary_power, magnetic_field, verdet_constant, incident_field, depths

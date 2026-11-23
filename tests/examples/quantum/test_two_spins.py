@@ -27,12 +27,12 @@ def test_the_scenes_draw_at_a_few_samples() -> None:
     assert frame.ndim == 3
     frames.close()
 
-    fields = np.linspace(0.0, scenarios.max_field, 2)
+    fields = np.linspace(0.0, 1.0, 2) * scenarios.max_field
     basis_first, basis_second = core.spin_planes(scenarios.basis_states)
     energies = scenarios.field_sweep(fields, scenarios.exchange_rate)
     plt.close(render.draw_levels(fields, energies, core.field_plane.dot(basis_first + basis_second)))
 
-    times, rates = np.linspace(0.0, np.pi, 2), scenarios.exchange_rates[:1]
+    times, rates = np.linspace(0.0, np.pi, 2) * scenarios.unit_time, scenarios.exchange_rates[:1]
     qubit_states, singlet_return = scenarios.singlet_oscillation(times, rates, scenarios.difference)
     assert ((2 * qubit_states.scalar_norm_squared() - 1).abs() < 1e-12).all()
     plt.close(render.draw_qubit(*core.qubit_coordinates(qubit_states), times, singlet_return, rates))

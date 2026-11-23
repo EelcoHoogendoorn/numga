@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.quadrics.quadrics.core import DualQuadric, Motor, Plane, Point, ellipsoid, mv, support_plane
 
 # Semi-axes along x, y, and z, the ellipsoid's center, and the outward normal direction of the tangent plane.
@@ -12,14 +12,14 @@ semi_axes = [[3, 0, 0], [0, 2, 0], [0, 0, 1]]
 center = [0, 0, 0]
 facing = [1, 2, 3, 0]
 # Translation of the center and preceding xy-plane turn angle for rigid transport.
-displacement = np.array([1.0, 2.0, 3.0])
+displacement = np.array([1.0, 2.0, 3.0]) * mv.scalar(1.0, unit=dim.length)
 turn_angle = -np.pi / 6
 
 
 # --- math -----------------------------------------------------------------------------
 def rest_ellipsoid() -> DualQuadric:
     """Forms the reference ellipsoid (`[] Point- <- Plane+`) at the origin from `semi_axes` and `center`."""
-    return ellipsoid(mv.direction(semi_axes), mv.point(center))                    # [] Point- <- Plane+
+    return ellipsoid(mv.direction(semi_axes, unit=dim.length), mv.point(center, unit=dim.length))  # [] Point- <- Plane+
 
 
 def polar_reciprocity() -> tuple[DualQuadric, Plane, Point, Plane]:
@@ -63,17 +63,20 @@ def main() -> None:
     )
 
     # checks
-    basis_planes = stack((mv.x, mv.y, mv.z, mv.w))                                 # [4] Plane+
-    basis_points = basis_planes.dual()                                             # [4] Point-
+    spatial_planes = stack((mv.x, mv.y, mv.z))                                     # [3] Plane+
     motor = transport_motor()                                                      # [] Rotor+
     moved_center = world(mv.w)                                                     # [] Point-
-    center_offset = (stack((mv.x, mv.y, mv.z)) & moved_center) / (mv.w & moved_center)   # [3] Scalar+
-    assert (tangent & contact).abs() < 1e-12
-    assert (recovered_tangent & contact).abs() < 1e-12
-    assert (((recovered_tangent - tangent) & basis_points).abs() < 1e-12).all()
-    assert (world_tangent & world_contact).abs() < 1e-12
-    assert ((basis_planes & (world_contact - (motor >> rest_contact))).abs() < 1e-11).all()
-    assert ((center_offset - displacement).abs() < 1e-12).all()
+    center_offset = (spatial_planes & moved_center) / (mv.w & moved_center)        # [3] Scalar+
+    plane_diff = recovered_tangent - tangent                                       # [] Plane+
+    contact_diff = world_contact - (motor >> rest_contact)                         # [] Point-
+    assert (tangent & contact).abs() < mv.scalar(1e-12, unit=dim.length**2)
+    assert (recovered_tangent & contact).abs() < mv.scalar(1e-12, unit=dim.length**2)
+    assert ((plane_diff & spatial_planes.dual()).abs() < 1e-12).all()
+    assert (plane_diff & mv.w.dual()).abs() < mv.scalar(1e-12, unit=dim.length)
+    assert (world_tangent & world_contact).abs() < mv.scalar(1e-12, unit=dim.length**2)
+    assert ((spatial_planes & contact_diff).abs() < mv.scalar(1e-11, unit=dim.length**2)).all()
+    assert (mv.w & contact_diff).abs() < mv.scalar(1e-11, unit=dim.length)
+    assert ((center_offset - displacement).abs() < mv.scalar(1e-12, unit=dim.length)).all()
 
 
 if __name__ == "__main__":

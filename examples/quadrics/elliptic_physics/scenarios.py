@@ -9,23 +9,28 @@ from __future__ import annotations
 
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.algebras import Spherical3D
 from examples import instantiate
 from examples.quadrics.elliptic_physics import render
 from examples.quadrics.s3_raytracer import core as raytracer
 
-S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D)
-S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga)
+S2 = instantiate("examples.quadrics.elliptic_physics.core", Spherical3D, units=True)
+S3 = instantiate("examples.quadrics.elliptic_physics.core", raytracer.ga, units=True)
 
-s2_dt = 0.015
+s2_mass = S2.mv.scalar(1.0, unit=dim.mass)
+s2_rate = S2.mv.scalar(1.0, unit=1 / dim.time)
+s3_mass = S3.mv.scalar(1.0, unit=dim.mass)
+s3_rate = S3.mv.scalar(1.0, unit=1 / dim.time)
+
+s2_dt = S2.mv.scalar(0.015, unit=dim.time)
 n_s2_frames = 160
 n_s2_substeps = 2
 n_tumbling_frames = 240
 n_tumbling_substeps = 3
 n_s3_frames = 160
 n_s3_substeps = 6
-s3_dt = 0.03
+s3_dt = S3.mv.scalar(0.03, unit=dim.time)
 s3_shape = (180, 240)
 frame_duration_ms = 40
 
@@ -36,17 +41,17 @@ ellipse_half_widths = np.radians([30.0, 10.0])
 ellipse_turn = 0.3
 
 pair_half_angles = np.array([[30.0, 8.0], [17.0, 17.0]])
-pair_masses = np.array([1.0, 1.2])
+pair_masses = np.array([1.0, 1.2]) * s2_mass
 pair_polars = np.array([0.3, 0.3])
 pair_azimuths = np.array([0.7 + np.pi, 0.7])
-pair_rates = np.array([[-0.5, -2.0, 0.3], [1.0, 2.0, 0.2]])
+pair_rates = np.array([[-0.5, -2.0, 0.3], [1.0, 2.0, 0.2]]) * s2_rate
 pair_colours = ["#38bdf8", "#f43f5e"]
 n_pair_rings = 96
 
 crowd_half_angles = np.array([
     [30.0, 6.0], [17.0, 17.0], [28.0, 6.5], [24.0, 5.5], [15.0, 4.0], [26.0, 9.0], [9.0, 9.0],
 ])
-crowd_masses = np.array([1.0, 1.2, 0.9, 0.8, 0.5, 1.1, 0.4])
+crowd_masses = np.array([1.0, 1.2, 0.9, 0.8, 0.5, 1.1, 0.4]) * s2_mass
 crowd_polars = np.array([0.35, 1.05, 1.15, 1.10, 1.25, 0.90, 1.55])
 crowd_azimuths = np.array([0.2, 0.7, 2.1, 3.6, 4.9, -0.67, 2.90])
 crowd_rates = np.array([
@@ -57,14 +62,14 @@ crowd_rates = np.array([
     [-2.2, -1.8, 0.7],
     [1.6, 1.4, 0.7],
     [-2.4, 0.8, -0.4],
-])
+]) * s2_rate
 crowd_colours = ["#38bdf8", "#f43f5e", "#fbbf24", "#34d399", "#a855f7", "#fb923c", "#ec4899"]
 n_crowd_rings = 384
 
 
 def ellipse_samples(
     half_angles: np.ndarray,
-    masses: np.ndarray,
+    masses: S2.Scalar,
     n_azimuths: int,
     n_radii: int,
 ) -> tuple[S2.Point, S2.Scalar]:
@@ -102,9 +107,9 @@ def polar_placement(polars: np.ndarray, azimuths: np.ndarray) -> S2.Motor:
 
 def ellipse_population(
     half_angles: np.ndarray,
-    masses: np.ndarray,
+    masses: S2.Scalar,
     placements: S2.Motor,
-    rates: np.ndarray,
+    rates: S2.Scalar,
     colors: list[str],
     n_azimuths: int,
 ) -> tuple[np.ndarray, S2.Motor, S2.Momentum, S2.DualQuadric, S2.Quadric, S2.InverseInertia, S2.Scalar]:
@@ -145,9 +150,9 @@ def tumbling_scene():
     tilt = (S2.mv.xz * (np.radians(15.0) / 2)).exp() * (S2.mv.yz * (np.radians(10.0) / 2)).exp()  # [] Motor+
     return ellipse_population(
         np.array([[40.0, 8.0]]),
-        np.array([1.0]),
+        np.array([1.0]) * s2_mass,
         tilt.reshape(1),
-        np.array([[14.0, -0.1, 0.05]]),
+        np.array([[14.0, -0.1, 0.05]]) * s2_rate,
         ["#38bdf8"],
         384,
     )
@@ -157,17 +162,17 @@ def hyperbolic_scene():
     """A giant 75-by-48-degree oval and four fast smaller bodies share the narrow channel around the 2-sphere."""
     giant = ellipse_population(
         np.array([[75.0, 48.0]]),
-        np.array([6.0]),
+        np.array([6.0]) * s2_mass,
         polar_placement(np.zeros(1), np.zeros(1)),
-        np.array([[0.3, 0.2, 0.4]]),
+        np.array([[0.3, 0.2, 0.4]]) * s2_rate,
         ["#38bdf8"],
         1536,
     )
     swarm = ellipse_population(
         np.array([[18.0, 4.5], [10.0, 10.0], [15.0, 4.0], [16.0, 5.0]]),
-        np.array([0.6, 0.7, 0.5, 0.5]),
+        np.array([0.6, 0.7, 0.5, 0.5]) * s2_mass,
         polar_placement(np.full(4, 1.57), np.array([0.35, 1.10, 1.85, 2.65])),
-        np.array([[2.5, 1.5, -0.8], [-2.2, 1.2, 0.6], [1.8, -2.0, 0.7], [-1.6, -1.8, -0.5]]),
+        np.array([[2.5, 1.5, -0.8], [-2.2, 1.2, 0.6], [1.8, -2.0, 0.7], [-1.6, -1.8, -0.5]]) * s2_rate,
         ["#f43f5e", "#fbbf24", "#34d399", "#a855f7"],
         384,
     )
@@ -186,12 +191,12 @@ def origin_body(
     color: np.ndarray,
     dual: S3.DualQuadric,
     rate: S3.Rate,
-    mass: float,
+    mass: S3.Scalar,
     rng: np.random.Generator,
 ) -> tuple:
     """One body at the origin of the 3-sphere with `dual`, `rate`, and `mass` forms a 1-body population tuple."""
     motor = sphere_placement(raytracer.origin.reshape(1), S3.mv.bivector(np.zeros((1, 6))))  # [1] Motor+
-    points, sample_masses = S3.interior_samples(dual, np.array([mass]), 400, rng)
+    points, sample_masses = S3.interior_samples(dual, mass.reshape(1), 400, rng)
     return color[None], *S3.body_state(dual, motor, rate, points, sample_masses)
 
 
@@ -211,8 +216,8 @@ def random_population(
     colors = render.hue_colors(rng.permutation(n_candidates) / n_candidates)
     duals = S3.ellipsoid_quadric(half_widths)                                   # [n_candidates] Point- <- Plane+
     motors = sphere_placement(places, spins)                                    # [n_candidates] Motor+
-    rates = S3.mv.bivector(rate_components)                                     # [n_candidates] Rate+
-    points, sample_masses = S3.interior_samples(duals, np.prod(half_widths, axis=-1) * 200.0, 400, rng)
+    rates = S3.mv.bivector(rate_components, unit=1 / dim.time)                  # [n_candidates] Rate+
+    points, sample_masses = S3.interior_samples(duals, np.prod(half_widths, axis=-1) * 200.0 * s3_mass, 400, rng)
     return colors, *S3.body_state(duals, motors, rates, points, sample_masses)
 
 
@@ -250,8 +255,8 @@ def s3_gap_scene():
     huge = origin_body(
         np.array([0.75, 0.7, 0.6]),
         S3.ellipsoid_quadric(np.tan(np.radians([[60.0, 75.0, 70.0]]))),
-        S3.mv.bivector(np.zeros((1, 6))),
-        500.0,
+        S3.mv.bivector(np.zeros((1, 6)), unit=1 / dim.time),
+        500.0 * s3_mass,
         rng,
     )
     population = admitted_population(joined_population([huge, random_population(rng, 2000, (0.03, 0.15))]), 1, 60)
@@ -267,8 +272,8 @@ def s3_needle_scene():
     needle_body = origin_body(
         np.array([0.9, 0.85, 0.3]),
         S3.ellipsoid_quadric(np.tan(np.radians([[80.0, 4.0, 3.0]]))),
-        S3.mv.yz.reshape(1) * 2.0,
-        50.0,
+        S3.mv.yz.reshape(1) * 2.0 * s3_rate,
+        50.0 * s3_mass,
         rng,
     )
     population = admitted_population(joined_population([needle_body, random_population(rng, 1000, (0.05, 0.3))]), 1, 40)
@@ -288,7 +293,9 @@ def s3_tunnel_scene():
     tube = S3.diagonal_quadric(
         np.array([[-1.0, -1.0 / 1.5**2, 1.0 / np.tan(np.radians(40.0)) ** 2, 1.0 / np.tan(np.radians(20.0)) ** 2]]),
     )                                                                           # [1] Point- <- Plane+
-    torus = origin_body(np.array([0.55, 0.65, 0.75]), tube, S3.mv.bivector(np.zeros((1, 6))), 500.0, rng)
+    torus = origin_body(
+        np.array([0.55, 0.65, 0.75]), tube, S3.mv.bivector(np.zeros((1, 6)), unit=1 / dim.time), 500.0 * s3_mass, rng,
+    )
     population = admitted_population(joined_population([torus, random_population(rng, 2000, (0.03, 0.1))]), 1, 50)
     eye = (S3.mv.zw * (np.pi / 4)).exp() * (S3.mv.zx * (np.pi / 4)).exp()      # [] Motor+
     camera_point = eye >> raytracer.origin                                      # [] Point-
@@ -378,7 +385,7 @@ def main() -> None:
         assert (((momenta_norms.max() - momenta_norms.min()) / momenta_norms[0]) < 1e-11).all()
 
     intermediate_spin = tumbling_rates & S2.mv.yz.dual()                        # [n_tumbling_frames] Scalar+
-    positive = intermediate_spin > 0
+    positive = intermediate_spin > 0 * s2_rate
     assert int(np.count_nonzero(positive[1:] != positive[:-1])) >= 2
 
     for scene_name, drift in (("crowd", 2e-2), ("gap", 5e-2), ("needle", 2e-2), ("tunnel", 1.5e-1)):

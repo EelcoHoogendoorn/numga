@@ -6,6 +6,7 @@ from __future__ import annotations
 import matplotlib.pyplot as plt
 import numpy as np
 
+from numga import dim
 from examples.relativity.dirac import core, render, scenarios
 
 
@@ -33,11 +34,11 @@ def test_plane_wave_energies_and_beta_signs():
     carry negative and positive signs."""
     grid = np.linspace(-1.0, 1.0, 3)
     px, py = np.meshgrid(grid, grid)
-    momenta = core.mv(core.Spatial, np.stack([px, py, np.zeros_like(px)], axis=-1))
+    momenta = core.mv(core.Spatial, np.stack([px, py, np.zeros_like(px)], axis=-1), unit=core.momentum_dim)
     values, states = core.plane_wave_hamiltonian(momenta, scenarios.mass).eigh()
     energy = core.plane_wave_energy(momenta, scenarios.mass)                    # [3, 3] Scalar+
-    assert ((values[..., :4] + energy[..., None]).abs() < 1e-12).all()
-    assert ((values[..., 4:] - energy[..., None]).abs() < 1e-12).all()
+    assert ((values[..., :4] + energy[..., None]).abs() / core.energy_dim < 1e-12).all()
+    assert ((values[..., 4:] - energy[..., None]).abs() / core.energy_dim < 1e-12).all()
     signs = states.scalar_norm_squared()                                        # [3, 3, 8] Scalar+
     assert (signs[..., :4] < 0).all()
     assert (signs[..., 4:] > 0).all()
@@ -46,9 +47,9 @@ def test_plane_wave_energies_and_beta_signs():
 def test_trembling_trajectory_figure_and_animation():
     """Single-frame Zitterbewegung states render cleanly through both `paths_figure` and
     `paths_animation`."""
-    momentum = core.mv(core.Spatial, scenarios.drift_coordinates)               # [] Vector+
+    momentum = core.mv(core.Spatial, scenarios.drift_coordinates, unit=core.momentum_dim)  # [] Vector+
     initial = core.mixed_spinors(momentum, scenarios.mass, scenarios.mixtures)  # [3] Spinor+
-    states = list(core.trembling_states(momentum, scenarios.mass, initial, 0.1, 1, 2))
+    states = list(core.trembling_states(momentum, scenarios.mass, initial, core.mv.scalar(0.1, unit=dim.time), 1, 2))
     plt.close(render.paths_figure(states))
     frame = next(render.paths_animation(states))
     assert frame.ndim == 3 and frame.shape[-1] == 3

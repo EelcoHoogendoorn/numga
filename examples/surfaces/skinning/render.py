@@ -41,6 +41,7 @@ def quads(n_rings: int, n_around: int) -> tuple[np.ndarray, np.ndarray]:
 
 def surface(points: Point, n_rings: int, n_around: int, view: solids.View) -> np.ndarray:
     """Azimuth stripes and inked quad edges shade a skinned cylinder as a smoothly lit quad surface."""
+    points = solids.context.lower(points)
     faces, ink = quads(n_rings, n_around)
     # Assign each azimuth stripe its colour at every corner of the triangles along that stripe.
     stripes = plt.get_cmap(stripe_map)(np.linspace(0.0, 1.0, n_around + 1)[:n_around])[:, :3]      # [n_around, 3]
@@ -53,7 +54,7 @@ def surface(points: Point, n_rings: int, n_around: int, view: solids.View) -> np
 
 def draw_skinning(motor_skin: Point, slerp_skin: Point, matrix_skin: Point, n_rings: int, n_around: int) -> plt.Figure:
     """Three side-by-side panels compare normalised motor blending, motor slerp, and point-map blending at a common scale."""
-    skins = (motor_skin, slerp_skin, matrix_skin)
+    skins = tuple(solids.context.lower(skin) for skin in (motor_skin, slerp_skin, matrix_skin))
     fig, axes = plt.subplots(1, 3, figsize=(15, 5), dpi=120)
     frame = solids.view(list(skins), 0.0, elevation, azimuth, margin, n_pixels)
     view = fitted(frame, axes[0])

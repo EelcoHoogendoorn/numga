@@ -46,12 +46,12 @@ class WorkView:
         readings = stack((mv.x, mv.y))[:, None] & paths.normalized().reshape(-1)  # [2, n_steps * n_cranks] Scalar+
         lower = readings.min(axis=-1) - margin                                  # [2] Scalar+
         upper = readings.max(axis=-1) + margin                                  # [2] Scalar+
+        limits = stack([lower, upper], axis=-1)                                 # [2, 2] Scalar+
 
         self.figure, ax = plt.subplots(figsize=np.array(figure_pixels) / dpi, dpi=dpi, layout="constrained")
-        x_limits, y_limits = stack([lower, upper], axis=-1).to_array()
-        ax.set(xlim=x_limits, ylim=y_limits, aspect="equal")
+        ax.set_aspect("equal")
         ax.set_axis_off()
-        self.camera = panel(ax, mv.x, mv.y, mv.w)
+        self.camera = panel(ax, mv.x, mv.y, mv.w, xlim=limits[0], ylim=limits[1])
         # Endpoints on the mirror plane x = 0 spanning the vertical view range.
         mirror_ends = mv.w.dual() + mv.y.dual() * stack([lower[1], upper[1]])   # [2] Point-
         trails = paths[np.arange(n_steps), np.arange(n_cranks)[:, None]].reshape(-1)  # [n_cranks * n_steps] Point-
@@ -72,13 +72,19 @@ class WorkView:
         # Outward radial displacement from each pivot, scaled by the longest crank radius.
         radial_offsets = (normalized_handles - self.pivots) / max_radius        # [n_cranks] Point-
         speeds = (normalized_handles & velocities).norm()                       # [n_cranks] Scalar+
-        arrow_scale = max_radius * 0.55 / speeds.max()                          # [] Scalar+
+        force_magnitudes = (normalized_handles & forces).norm()                 # [n_cranks] Scalar+
+        # Velocity and force carry distinct dimensions, so each gets its own visual length scale.
+        velocity_scale = max_radius * 0.55 / speeds.max()                       # [] Scalar+
+        force_scale = max_radius * 0.92 / force_magnitudes.max()                # [] Scalar+
         glyph_offset = max_radius * 0.055                                       # [] Scalar+
         # Offset the velocity and force arrows to either side of each handle so parallel arrows remain distinct.
         arrows = []
-        for colour, side, directions in ((velocity_colour, -1, velocities), (force_colour, 1, forces)):
+        for colour, side, directions, scale in (
+            (velocity_colour, -1, velocities, velocity_scale),
+            (force_colour, 1, forces, force_scale),
+        ):
             tails = normalized_handles + side * glyph_offset * radial_offsets   # [n_cranks] Point-
-            tips = tails + directions * arrow_scale                             # [n_cranks] Point-
+            tips = tails + directions * scale                                   # [n_cranks] Point-
             arrows.append(simplices.strokes(concatenate([tails, tips]), pairs(n_cranks), colour, arrow_width,
                                             self.camera, chevrons=np.ones(n_cranks), chevron=arrow_chevron))
         self.image.set_data(drawing.composited(self.guides + [

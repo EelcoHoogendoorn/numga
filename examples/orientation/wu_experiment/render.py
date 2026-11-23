@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from numga.topology import Topology
 from numga.render import contours, simplices
 from examples.util.panels import offset_panel, overlay
@@ -29,27 +29,28 @@ def experiment_figure(spins: Spin, directions: Direction, rates: Scalar) -> plt.
     # Pairing each coil patch with the vertical direction reads the current circulation sense.
     senses = (spins & mv.z.dual()).to_array()                                     # [n_cases]
     polar_points = rates * directions                                             # [n_cases, n_directions] Direction-
-    limit = float((stack((mv.x, mv.z))[:, None] & polar_points.reshape(-1)).abs().max().to_array()) * 1.1
+    limit = (stack((mv.x, mv.z))[:, None] & polar_points.reshape(-1)).abs().max() * 1.1  # [] Scalar+
+    bounds = stack([-limit, limit])                                               # [2] Scalar+
     n_directions = polar_points.shape[-1]
     # Cone triangulation fanning from the origin to fill each closed polar lobe.
     origin = mv.x.dual() * np.zeros(1)                                            # [1] Direction-
     loop = Topology.loops([n_directions])
     fan = loop.cone()
-    symmetry_axis = mv.z.dual() * np.array([-limit, limit])                       # [2] Direction-
+    symmetry_axis = mv.z.dual() * bounds                                          # [2] Direction-
     # Diagonal cross arms marking current into the page.
     cross_arms = mv.x.dual() + mv.z.dual() * np.array([1, -1])                    # [2] Direction-
 
     figure, panels = plt.subplots(1, len(senses), figsize=(9.2, 3.6), dpi=100)
     figure.subplots_adjust(left=0.01, right=0.99, bottom=0.02, top=0.98, wspace=0.05)
     for ax, sense, curve in zip(panels, senses, polar_points):
-        ax.set(xlim=(-limit, limit), ylim=(-limit, limit), aspect="equal")
+        ax.set_aspect("equal")
         ax.set_axis_off()
-        camera = offset_panel(ax, mv.x, mv.z)
+        camera = offset_panel(ax, mv.x, mv.z, xlim=bounds, ylim=bounds)
         # With `x` right and `z` up, `+y` points into the page so counterclockwise current from above enters at `+x`.
         inward_wire = mv.x.dual() * (np.sign(sense) * coil_radius)                # [] Direction-
         outward_wire = mv.x.dual() * (-np.sign(sense) * coil_radius)              # [] Direction-
         wire_centres = concatenate([inward_wire[None], outward_wire[None]])       # [2] Direction-
-        arm_reach = cross_share * wire_radius * camera.pixel
+        arm_reach = mv.scalar(cross_share * wire_radius, unit=dim.pixel) / camera.across.norm()  # [] Scalar+
         cross_points = concatenate([inward_wire - cross_arms * arm_reach,
                                     inward_wire + cross_arms * arm_reach])        # [4] Direction-
         overlay(ax, [

@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import numpy as np
 
+from numga import dim, stack
 from examples.surfaces.surface_curvature import core, render
 
 # The ellipsoid's semi-axes, longest to shortest, and the hyperboloid's, with one negative sign for a saddle.
-semi_axes = np.array([3.0, 2.0, 1.2])
-hyperboloid_axes = np.array([1.6, 1.0, 1.0])
+semi_axes = np.array([3.0, 2.0, 1.2]) * core.mv.scalar(1.0, unit=dim.length)            # [3] Scalar+
+hyperboloid_axes = np.array([1.6, 1.0, 1.0]) * core.mv.scalar(1.0, unit=dim.length)     # [3] Scalar+
 hyperboloid_signs = np.array([1.0, 1.0, -1.0])
 # Each surface's camera elevation and azimuth in degrees, half the screen width, and the pixels across each panel.
-views = (((25.0, -60.0), 3.4), ((18.0, -60.0), 3.6))
+views = (((25.0, -60.0), core.mv.scalar(3.4, unit=dim.length)), ((18.0, -60.0), core.mv.scalar(3.6, unit=dim.length)))
 n_pixels = 520
 # The hyperboloid runs to infinity and is clipped to |z| = 2; the curvature scale sets where the colours saturate.
-heights = (np.inf, 2.0)
-curvature_scale = 1.2
+heights = (core.mv.scalar(np.inf, unit=dim.length), core.mv.scalar(2.0, unit=dim.length))
+curvature_scale = core.mv.scalar(1.2, unit=1 / dim.length**2)                           # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -39,14 +40,13 @@ def curvature_scenes(n_pixels: int):
 def ellipsoid_umbilics() -> core.Point:
     """The ellipsoid's four umbilic points (`[4] Point-`) lie in the plane of its longest and shortest semi-axes."""
     long_axis, middle_axis, short_axis = semi_axes
-    x_coord = long_axis * np.sqrt((long_axis**2 - middle_axis**2) / (long_axis**2 - short_axis**2))
-    z_coord = short_axis * np.sqrt((middle_axis**2 - short_axis**2) / (long_axis**2 - short_axis**2))
-    return core.mv.point([
-        [x_coord, 0.0, z_coord],
-        [-x_coord, 0.0, z_coord],
-        [x_coord, 0.0, -z_coord],
-        [-x_coord, 0.0, -z_coord],
-    ])                                                                                  # [4] Point-
+    x_coord = long_axis * ((long_axis**2 - middle_axis**2) / (long_axis**2 - short_axis**2)).square_root()
+    z_coord = short_axis * ((middle_axis**2 - short_axis**2) / (long_axis**2 - short_axis**2)).square_root()
+    return (
+        core.mv.w.dual()
+        + core.mv.x.dual() * stack([x_coord, -x_coord, x_coord, -x_coord])
+        + core.mv.z.dual() * stack([z_coord, z_coord, -z_coord, -z_coord])
+    )                                                                                   # [4] Point-
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -60,15 +60,15 @@ def main() -> None:
     # checks
     ellipsoid, _ = quadric_pair()
     # At the tip of the long axis the principal curvatures equal the long semi-axis divided by each other semi-axis squared.
-    tip_curvatures = core.principal_curvatures(ellipsoid, core.mv.point([semi_axes[0], 0.0, 0.0]))  # [2] Scalar+
+    tip_curvatures = core.principal_curvatures(ellipsoid, core.mv.w.dual() + semi_axes[0] * core.mv.x.dual())  # [2] Scalar+
     expected_tip = semi_axes[0] / semi_axes[1:]**2
-    assert ((tip_curvatures - expected_tip).abs() < 1e-8).all()
+    assert ((tip_curvatures - expected_tip).abs() < core.mv.scalar(1e-8, unit=1 / dim.length)).all()
     # At the four umbilics the ellipsoid curves equally in every direction, and the two confocal parameters meet.
     umbilics = ellipsoid_umbilics()                                                     # [4] Point-
     umbilic_curvatures = core.principal_curvatures(ellipsoid, umbilics)                 # [4, 2] Scalar+
     umbilic_parameters = core.confocal_parameters(ellipsoid, umbilics)                  # [4, 2] Scalar+
-    assert ((umbilic_curvatures[:, 0] - umbilic_curvatures[:, 1]).abs() < 1e-8).all()
-    assert ((umbilic_parameters[:, 0] - umbilic_parameters[:, 1]).abs() < 1e-6).all()
+    assert ((umbilic_curvatures[:, 0] - umbilic_curvatures[:, 1]).abs() < core.mv.scalar(1e-8, unit=1 / dim.length)).all()
+    assert ((umbilic_parameters[:, 0] - umbilic_parameters[:, 1]).abs() < core.mv.scalar(1e-6, unit=dim.length**2)).all()
 
 
 if __name__ == "__main__":

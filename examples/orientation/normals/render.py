@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from examples.orientation.normals.core import Axis, Plane, Point, Spear, Surface
+from examples.orientation.normals.core import Axis, Plane, Point, Scalar, Spear, Surface
 from examples.util.panels import show
 from numga import stack
 from numga.render import simplices, solids
@@ -37,6 +37,11 @@ line_thickness, pair_thickness = 0.67, 0.79
 
 
 # --- plumbing -------------------------------------------------------------------------
+def scene_points(points: Point) -> solids.Point:
+    """Lowers checked projective `points` into `solids`'s unchecked scene context."""
+    return solids.context.include_from_algebra(points)
+
+
 def chevron_arrows(
     tails: Point,
     heads: Point,
@@ -49,7 +54,7 @@ def chevron_arrows(
     end in chevrons for `solids.draw`."""
     n_arrows = tails.shape[0]
     return simplices.tubes(
-        stack((tails, heads), axis=-1).reshape(-1),
+        scene_points(stack((tails, heads), axis=-1).reshape(-1)),
         Topology.chains([2] * n_arrows),
         colour,
         thickness * width,
@@ -67,9 +72,10 @@ def polygons(
     with rod and ball rims scaled by `thickness`."""
     n_polygons, n_corners = corners.shape
     outlines = Topology.loops([n_corners] * n_polygons)
-    tails, heads = (outlines.incidence[1, 0] * corners.reshape(-1).field()).batch()  # [n_polygons * n_corners] Point-, Point-
+    scene_corners = scene_points(corners)                                       # [n_polygons, n_corners] Point-
+    tails, heads = (outlines.incidence[1, 0] * scene_corners.reshape(-1).field()).batch()  # [n_polygons * n_corners] Point-, Point-
     rims, joints = solids.edges(tails, heads, thickness * rim_width / 2 * view.pixel)
-    return solids.plates(corners, view.pixel), rims, joints
+    return solids.plates(scene_corners, view.pixel), rims, joints
 
 
 def panel_grid_figure(images: list[np.ndarray], view: solids.View, n_columns: int) -> plt.Figure:
@@ -94,12 +100,11 @@ def normals_figure(
     edge arrows on the right across the mirror."""
     mv = sides.context.multivector
     n_scenes, n_vertices = vertices.shape
-    origin = mv.w.dual()                                                        # [] Point-
     centres = vertices.mean(axis=-1)                                            # [n_scenes] Point-
     # Multiply the intrinsic winding by the ambient antiscalar at the display boundary to draw it as a 3D arrow.
     planes = stack([sides, windings * mv.antipseudoscalar([1])]).normalized()   # [2, n_scenes] Plane+
-    # Shift each plane to the origin so its dual gives the unit normal direction.
-    normals = (planes - mv.w * (planes & origin)).dual()                        # [2, n_scenes] Point-
+    # Drop each plane's offset blade so its dual gives the unit normal direction at infinity.
+    normals = planes.cast(Plane.derive.nondegenerate).dual()                    # [2, n_scenes] Point-
 
     places = vertices.reshape(-1)                                               # [n_scenes * n_vertices] Point-
     centre = places.mean(axis=0)                                                # [] Point-
@@ -110,7 +115,8 @@ def normals_figure(
     tips = centres + normals * arrow_length                                     # [2, n_scenes] Point-
 
     view = solids.view(
-        [corners, vertices, tips], 0.0, np.radians(38.0), np.radians(22.0), margin, n_pixels
+        [scene_points(corners), scene_points(vertices), scene_points(tips)],
+        0.0, np.radians(38.0), np.radians(22.0), margin, n_pixels
     )
     triangles, rims, joints = polygons(vertices, view, 1.0)
     mirror_plates, mirror_rims, mirror_joints = polygons(corners[None], view, 1.0)
@@ -160,15 +166,16 @@ def line_in_mirror_figure(ends: Point, lines: Spear, mirror: Plane) -> plt.Figur
     middle = ends.mean(axis=0)                                                  # [] Point-
     # Intersecting each unit-weight line with the ideal plane extracts its unit direction from first point to second.
     line_directions = lines.normalized() ^ -mv.w                                # [n_cases] Point-
-    span = (ends[0] & ends[1]).norm().to_array()
+    span = (ends[0] & ends[1]).norm()                                           # [] Scalar+
     arrow_tails = middle - line_directions * (span * 0.2)                       # [n_cases] Point-
     arrow_heads = middle + line_directions * (span * 0.2)                       # [n_cases] Point-
 
     corners = mirror_sheet(mirror, middle, span * 0.7)                          # [4] Point-
-    view = solids.view([corners], 0.0, np.radians(24.0), np.radians(62.0), margin, n_line_pixels)
+    view = solids.view([scene_points(corners)], 0.0, np.radians(24.0), np.radians(62.0), margin, n_line_pixels)
     mirror_plates, mirror_rims, mirror_joints = polygons(corners[None], view, line_thickness)
-    line = solids.rods(ends[0], ends[1], line_thickness * line_width / 2 * view.pixel)[None]
-    dots = solids.ball(ends, line_thickness * dot_radius * view.pixel)[:, None]
+    scene_ends = scene_points(ends)                                             # [2] Point-
+    line = solids.rods(scene_ends[0], scene_ends[1], line_thickness * line_width / 2 * view.pixel)[None]
+    dots = solids.ball(scene_ends, line_thickness * dot_radius * view.pixel)[:, None]
     common = [
         (mirror_rims, mirror_rim_colour),
         (mirror_joints, mirror_rim_colour),
@@ -206,33 +213,34 @@ def pairs_in_mirror_figure(
     crossing in that line in the bottom row, before and after reflection."""
     mv = planes.context.multivector
     n_scenes, n_planes = planes.shape
-    origin = mv.w.dual()                                                        # [] Point-
     middle = ends[0].mean(axis=0)                                               # [] Point-
-    span = joins[0].norm().to_array()
+    span = joins[0].norm()                                                      # [] Scalar+
     line_direction = joins[0].normalized() ^ -mv.w                              # [] Point-
     # Within each plane, form the orthogonal plane through the intersection line to read the in-plane transverse direction.
     perpendicular_planes = (planes | meets[:, None]).normalized()               # [n_scenes, n_planes] Plane+
-    plane_directions = (perpendicular_planes - mv.w * (perpendicular_planes & origin)).dual()  # [n_scenes, n_planes] Point-
+    plane_directions = perpendicular_planes.cast(Plane.derive.nondegenerate).dual()  # [n_scenes, n_planes] Point-
     corners = mirror_sheet(mirror, middle, span * 0.95)                         # [4] Point-
     colours = np.stack([first_colour, second_colour])
 
     # Span a square patch on each plane along and across the intersection line.
     square = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
-    reach = span * 0.6
+    reach = span * 0.6                                                          # [] Scalar+
     patches = (
         middle + plane_directions[..., None] * (reach * square[:, 0]) + line_direction * (reach * square[:, 1])
     )                                                                           # [n_scenes, n_planes, 4] Point-
 
     view = solids.view(
-        [corners, patches], 0.0, np.radians(22.0), np.radians(28.0), margin, n_pair_pixels
+        [scene_points(corners), scene_points(patches)],
+        0.0, np.radians(22.0), np.radians(28.0), margin, n_pair_pixels
     )
     mirror_plates, mirror_rims, mirror_joints = polygons(corners[None], view, pair_thickness)
     mirror_plate = (mirror_plates, mirror_colour, mirror_opacity)
+    scene_ends = scene_points(ends)                                             # [n_scenes, 2] Point-
     top, bottom = [], []
     for scene in range(n_scenes):
-        line = solids.rods(ends[scene, 0], ends[scene, 1], pair_thickness * line_width / 2 * view.pixel)[None]
+        line = solids.rods(scene_ends[scene, 0], scene_ends[scene, 1], pair_thickness * line_width / 2 * view.pixel)[None]
         marks = [(mirror_rims, mirror_rim_colour), (mirror_joints, mirror_rim_colour), (line, line_colour)]
-        dots = solids.ball(ends[scene], pair_thickness * dot_radius * view.pixel)[:, None]
+        dots = solids.ball(scene_ends[scene], pair_thickness * dot_radius * view.pixel)[:, None]
         top.append(
             solids.draw(
                 marks + [(dots, colours)], view, background, inks=[], translucent=[mirror_plate], meshes=[]
@@ -257,15 +265,15 @@ def pairs_in_mirror_figure(
     return panel_grid_figure(top + bottom, view, n_scenes)
 
 
-def mirror_sheet(mirror: Plane, centre: Point, half_width: float) -> Point:
+def mirror_sheet(mirror: Plane, centre: Point, half_width: Scalar) -> Point:
     """Four corners (`[4] Point-`) bound a square patch of `mirror` of half-side `half_width` centred
     on the orthogonal foot of `centre`."""
     mv = mirror.context.multivector
     unit = mirror.normalized()                                                  # [] Plane+
     # Intersect the perpendicular line through the scene centre with the mirror to find its foot.
     foot = (unit | centre) ^ unit                                               # [] Point-
-    # Shift the mirror to the origin and rotate the horizontal basis directions onto it.
-    through_origin = unit - mv.w * (unit & mv.w.dual())                         # [] Plane+
+    # Drop the mirror's offset blade and rotate the horizontal basis directions onto it.
+    through_origin = unit.cast(Plane.derive.nondegenerate)                      # [] Plane+
     rotor = (1 + through_origin * mv.z).normalized()                            # [] Motor+
     width_direction = rotor >> mv.x.dual()                                      # [] Point-
     height_direction = rotor >> mv.y.dual()                                     # [] Point-

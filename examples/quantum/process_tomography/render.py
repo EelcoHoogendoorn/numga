@@ -39,8 +39,8 @@ axis_length, label_distance = 1.3, 1.4
 
 # --- plumbing -------------------------------------------------------------------------
 def ball_positions(points: core.Point) -> solids.Point:
-    """Unit-weight normalization places projective Bloch-ball states as renderer points (`[...] Point-`)."""
-    return points.normalized()
+    """Unit-weight normalization places projective Bloch-ball states as renderer points."""
+    return solids.context.include_from_algebra(points.normalized())
 
 
 def bloch_positions(states: Extensor) -> solids.Point:

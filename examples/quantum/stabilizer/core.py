@@ -19,7 +19,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 
 ga = Algebra("a+b+c+d+e-f-g-h-")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Real linear operators on sixteen four-qubit amplitudes, including density-operator states.

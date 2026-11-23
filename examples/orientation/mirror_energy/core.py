@@ -7,13 +7,11 @@ momentum, and half the pairing `rate & momentum` evaluates the kinetic energy as
 
 from __future__ import annotations
 
-import numpy as np
-
 from numga import NumpyContext, stack
 from numga.algebras import Spherical3D
 
 ga = Spherical3D
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Point = ga.gatype.antivector()                                                  # Antivector-
 Plane = ga.gatype.vector()                                                      # Vector+
 Rate = ga.gatype.bivector()                                                     # Bivector+
@@ -21,7 +19,7 @@ Scalar = ga.gatype.scalar()                                                     
 
 
 # --- math -----------------------------------------------------------------------------
-def energies(points: Point, masses: np.ndarray, rate: Rate, mirror: Plane) -> Scalar:
+def energies(points: Point, masses: Scalar, rate: Rate, mirror: Plane) -> Scalar:
     """Half the pairing `rate & momentum` gives `[4] Scalar+` kinetic energies for `points` (`[n_masses] Point-`): the
     original body, the reflected inertia map, the inertia rebuilt from reflected masses, and the orientation-blind
     sandwich."""
@@ -47,9 +45,9 @@ def energies(points: Point, masses: np.ndarray, rate: Rate, mirror: Plane) -> Sc
     return stack([energy, reflected_energy, rebuilt_energy, sandwich_energy])   # [4] Scalar+
 
 
-def motion(points: Point, rate: Rate, mirror: Plane, times: np.ndarray) -> tuple[Point, Point]:
-    """Turning `points` (`[n_masses] Point-`) at `rate` across `times` (`[n_frames]`) alongside their reflection in
-    `mirror` produces `[n_frames, 2, n_masses] Point-` positions and velocities."""
+def motion(points: Point, rate: Rate, mirror: Plane, times: Scalar) -> tuple[Point, Point]:
+    """Turning `points` (`[n_masses] Point-`) at `rate` across `times` (`[n_frames] Scalar+`) alongside their reflection
+    in `mirror` produces `[n_frames, 2, n_masses] Point-` positions and velocities."""
     rotors = (rate * (-times[:, None] / 2)).exp()                               # [..., 1] Rotor+
     positions = rotors >> points                                                # [...] Point-
     # Each mass on the sphere moves along the commutator of its position with the turning rate.

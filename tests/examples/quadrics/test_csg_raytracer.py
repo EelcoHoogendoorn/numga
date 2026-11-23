@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from numga import dim
 from examples.quadrics.csg_raytracer import core, scenarios
 
 mv = core.mv
@@ -24,18 +25,18 @@ def test_hyperboloid_rulings_lie_on_surface():
 
 
 def test_placed_quadrics_and_half_spaces_follow_motor():
-    shift = ((mv.w ^ mv.direction([1, -2, 0.5]).dual()) / 2).exp()               # [] Motor+
+    shift = ((mv.w ^ mv.direction([1, -2, 0.5], unit=dim.length).dual()) / 2).exp()  # [] Motor+
     motor = shift * (mv.xz * -0.3).exp()                                         # [] Motor+
-    ball = core.ellipsoid(np.array([0.5, 0.7, 0.9]))                             # [] Plane+ <- Point-
+    ball = core.ellipsoid(np.array([0.5, 0.7, 0.9]) * mv.scalar(1.0, unit=dim.length))  # [] Plane+ <- Point-
     floor = core.half_space(mv.z)                                                # [] Plane+ <- Point-
-    points = mv.point([[0.5, 0, 0], [0, 0.7, 0], [0, 0, -2], [0.1, 0.2, 0.3]])   # [4] Point-
+    points = mv.point([[0.5, 0, 0], [0, 0.7, 0], [0, 0, -2], [0.1, 0.2, 0.3]], unit=dim.length)  # [4] Point-
     moved = motor >> points                                                      # [4] Point-
-    for quadric in (ball, floor):
+    for quadric, tolerance in ((ball, TOLERANCE), (floor, mv.scalar(TOLERANCE, unit=dim.length))):
         placed = motor >> quadric(motor << core.Point)                           # [] Plane+ <- Point-
         residual = (placed(moved) & moved) - (quadric(points) & points)          # [4] Scalar+
-        assert (residual.abs() < TOLERANCE).all()
-    heights = mv.scalar([[0], [0], [-2], [0.3]])                                 # [4] Scalar+
-    assert (((floor(points) & points) - heights).abs() < TOLERANCE).all()
+        assert (residual.abs() < tolerance).all()
+    heights = mv.scalar([[0], [0], [-2], [0.3]], unit=dim.length)                # [4] Scalar+
+    assert (((floor(points) & points) - heights).abs() < mv.scalar(TOLERANCE, unit=dim.length)).all()
 
 
 def test_orbit_cameras_aim_at_target():
@@ -44,7 +45,7 @@ def test_orbit_cameras_aim_at_target():
                                 np.linspace(0, 2 * np.pi, n_cameras, endpoint=False))  # [n_cameras] Motor+
     eyes = cameras >> core.origin                                                # [n_cameras] Point-
     aim = cameras >> (-mv.z.dual())                                              # [n_cameras] Point-
-    assert ((eyes + aim * scenarios.distance - scenarios.target).antinorm() < TOLERANCE).all()
+    assert ((eyes + aim * scenarios.distance - scenarios.target).antinorm() < mv.scalar(TOLERANCE, unit=dim.length)).all()
 
 
 def test_one_frame_traces():

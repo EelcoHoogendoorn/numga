@@ -9,7 +9,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                     # Scalar+
 # Spacetime currents and spin axes are intrinsic directions (antivectors).
 Antivector = ga.gatype.antivector()                             # Antivector-

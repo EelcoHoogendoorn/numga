@@ -30,11 +30,11 @@ def surface_panel(control: core.Point, control_topology: core.Topology, surface:
     """Renders a smooth-shaded surface (`Point-[V_refined]`) in the given face colours (`[F_refined, 3]`) inside its dotted control cage (`Point-[V]`)."""
     V, E, F = control_topology.n_elements
     V_refined, E_refined, F_refined = refined_topology.n_elements
-    points = surface.normalized().batch()                                                   # [V_refined] Point-
+    points = solids.context.lower(surface.normalized().batch())                             # [V_refined] Point-
     sheet = meshes.samples(points, refined_topology.elements[2], np.zeros(3), meshes.smooth(points, refined_topology), view,
                            face_values=colours, colour=meshes.by_face, gloss=solids.gloss)
     # Beads at even shares along each edge of the control cage, between its ends at unit weight.
-    tails, heads = (control_topology.incidence[1, 0] * control.normalized()).batch()        # [E] Point-, Point-
+    tails, heads = solids.context.lower((control_topology.incidence[1, 0] * control.normalized()).batch())  # [E] Point-, Point-
     share = np.linspace(0, 1, n_dots)                                                       # [n_dots]
     dots = tails[:, None] * (1 - share) + heads[:, None] * share                            # [E, n_dots] Point-
     beads = [(solids.ball(dots.reshape(-1), dot_radius * view.pixel)[:, None], control_colour)]
@@ -44,7 +44,7 @@ def surface_panel(control: core.Point, control_topology: core.Topology, surface:
 def weights_figure(controls: core.Point, control_topology: core.Topology, surfaces: core.Point, refined_topology: core.Topology) -> plt.Figure:
     """Renders each weight case's dotted control cage and subdivided surface side by side from a shared camera."""
     V_refined, E_refined, F_refined = refined_topology.n_elements
-    view = solids.view([controls.batch()], 0.0, elevation, azimuth, margin, n_pixels)
+    view = solids.view([solids.context.lower(controls.batch())], 0.0, elevation, azimuth, margin, n_pixels)
     colours = np.broadcast_to(surface_colour, (F_refined, 3))
     return image_figure(np.concatenate([surface_panel(control, control_topology, surface, refined_topology, colours, view)
                                         for control, surface in zip(controls, surfaces)], axis=1))
@@ -53,7 +53,7 @@ def weights_figure(controls: core.Point, control_topology: core.Topology, surfac
 def orders_figure(control: core.Point, control_topology: core.Topology, weighted_orders: core.Point, positional_orders: core.Point,
                   refined_topology: core.Topology) -> plt.Figure:
     """Renders the surfaces subdivided after the perspective collineation for weighted points and for Euclidean positions, colouring each face from blue where the two refinement orders agree to orange at the largest discrepancy."""
-    view = solids.view([control.batch()], 0.0, elevation, azimuth, margin, n_pixels)
+    view = solids.view([solids.context.lower(control.batch())], 0.0, elevation, azimuth, margin, n_pixels)
     # Each face's gap averages the Euclidean distance between the two orders' unit-weight points across its three corners.
     corner_mean = refined_topology.incidence[2, 0].mean(axis=0)                             # Scalar+[F_refined <- V_refined]
     gaps = [(corner_mean * (unit[0] & unit[1]).norm()).to_array()
@@ -71,7 +71,7 @@ def weights_animation(frames: Iterable[tuple[core.Point, core.Point]], control_t
     V_refined, E_refined, F_refined = refined_topology.n_elements
     frames = iter(frames)
     first = next(frames)
-    view = solids.view([first[0].batch()], 0.0, elevation, azimuth, margin, n_pixels)
+    view = solids.view([solids.context.lower(first[0].batch())], 0.0, elevation, azimuth, margin, n_pixels)
     colours = np.broadcast_to(surface_colour, (F_refined, 3))
     for control, surface in chain([first], frames):
         yield surface_panel(control, control_topology, surface, refined_topology, colours, view)

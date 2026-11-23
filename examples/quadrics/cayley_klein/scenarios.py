@@ -16,9 +16,10 @@ from examples.quadrics.cayley_klein.core import (
     perpendicular_reflection,
     triangle_metrics,
 )
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 
+disc_radius = mv.scalar(1.0, unit=dim.length)
 triangle_simplices = np.array([[0, 1, 2]])                                 # [1, 3]
 vertex_coordinates = [[0, 0], [0.65, 0], [0.2, 0.55]]
 probe_coordinates = [-0.15, 0.15]
@@ -34,19 +35,19 @@ def hyperbolic_scene() -> tuple[
 ]:
     """Beltrami-Klein absolute, triangle geometry, perpendicular reflection across the hypotenuse, and
     two concentric sphere families."""
-    coordinate_planes = stack([mv.x, mv.y, mv.w])                          # [3] Plane+
+    coordinate_planes = stack([mv.x / disc_radius, mv.y / disc_radius, mv.w])  # [3] Plane+
     absolute = (coordinate_planes * (coordinate_planes & Point) * absolute_signs).sum(axis=0)  # [] Plane+ <- Point-
 
     topology = Topology(len(vertex_coordinates), triangle_simplices)
-    vertices = mv.point(vertex_coordinates).field()                        # Point-[V]
+    vertices = mv.point(vertex_coordinates, unit=dim.length).field()       # Point-[V]
     sides, angles, _, area = triangle_metrics(topology, absolute, vertices)
 
-    probe = mv.point(probe_coordinates)                                    # [] Point-
+    probe = mv.point(probe_coordinates, unit=dim.length)                   # [] Point-
     pole, normal, foot, reflected_point = perpendicular_reflection(absolute, sides[0], probe)
 
     n_centres = len(centre_coordinates)
     n_radii = len(sphere_radii)
-    centres = mv.point(centre_coordinates)                                 # [n_centres] Point-
+    centres = mv.point(centre_coordinates, unit=dim.length)                # [n_centres] Point-
     sphere_quadrics = concentric_spheres(absolute, centres, sphere_radii)  # [n_centres, n_radii] Plane+ <- Point-
     return (
         absolute, vertices, sides, angles, area, probe, foot, normal, reflected_point, pole, sphere_quadrics, centres,
@@ -73,7 +74,7 @@ def main() -> None:
     # and harmonic reflection across the side preserves hyperbolic distance to the foot.
     distance_pairing = -(absolute(Point) & Point)                          # [] Scalar+ <- (Point-, Point-)
     assert (area > 0).all()
-    assert ((sides[0] & (absolute(probe) ^ absolute(pole))).abs() < 1e-12).all()
+    assert ((sides[0] & (absolute(probe) ^ absolute(pole))).abs() < mv.scalar(1e-12, unit=dim.length**6)).all()
     distance_difference = (
         normalized_pairing(distance_pairing, probe, foot)
         - normalized_pairing(distance_pairing, reflected_point, foot)

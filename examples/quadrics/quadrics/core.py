@@ -8,7 +8,7 @@ from __future__ import annotations
 from numga import NumpyContext
 from numga.algebras import PGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Point = ga.gatype.antivector()                      # Antivector-
 Plane = ga.gatype.vector()                          # Vector+
 Motor = ga.gatype.rotor()                           # Rotor+
@@ -23,7 +23,7 @@ def ellipsoid(semi_axes: Point, center: Point) -> DualQuadric:
 
 def support_plane(quadric: DualQuadric, facing: Plane) -> Plane:
     """Slides the plane facing `facing` (`[...] Plane+`) out from the pole of infinity until it contains its own image under `quadric` (`[...] Plane+`)."""
-    normal = facing.normalized()                                                       # [...] Plane+
+    normal = facing.cast(Plane.derive.nondegenerate).normalized()                      # [...] Plane+
     # The center of the ellipsoid is the image of the plane at infinity.
     center = quadric(mv.w)                                                             # [] Point-
     through_center = normal - mv.w * ((normal & center) / (mv.w & center))             # [...] Plane+
