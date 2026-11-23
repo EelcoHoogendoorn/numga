@@ -8,6 +8,7 @@ from numga import stack
 from examples.math.isospectral_drums.core import (
     Scalar,
     lattice_tiles,
+    length,
     standing_waves,
     tile_mixing,
     tile_pieces,
@@ -59,8 +60,9 @@ def main() -> None:
     target_vertices, target_topology, target_neighbors, target_restriction, target_assembly, target_extension = drum(
         target_indices, n_lattice, n_subdivisions,
     )
-    source_laplacian = (4 * Scalar - source_neighbors) * n_subdivisions**2      # (Scalar+ <- Scalar+)[V_source <- V_source]
-    target_laplacian = (4 * Scalar - target_neighbors) * n_subdivisions**2      # (Scalar+ <- Scalar+)[V_target <- V_target]
+    step = length / n_subdivisions                                              # [] Scalar+
+    source_laplacian = (4 * Scalar - source_neighbors) / step**2                # (Scalar+ <- Scalar+)[V_source <- V_source]
+    target_laplacian = (4 * Scalar - target_neighbors) / step**2                # (Scalar+ <- Scalar+)[V_target <- V_target]
     eigenvalues, waves = standing_waves(source_laplacian, source_extension, n_subdivisions, n_modes)
 
     n_samples = source_restriction.shape[0] // n_tiles
@@ -85,10 +87,10 @@ def main() -> None:
 
     # checks
     double_areas = (tiles[:, :, 1] - tiles[:, :, 0]) & (tiles[:, :, 2] - tiles[:, :, 0])  # [2, n_tiles] Scalar-
-    assert ((double_areas.squared() - 1).abs() < 1e-9).all()
+    assert ((double_areas.squared() - length**4).abs() < 1e-9 * length**4).all()
 
     commutator = target_laplacian(transplant) - transplant(source_laplacian)    # (Scalar+ <- Scalar+)[V_target <- V_source]
-    assert (commutator(waves).abs() < 1e-6).all()
+    assert (commutator(waves).abs() < 1e-6 / length**2).all()
     assert ((target_restriction(transplant(waves)) - mixing(source_restriction(waves))).abs() < 1e-9).all()
 
     source_norms = stack([pair[0].batch().squared().sum() for pair in states])  # [n_frames] Scalar+

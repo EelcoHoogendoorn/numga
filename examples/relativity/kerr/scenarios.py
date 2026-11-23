@@ -4,10 +4,14 @@ from collections.abc import Iterator
 
 import numpy as np
 
+from numga import dim, stack
 from examples.relativity.kerr import core
 from examples.relativity.kerr.plumbing import Image
 
-mass = 1.0
+unit_length = core.mv.scalar([1.0], unit=dim.length)
+unit_temperature = core.mv.scalar([1.0], unit=dim.temperature)
+
+mass = 1.0 * unit_length
 n_frames = 160
 n_sweep_frames = n_frames // 2 + 1
 max_spin = 0.8 * mass
@@ -33,12 +37,12 @@ disk_outer_radius = 12.0 * mass
 # The disk's optical depth straight through its thickness, at its inner edge.
 inner_depth = 4.0
 # In kelvin: (accretion rate c^6 / (sigma G^2 M^2))^(1/4).
-disk_temperature_scale = 58500.0
+disk_temperature_scale = 58500.0 * unit_temperature
 # In kelvin, shown at mid-grey.
-exposure_temperature = 6500.0
+exposure_temperature = 6500.0 * unit_temperature
 escape_radius = 100.0 * mass
 # Captured inside every photon orbit, where no ray turns back out.
-capture_radius = 1.05 * (mass + np.sqrt(mass**2 - camera_spin**2))
+capture_radius = 1.05 * (mass + (mass**2 - camera_spin**2).square_root())
 n_sky_width = 2048
 n_sky_height = n_sky_width // 2
 sky_seed = 8
@@ -66,8 +70,8 @@ def spin_sweep_scene(n_trace_steps: int) -> tuple[core.Antivector, core.Antivect
     paths, _ = core.trace(position, momentum, spin, mass, step_size, n_trace_steps, stop_fraction, core.rates)
 
     # A constant oblate radius cuts the equatorial plane in this circle.
-    horizon = mass + np.sqrt(mass**2 - spins**2)
-    radius = np.sqrt(horizon**2 + spins**2)
+    horizon = mass + (mass**2 - spins**2).square_root()
+    radius = (horizon**2 + spins**2).square_root()
     angles = np.linspace(0, 2 * np.pi, n_ring_samples, endpoint=False)
     turns = (core.mv.xy * (-angles / 2)).exp()                                              # [n_ring_samples] Rotor+
     horizons = (turns >> x) * radius[:, None]                                               # [n_sweep_frames, n_ring_samples] Antivector-
@@ -106,9 +110,9 @@ def disk_flow_states(image: Image, n_loop_frames: int) -> Iterator[core.Antivect
     """Yields retrodicted disk crossing positions (`[2, ...] Antivector-`) for the current and preceding orbital loops."""
     points, _, _ = image.disk
     spin = core.mv.xy.dual() * camera_spin                                                  # [] Spin-
-    for elapsed in np.linspace(0, flow_time, n_loop_frames, endpoint=False):
+    for elapsed in np.linspace(0, 1, n_loop_frames, endpoint=False) * flow_time:
         yield core.orbital_origins(points, image.disk_radii, core.mv.xy, spin, mass, camera_distance,
-                                   np.array([elapsed, elapsed - flow_time]))
+                                   stack((elapsed, elapsed - flow_time)))
 
 
 # --- plumbing -------------------------------------------------------------------------

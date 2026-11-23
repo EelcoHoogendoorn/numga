@@ -8,20 +8,22 @@ from itertools import islice
 
 import numpy as np
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 from examples.math.spherical_synchronization import core
 from examples.math.spherical_synchronization.core import Cut, Point, mv, time
+
+second = mv.scalar(1.0, unit=dim.time)                                 # [] Scalar+
 
 # Population size spread over the sphere by the golden angle, plus meridian and parallel circle counts.
 n_particles = 192
 n_meridians = 4
 n_parallels = 5
 # Integration span, step count, coupling strength, shared rotation speed, initial boost, and frame delay.
-span = 5.0
+span = 5.0 * second                                                    # [] Scalar+
 n_steps = 150
-dt = span / n_steps
-coupling = 1.2
-rotation_speed = 0.25
+dt = span / n_steps                                                    # [] Scalar+
+coupling = 1.2 / second                                                # [] Scalar+
+rotation_speed = 0.25 / second                                         # [] Scalar+
 initial_bias = 0.24
 duration_ms = 40
 

@@ -9,22 +9,25 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import NumpyContext, concatenate
+from numga import NumpyContext, concatenate, dim
 from numga.algebras import VGA2D
 from numga.sparse import Sparse, SparseExtensor
 
 ga = VGA2D
-context = NumpyContext(ga)
+context = NumpyContext(ga, units=True)
 mv = context.multivector
 Scalar = ga.gatype.scalar()                                         # Scalar+
 # Drum sample positions live in the plane as intrinsic antivectors.
 Point = ga.gatype.antivector()                                      # Antivector-
 
+length = mv.scalar(1.0, unit=dim.length)                            # [] Scalar+
+wave_speed = mv.scalar(1.0, unit=dim.length / dim.time)             # [] Scalar+
+
 
 # --- math -----------------------------------------------------------------------------
-def lattice_tiles(tile_indices: np.ndarray, n_lattice: int) -> Point:
+def lattice_tiles(tile_indices: np.ndarray, n_lattice: int, tile_leg: Scalar = length) -> Point:
     """Row-major grid indices place triangle corners (`[..., 3] Point-`) on the `n_lattice` by `n_lattice` lattice."""
-    offsets = np.arange(n_lattice)
+    offsets = np.arange(n_lattice) * tile_leg                           # [n_lattice] Scalar+
     lattice = (mv.x.dual() * offsets[None, :] + mv.y.dual() * offsets[:, None]).reshape((-1,))  # [n_lattice * n_lattice] Point-
     return lattice[tile_indices]
 
@@ -66,11 +69,11 @@ def tile_pieces(
 def vibration_states(
     waves: Scalar, eigenvalues: Scalar, mixed_modes: np.ndarray, mix_amplitudes: np.ndarray,
     transplant: SparseExtensor, source_extension: SparseExtensor, target_extension: SparseExtensor,
-    n_frames: int,
+    n_frames: int, speed: Scalar = wave_speed,
 ) -> Iterator[tuple[Scalar, Scalar]]:
     """Yields paired full-drum displacement fields (`Scalar+[V_source]`, `Scalar+[V_target]`) over `n_frames` frames of one fundamental period."""
     n_mixed = len(mixed_modes)
-    frequencies = eigenvalues[mixed_modes].square_root()                # [n_mixed] Scalar+
+    frequencies = speed * eigenvalues[mixed_modes].square_root()        # [n_mixed] Scalar+
     period = 2 * np.pi / frequencies[0]                                 # [] Scalar+
     times = period * np.linspace(0, 1, n_frames, endpoint=False)[:, None]  # [n_frames, 1] Scalar+
     weights = mix_amplitudes * (frequencies * times).cos()              # [n_frames, n_mixed] Scalar+

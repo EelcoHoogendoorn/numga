@@ -14,7 +14,7 @@ from examples.relativity.gravitational_waves import core, numerical
 from examples.util import shapes
 
 mv = core.mv
-sphere_mesher = instantiate("examples.util.relaxed_sphere", core.ga)
+sphere_mesher = instantiate("examples.util.relaxed_sphere", core.ga, units=True)
 
 # The 600-cell placed by a turn that keeps its vertices off the origin and its antipode.
 cell_placement = (mv.xw * 0.21 + mv.yw * 0.13 + mv.zw * 0.08).exp()            # [] Motor+
@@ -29,7 +29,7 @@ n_wave_frames = 75
 crystal_distance, crystal_spacing, crystal_half_size = 0.55, 0.26, 0.05
 tunings = np.array([1 / 16, 1, 16])                                             # [3]
 critical_share = 1 / 3
-crystal_step = 0.01
+crystal_step = 0.01 * core.crossing_time
 n_steps_per_swing = 40
 n_settling_swings = 8
 
@@ -130,40 +130,41 @@ def squash(cell_topology: Topology, cell_vertices: core.Point, stretched: core.P
 
 
 def stepped_history(cell_topology: Topology, cell_vertices: core.Point, patterns: core.Scalar, lags: np.ndarray,
-                    swing: float, reach: float) -> tuple[core.Waves, float]:
+                    swing: float, reach: core.Scalar) -> tuple[core.Waves, core.Scalar]:
     """Integrates Regge gravitational waves from `patterns` over a full settling and ray-lookback span."""
     stiffness, masses, onto_waves = core.gravitational_waves(cell_topology, cell_vertices)
     wave_patterns = onto_waves(patterns)                                        # [...] Scalar+[E]
     # Rayleigh quotient of stiffness force over kinetic momentum sets the lattice wave frequency squared.
     squared = ((wave_patterns & stiffness(wave_patterns)).sites.sum().sum(axis=0)
                / (wave_patterns & masses(wave_patterns)).sites.sum().sum(axis=0))   # [] Scalar+
-    frequency = np.sqrt(numerical.scalar_value(squared))
-    period = 2 * np.pi / frequency
-    step = period / n_steps_per_swing
-    first = -(n_settling_swings + 1) * period - np.pi
-    n_levels = int(np.ceil((period + reach - first) / step)) + 2
-    phases = frequency * first - lags                                           # [...]
-    strains = swing * (np.cos(phases) * wave_patterns).sum(axis=0)              # Scalar+[E]
-    change_rates = -swing * frequency * (np.sin(phases) * wave_patterns).sum(axis=0)   # Scalar+[E]
+    frequency = squared.square_root()                                           # [] Scalar+
+    period = 2 * np.pi / frequency                                              # [] Scalar+
+    step = period / n_steps_per_swing                                           # [] Scalar+
+    first = -(n_settling_swings + 1) * period - np.pi * core.crossing_time      # [] Scalar+
+    n_levels = int(np.ceil(numerical.scalar_value((period + reach - first) / step))) + 2
+    phases = frequency * first - lags                                           # [...] Scalar+
+    strains = swing * (phases.cos() * wave_patterns).sum(axis=0)                # Scalar+[E]
+    change_rates = -swing * frequency * (phases.sin() * wave_patterns).sum(axis=0)   # Scalar+[E]
     leapfrog = core.waves_stepped(stiffness, masses, onto_waves, strains, change_rates, step)
     levels = [state for _, state in zip(range(n_levels), leapfrog)]
     return core.Waves(cell_topology, cell_vertices, [changes for changes, _ in levels],
                       [change_rates for _, change_rates in levels], first, step), frequency
 
 
-def crystal_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: float, bonds: Topology,
-                   atoms: core.Point, times: np.ndarray) -> Iterator[tuple[core.Point, core.Scalar]]:
+def crystal_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: core.Scalar, bonds: Topology,
+                   atoms: core.Point, times: core.Scalar) -> Iterator[tuple[core.Point, core.Scalar]]:
     """Steps soft, tuned, and stiff tetrahedral crystals through `waves` across `times` after `n_settling_swings`."""
     V, E, F, T = bonds.n_elements
-    stiffnesses = frequency ** 2 / 2 * tunings                                  # [3]
-    dampings = critical_share * np.sqrt(2 * stiffnesses)                        # [3]
+    stiffnesses = frequency ** 2 / 2 * tunings                                  # [3] Scalar+
+    dampings = critical_share * (2 * stiffnesses).square_root()                 # [3] Scalar+
     round_steps = core.round_steps(bonds, atoms)                                # Point-[E]
     rest = round_steps.norm()                                                   # Scalar+[E]
     n_bonds_each = E // len(tunings)
-    stiffness = mv.scalar(np.repeat(stiffnesses, n_bonds_each)[:, None]).field()   # Scalar+[E]
-    damping = mv.scalar(np.repeat(dampings, n_bonds_each)[:, None]).field()     # Scalar+[E]
-    start = times[0] - n_settling_swings * 2 * np.pi / frequency
-    at_rest = mv(core.Through, np.zeros((V, 3))).dual().field()                 # Point-[V]
+    indices = np.repeat(np.arange(len(tunings)), n_bonds_each)
+    stiffness = stiffnesses[indices].field()                                    # Scalar+[E]
+    damping = dampings[indices].field()                                         # Scalar+[E]
+    start = times[0] - n_settling_swings * 2 * np.pi / frequency                # [] Scalar+
+    at_rest = (mv(core.Through, np.zeros((V, 3))).dual() / core.crossing_time).field()   # Point-[V]
     return core.massive(pick, waves, bonds, rest, stiffness, damping, atoms, at_rest, start, crystal_step, times)
 
 
@@ -258,34 +259,35 @@ def light_fan(circling: core.Rate) -> tuple[core.Point, core.Point]:
 
 
 def light_paths(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, circling: core.Rate, starts: core.Point,
-                headings: core.Point, time: float) -> core.Point:
+                headings: core.Point, time: core.Scalar) -> core.Point:
     """Traces null rays from `starts` along `headings` at `time` and projects their paths onto the base sphere."""
     places = stack([starts, *core.light(pick, waves, starts, headings, time, light_step, n_light_steps)],
                    axis=-1)                                                     # [n_rays, n_light_steps + 1] Point-
     return core.base_points(places, circling)
 
 
-def gauge_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: float, circling: core.Rate,
-                 bonds: Topology, atoms: core.Point, start: float,
-                 times: np.ndarray) -> Iterator[tuple[core.Point, core.Scalar]]:
+def gauge_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: core.Scalar, circling: core.Rate,
+                 bonds: Topology, atoms: core.Point, start: core.Scalar,
+                 times: core.Scalar) -> Iterator[tuple[core.Point, core.Scalar]]:
     """Steps the soft, tuned, and stiff triangle gauges from rest at `start` through `waves` across `times`, moving
     across the Hopf circles of `circling`, with the crystals' `tunings` of the stiffness that puts their shear mode
     at the wave's `frequency`, each damped at `gauge_critical_share` of critical."""
     V, E = bonds.n_elements
     # Unit masses on an equilateral triangle shear at a squared frequency of three halves the bond stiffness.
-    shear_frequencies = np.sqrt(tunings) * frequency                             # [3]
-    stiffness = 2 / 3 * shear_frequencies ** 2                                  # [3]
-    damping = 2 / 3 * (2 * gauge_critical_share * shear_frequencies)            # [3]
+    shear_frequencies = np.sqrt(tunings) * frequency                             # [3] Scalar+
+    stiffness = 2 / 3 * shear_frequencies ** 2                                  # [3] Scalar+
+    damping = 2 / 3 * (2 * gauge_critical_share * shear_frequencies)            # [3] Scalar+
     gaps, tail_fibres = core.circle_gaps(bonds, atoms, circling)                # Point-[E], Point-[E]
     rest = (gaps - tail_fibres * (core.polar(tail_fibres) & gaps)).norm()       # Scalar+[E]
-    stiffnesses = mv.scalar(np.repeat(stiffness, E // len(tunings))[:, None]).field()   # Scalar+[E]
-    dampings = mv.scalar(np.repeat(damping, E // len(tunings))[:, None]).field()   # Scalar+[E]
-    at_rest = mv(core.Through, np.zeros((V, 3))).dual().field()                 # Point-[V]
+    indices = np.repeat(np.arange(len(tunings)), E // len(tunings))
+    stiffnesses = stiffness[indices].field()                                    # Scalar+[E]
+    dampings = damping[indices].field()                                         # Scalar+[E]
+    at_rest = (mv(core.Through, np.zeros((V, 3))).dual() / core.crossing_time).field()   # Point-[V]
     return core.horizontal_massive(pick, waves, circling, bonds, rest, stiffnesses, dampings, atoms, at_rest, start,
                                    crystal_step, times)
 
 
-def quadrupole_history(cell_topology: Topology, cell_vertices: core.Point, reach: float) -> tuple[core.Waves, float]:
+def quadrupole_history(cell_topology: Topology, cell_vertices: core.Point, reach: core.Scalar) -> tuple[core.Waves, core.Scalar]:
     """Steps a circularly polarized travelling quadrupole wave on the 600-cell from two orthogonal squash patterns, from
     its settling to `reach` past one period."""
     patterns = squash(cell_topology, cell_vertices, stack((mv.x, eighth >> mv.x)),
@@ -293,10 +295,10 @@ def quadrupole_history(cell_topology: Topology, cell_vertices: core.Point, reach
     return stepped_history(cell_topology, cell_vertices, patterns, quadrupole_lags, swing, reach)
 
 
-def quadrupole_frames(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: float,
+def quadrupole_frames(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: core.Scalar,
                       turn: core.Motor, bases: core.Point, sphere_points: core.Point) -> Iterator[tuple]:
     """Yields one period of base-sphere fibre stretches, triangle-gauge states, and light paths in `waves`."""
-    times = np.arange(n_wave_frames) * 2 * np.pi / frequency / n_wave_frames    # [n_wave_frames]
+    times = np.arange(n_wave_frames) * (2 * np.pi / frequency / n_wave_frames)  # [n_wave_frames] Scalar+
     circling = turn.log()                                                       # [] Rate+
     bonds, atoms = triangle_gauges(bases, circling)
     starts, headings = light_fan(circling)
@@ -334,7 +336,8 @@ def main() -> None:
                                      irregular_topology, irregular_vertices, flight(core.frame(middle))),
                    "gravitational_waves_irregular", duration_ms)
 
-    quadrupole, quadrupole_frequency = quadrupole_history(cell_topology, cell_vertices, n_light_steps * light_step)
+    quadrupole, quadrupole_frequency = quadrupole_history(cell_topology, cell_vertices,
+                                                        n_light_steps * light_step * core.crossing_time)
     turn = circle_turn(cell_vertices, n_guardrail_sides)                        # [] Motor+
     bases = decagon_bases(cell_vertices, turn.log())                            # [12] Point-
     sphere_topology, sphere_points = base_sphere()
@@ -344,9 +347,12 @@ def main() -> None:
                    "gravitational_waves_quadrupole", duration_ms, colors=n_quadrupole_colours)
 
     squashing = squash(cell_topology, cell_vertices, stack((mv.x,)), stack((mv.y,)))   # [1] Scalar+[E]
-    waves, frequency = stepped_history(cell_topology, cell_vertices, squashing, squash_lags, wave_swing, 0.0)
-    eye_times = np.arange(n_wave_frames) * 2 * np.pi / frequency / n_wave_frames   # [n_wave_frames]
-    kept_times = np.arange(eye_times[0] - np.pi, eye_times[-1] + waves.level_step, waves.level_step)   # [...]
+    waves, frequency = stepped_history(cell_topology, cell_vertices, squashing, squash_lags, wave_swing,
+                                       0.0 * core.crossing_time)
+    eye_times = np.arange(n_wave_frames) * (2 * np.pi / frequency / n_wave_frames)   # [n_wave_frames] Scalar+
+    first_kept = eye_times[0] - np.pi * core.crossing_time
+    n_kept = int(np.ceil(numerical.scalar_value((eye_times[-1] + waves.level_step - first_kept) / waves.level_step)))
+    kept_times = first_kept + np.arange(n_kept) * waves.level_step              # [...] Scalar+
     bonds, atoms = crystals(crystal_places())
     states = crystal_states(pick, waves, frequency, bonds, atoms, kept_times)
     save_animation(render.waves_view(core.wave_walk_source, render.wave_values(cell_topology, waves), cell_topology,
@@ -355,13 +361,14 @@ def main() -> None:
                    "gravitational_waves_inside", duration_ms)
 
     # checks
-    assert 7.5 < quadrupole_frequency ** 2 < 8.0
+    assert (7.5 < (quadrupole_frequency * core.crossing_time) ** 2) and ((quadrupole_frequency * core.crossing_time) ** 2 < 8.0)
     chords = irregular_topology.d[0] * irregular_vertices                       # Point-[E]
     deficits, _, _ = core.Space(irregular_topology, irregular_vertices).dynamics(chords.scalar_norm_squared())
     assert (deficits.abs() < 1e-12).all()
-    at_one = core.stretches(quadrupole, pick, sphere_points, sphere_points, turn, n_guardrail_sides, 1, 0.0)
+    at_one = core.stretches(quadrupole, pick, sphere_points, sphere_points, turn, n_guardrail_sides, 1,
+                            0.0 * core.crossing_time)
     averaged = core.stretches(quadrupole, pick, sphere_points, sphere_points, turn, n_guardrail_sides,
-                              n_circle_samples, 0.0)
+                              n_circle_samples, 0.0 * core.crossing_time)
     assert ((at_one - averaged).abs() < 1e-6 * averaged.abs().max()).all()
 
 
@@ -372,7 +379,8 @@ def pinned() -> None:
 
     cell_topology, cell_vertices = six_hundred_cell()
     pick = numerical.picking(cell_topology, cell_vertices)
-    quadrupole, quadrupole_frequency = quadrupole_history(cell_topology, cell_vertices, n_light_steps * light_step)
+    quadrupole, quadrupole_frequency = quadrupole_history(cell_topology, cell_vertices,
+                                                        n_light_steps * light_step * core.crossing_time)
     turn = circle_turn(cell_vertices, n_guardrail_sides)                        # [] Motor+
     bases = decagon_bases(cell_vertices, turn.log())                            # [12] Point-
     sphere_topology, sphere_points = base_sphere()
@@ -382,9 +390,12 @@ def pinned() -> None:
                   "gravitational_waves_quadrupole", duration_ms, colors=n_quadrupole_colours)
 
     squashing = squash(cell_topology, cell_vertices, stack((mv.x,)), stack((mv.y,)))   # [1] Scalar+[E]
-    waves, frequency = stepped_history(cell_topology, cell_vertices, squashing, squash_lags, wave_swing, 0.0)
-    eye_times = np.arange(n_wave_frames) * 2 * np.pi / frequency / n_wave_frames   # [n_wave_frames]
-    kept_times = np.arange(eye_times[0] - np.pi, eye_times[-1] + waves.level_step, waves.level_step)   # [...]
+    waves, frequency = stepped_history(cell_topology, cell_vertices, squashing, squash_lags, wave_swing,
+                                       0.0 * core.crossing_time)
+    eye_times = np.arange(n_wave_frames) * (2 * np.pi / frequency / n_wave_frames)   # [n_wave_frames] Scalar+
+    first_kept = eye_times[0] - np.pi * core.crossing_time
+    n_kept = int(np.ceil(numerical.scalar_value((eye_times[-1] + waves.level_step - first_kept) / waves.level_step)))
+    kept_times = first_kept + np.arange(n_kept) * waves.level_step              # [...] Scalar+
     bonds, atoms = crystals(crystal_places())
     states = crystal_states(pick, waves, frequency, bonds, atoms, kept_times)
     pin_animation(render.waves_view(core.wave_walk_source, render.wave_values(cell_topology, waves), cell_topology,

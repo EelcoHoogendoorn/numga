@@ -7,11 +7,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, concatenate, where
+from numga import Algebra, NumpyContext, concatenate, dim, where
 from numga.algebras import STA as ga
 from numga.extensor import Extensor
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()
 Vector = ga.gatype.vector()
 Bivector = ga.gatype.bivector()
@@ -68,9 +68,9 @@ def runge_kutta(rates: Callable[..., tuple[Extensor, ...]], state: tuple[Extenso
                  for value, a, b, c, d in zip(state, first, second, third, fourth))
 
 
-def trace(position: Antivector, momentum: Vector, spin: Spin, mass: float,
-          step_size: float, n_steps: int, stop_fraction: float,
-          dynamics: Callable[[Antivector, Vector, Spin, float], tuple[Antivector, Vector]]) -> tuple[Antivector, Vector]:
+def trace(position: Antivector, momentum: Vector, spin: Spin, mass: Scalar,
+          step_size: Scalar, n_steps: int, stop_fraction: float,
+          dynamics: Callable[[Antivector, Vector, Spin, Scalar], tuple[Antivector, Vector]]) -> tuple[Antivector, Vector]:
     """Integrates `n_steps` batched fourth-order steps (`[n_steps + 1, ...] Antivector-`, `[n_steps + 1, ...] Vector+`) while slowing captured rays inside the horizon."""
     import jax
     from numga.backend.jax import JaxContext
@@ -84,33 +84,35 @@ def trace(position: Antivector, momentum: Vector, spin: Spin, mass: float,
         return state, state
 
     # Sparse execution spells each product as its nonzero terms, which XLA fuses across the wide batch of rays.
-    context = JaxContext(ga, execution="sparse")
-    start = (position.retyped(Antivector).materialize(context), momentum.retyped(Vector).materialize(context))
+    context = JaxContext(ga, execution="sparse", units=True)
+    start = (position.retyped(Antivector.derive.unit(position.unit)).materialize(context),
+             momentum.retyped(Vector.derive.unit(momentum.unit)).materialize(context))
     _, later = jax.jit(lambda start: jax.lax.scan(step, start, length=n_steps))(start)      # [n_steps, ...] state
     return tuple(concatenate([first[None], after]).materialize(mv.context) for first, after in zip(start, later))
 
 
-def resolve(state: tuple[Extensor, ...], spin: Spin, mass: float, step_fraction: float, n_steps: int,
-            dynamics: Callable[..., tuple[Extensor, ...]], normal: Vector, inner_radius: Scalar, outer_radius: float,
-            opacity: Callable[[Antivector, Vector, Scalar], Scalar], escape_radius: float,
-            capture_radius: float) -> tuple[Image, tuple[Extensor, ...]]:
+def resolve(state: tuple[Extensor, ...], spin: Spin, mass: Scalar, step_fraction: float, n_steps: int,
+            dynamics: Callable[..., tuple[Extensor, ...]], normal: Vector, inner_radius: Scalar, outer_radius: Scalar,
+            opacity: Callable[[Antivector, Vector, Scalar], Scalar], escape_radius: Scalar,
+            capture_radius: Scalar) -> tuple[Image, tuple[Extensor, ...]]:
     """Traces camera rays by fourth-order radius-scaled steps in one compiled loop, recording up to `n_max_crossings` disk crossings per ray and escaped sky tangents."""
     import jax
     from numga.backend.jax import JaxContext
 
     # Sparse execution spells each product as its nonzero terms, which XLA fuses across the wide batch of rays.
-    context = JaxContext(ga, execution="sparse")
+    context = JaxContext(ga, execution="sparse", units=True)
     n_rays = state[0].shape[0]
     # The loop carries the event in the full antivector layout, whatever layout the rays start in.
     event, *rest = state
-    initial_state = tuple(value.materialize(context) for value in (event.retyped(Antivector), *rest))
+    initial_state = tuple(value.materialize(context) for value in (event.retyped(Antivector.derive.unit(event.unit)), *rest))
     remaining = mv.scalar(np.ones((n_rays, 1))).materialize(context)                        # [n_rays] Scalar+
     # Each ray's crossings, empty while their weight is zero, and its escape, empty likewise.
     crossed_states = tuple(value[:, None].broadcast_to((n_rays, n_max_crossings)) for value in initial_state)  # [n_rays, 4] state
-    crossed_radii = remaining[:, None] * np.zeros(n_max_crossings)                          # [n_rays, 4] Scalar+
+    crossed_radii = oblate_radius(initial_state[0], spin)[:, None] * np.zeros(n_max_crossings)  # [n_rays, 4] Scalar+
     crossed_weights = remaining[:, None] * np.zeros(n_max_crossings)                        # [n_rays, 4] Scalar+
     crossing_counts = np.zeros(n_rays, dtype=int)                                           # [n_rays]
-    sky, sky_weights = initial_state[0], remaining * 0                                      # [n_rays] Antivector-, [n_rays] Scalar+
+    sky = (0 * mv.t.dual().retyped(Antivector.derive.unit(dim.none))).broadcast_to(initial_state[0].shape).materialize(context)  # [n_rays] Antivector-
+    sky_weights = remaining * 0                                                             # [n_rays] Scalar+
 
     def active_mask(current_state: tuple[Extensor, ...], remaining_light: Scalar) -> np.ndarray:
         """Identifies rays (`[n_rays]`) that still carry light between `capture_radius` and `escape_radius`."""
@@ -121,7 +123,8 @@ def resolve(state: tuple[Extensor, ...], spin: Spin, mass: float, step_fraction:
         index, current_state, remaining_light, crossed_states, crossed_radii, crossed_weights, crossing_counts, sky, sky_weights = carry
         active = active_mask(current_state, remaining_light)                                # [n_rays]
         # A ray that has ended takes no step.
-        size = where(active, step_fraction * oblate_radius(current_state[0], spin), remaining_light * 0)  # [n_rays] Scalar+
+        radius = oblate_radius(current_state[0], spin)                                      # [n_rays] Scalar+
+        size = where(active, step_fraction * radius, radius * 0)                            # [n_rays] Scalar+
         end = runge_kutta(lambda *values: dynamics(*values, spin, mass), current_state, size)
         # A crossing of the disk between its radii, where the segment changes side of its plane.
         at_plane, radii = disk_crossing(current_state, end, normal, spin)                   # [n_rays] state, [n_rays] Scalar+

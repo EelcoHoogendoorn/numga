@@ -27,7 +27,8 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import PGA2D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                                    # Scalar+
 # Points are intrinsic positions, while polar planes are extrinsic linear forms on points.
 Point = ga.gatype.antivector()                                                 # Antivector-
 Plane = ga.gatype.vector()                                                     # Vector+
@@ -42,8 +43,8 @@ root_signs = np.array([1, -1])                                                 #
 
 
 # --- math -----------------------------------------------------------------------------
-def ellipsoid(semi_axes: np.ndarray, motor: Motor) -> Quadric:
-    """Principal planes carried from the origin by `motor` and weighted by `semi_axes` (`[2]`)
+def ellipsoid(semi_axes: Scalar, motor: Motor) -> Quadric:
+    """Principal planes carried from the origin by `motor` and weighted by `semi_axes` (`[2] Scalar+`)
     define the ellipsoid's polarity map (`[] Plane+ <- Point-`)."""
     axes = motor >> stack([mv.x, mv.y])                                        # [2] Plane+
     axial_part = (axes * (axes & Point) / semi_axes**2).sum(axis=-1)           # [] Plane+ <- Point-

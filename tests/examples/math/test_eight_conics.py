@@ -3,9 +3,10 @@
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.math.eight_conics import core, render, scenarios
 
+length = core.mv.scalar(1.0, unit=dim.length)
 tolerance = 1e-9
 n_test_frames = 2
 
@@ -24,21 +25,21 @@ def test_deforming_cube_preserves_double_contact_and_face_concurrence():
     ])
     face_planes = contact_planes[:, face_edges]                             # [n_test_frames, 6, 4] Plane+
     face_meets = face_planes[..., 0] ^ face_planes[..., 1]                  # [n_test_frames, 6] Bivector+
-    basis_planes = stack((core.mv.x, core.mv.y, core.mv.w))                 # [3] Plane+
+    basis_planes = stack((core.mv.x, core.mv.y, core.mv.w * length))        # [3] Plane+
     antiscalar = core.mv.xyw.dual()                                         # [] Scalar-
 
     # checks
     assert (basis_planes & contacts[..., None]).isfinite().all()
-    assert ((contacts[..., 1] - contacts[..., 0]).antinorm() > 0.1).all()
-    assert (first_tangents.norm() > 0.1).all()
-    assert (((face_meets ^ core.mv.w) & antiscalar).abs() > 0.01).all()
+    assert ((contacts[..., 1] - contacts[..., 0]).antinorm() > 0.1 * length).all()
+    assert (first_tangents.norm() > 0.1 / length).all()
+    assert (((face_meets ^ core.mv.w) & antiscalar).abs() > 0.01 / length**2).all()
     assert ((first_tangents & contacts).abs() < tolerance).all()
     assert ((second_tangents & contacts).abs() < tolerance).all()
     assert ((contact_planes[..., None] & contacts).abs() < tolerance).all()
     tangent_wedge = ((first_tangents ^ second_tangents)[..., None] ^ basis_planes) & antiscalar  # [n_test_frames, 12, 2, 3] Scalar+
-    assert (tangent_wedge.abs() < tolerance).all()
+    assert (tangent_wedge.abs() < tolerance / length).all()
     face_concurrence = (face_planes[..., 2:] ^ face_meets[..., None]) & antiscalar  # [n_test_frames, 6, 2] Scalar+
-    assert (face_concurrence.abs() < tolerance).all()
+    assert (face_concurrence.abs() < tolerance / length**2).all()
 
 
 def test_three_completions_agree_and_reflect_with_their_inputs():
@@ -46,8 +47,8 @@ def test_three_completions_agree_and_reflect_with_their_inputs():
     base = first_state[0][0]                                                # [] Plane+ <- Point-
     initial_planes = first_state[1][:3]                                     # [3] Plane+
     couplings = np.array([[-0.3, 0.2, 0.15], [0.4, -0.2, 0.1], [0.2, 0.45, -0.1]])
-    wall = (core.mv.x + 0.7 * core.mv.y - 0.3 * core.mv.w).normalized()     # [] Plane+
-    basis_points = stack((core.mv.x.dual(), core.mv.y.dual(), core.mv.w.dual()))  # [3] Point-
+    wall = (core.mv.x + 0.7 * core.mv.y - 0.3 * length * core.mv.w).normalized()  # [] Plane+
+    basis_points = stack((core.mv.x.dual() * length, core.mv.y.dual() * length, core.mv.w.dual()))  # [3] Point-
 
     quadrics, contact_planes, completions = core.configuration(base, initial_planes, couplings)
     mirror_base = wall >> base(wall << core.Point)                          # [] Plane+ <- Point-

@@ -22,14 +22,14 @@ def test_page_contents_build_within_the_guaranteed_storage_buffers():
 
 
 def test_camera_steps_along_its_forward_axis_through_the_round_sphere():
-    speed, dt = 0.6, 0.05
+    speed, dt = 0.6, 0.05 * core.crossing_time
     controls = [dict(dt=dt, thrust=speed, roll=0.0, yaw=0.0, pitch=0.0, braking=0.0)]
     _, _, camera = next(web.flight(iter(controls), (4, 6), render.ghost_share, scenarios.eye, 0.0, web.start_leg,
                                    core.n_rolls))
     step = dt / np.sqrt(1 - speed ** 2)
-    moved = scenarios.eye * (core.moving(mv.z.dual() * speed) * (-step / 2)).exp()   # [] Motor+
+    moved = scenarios.eye * (core.moving(mv.z.dual() * speed) * (-step / (2 * core.crossing_time))).exp()   # [] Motor+
     assert ((camera["motor"] - moved).scalar_norm_squared() < single_precision ** 2).all()
-    assert abs(camera["clock"][0] - step) < single_precision * step
+    assert ((camera["clock"] - step).abs() < single_precision * step).all()
 
 
 def test_page_camera_sees_as_the_notebooks_at_rest_and_aberrated_moving():
@@ -51,7 +51,7 @@ def test_page_camera_sees_as_the_notebooks_at_rest_and_aberrated_moving():
 
 
 seen_source = '''
-var<storage, read> probes: array<f32>;
+var<storage, read> probes: array<Time>;
 var<storage, read_write> seen: array<Point>;
 
 @compute @workgroup_size(1)
@@ -79,20 +79,22 @@ def test_notebooks_and_page_see_each_crystal_when_its_light_passed():
     levels = np.arange(n_levels)                                                # [n_levels]
     turns = (mv.xw * (0.3 * levels[:, None] / n_levels)).exp()                  # [n_levels, 1] Motor+
     kept = (turns >> atoms.batch()[None]).normalized()                          # [n_levels, V] Point-
-    probes = gpu.first_time + gpu.level_step * np.array([0.25, 3.5, 17.75, n_levels - 3.4])   # [4]
-    shares = (probes - gpu.first_time) / gpu.level_step                         # [4]
+    probes = gpu.first_time + gpu.level_step * np.array([0.25, 3.5, 17.75, n_levels - 3.4])   # [4] Scalar+
+    shares = ((probes - gpu.first_time) / gpu.level_step).to_array()            # [4]
     early = np.floor(shares).astype(int)
     blended = (kept[early] * (1 - (shares - early))[:, None] + kept[early + 1] * (shares - early)[:, None]).normalized()
-    shape = (len(probes), V)
+    shape = (probes.shape[0], V)
     counts = dict(n_particles=V, n_bonds=E, probes=probes,
                   history=kept.reshape(-1), inks=np.zeros((n_levels * E, 4), dtype=np.float32))
     tails, heads = bonds.elements[1].T
-    notebooks = Shader(crystals_stub + render.crystals_kept_source + seen_source, core.ga, render.inside_types, {})(
+    notebooks = Shader(crystals_stub + render.crystals_kept_source + seen_source, core.ga, render.inside_types, {},
+                       units=True)(
         shape, bonds=dict(tail=tails, head=heads), kept_start=gpu.first_time, kept_step=gpu.level_step,
         n_kept=n_levels, **counts)["seen"]
-    page = Shader(crystals_stub + "var<uniform> pixels: vec2<u32>;\nvar<uniform> eye_time: f32;\n"
+    page = Shader(crystals_stub + "var<uniform> pixels: vec2<u32>;\nvar<uniform> eye_time: Time;\n"
                   + gpu.bond_ends_source(bonds) + gpu.moving_view_source + seen_source, core.ga, render.inside_types,
-                  gpu.ring)(shape, sightlines=np.zeros((1, 3), dtype=np.float32),
-                            eye_time=gpu.first_time + gpu.level_step * (n_levels - 1.5), **counts)["seen"]
+                  dict(crossing_time=core.crossing_time) | gpu.ring, units=True)(
+        shape, sightlines=np.zeros((1, 3), dtype=np.float32),
+        eye_time=gpu.first_time + gpu.level_step * (n_levels - 1.5), **counts)["seen"]
     for seen in (notebooks, page):
         assert ((seen - blended).scalar_norm_squared() < single_precision ** 2).all()

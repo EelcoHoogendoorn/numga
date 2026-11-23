@@ -10,7 +10,9 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.math.pascal import core
-from numga import stack
+from numga import dim, stack
+
+length = core.mv.scalar(1.0, unit=dim.length)                                  # [] Scalar+
 
 # Semi-axes and centre of the ellipse from which the five fixed corners are sampled.
 semi_axes = np.array([1.6, 1.0])
@@ -31,7 +33,7 @@ seed = 0
 def ellipse_points(angles: np.ndarray) -> core.Point:
     """Angles (`[...]`) around the reference ellipse map to Euclidean points (`[...] Point-`)."""
     coordinates = centre + semi_axes * np.stack([np.cos(angles), np.sin(angles)], axis=-1)
-    return core.mv.point(coordinates)                                          # [...] Point-
+    return core.mv.point(coordinates, unit=dim.length)                         # [...] Point-
 
 
 def turning_angles(n_steps: int) -> np.ndarray:
@@ -64,10 +66,10 @@ def main() -> None:
     crossings = stack([state[2] for state in states])                          # [n_frames, 3] Crossing+
     joins = crossings[:, 0] & crossings[:, 1] & crossings[:, 2]                # [n_frames] Scalar+
     sizes = crossings[:, 0].norm() * crossings[:, 1].norm() * crossings[:, 2].norm()   # [n_frames] Scalar+
-    assert ((shape(five) & five).abs() < 1e-11).all()
-    assert ((shape(hexagons) & hexagons).abs() < 1e-11).all()
-    assert ((joins / sizes).abs() < 1e-10).all()
-    probes = core.mv.point(np.random.default_rng(seed).normal(size=(n_probes, 2)))   # [n_probes] Point-
+    assert ((shape(five) & five).abs() < 1e-11 * length ** 8).all()
+    assert ((shape(hexagons) & hexagons).abs() < 1e-11 * length ** 8).all()
+    assert ((joins / sizes).abs() < 1e-10 * length ** 2).all()
+    probes = core.mv.point(np.random.default_rng(seed).normal(size=(n_probes, 2)), unit=dim.length)  # [n_probes] Point-
     ratios = core.pascal_form(five)(probes, probes) / (shape(probes) & probes)       # [n_probes] Scalar+
     assert ((ratios - ratios[0]).abs() < 1e-11 * ratios[0].abs()).all()
 

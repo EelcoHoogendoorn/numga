@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import matplotlib.pyplot as plt
 
-from numga import stack
-from examples.math.poncelet import render, scenarios
+from numga import dim, stack
+from examples.math.poncelet import core, render, scenarios
+
+length = core.mv.scalar(1.0, unit=dim.length)
 
 
 def test_paths_close_about_inscribed_pentagon_and_miss_about_scaled_pentagon():
@@ -14,8 +16,8 @@ def test_paths_close_about_inscribed_pentagon_and_miss_about_scaled_pentagon():
     vertices = stack(list(scenarios.circuit_paths(outer, inner, inside, 3)))
     assert ((outer(vertices) & vertices).abs() < 1e-10).all()
     gaps = (vertices[:, scenarios.n_sides] - vertices[:, 0]).antinorm()
-    assert (gaps[:, 0] < 1e-9).all()
-    assert (gaps[:, 1] > 1e-2).all()
+    assert (gaps[:, 0] < 1e-9 * length).all()
+    assert (gaps[:, 1] > 1e-2 * length).all()
 
 
 def test_one_frame_of_the_turn_draws():

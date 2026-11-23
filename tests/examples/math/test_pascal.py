@@ -8,7 +8,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from examples.math.pascal import core, render, scenarios
-from numga import stack
+from numga import dim, stack
+
+length = core.mv.scalar(1.0, unit=dim.length)
 
 
 def test_crossings_are_collinear_and_pascal_form_matches_quadric():
@@ -19,10 +21,10 @@ def test_crossings_are_collinear_and_pascal_form_matches_quadric():
     crossings = stack([state[2] for state in states])
     joins = crossings[:, 0] & crossings[:, 1] & crossings[:, 2]
     sizes = crossings[:, 0].norm() * crossings[:, 1].norm() * crossings[:, 2].norm()
-    assert ((shape(five) & five).abs() < 1e-11).all()
-    assert ((shape(hexagons) & hexagons).abs() < 1e-11).all()
-    assert ((joins / sizes).abs() < 1e-10).all()
-    probes = core.mv.point(np.random.default_rng(1).normal(size=(5, 2)))
+    assert ((shape(five) & five).abs() < 1e-11 * length ** 8).all()
+    assert ((shape(hexagons) & hexagons).abs() < 1e-11 * length ** 8).all()
+    assert ((joins / sizes).abs() < 1e-10 * length ** 2).all()
+    probes = core.mv.point(np.random.default_rng(1).normal(size=(5, 2)), unit=dim.length)
     ratios = core.pascal_form(five)(probes, probes) / (shape(probes) & probes)
     assert ((ratios - ratios[0]).abs() < 1e-11 * ratios[0].abs()).all()
 

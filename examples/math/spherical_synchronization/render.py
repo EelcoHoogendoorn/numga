@@ -103,12 +103,13 @@ fn inked_cuts(beneath: vec3<f32>, across: vec2<f32>, depth: f32) -> vec3<f32> {
 fn dots(beneath: vec3<f32>, across: vec2<f32>, near_side: bool) -> vec3<f32> {
     var colour = beneath;
     var nearest = -2.0;
+    let screen_foot = camera >> (frame * vec3<f32>(across, 0.0)).sum();
     for (var index = 0u; index < arrayLength(&particles); index++) {
         let particle = particles[index];
         let depth = (camera >> mv.z) & particle.place;
         let strength = showing(depth, far_particles);
         let radius = dot_radius * (0.75 + 0.25 * strength);
-        let offset = on_sphere(across, 0.0) - particle.place;
+        let offset = screen_foot - particle.place;
         let screen_offset = offset - (camera >> mv.z.dual()) * ((camera >> mv.z) & offset);
         let distance = screen_offset.dual().norm();
         if (distance < radius && depth > nearest && (depth >= 0) == near_side) {
@@ -146,6 +147,7 @@ def shader() -> Shader:
         ga,
         dict(Point=Point, Cut=Cut, Rotor=Rotor),
         dict(lamp=lamp, frame=stack((mv.x, mv.y, mv.z)).dual()),
+        units=True,
     )
 
 

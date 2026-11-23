@@ -9,36 +9,36 @@ from __future__ import annotations
 
 import matplotlib.pyplot as plt
 import numpy as np
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.algebras import STA
 from numga.topology import Topology
 from numga.wgsl import Shader, sampled
 
-from examples.relativity.gravitational_waves import core, render, scenarios
+from examples.relativity.gravitational_waves import core, numerical, render, scenarios
 
 # Spacetime algebra at the eye for relativistic sightline boosts.
-spacetime = NumpyContext(STA).multivector
+spacetime = NumpyContext(STA, units=True).multivector
 # Spatial rotation rates and rotors about the eye.
-Turn = core.Rate.derive.within(Algebra("x+y+z+"))                                # Bivector+
-Aim = core.Motor.derive.within(Algebra("x+y+z+"))                                # Rotor+
+Turn = core.Rate.derive.within(Algebra("x+y+z+")).derive.unit(dim.none)          # Bivector+
+Aim = core.Motor.derive.within(Algebra("x+y+z+")).derive.unit(dim.none)          # Rotor+
 
-wave_period = 2 * np.pi / core.quadrupole_frequency
+wave_period = 2 * np.pi / core.quadrupole_frequency                              # [] Scalar+
 seconds_per_period = scenarios.n_wave_frames * scenarios.duration_ms / 1000
 fastest = 0.95
 longest_frame_seconds = 1 / 15
 # Ring buffer of retarded crystal moments spanning half a great-circle turn of backward light travel time.
-level_step = wave_period / scenarios.n_steps_per_swing
-first_time = -(np.pi + level_step)
-n_levels = int(np.ceil(np.pi / level_step)) + 3
+level_step = wave_period / scenarios.n_steps_per_swing                           # [] Scalar+
+first_time = -(np.pi * core.crossing_time + level_step)                          # [] Scalar+
+n_levels = int(np.ceil(numerical.scalar_value(np.pi * core.crossing_time / level_step))) + 3
 ring = dict(level_step=level_step, first_time=first_time, n_levels=n_levels)
-max_levels_a_frame = int(np.ceil(longest_frame_seconds * wave_period / seconds_per_period
-                                 / np.sqrt(1 - fastest ** 2) / level_step)) + 1
+max_levels_a_frame = int(np.ceil(numerical.scalar_value(
+    longest_frame_seconds * wave_period / seconds_per_period / np.sqrt(1 - fastest ** 2) / level_step))) + 1
 n_strain_inks = 33
 
 
 # --- math -----------------------------------------------------------------------------
 advance_source = '''
-var<uniform> dt: f32;
+var<uniform> dt: Time;
 var<uniform> thrust: f32;
 var<uniform> roll: f32;
 var<uniform> yaw: f32;
@@ -47,7 +47,7 @@ var<uniform> braking: f32;
 var<uniform> fastest: f32;
 var<uniform> lamp: Point;
 var<uniform> n_crystals: u32;
-var<uniform> longest_substep: f32;
+var<uniform> longest_substep: Time;
 var<uniform> strain_reach: f32;
 var<storage, read_write> camera: array<Camera>;
 var<storage, read_write> atoms: array<Atom>;
@@ -59,7 +59,7 @@ var<storage, read_write> balls: array<Ball>;
 struct Camera {
     motor: Motor,
     speed: f32,
-    clock: f32,
+    clock: Time,
     tet: u32,
     place: Point,
     right: Step,
@@ -70,13 +70,13 @@ struct Camera {
 
 struct Atom {
     place: Point,
-    velocity: Step,
+    velocity: Velocity,
 }
 
 struct Spring {
     rest: f32,
-    stiffness: f32,
-    damping: f32,
+    stiffness: Stiffness,
+    damping: Frequency,
     length: f32,
 }
 
@@ -91,8 +91,8 @@ fn camera_step(state: Camera) -> Camera {
     let velocity = (view >> (mv.z.dual() * speed)).cast(Step);
     let round = round_step(velocity, waves);
     let frames_roll = connection(round, waves);
-    let moved = ((here * (moving(round) * (-0.5 * step)).exp()) >> origin).normalized();
-    let following = (frames_roll.cast(Turn) * (0.5 * step)).exp();
+    let moved = ((here * (moving(round) * (-0.5 * step / crossing_time)).exp()) >> origin).normalized();
+    let following = (frames_roll.cast(Turn) * (0.5 * step / crossing_time)).exp();
     let aiming = ((mv.zx * yaw + mv.zy * pitch + mv.yx * roll) * -0.5).exp();
     let turned = following * view * aiming;
     next.motor = frame(moved) * turned;
@@ -123,10 +123,10 @@ fn camera_step(state: Camera) -> Camera {
     return next;
 }
 
-fn crystal_step(crystal: u32, now: f32, step: f32) {
+fn crystal_step(crystal: u32, now: Time, step: Time) {
     let first_atom = crystal * atoms_each;
     let first_bond = crystal * bonds_each;
-    var forces: array<Step, atoms_each>;
+    var forces: array<Acceleration, atoms_each>;
     for (var b = first_bond; b < first_bond + bonds_each; b++) {
         let ends = bond_ends[b];
         let spring = springs[b];
@@ -146,10 +146,12 @@ fn crystal_step(crystal: u32, now: f32, step: f32) {
         let place = atoms[i].place;
         let velocity = atoms[i].velocity;
         let waves = local_waves(0u, place, now);
-        let carried = velocity - velocity.commutator(connection(round_step(velocity, waves), waves)).cast(Step) * step;
+        let round_velocity = round_step(velocity * crossing_time, waves);
+        let carried = velocity - velocity.commutator(connection(round_velocity, waves)).cast(Velocity) * (step / crossing_time);
         let pushed = carried - translating(waves.strain_rate(carried)) * (0.5 * step) + forces[k] * step;
         atoms[i].velocity = pushed;
-        atoms[i].place = ((frame(place) * (moving(round_step(pushed, waves)) * (-0.5 * step)).exp())
+        let round_pushed = round_step(pushed * crossing_time, waves);
+        atoms[i].place = ((frame(place) * (moving(round_pushed) * (-0.5 * step / crossing_time)).exp())
                           >> origin).normalized();
     }
 }
@@ -168,14 +170,14 @@ fn record(level: u32) {
     }
 }
 
-fn crystals(from: f32, to: f32) {
+fn crystals(from: Time, to: Time) {
     let newest = u32(floor((to - first_time) / level_step));
     var level = u32(floor((from - first_time) / level_step));
     var clock = from;
     for (var stop = 0u; stop <= max_levels_a_frame; stop++) {
         let reaches = level < newest;
         let until = select(to, first_time + f32(level + 1u) * level_step, reaches);
-        let n_substeps = u32(ceil(max(until - clock, 0.0) / longest_substep));
+        let n_substeps = u32(ceil(max((until - clock) / longest_substep, 0.0)));
         for (var sub = 0u; sub < n_substeps; sub++) {
             for (var crystal = 0u; crystal < n_crystals; crystal++) {
                 crystal_step(crystal, clock + (until - clock) * f32(sub) / f32(n_substeps), (until - clock) / f32(n_substeps));
@@ -261,22 +263,22 @@ struct Moments {
     share: f32,
 }
 
-fn moments(time: f32) -> Moments {
+fn moments(time: Time) -> Moments {
     let newest = floor((eye_time - first_time) / level_step);
     let level = min(floor((time - first_time) / level_step), newest);
     let early_time = first_time + level * level_step;
     let span = select(level_step, eye_time - early_time, level == newest);
-    let share = clamp((time - early_time) / max(span, 1e-6), 0.0, 1.0);
+    let share = clamp((time - early_time) / max(span, 1e-6 * crossing_time), 0.0, 1.0);
     return Moments(u32(level) % n_levels, (u32(level) + 1u) % n_levels, share);
 }
 
-fn atom_at(i: u32, time: f32) -> Point {
+fn atom_at(i: u32, time: Time) -> Point {
     let kept = moments(time);
     return (history[kept.early * n_particles + i] * (1.0 - kept.share)
             + history[kept.late * n_particles + i] * kept.share).normalized();
 }
 
-fn bond_at(i: u32, time: f32) -> BondSeen {
+fn bond_at(i: u32, time: Time) -> BondSeen {
     let kept = moments(time);
     let ends = bond_ends[i];
     let ink = mix(inks[kept.early * n_bonds + i], inks[kept.late * n_bonds + i], kept.share);
@@ -304,7 +306,8 @@ def tracer_shader(bonds: Topology) -> Shader:
     """Tracing one sample per pixel walks backward rays from the moving camera through the exact quadrupole wave."""
     return Shader(sampled(1) + core.quadrupole_walk_source + render.inside_source + bond_ends_source(bonds)
                   + moving_view_source, core.ga, render.inside_types,
-                  dict(background=render.inside_background, frequency=core.quadrupole_frequency) | ring)
+                  dict(background=render.inside_background, crossing_time=core.crossing_time,
+                       frequency=core.quadrupole_frequency) | ring, units=True)
 
 
 def advance_shader(bonds: Topology) -> Shader:
@@ -313,9 +316,9 @@ def advance_shader(bonds: Topology) -> Shader:
     n_crystals = len(scenarios.tunings)
     return Shader(core.quadrupole_walk_source + render.ball_source + strain_inks_source() + bond_ends_source(bonds)
                   + advance_source, core.ga, render.inside_types | dict(Turn=Turn, Aim=Aim),
-                  dict(frequency=core.quadrupole_frequency, atoms_each=V // n_crystals,
-                       bonds_each=E // n_crystals, n_strain_inks=n_strain_inks,
-                       max_levels_a_frame=max_levels_a_frame) | ring)
+                  dict(crossing_time=core.crossing_time, frequency=core.quadrupole_frequency,
+                       atoms_each=V // n_crystals, bonds_each=E // n_crystals, n_strain_inks=n_strain_inks,
+                       max_levels_a_frame=max_levels_a_frame) | ring, units=True)
 
 
 def sight_shader() -> Shader:
@@ -323,4 +326,4 @@ def sight_shader() -> Shader:
     time = -spacetime.t.dual()                                                  # [] Antivector-
     right, up, ahead = stack((spacetime.x, spacetime.y, spacetime.z)).dual()    # [] Antivector-, Antivector-, Antivector-
     return Shader(sight_source, STA, {}, dict(time=time, right=right, up=up, ahead=ahead,
-                                              axes=stack((spacetime.x, spacetime.y, spacetime.z))))
+                                              axes=stack((spacetime.x, spacetime.y, spacetime.z))), units=True)

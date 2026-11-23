@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import stack
+from numga import dim, stack
 from numga.render import Camera, Cap, drawing, simplices
 from numga.render.quadrics import curves
 from numga.topology import Topology
@@ -36,10 +36,10 @@ contact_radius, rim_radius = 5.5, 7.5
 contact_opacity, plane_opacity = 0.45, 0.6
 
 
-def view_bounds(shapes: core.Quadric) -> np.ndarray:
+def view_bounds(shapes: core.Quadric) -> core.Scalar:
     """Zero-crossing samples on a planar grid determine square `[2, 2]` view bounds around `shapes` (`[...] Plane+ <- Point-`)."""
     samples = np.linspace(-half_width, half_width, n_samples)
-    grid = core.mv.point(np.stack(np.meshgrid(samples, samples), axis=-1))  # [n_samples, n_samples] Point-
+    grid = core.mv.point(np.stack(np.meshgrid(samples, samples), axis=-1), unit=dim.length)  # [n_samples, n_samples] Point-
     crossing_mask = np.zeros(grid.shape, dtype=bool)
     # Evaluating one quadric at a time keeps peak grid memory small.
     for shape in shapes:
@@ -51,10 +51,10 @@ def view_bounds(shapes: core.Quadric) -> np.ndarray:
     low, high = coordinates.min(axis=-1), coordinates.max(axis=-1)          # [2] Scalar+, [2] Scalar+
     centre = (low + high) / 2                                               # [2] Scalar+
     half_span = (high - low).max() / 2 * (1 + margin)                       # [] Scalar+
-    return stack((centre - half_span, centre + half_span)).to_array()
+    return stack((centre - half_span, centre + half_span))                  # [2, 2] Scalar+
 
 
-def plane_endpoints(contacts: core.Point, reach: float) -> core.Point:
+def plane_endpoints(contacts: core.Point, reach: core.Scalar) -> core.Point:
     """Each pair of contact points (`[..., 2] Point-`) extends by `reach` past its midpoint to segment endpoints (`[..., 2] Point-`)."""
     midpoints = contacts.mean(axis=-1)                                      # [...] Point-
     chord = contacts[..., 1] - contacts[..., 0]                             # [...] Point-
@@ -78,20 +78,20 @@ def contact_strokes(endpoints: core.Point, colour: np.ndarray, opacity: float, c
     )
 
 
-def scene_canvas(bounds: np.ndarray) -> tuple[plt.Figure, plt.Axes, Camera]:
-    """Square borderless matplotlib figure, axes, and planar camera span `bounds` (`[2, 2]`)."""
+def scene_canvas(bounds: core.Scalar) -> tuple[plt.Figure, plt.Axes, Camera]:
+    """Square borderless matplotlib figure, axes, and planar camera span `bounds` (`[2, 2] Scalar+`)."""
     figure, axes = plt.subplots(figsize=(5.8, 5.8))
-    axes.set(xlim=bounds[:, 0], ylim=bounds[:, 1], aspect="equal")
+    axes.set_aspect("equal")
     axes.set_axis_off()
     figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
-    return figure, axes, panel(axes, core.mv.x, core.mv.y, core.mv.w)
+    return figure, axes, panel(axes, core.mv.x, core.mv.y, core.mv.w, xlim=bounds[:, 0], ylim=bounds[:, 1])
 
 
 def double_contact_figure(base: core.Quadric, contact_quadric: core.Quadric, contacts: core.Point) -> plt.Figure:
     """Composite figure shows `base` and `contact_quadric` sharing both crossings `contacts` (`[2] Point-`) along their contact plane."""
     bounds = view_bounds(stack((base, contact_quadric)))
     figure, axes, camera = scene_canvas(bounds)
-    reach = 2 * np.ptp(bounds, axis=0).max()
+    reach = 2 * (bounds[1] - bounds[0]).max()                               # [] Scalar+
     overlay(axes, [
         contact_strokes(plane_endpoints(contacts, reach), contact_colour, contact_opacity, camera),
         curves(base[None], base_width, neighbour_colours[0], camera),
@@ -115,7 +115,7 @@ def eighth_conic_animation(
     neighbour_indices = edges[closing_edges, 0]
     context_indices = np.setdiff1d(np.arange(n_quadrics - 1), neighbour_indices)
     figure, axes, camera = scene_canvas(bounds)
-    reach = 2 * np.ptp(bounds, axis=0).max()
+    reach = 2 * (bounds[1] - bounds[0]).max()                               # [] Scalar+
     marker_colours = np.repeat(neighbour_colours, 2, axis=0)
     image = overlay(axes, [np.zeros(camera.shape + (4,))])
     for state in itertools.chain([first_state], state_iterator):

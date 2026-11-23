@@ -6,7 +6,7 @@ import numpy as np
 
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
-from examples.math.isospectral_drums.core import Point, Scalar, mv
+from examples.math.isospectral_drums.core import Point, Scalar, length, mv
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -31,16 +31,17 @@ def _samples(n_subdivisions: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, n
     return column, row, np.concatenate((lower_faces, upper_faces)), right_corners
 
 
-def triangle(n_subdivisions: int) -> tuple[Point, Topology]:
+def triangle(n_subdivisions: int, tile_leg: Scalar = length) -> tuple[Point, Topology]:
     """Subdivided reference right triangle pairs sample vertices (`Point-[V]`) in restriction order with their triangulation."""
     column, row, faces = _samples(n_subdivisions)[:3]
-    vertices = (mv.x.dual() * (column / n_subdivisions)
-                + mv.y.dual() * (row / n_subdivisions)).field()         # Point-[V]
+    step = tile_leg / n_subdivisions                                    # [] Scalar+
+    vertices = (mv.x.dual() * (column * step)
+                + mv.y.dual() * (row * step)).field()                   # Point-[V]
     return vertices, Topology(len(column), faces)
 
 
 def drum(
-    tile_vertices: np.ndarray, n_lattice: int, n_subdivisions: int,
+    tile_vertices: np.ndarray, n_lattice: int, n_subdivisions: int, tile_leg: Scalar = length,
 ) -> tuple[Point, Topology, SparseExtensor, SparseExtensor, SparseExtensor, SparseExtensor]:
     """Welded triangles on the `n_lattice` by `n_lattice` grid define a drum's vertices (`Point-[V]`), topology, interior neighbour sum, tile restriction, seam assembly, and zero-boundary extension."""
     corners = np.stack((tile_vertices % n_lattice, tile_vertices // n_lattice), axis=-1)
@@ -54,8 +55,9 @@ def drum(
                  + (corners[:, 2] - corners[:, 0])[:, None] * row[None, :, None])
     nodes, tile_nodes = np.unique(locations.reshape(-1, 2), axis=0, return_inverse=True)
     tile_nodes = tile_nodes.reshape(n_tiles, n_samples)
-    vertices = (mv.x.dual() * (nodes[:, 0] / n_subdivisions)
-                + mv.y.dual() * (nodes[:, 1] / n_subdivisions)).field()   # Point-[V]
+    step = tile_leg / n_subdivisions                                    # [] Scalar+
+    vertices = (mv.x.dual() * (nodes[:, 0] * step)
+                + mv.y.dual() * (nodes[:, 1] * step)).field()           # Point-[V]
 
     faces = tile_nodes[:, local_faces]
     frame = corners[:, 1:] - corners[:, :1]

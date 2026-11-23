@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Antivector = ga.gatype.antivector()                # Antivector-
 HandedScalar = ga.gatype.antipseudoscalar()        # Scalar-
 Even = ga.gatype.even()                            # Even+

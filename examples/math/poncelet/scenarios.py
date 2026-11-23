@@ -7,12 +7,16 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.math.poncelet import core
 
+length = core.mv.scalar(1.0, unit=dim.length)                                  # [] Scalar+
+origin = core.mv.w.dual()                                                      # [] Point-
+basis_directions = stack((core.mv.x, core.mv.y)).dual()                        # [2] Point-
+
 # Ellipsoid centre, semi-axes along its principal directions, and tilt angle from `x`.
-centre = np.array([0.4, -0.2])                                                 # [2]
-semi_axes = np.array([2.0, 1.2])                                               # [2]
+centre = np.array([0.4, -0.2]) * length                                        # [2] Scalar+
+semi_axes = np.array([2.0, 1.2]) * length                                      # [2] Scalar+
 tilt = 0.5
 # Parameter angles of the five pentagon vertices, cyclic next-vertex indices, and radial scales of the two pentagons.
 corner_angles = np.array([0.1, 0.8, 1.9, 3.0, 5.2])                            # [5]
@@ -38,9 +42,9 @@ def scene() -> tuple[core.Quadric, core.Envelope, core.Point]:
     shared interior point (`[] Point-`)."""
     outer = core.ellipsoid(semi_axes, placement)                               # [] Plane+ <- Point-
     unit_corners = np.stack([np.cos(corner_angles), np.sin(corner_angles)], axis=-1)   # [5, 2]
-    corners = placement >> core.mv.point(pentagon_scales[:, None, None] * semi_axes * unit_corners)   # [2, 5] Point-
+    corners = placement >> (origin + (basis_directions * (pentagon_scales[:, None, None] * semi_axes * unit_corners)).sum(axis=-1))   # [2, 5] Point-
     inner = core.envelope(corners & corners[:, next_corners])                  # [2] Pole+ <- Line-
-    inside = core.mv.point(centre)                                             # [] Point-
+    inside = placement >> origin                                               # [] Point-
     return outer, inner, inside
 
 
@@ -50,7 +54,7 @@ def circuit_paths(outer: core.Quadric, inner: core.Envelope, inside: core.Point,
     evenly spaced parameter angles around `outer`."""
     start_angles = np.linspace(0.0, 2 * np.pi, n_starts, endpoint=False) + start_offset   # [n_starts]
     unit_starts = np.stack([np.cos(start_angles), np.sin(start_angles)], axis=-1)         # [n_starts, 2]
-    starts = placement >> core.mv.point(semi_axes * unit_starts)               # [n_starts] Point-
+    starts = placement >> (origin + (basis_directions * (semi_axes * unit_starts)).sum(axis=-1))   # [n_starts] Point-
     return core.polygon_paths(outer, inner, starts, inside, n_sides)
 
 
@@ -79,12 +83,12 @@ def main() -> None:
     # close from every starting point around the first inner envelope while missing around the second.
     assert ((outer(vertices) & vertices).abs() < 1e-10).all()
     sides = (vertices[:, :-1] & vertices[:, 1:]).normalized()                  # [n_frames, n_sides, 2] Line-
-    horizon = core.mv.x.dual() & core.mv.y.dual()                              # [] Line-
+    horizon = (core.mv.x.dual() & core.mv.y.dual()) * length                   # [] Line-
     touch = (inner(sides) & sides) / (inner(horizon) & horizon)                # [n_frames, n_sides, 2] Scalar+
     assert (touch.abs() < 1e-10).all()
     gaps = (vertices[:, n_sides] - vertices[:, 0]).antinorm()                  # [n_frames, 2] Scalar+
-    assert (gaps[:, 0] < 1e-9).all()
-    assert (gaps[:, 1] > 1e-2).all()
+    assert (gaps[:, 0] < 1e-9 * length).all()
+    assert (gaps[:, 1] > 1e-2 * length).all()
 
 
 if __name__ == "__main__":

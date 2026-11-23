@@ -14,7 +14,7 @@ from numga.algebras import STA as ga
 from numga.extensor import Extensor
 from examples.relativity.kerr.plumbing import Image, crossing_fraction, resolve, runge_kutta, trace
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()
 Vector = ga.gatype.vector()
 Bivector = ga.gatype.bivector()
@@ -209,10 +209,11 @@ def transmitted_power(coherency: Coherency, analyzers: ScreenSlice) -> Scalar:
     return analyzers & coherency(analyzers)                                                 # [...] Scalar+
 
 
-def orbital_speed(radius: Scalar, orbit: Bivector, spin: Spin, mass: float) -> Scalar:
+def orbital_speed(radius: Scalar, orbit: Bivector, spin: Spin, mass: Scalar) -> Scalar:
     """Gives the Keplerian coordinate angular speed (`[...] Scalar+`) of equatorial gas orbiting in `orbit`."""
     alignment = orbit & spin                                                                # [] Scalar+
-    return np.sqrt(mass) / (radius * radius.square_root() + alignment * np.sqrt(mass))      # [...] Scalar+
+    root_mass = mass.square_root()                                                          # [] Scalar+
+    return root_mass / (radius * radius.square_root() + alignment * root_mass)              # [...] Scalar+
 
 
 def orbiting_gas(position: Antivector, orbit: Bivector, spin: Spin, mass: float) -> Antivector:
@@ -235,8 +236,8 @@ def frequency_ratio(position: Antivector, momentum: Vector, camera: Antivector, 
     return (momentum & at_rest) / (momentum & gas)                                          # [...] Scalar+
 
 
-def orbital_origins(position: Antivector, radius: Scalar, orbit: Bivector, spin: Spin, mass: float,
-                    distance: float, elapsed: np.ndarray) -> Antivector:
+def orbital_origins(position: Antivector, radius: Scalar, orbit: Bivector, spin: Spin, mass: Scalar,
+                    distance: Scalar, elapsed: Scalar) -> Antivector:
     """Turns disk events (`[...] Antivector-`) back along their orbits through `elapsed` plus light-travel delay."""
     emitted = elapsed[..., None] + (mv.t & position) + distance                             # [...] Scalar+
     angle = orbital_speed(radius, orbit, spin, mass) * emitted                              # [...] Scalar+

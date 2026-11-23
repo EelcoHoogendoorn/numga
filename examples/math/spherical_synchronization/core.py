@@ -18,7 +18,8 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import STA as ga
 
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
+Scalar = ga.gatype.scalar()                                          # Scalar+
 # Circles are cuts of the sphere, vectors; points are null rays, antivectors.
 Cut = ga.gatype.vector()                                             # Vector+
 Point = ga.gatype.antivector()                                       # Antivector-
@@ -35,7 +36,7 @@ def directions(points: Point) -> Point:
     return points / (mv.t & points) - time
 
 
-def flow_rate(rotor: Rotor, seeds: Point, rotation: Bivector, coupling: float) -> Bivector:
+def flow_rate(rotor: Rotor, seeds: Point, rotation: Bivector, coupling: Scalar) -> Bivector:
     """The instantaneous bivector rate combines the shared `rotation` with a boost toward the
     population's mean direction (`[] Bivector+`)."""
     population = directions(rotor >> seeds)                         # [...] Point-
@@ -44,7 +45,7 @@ def flow_rate(rotor: Rotor, seeds: Point, rotation: Bivector, coupling: float) -
     return rotation - coupling * mean.commutator(time)              # [] Bivector+
 
 
-def motion(initial: Rotor, seeds: Point, rotation: Bivector, coupling: float, dt: float) -> Iterator[Rotor]:
+def motion(initial: Rotor, seeds: Point, rotation: Bivector, coupling: Scalar, dt: Scalar) -> Iterator[Rotor]:
     """Yields the common Möbius rotor (`[] Rotor+`) from `initial` onward, advancing each step by the
     midpoint `flow_rate`."""
     rotor = initial                                                 # [] Rotor+

@@ -9,10 +9,10 @@ import numpy as np
 from matplotlib.colors import to_rgb
 from matplotlib.lines import Line2D
 
-from examples.relativity.impulse.core import Point, mv, space
+from examples.relativity.impulse.core import Point, length, mv, space
 from examples.util import charts
 from examples.util.panels import offset_panel, overlay, panel
-from numga import Extensor, stack
+from numga import Extensor, dim, stack
 from numga.render import Camera, contours, planar, preimage, simplices, whole
 from numga.topology import Topology
 
@@ -93,7 +93,8 @@ def square_markers(events: Extensor, colours: np.ndarray, half_side: float, came
     n_squares, n_corners = events.shape[0], 4
     _, step_x, step_y, _ = preimage(camera, whole(events, events.algebra))
     corner_offsets = step_x * np.array([-1, 1, 1, -1]) + step_y * np.array([-1, -1, 1, 1])  # [4] Point-
-    corners = events[:, None] + corner_offsets * (half_side * camera.pixel)     # [n_squares, 4] Point-
+    size = events.context.multivector.scalar(half_side, unit=dim.pixel) if events.has_units else half_side * camera.pixel
+    corners = events[:, None] + corner_offsets * size                           # [n_squares, 4] Point-
     return simplices.strokes(
         corners.reshape(-1), Topology.loops([n_corners] * n_squares),
         np.repeat(np.broadcast_to(colours, (n_squares, 3)), n_corners, axis=0), charts.LINE_PX, camera,
@@ -107,7 +108,8 @@ def length_bar(ends: Point, colour: str, opacity: float) -> partial:
 
 def spacetime_diagram(ax: plt.Axes, layers: list[partial]) -> None:
     """Composited layer callables render into `ax` through an `(x, ct)` spacetime camera."""
-    camera = offset_panel(ax, mv.x, mv.t)
+    xlim, ylim = np.array(ax.get_xlim()) * length, np.array(ax.get_ylim()) * length
+    camera = offset_panel(ax, mv.x, mv.t, xlim=xlim, ylim=ylim)
     overlay(ax, [layer(camera=camera) for layer in layers]).set_zorder(drawing_zorder)
     ax.set_axis_on()
 
@@ -239,7 +241,7 @@ def ladder_figure(
     doors, closure, ladder, at_closure = barn_frame
     ax = axes[0, 0]
     panel_axes(ax, "1  ·  In the barn frame: it fits at closure", (-0.46, 1.32), (-0.6, 0.65), False)
-    slice_ends = stack((ax.get_xlim()[0] * space, ax.get_xlim()[1] * space))    # [2] Point-
+    slice_ends = stack((ax.get_xlim()[0] * length * space, ax.get_xlim()[1] * length * space))    # [2] Point-
     first_layers = (
         barn_layers(doors)
         + [

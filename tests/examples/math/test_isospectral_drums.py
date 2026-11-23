@@ -17,8 +17,9 @@ def test_transplantation_is_invertible_and_intertwines_every_field() -> None:
     n_samples = (n_subdivisions + 1) * (n_subdivisions + 2) // 2
     mixing = core.tile_mixing(scenarios.contributors, scenarios.signs, n_samples)
     transplant = target_assembly(mixing(source_restriction))
-    source_laplacian = (4 * core.Scalar - source_neighbors) * n_subdivisions**2
-    target_laplacian = (4 * core.Scalar - target_neighbors) * n_subdivisions**2
+    step = core.length / n_subdivisions
+    source_laplacian = (4 * core.Scalar - source_neighbors) / step**2
+    target_laplacian = (4 * core.Scalar - target_neighbors) / step**2
 
     n_interior = source_laplacian.shape[0]
     impulses = core.mv.scalar(np.eye(n_interior)[..., None]).field()            # [n_interior] Scalar+[V_source]
@@ -29,7 +30,7 @@ def test_transplantation_is_invertible_and_intertwines_every_field() -> None:
 
     # checks
     assert ((restored - impulses).abs() < 1e-9).all()
-    assert (commutator.cells(unit).abs() < 1e-9).all()
+    assert (commutator.cells(unit).abs() < 1e-9 / core.length**2).all()
     assert (seams.cells(unit).abs() < 1e-9).all()
 
 
@@ -47,8 +48,9 @@ def test_independent_eigensolves_and_renders() -> None:
     target_vertices, target_topology, target_neighbors, _, target_assembly, target_extension = numerics.drum(
         scenarios.target_indices, scenarios.n_lattice, n_subdivisions,
     )
-    source_laplacian = (4 * core.Scalar - source_neighbors) * n_subdivisions**2
-    target_laplacian = (4 * core.Scalar - target_neighbors) * n_subdivisions**2
+    step = core.length / n_subdivisions
+    source_laplacian = (4 * core.Scalar - source_neighbors) / step**2
+    target_laplacian = (4 * core.Scalar - target_neighbors) / step**2
     source_values, source_waves = core.standing_waves(source_laplacian, source_extension, n_subdivisions, n_modes)
     target_values, _ = core.standing_waves(target_laplacian, target_extension, n_subdivisions, n_modes)
 
@@ -71,6 +73,6 @@ def test_independent_eigensolves_and_renders() -> None:
     frame = next(render.drum_frames((source_vertices, target_vertices), (source_topology, target_topology), tiles, scenarios.exposure, states))
 
     # checks
-    assert ((source_values - target_values).abs() < 1e-8).all()
-    assert (residual.abs() < 1e-8).all()
+    assert ((source_values - target_values).abs() < 1e-8 / core.length**2).all()
+    assert (residual.abs() < 1e-8 / core.length**2).all()
     assert frame.shape == (render.n_pixels, 2 * render.n_pixels, 3)

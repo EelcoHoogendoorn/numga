@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, stack
+from numga import concatenate, dim, stack
 
 from examples.util.animation import capture
 from numga.topology import Topology
@@ -60,14 +60,15 @@ def rays_and_horizon(paths: core.Antivector, outline: core.Antivector, camera: C
 
 
 def ray_animation(paths: core.Antivector, horizons: core.Antivector,
-                  extent: float) -> Iterator[np.ndarray]:
+                  extent: core.Scalar) -> Iterator[np.ndarray]:
     """Yields frames sweeping stationary black-hole spins with fixed ray colours and spatial scales."""
     figure, ax = plt.subplots(figsize=(5, 5), dpi=sweep_dpi, layout="constrained")
-    ax.set(xlim=(-extent, extent), ylim=(-extent, extent), aspect="equal")
+    span = stack((-extent, extent))
+    ax.set(aspect="equal")
     ax.set_axis_off()
     figure.canvas.draw()
     figure.set_layout_engine("none")
-    camera = offset_panel(ax, core.mv.x, core.mv.y)
+    camera = offset_panel(ax, core.mv.x, core.mv.y, xlim=span, ylim=span)
     picture = overlay(ax, [np.zeros(camera.shape + (4,))])
 
     for spin_index in range(paths.shape[1]):
@@ -77,14 +78,15 @@ def ray_animation(paths: core.Antivector, horizons: core.Antivector,
 
 
 def ray_comparison_figure(paths: tuple[core.Antivector, core.Antivector], horizon: core.Antivector,
-                          extent: float) -> plt.Figure:
+                          extent: core.Scalar) -> plt.Figure:
     """Draws gauge and metric rays side by side with identical colours, horizon, and spatial scale."""
     figure, axes = plt.subplots(1, 2, figsize=(10, 5), dpi=sweep_dpi, layout="constrained")
+    span = stack((-extent, extent))
     for ax in axes:
-        ax.set(xlim=(-extent, extent), ylim=(-extent, extent), aspect="equal")
+        ax.set(aspect="equal")
         ax.set_axis_off()
     for ax, path in zip(axes, paths):
-        overlay(ax, [rays_and_horizon(path, horizon, offset_panel(ax, core.mv.x, core.mv.y))])
+        overlay(ax, [rays_and_horizon(path, horizon, offset_panel(ax, core.mv.x, core.mv.y, xlim=span, ylim=span))])
     return figure
 
 
@@ -158,24 +160,24 @@ def clump_waves(points: core.Antivector, radius: core.Scalar) -> np.ndarray:
     mv = core.mv
     angle = np.arctan2((mv.y & points).to_array(), (mv.x & points).to_array())
     modes = wave_modes()
-    waves = np.sin(modes["turns"] * angle[..., None] + modes["wavenumber"] * radius.to_array()[..., None]
+    waves = np.sin(modes["turns"] * angle[..., None] + (modes["wavenumber"] * radius[..., None]).to_array()
                    + modes["phase"])                                                        # [..., 24]
     return waves.sum(axis=-1) / np.sqrt(n_clump_modes / 2)
 
 
-def wave_modes() -> dict[str, np.ndarray]:
-    """Generates random integer azimuthal turn counts, radial wavenumbers, and phases (`[24]`) for disk clumps."""
+def wave_modes() -> dict[str, np.ndarray | core.Scalar]:
+    """Generates random integer azimuthal turn counts, radial wavenumbers (`1 / length`), and phases (`[24]`) for disk clumps."""
     generator = np.random.default_rng(clump_seed)
     turns = generator.integers(3, 18, n_clump_modes)
-    wavenumbers = generator.uniform(0.8, 4.0, n_clump_modes)
+    wavenumbers = core.mv.scalar(generator.uniform(0.8, 4.0, n_clump_modes)[..., None], unit=1 / dim.length)
     phases = generator.uniform(0, 2 * np.pi, n_clump_modes)
     return dict(turns=turns, wavenumber=wavenumbers, phase=phases)
 
 
-def blackbody_table(hottest: float, n_entries: int) -> np.ndarray:
+def blackbody_table(hottest: core.Scalar, n_entries: int) -> np.ndarray:
     """Tabulates white-balanced linear sRGB blackbody colours (`[1, n_entries, 3]`) from zero up to `hottest` K."""
     white = blackbody(np.array(white_temperature))
-    temperatures = np.linspace(0, hottest, n_entries)
+    temperatures = np.linspace(0, float(hottest.to_array()), n_entries)
     return (blackbody(temperatures) * (white @ luminance_weights) / white)[None]
 
 
@@ -188,7 +190,7 @@ def frame_figure(frame: np.ndarray) -> plt.Figure:
     return figure
 
 
-def tone_mapped_frame(disk: np.ndarray, sky: np.ndarray, reference: float) -> np.ndarray:
+def tone_mapped_frame(disk: np.ndarray, sky: np.ndarray, reference: core.Scalar) -> np.ndarray:
     """Combines tone-mapped linear `disk` light with `sky` colour into a `uint8` RGB image."""
     shown = tone_mapped_light(disk, reference) + sky
     return np.round(np.clip(shown, 0, 1) * 255).astype(np.uint8)
@@ -196,7 +198,7 @@ def tone_mapped_frame(disk: np.ndarray, sky: np.ndarray, reference: float) -> np
 
 def disk_emissivity(radius: core.Scalar, waves: np.ndarray) -> np.ndarray:
     """Modulates disk emission with fine radial rings and log-normal clump contrast from `waves`."""
-    radii = radius.to_array()
+    radii = (radius / core.mv.scalar([1.0], unit=dim.length)).to_array()
     rings = 0.90 + 0.045 * np.sin(11 * radii) + 0.025 * np.sin(19 * radii)
     return rings * np.exp(clump_contrast * waves)
 
@@ -219,10 +221,10 @@ def blackbody(temperature: np.ndarray) -> np.ndarray:
     return np.clip(spectrum @ colour_matching(visible_wavelengths) @ xyz_to_rgb.T, 0, None)
 
 
-def tone_mapped_light(light: np.ndarray, reference: float) -> np.ndarray:
+def tone_mapped_light(light: np.ndarray, reference: core.Scalar) -> np.ndarray:
     """Maps linear sRGB `light` so a blackbody at `reference` K sits at mid-grey, with gamma lift and saturation boost."""
     luminance = light @ luminance_weights                                                   # [...]
-    exposure = luminance / (blackbody(np.array(reference)) @ luminance_weights)
+    exposure = luminance / (blackbody(np.asarray(reference.to_array())) @ luminance_weights)
     mapped = np.where(exposure < 1, mid_grey * exposure, 1 - (1 - mid_grey) * np.exp(-(exposure - 1)))
     with np.errstate(divide="ignore", invalid="ignore"):
         scale = np.where(luminance > 0, mapped / luminance, 0)
@@ -261,7 +263,7 @@ def camera_colours(image: Image, temperature: core.Scalar, image_shape: tuple[in
             pixel_light(sky, image.sky_pixels, n_height * n_width))
 
 
-def camera_figure(image: Image, temperature: core.Scalar, reference: float, image_shape: tuple[int, int],
+def camera_figure(image: Image, temperature: core.Scalar, reference: core.Scalar, image_shape: tuple[int, int],
                   sky_texture: np.ndarray) -> plt.Figure:
     """Draws the static camera view of the lensed glowing disk, horizon shadow, and background starlight."""
     n_height, n_width = image_shape
@@ -270,7 +272,7 @@ def camera_figure(image: Image, temperature: core.Scalar, reference: float, imag
 
 
 def camera_comparison_figure(images: tuple[Image, Image], temperatures: tuple[core.Scalar, core.Scalar],
-                             reference: float, image_shape: tuple[int, int], sky_texture: np.ndarray) -> plt.Figure:
+                             reference: core.Scalar, image_shape: tuple[int, int], sky_texture: np.ndarray) -> plt.Figure:
     """Draws gauge and metric camera images side by side at identical resolution and exposure."""
     n_height, n_width = image_shape
     frames = []
@@ -280,7 +282,7 @@ def camera_comparison_figure(images: tuple[Image, Image], temperatures: tuple[co
     return frame_figure(np.concatenate(frames, axis=1))
 
 
-def polarizer_animation(image: Image, temperature: core.Scalar, reference: float, transmission: core.Scalar,
+def polarizer_animation(image: Image, temperature: core.Scalar, reference: core.Scalar, transmission: core.Scalar,
                         image_shape: tuple[int, int], sky_texture: np.ndarray) -> Iterator[np.ndarray]:
     """Yields camera frames viewed through a rotating linear analyzer at doubled disk exposure."""
     n_height, n_width = image_shape
@@ -292,7 +294,7 @@ def polarizer_animation(image: Image, temperature: core.Scalar, reference: float
 
 
 def polarizer_comparison_animation(images: tuple[Image, Image], temperatures: tuple[core.Scalar, core.Scalar],
-                                   reference: float, transmissions: tuple[core.Scalar, core.Scalar],
+                                   reference: core.Scalar, transmissions: tuple[core.Scalar, core.Scalar],
                                    image_shape: tuple[int, int], sky_texture: np.ndarray) -> Iterator[np.ndarray]:
     """Yields side-by-side gauge and metric camera frames through a rotating linear analyzer."""
     frames = (polarizer_animation(image, temperature, reference, transmission, image_shape, sky_texture)
@@ -315,7 +317,7 @@ def comparison_readout(position: core.Antivector, momentum: core.Vector, screen:
     return {name: float(np.abs(value.to_array()).max()) for name, value in readings}
 
 
-def disk_animation(image: Image, temperature: core.Scalar, reference: float, flows: Iterable[core.Antivector],
+def disk_animation(image: Image, temperature: core.Scalar, reference: core.Scalar, flows: Iterable[core.Antivector],
                    n_loop_frames: int, image_shape: tuple[int, int], sky_texture: np.ndarray) -> Iterator[np.ndarray]:
     """Yields seamless looping frames of the orbiting disk texture cross-faded across two orbital periods."""
     n_height, n_width = image_shape

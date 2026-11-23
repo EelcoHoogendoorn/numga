@@ -31,7 +31,7 @@ def test_the_rotations_preserving_the_product_have_fourteen_generators():
 
 
 def test_doubling_in_the_algebra_of_space_gives_the_same_octonions_and_the_split_ones():
-    space = NumpyContext(core.space).multivector
+    space = NumpyContext(core.space, units=True).multivector
     a, b, d = space.x, space.y, space.z
     c, e, f = core.space_product(a, b), core.space_product(a, d), core.space_product(b, d)
     g = core.space_product(c, d)
@@ -46,11 +46,11 @@ def test_doubling_in_the_algebra_of_space_gives_the_same_octonions_and_the_split
     # Lengths multiply in both signatures; in the split one, 1 + z has length zero and its conjugate kills it.
     rng = np.random.default_rng(0)
     for algebra in (core.space, Algebra("x+y+z-")):
-        mv = NumpyContext(algebra).multivector
+        mv = NumpyContext(algebra, units=True).multivector
         first, second = mv.full(rng.normal(size=(2, 4, 8)))
         error = core.space_product(first, second).scalar_norm_squared() - first.scalar_norm_squared() * second.scalar_norm_squared()
         assert (error.abs() < 1e-10).all()
-    null_element = 1 + NumpyContext(Algebra("x+y+z-")).multivector.z
+    null_element = 1 + NumpyContext(Algebra("x+y+z-"), units=True).multivector.z
     assert null_element.scalar_norm_squared().abs() < 1e-10
     assert core.space_product(null_element, null_element.scalar_negation()).scalar_norm_squared().abs() < 1e-10
 

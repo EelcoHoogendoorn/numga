@@ -15,13 +15,15 @@ import numpy as np
 
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
+from numga import dim
 from numga.render import Camera, Cap, drawing, quadrics, simplices
 from numga.topology import Topology
 from examples.math.poncelet import core
 
 mv = core.mv
+length = mv.scalar(1.0, unit=dim.length)
 # Viewport bounds across `x` and `y`, pixel row count, and inter-panel pixel gap.
-view_box = np.array([[-1.8, -1.9], [2.6, 1.5]])                                # [2, 2]
+view_box = np.array([[-1.8, -1.9], [2.6, 1.5]]) * length                       # [2, 2] Scalar+
 n_rows = 232
 panel_gap = 9
 # Stroke widths and endpoint marker sizes converted from typographic points at 63 pixels per inch.
@@ -40,17 +42,18 @@ def rgb(colour: str) -> np.ndarray:
 def canvas() -> tuple[plt.Figure, list[tuple[plt.Axes, Camera, Camera]]]:
     """Two side-by-side axes pair a plane camera for points with a line camera for poles across
     `view_box`."""
-    n_columns = round(n_rows * np.ptp(view_box[:, 0]) / np.ptp(view_box[:, 1]))
+    span_x, span_y = view_box[1, 0] - view_box[0, 0], view_box[1, 1] - view_box[0, 1]   # [] Scalar+, [] Scalar+
+    n_columns = round(n_rows * float((span_x / span_y).to_array()))
     total_width = 2 * n_columns + panel_gap
     figure = plt.figure(figsize=(total_width / 100, n_rows / 100), dpi=100)
     origin = mv.w.dual()                                                       # [] Point-
+    xlim, ylim = view_box[:, 0], view_box[:, 1]                                # [2] Scalar+, [2] Scalar+
     panels = []
     for left in (0, n_columns + panel_gap):
         ax = figure.add_axes((left / total_width, 0, n_columns / total_width, 1))
-        ax.set(xlim=view_box[:, 0], ylim=view_box[:, 1])
         # Coordinate lines through the origin and the horizon line read a pole's coordinates and weight by pairing.
-        lines = panel(ax, mv.y.dual() & origin, origin & mv.x.dual(), mv.x.dual() & mv.y.dual())
-        panels.append((ax, panel(ax, mv.x, mv.y, mv.w), lines))
+        lines = panel(ax, mv.y.dual() & origin, origin & mv.x.dual(), mv.x.dual() & mv.y.dual(), xlim=xlim, ylim=ylim)
+        panels.append((ax, panel(ax, mv.x, mv.y, mv.w, xlim=xlim, ylim=ylim), lines))
     return figure, panels
 
 

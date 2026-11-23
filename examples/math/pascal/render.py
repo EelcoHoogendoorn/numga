@@ -14,12 +14,14 @@ import numpy as np
 from examples.math.pascal import core
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
+from numga import dim
 from numga.render import Camera, drawing, quadrics, simplices
 from numga.topology import Topology
 
 mv = core.mv
+length = mv.scalar(1.0, unit=dim.length)
 # Viewport bounds in x and y, and vertical resolution in pixels.
-box = np.array([[-2.5, -2.5], [4.5, 5.5]])
+box = np.array([[-2.5, -2.5], [4.5, 5.5]]) * length                            # [2, 2] Scalar+
 rows = 320
 # Colours shared by each pair of opposite sides and their crossing.
 pair_colours = np.array(["#1f77b4", "#2a9d4a", "#9b59b6"])
@@ -39,14 +41,15 @@ def rgb(colours) -> np.ndarray:
 
 def canvas() -> tuple[plt.Figure, plt.Axes, Camera, Camera]:
     """Creates the viewport figure, its axes, a plane camera that pairs with points, and a line camera that pairs with crossings."""
-    columns = round(rows * np.ptp(box[:, 0]) / np.ptp(box[:, 1]))
+    span_x, span_y = box[1, 0] - box[0, 0], box[1, 1] - box[0, 1]              # [] Scalar+, [] Scalar+
+    columns = round(rows * float((span_x / span_y).to_array()))
     figure = plt.figure(figsize=(columns / 100, rows / 100), dpi=100)
     ax = figure.add_axes((0, 0, 1, 1))
-    ax.set(xlim=box[:, 0], ylim=box[:, 1])
+    xlim, ylim = box[:, 0], box[:, 1]                                          # [2] Scalar+, [2] Scalar+
     origin = mv.w.dual()                                                       # [] Point-
     # Coordinate lines through the origin and the line at infinity read a crossing's position and weight.
-    lines = panel(ax, mv.y.dual() & origin, origin & mv.x.dual(), mv.x.dual() & mv.y.dual())
-    return figure, ax, panel(ax, mv.x, mv.y, mv.w), lines
+    lines = panel(ax, mv.y.dual() & origin, origin & mv.x.dual(), mv.x.dual() & mv.y.dual(), xlim=xlim, ylim=ylim)
+    return figure, ax, panel(ax, mv.x, mv.y, mv.w, xlim=xlim, ylim=ylim), lines
 
 
 def pictures(planes: Camera, lines: Camera, shape: core.Quadric, hexagon: core.Point, sides: core.Line,

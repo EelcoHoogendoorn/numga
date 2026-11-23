@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterator
 
 import numpy as np
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, NumpyContext, dim, stack
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Topology
 
@@ -37,7 +37,7 @@ from examples.relativity.gravitational_waves import numerical
 
 # Ambient four-space of the unit three-sphere, with `w` as the equatorial plane of the origin.
 ga = Algebra("x+y+z+w+")
-ctx = NumpyContext(ga)
+ctx = NumpyContext(ga, units=True)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                         # Scalar+
 # Volume-integrated quantities, including the Regge action and momenta conjugate to squared edge lengths.
@@ -61,6 +61,9 @@ Rolling = ga.gatype((Rate, Step))                                   # Rate+ <- P
 Stretching = ga.gatype((Step, Step))                                # Point- <- Point-
 # Rates in planes through the origin that translate the origin along its steps.
 Moving = ga.gatype((Rate.derive.touching(Algebra("w+")), Step))     # Rate+ <- Point-
+
+# Light-crossing time per radian of the closed three-sphere, R / c = 1 s.
+crossing_time = mv.scalar([1.0], unit=dim.time)
 
 # Equatorial plane `w` and the origin, its pole on the three-sphere.
 equator = mv.w                                                      # [] Plane+
@@ -137,7 +140,8 @@ class Space:
         tet_masses = volumes / 4 * (pairings[tails[:, None], tails[None, :]] * pairings[heads[:, None], heads[None, :]]
                                     + pairings[tails[:, None], heads[None, :]] * pairings[heads[:, None], tails[None, :]])   # [6, 6] Scalar+[T]
         edges = topology.incidence[3, 1]                                        # [6] Scalar+[T <- E]
-        masses = (edges[:, None].adjugate() * spdiag(tet_masses * Scalar.dual()) * edges[None, :]).sum(axis=0).sum(axis=0)   # (Amount- <- Scalar+)[E <- E]
+        masses = (edges[:, None].adjugate() * spdiag(tet_masses * crossing_time ** 2 * Scalar.dual())
+                  * edges[None, :]).sum(axis=0).sum(axis=0)                     # (Amount- <- Scalar+)[E <- E]
         return deficits, slopes, masses
 
     def stiffness(self, rest: Scalar) -> SparseExtensor:
@@ -204,7 +208,7 @@ class WaveProjection:
 
 
 def waves_stepped(stiffness: SparseExtensor, masses: SparseExtensor, wave_projection: WaveProjection, strains: Scalar,
-                  rates: Scalar, step: float) -> Iterator[tuple[Scalar, Scalar]]:
+                  rates: Scalar, step: Scalar) -> Iterator[tuple[Scalar, Scalar]]:
     """Yields squared edge-length perturbations and synchronized rates `(Scalar+[E], Scalar+[E])` across projected
     leapfrog steps."""
     restoring = wave_projection(masses.solve(stiffness(strains)))               # Scalar+[E]
@@ -249,8 +253,8 @@ class Waves:
     """Stored wave history interpolates vertex strains, strain rates, traces, and tetrahedral curl turns across space
     and time in the left-isoclinic frames."""
 
-    def __init__(self, topology: Topology, vertices: Point, changes: list, change_rates: list, first_time: float,
-                 level_step: float) -> None:
+    def __init__(self, topology: Topology, vertices: Point, changes: list, change_rates: list, first_time: Scalar,
+                 level_step: Scalar) -> None:
         V, E, F, T = topology.n_elements
         n_levels = len(changes)
         self.topology, self.first_time, self.level_step = topology, first_time, level_step
@@ -264,10 +268,10 @@ class Waves:
                                    for rate in change_rates])                   # [n_levels, V] Plane+ <- Point-
         self.traces = translating(self.strains).trace()                         # [n_levels, V] Scalar+
 
-    def fields(self, tetrahedra: np.ndarray, places: Point, time: float) -> tuple[Strain, Strain, Scalar, Turning]:
+    def fields(self, tetrahedra: np.ndarray, places: Point, time: Scalar) -> tuple[Strain, Strain, Scalar, Turning]:
         """Simplex-gradient corner weights and linear time weights interpolate the strain, strain rate, trace, and
         tetrahedral turn at `places` `[...] Point-[V_sites]` inside `tetrahedra`."""
-        level = (time - self.first_time) / self.level_step
+        level = numerical.scalar_value((time - self.first_time) / self.level_step)
         early_index, share = int(level), level - int(level)
         # Pairing each place with its tetrahedron's simplex gradients reads its normalized corner weights.
         tet_reading = self.topology.reading(tetrahedra, 3)[..., None]           # [..., 1] Scalar+[V_sites <- T]
@@ -283,7 +287,7 @@ class Waves:
         return (blended_field(self.strains), blended_field(self.strain_rates),
                 blended_field(self.traces), tet_reading[..., 0] * turns)
 
-    def at(self, tetrahedra: np.ndarray, places: Point, time: float) -> tuple[Rolling, Stretching, Stretching]:
+    def at(self, tetrahedra: np.ndarray, places: Point, time: Scalar) -> tuple[Rolling, Stretching, Stretching]:
         """Wave fields at `places` `[...] Point-[V_sites]` assemble the perturbed frame-rolling connection
         `[...] (Rate+ <- Point-)[V_sites]`, spatial stretch, and slice-rate squeeze `[...] (Point- <- Point-)[V_sites]`."""
         strain, strain_rate, trace, turn = self.fields(tetrahedra, places, time)
@@ -301,8 +305,8 @@ def proper_separations(connection_rate: Rolling, bonds: Topology, positions: Poi
 
 
 def massive(pick: Callable[[Point], np.ndarray], waves: Waves, bonds: Topology, rest: Scalar, stiffness: Scalar,
-            damping: Scalar, starts: Point, velocities: Point, start: float, step: float,
-            times: np.ndarray) -> Iterator[tuple[Point, Scalar]]:
+            damping: Scalar, starts: Point, velocities: Point, start: Scalar, step: Scalar,
+            times: Scalar) -> Iterator[tuple[Point, Scalar]]:
     """Yields particle positions `Point-[V]` and bond proper strains `Scalar+[E]` at `times` as spring-bound unit-mass
     particles step through `waves` by symplectic Euler."""
     positions, velocities, lengths, time = starts.batch(), velocities.batch(), rest, start
@@ -338,8 +342,8 @@ def circle_gaps(bonds: Topology, places: Point, circling: Rate) -> tuple[Point, 
 
 
 def horizontal_massive(pick: Callable[[Point], np.ndarray], waves: Waves, circling: Rate, bonds: Topology, rest: Scalar,
-                       stiffness: Scalar, damping: Scalar, starts: Point, velocities: Point, start: float, step: float,
-                       times: np.ndarray) -> Iterator[tuple[Point, Scalar]]:
+                       stiffness: Scalar, damping: Scalar, starts: Point, velocities: Point, start: Scalar, step: Scalar,
+                       times: Scalar) -> Iterator[tuple[Point, Scalar]]:
     """Yields particle positions `Point-[V]` and bond strains `Scalar+[E]` at `times` as spring-bound unit-mass
     particles step through `waves` by symplectic Euler, moving only across the Hopf circles of `circling` and freely
     within that horizontal plane, the plane the base sphere shows; the springs read the bonds' `rest` lengths
@@ -372,28 +376,28 @@ def horizontal_massive(pick: Callable[[Point], np.ndarray], waves: Waves, circli
         yield positions.field(), lengths / rest - 1
 
 
-def light(pick: Callable[[Point], np.ndarray], waves: Waves, starts: Point, headings: Point, start: float,
+def light(pick: Callable[[Point], np.ndarray], waves: Waves, starts: Point, headings: Point, start: Scalar,
           step: float, n_steps: int) -> Iterator[Point]:
     """Yields ray positions `[...] Point-` across `n_steps` midpoint geodesic steps of arc length `step` through `waves`."""
 
-    def turning_and_rolling(places: Point, heading: Point, time: float) -> tuple[Point, Point]:
+    def turning_and_rolling(places: Point, heading: Point, time: Scalar) -> tuple[Point, Point]:
         """Wave connection and slice stretch at `places` give the heading derivative and round rolling step `[...] Point-`."""
         connection_rate, stretch, squeeze = waves.at(pick(places), places.field(), time)   # (Rate+ <- Point-)[V_rays], (Point- <- Point-)[V_rays], (Point- <- Point-)[V_rays]
         connection_rate, stretch, squeeze = connection_rate.batch(), stretch.batch(), squeeze.batch()   # [...] Rate+ <- Point-, Point- <- Point-, Point- <- Point-
         rolling = heading - stretch(heading) / 2                                # [...] Point-
-        return -heading.commutator(connection_rate(rolling)).cast(Step) - squeeze(heading), rolling
+        return -heading.commutator(connection_rate(rolling)).cast(Step) - squeeze(heading) * crossing_time, rolling
 
-    positions, time = starts, start
+    positions, time, time_step = starts, start, step * crossing_time
     for _ in range(n_steps):
         start_change, start_rolling = turning_and_rolling(positions, headings, time)
         half_headings = (headings + start_change * (step / 2)).normalized()     # [...] Point-
         half_rolls = frame(positions) * (moving(start_rolling) * (-step / 4)).exp()   # [...] Motor+
         half_positions = half_rolls >> origin                                   # [...] Point-
-        change, rolling = turning_and_rolling(half_positions, half_headings, time + step / 2)
+        change, rolling = turning_and_rolling(half_positions, half_headings, time + time_step / 2)
         headings = (headings + change * step).normalized()                      # [...] Point-
         rolls = frame(positions) * (moving(rolling) * (-step / 2)).exp()        # [...] Motor+
         positions = rolls >> origin                                             # [...] Point-
-        time += step
+        time = time + time_step
         yield positions
 
 
@@ -428,7 +432,7 @@ def round_circles(bases: Point, turn: Motor, n_turns: int, n_samples: int) -> Po
 
 
 def stretches(waves: Waves, pick: Callable[[Point], np.ndarray], bases: Point, directions: Point, turn: Motor,
-              n_turns: int, n_samples: int, time: float) -> Scalar:
+              n_turns: int, n_samples: int, time: Scalar) -> Scalar:
     """Averaging the relative metric stretch along `directions` around `n_samples` fibre points gives the circle-averaged
     stretch `Scalar+[V_bases]`."""
     places = round_circles(bases, turn, n_turns, n_samples)                     # [n_samples] Point-[V_bases]
@@ -473,7 +477,7 @@ fn frame(place: Point) -> Motor {
     return ((1.0 + mv.xyzw) * (place / origin) + (1.0 - mv.xyzw)) * 0.5;
 }
 
-fn next_leg(place: Point, heading: Step, tet: u32, entry: u32, time: f32) -> Leg {
+fn next_leg(place: Point, heading: Step, tet: u32, entry: u32, time: Time) -> Leg {
     // Chart hyperplane reading one at all four corners, together with the straight segment toward a step of `reach`.
     let unit = tets[tet].gradients[0] + tets[tet].gradients[1] + tets[tet].gradients[2] + tets[tet].gradients[3];
     let chart = place / (unit & place);
@@ -517,15 +521,15 @@ struct Tet {
 
 var<storage, read> tets: array<Tet>;
 var<storage, read> strains: array<Strain>;
-var<storage, read> strain_rates: array<Strain>;
+var<storage, read> strain_rates: array<StrainRate>;
 var<storage, read> traces: array<f32>;
 var<storage, read> turns: array<Turning>;
 var<uniform> n_vertices: u32;
 var<uniform> n_tets: u32;
-var<uniform> first_time: f32;
-var<uniform> level_step: f32;
+var<uniform> first_time: Time;
+var<uniform> level_step: Time;
 
-fn local_waves(tet: u32, place: Point, time: f32) -> Local {
+fn local_waves(tet: u32, place: Point, time: Time) -> Local {
     let level = (time - first_time) / level_step;
     let early = u32(floor(level));
     let share = level - floor(level);
@@ -548,15 +552,15 @@ fn local_waves(tet: u32, place: Point, time: f32) -> Local {
 }
 '''
 
-# Exact lowest quadrupole gravitational wave of the round three-sphere, oscillating at `sqrt(8)` in the frames.
-quadrupole_frequency = np.sqrt(8.0)
+# Exact lowest quadrupole gravitational wave of the round three-sphere, oscillating at `sqrt(8)` per crossing time.
+quadrupole_frequency = np.sqrt(8.0) / crossing_time                             # [] Scalar+
 
 quadrupole_source = tets_source + '''
 var<uniform> swing: f32;
 
 const quadrupole = (mv.x * (mv.x & Step) - mv.y * (mv.y & Step)).cast(Strain);
 
-fn local_waves(tet: u32, place: Point, time: f32) -> Local {
+fn local_waves(tet: u32, place: Point, time: Time) -> Local {
     let phase = frequency * time;
     var waves: Local;
     waves.strain = quadrupole * (2.0 * swing * cos(phase));
@@ -585,7 +589,7 @@ struct Leg {
 
 struct Local {
     strain: Strain,
-    strain_rate: Strain,
+    strain_rate: StrainRate,
     trace: f32,
     turn: Turning,
 }
@@ -602,14 +606,14 @@ fn round_step(heading: Step, waves: Local) -> Step {
 
 fn heading_change(heading: Step, waves: Local) -> Step {
     return -heading.commutator(connection(round_step(heading, waves), waves)).cast(Step)
-           + translating(waves.strain_rate(heading)) * 0.5;
+           + translating(waves.strain_rate(heading)) * (0.5 * crossing_time);
 }
 
 fn frame(place: Point) -> Motor {
     return ((1.0 + mv.xyzw) * (place / origin) + (1.0 - mv.xyzw)) * 0.5;
 }
 
-fn next_leg(place: Point, heading: Step, tet: u32, entry: u32, time: f32) -> Leg {
+fn next_leg(place: Point, heading: Step, tet: u32, entry: u32, time: Time) -> Leg {
     let unit = tets[tet].gradients[0] + tets[tet].gradients[1] + tets[tet].gradients[2] + tets[tet].gradients[3];
     let chart = place / (unit & place);
     let start_waves = local_waves(tet, place, time);
@@ -633,12 +637,12 @@ fn next_leg(place: Point, heading: Step, tet: u32, entry: u32, time: f32) -> Leg
     var leg_end = place;
     var end_heading = heading;
     for (var k = 0u; k < n_leg_rolls; k++) {
-        let roll_time = time - roll * f32(k);
+        let roll_time = time - roll * crossing_time * f32(k);
         let roll_waves = local_waves(tet, leg_end, roll_time);
         let half_heading = (end_heading + heading_change(end_heading, roll_waves) * (0.5 * roll)).normalized();
         let half_place = (frame(leg_end) * (moving(round_step(end_heading, roll_waves)) * (-0.25 * roll)).exp())
                          >> origin;
-        let half_waves = local_waves(tet, half_place, roll_time - 0.5 * roll);
+        let half_waves = local_waves(tet, half_place, roll_time - 0.5 * roll * crossing_time);
         leg_end = (frame(leg_end) * (moving(round_step(half_heading, half_waves)) * (-0.5 * roll)).exp()) >> origin;
         end_heading = (end_heading + heading_change(half_heading, half_waves) * roll).normalized();
     }

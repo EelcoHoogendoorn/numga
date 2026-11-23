@@ -28,7 +28,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from numga import stack
+from numga import dim, stack
 
 from examples.relativity.gravitational_waves import core, gpu, numerical, render, scenarios
 from numga.topology import Topology
@@ -139,7 +139,7 @@ def setup_shader(topology: Topology, vertices: core.Point, n_rails: int, ghosts:
                   core.ga, render.inside_types,
                   dict(ghost_ink=render.ghost_ink, ghost_radius_squared=(ghosts * mean_edge) ** 2,
                        rail_radius_squared=(render.rail_share * mean_edge) ** 2,
-                       bead_radius_squared=(render.bead_scale * render.rail_share * mean_edge) ** 2))
+                       bead_radius_squared=(render.bead_scale * render.rail_share * mean_edge) ** 2), units=True)
 
 
 def crystal_velocities(frames: core.Motor, atoms: core.Point) -> core.Point:
@@ -148,25 +148,26 @@ def crystal_velocities(frames: core.Motor, atoms: core.Point) -> core.Point:
     places = atoms.batch().reshape(n_crystals, 4)                               # [n_crystals, 4] Point-
     # Pull atom positions back into each crystal's frame to obtain local corner offsets at the origin.
     offsets = (frames[:, None].inverse() >> places).cast(core.Step)             # [n_crystals, 4] Point-
-    drifts = mv.z.dual() * crystal_drifts[:, None]                              # [n_crystals, 1] Point-
+    drifts = mv.z.dual() * (crystal_drifts / core.crossing_time)[:, None]       # [n_crystals, 1] Point-
     spins = offsets.commutator(mv.xy * (2 * np.pi * crystal_spins / gpu.wave_period)[:, None])   # [n_crystals, 4] Point-
     in_crystal = (drifts + spins).cast(core.Step)                               # [n_crystals, 4] Point-
     velocities = (core.frame(places).inverse() * frames[:, None]) >> in_crystal   # [n_crystals, 4] Point-
     return velocities.cast(core.Step).reshape(-1)
 
 
-def crystals_start(bonds: Topology, atoms: core.Point, frames: core.Motor, frequency: float) -> dict:
+def crystals_start(bonds: Topology, atoms: core.Point, frames: core.Motor, frequency: core.Scalar) -> dict:
     """Initial atom states, tuned spring constants, unstrained ring-buffer levels, and bounding balls pack the starting crystal buffers."""
     V, E, F, T = bonds.n_elements
     n_crystals = len(scenarios.tunings)
-    stiffnesses = frequency ** 2 / 2 * scenarios.tunings                        # [n_crystals]
-    dampings = scenarios.critical_share * np.sqrt(2 * stiffnesses)              # [n_crystals]
+    stiffnesses = frequency ** 2 / 2 * scenarios.tunings                        # [n_crystals] Scalar+
+    dampings = scenarios.critical_share * (2 * stiffnesses).square_root()       # [n_crystals] Scalar+
+    indices = np.repeat(np.arange(n_crystals), E // n_crystals)
     round_steps = core.round_steps(bonds, atoms)                                # Point-[E]
     rest = round_steps.norm().batch().to_array()                                # [E, 1]
     unstrained = np.tile(plt.get_cmap(render.strain_map)(0.5), (E, 1))          # [E, 4]
     return dict(atoms=dict(place=atoms.batch(), velocity=crystal_velocities(frames, atoms)),
-                springs=dict(rest=rest, stiffness=np.repeat(stiffnesses, E // n_crystals),
-                             damping=np.repeat(dampings, E // n_crystals), length=rest),
+                springs=dict(rest=rest, stiffness=stiffnesses[indices],
+                             damping=dampings[indices], length=rest),
                 history=atoms.batch(), inks=unstrained, balls=render.crystal_balls(bonds, atoms[None]))
 
 
@@ -255,20 +256,21 @@ def scene(ghosts: float, eye: core.Motor, swing: float) -> dict:
         n_particles=V_bonds, n_bonds=E_bonds, n_crystals=T_bonds,
         particle_ink=render.particle_ink,
         particle_radius_squared=render.particle_radius ** 2, bond_radius_squared=render.bond_radius ** 2,
-        max_legs=render.max_legs, eye_time=0.0, pixels=list(image_points), start_place=place, start_tet=start_tet,
+        max_legs=render.max_legs, eye_time=0.0 * core.crossing_time, pixels=list(image_points),
+        start_place=place, start_tet=start_tet,
         right=view[0], up=view[1], forward=view[2], light=eye >> lamp)
     sight = dict(pixels=list(image_points), speed=0.0,
                  half_height=float(np.tan(render.fov_radians / 2) * image_points[1] / image_points[0]))
-    advance = walk | dict(dt=0.0, thrust=0.0, roll=0.0, yaw=0.0, pitch=0.0, braking=0.0, fastest=gpu.fastest,
-                          lamp=lamp, n_crystals=T_bonds, longest_substep=scenarios.crystal_step,
+    advance = walk | dict(dt=0.0 * core.crossing_time, thrust=0.0, roll=0.0, yaw=0.0, pitch=0.0, braking=0.0,
+                          fastest=gpu.fastest, lamp=lamp, n_crystals=T_bonds, longest_substep=scenarios.crystal_step,
                           strain_reach=render.strain_reach)
     neighbours, entries = topology.neighbours
     on_rail = np.zeros(V, dtype=np.uint32)                                     # [V]
     on_rail[rails] = np.arange(len(rails))[:, None]
     tables = dict(simplices=dict(corners=topology.incidence_indices[3, 0], neighbours=neighbours, entries=entries),
                   places=vertices.batch(), rails=on_rail)
-    camera = dict(motor=eye[None], speed=[0.0], clock=[0.0], tet=[start_tet], place=place[None], right=view[0:1],
-                  up=view[1:2], forward=view[2:3], light=(eye >> lamp)[None])
+    camera = dict(motor=eye[None], speed=[0.0], clock=np.array([0.0]) * core.crossing_time, tet=[start_tet],
+                  place=place[None], right=view[0:1], up=view[1:2], forward=view[2:3], light=(eye >> lamp)[None])
     state = dict(camera=camera) | crystals_start(bonds, atoms, frames, core.quadrupole_frequency)
     shaders = dict(setup=setup_shader(topology, vertices, len(rails), ghosts), advance=gpu.advance_shader(bonds),
                    sight=gpu.sight_shader(), tracer=gpu.tracer_shader(bonds))
@@ -306,7 +308,8 @@ def contents() -> dict:
                 stride=shaders["tracer"].layout.stride(element(shaders["tracer"], "image")),
                 sight_stride=shaders["sight"].layout.stride(element(shaders["sight"], "sightlines")),
                 size=list(image_points),
-                start=dict(leg=start_leg, period=gpu.wave_period, seconds_per_period=gpu.seconds_per_period,
+                start=dict(leg=start_leg, period=float((gpu.wave_period / dim.time).to_array()),
+                           seconds_per_period=gpu.seconds_per_period,
                            longest_frame_seconds=gpu.longest_frame_seconds, setup_invocations=values["n_setup"]),
                 limits=dict(finest=finest_leg, coarsest=coarsest_leg, thrust=thrust_per_second, scroll=speed_per_scroll,
                             turn_per_second=turn_per_second, turn_per_point=turn_per_point))
@@ -379,7 +382,8 @@ def flight(controls: Iterator[dict], shape: tuple[int, int], ghosts: float, eye:
     block = bytearray(blocks["advance"])
     for control in controls:
         for name, value in control.items():
-            block[offsets["advance"][name]:offsets["advance"][name] + 4] = np.float32(value).tobytes()
+            raw = value.to_array() if hasattr(value, "to_array") else value
+            block[offsets["advance"][name]:offsets["advance"][name] + 4] = np.float32(raw).tobytes()
         device.queue.write_buffer(uniforms["advance"], 0, bytes(block))
         encoder = device.create_command_encoder()
         dispatch(encoder, "advance", (1, 1))
@@ -449,7 +453,8 @@ def crystals_in_the_wave() -> None:
     save_animation(frames(), "gravitational_waves_web_gauges", scenarios.duration_ms)
     # Joining a crystal's four corners gives its signed volume; negative values mark an inverted tetrahedron.
     volumes = stack([reduce(and_, bonds.incidence[3, 0] * places.field()).batch() for places in states])   # [n_crystal_frames, 3] Amount-
-    times = np.cumsum([control["dt"] for control in still_controls()])          # [n_crystal_frames]
+    seconds = scenarios.duration_ms / 1000
+    times = np.arange(1, n_crystal_frames + 1) * (gpu.wave_period * seconds / gpu.seconds_per_period)   # [n_crystal_frames] Scalar+
     save_figure(render.crystal_volumes(times, volumes, ["soft", "tuned", "stiff"]), "gravitational_waves_web_volumes")
 
 
@@ -461,7 +466,7 @@ def aberration() -> None:
     from examples.util.animation import save_figure
     from examples.util.panels import image_figure
 
-    frozen_controls = dict(dt=0.0, roll=0.0, yaw=0.0, pitch=0.0, braking=0.0)
+    frozen_controls = dict(dt=0.0 * core.crossing_time, roll=0.0, yaw=0.0, pitch=0.0, braking=0.0)
     rest_image, boosted_image = [image for image, _, _ in flight(
         iter([frozen_controls | dict(thrust=0.0), frozen_controls | dict(thrust=aberration_speed)]),
         flight_shape, render.ghost_share, scenarios.eye, wave_swing, start_leg, core.n_rolls)]
@@ -504,7 +509,7 @@ compared_yaws = np.pi / 2 * np.arange(n_compared_views)                         
 n_timed = 4
 
 
-def held_views(cameras: core.Motor, eye_times: np.ndarray, changed: dict) -> np.ndarray:
+def held_views(cameras: core.Motor, eye_times: core.Scalar, changed: dict) -> np.ndarray:
     """Net GPU ray-tracing times `[n_compared_views]` subtract zero-leg upload overhead from minimum trace times across `cameras`."""
     import time
 
@@ -523,7 +528,7 @@ def held_views(cameras: core.Motor, eye_times: np.ndarray, changed: dict) -> np.
         place = camera >> core.origin                                           # [] Point-
         view = (core.frame(place).inverse() * camera) >> axes                   # [3] Point-
         bound = values["tracer"] | setup_buffers | ring_buffers | dict(
-            sightlines=sightlines, eye_time=float(eye_time), start_place=place, start_tet=int(pick(place[None])[0]),
+            sightlines=sightlines, eye_time=eye_time, start_place=place, start_tet=int(pick(place[None])[0]),
             right=view[0], up=view[1], forward=view[2], light=camera >> lamp) | changed
 
         def least(timed: dict) -> float:
@@ -544,7 +549,7 @@ def bounded_crystals() -> None:
     from examples.util.animation import save_animation, save_figure
 
     cameras = scenarios.eye * ((mv.zx * compared_yaws) * -0.5).exp()            # [n_compared_views] Motor+
-    eye_times = np.arange(n_compared_views) * gpu.wave_period / n_compared_views   # [n_compared_views]
+    eye_times = np.arange(n_compared_views) * (gpu.wave_period / n_compared_views)   # [n_compared_views] Scalar+
     bonds, atoms = scenarios.crystals(scenarios.crystal_places())
     balls = render.crystal_balls(bonds, atoms[None])
     everywhere = dict(centre=balls["centre"], reach=np.full_like(balls["reach"], np.pi))

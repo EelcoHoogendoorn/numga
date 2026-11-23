@@ -9,12 +9,33 @@ from collections.abc import Iterator
 
 import numpy as np
 
+from numga import dim
 from examples.relativity.kerr import core, render, scenarios
 from numga.wgsl import Shader, sampled, supersampled
 
-types = dict(Vector=core.Vector, Bivector=core.Bivector, Antivector=core.Antivector, Spin=core.Spin,
-             Rotor=core.Rotor, Screen=core.Screen, ScreenSlice=core.ScreenSlice, ScreenFrame=core.ScreenFrame,
-             Coherency=core.Coherency, GaugeField=core.GaugeField)
+Length = core.Scalar.derive.unit(dim.length)
+Wavenumber = core.Scalar.derive.unit(1 / dim.length)
+Temperature = core.Scalar.derive.unit(dim.temperature)
+Event = core.Antivector.derive.unit(dim.length)
+Direction = core.Antivector.derive.unit(dim.none)
+Momentum = core.Vector.derive.unit(dim.none)
+Gradient = core.Vector.derive.unit(1 / dim.length)
+Connection = core.Bivector.derive.unit(1 / dim.length)
+Spin = core.Spin.derive.unit(dim.length)
+Rotor = core.Rotor.derive.unit(dim.none)
+Screen = core.Screen.derive.unit(dim.none)
+ScreenSlice = core.ScreenSlice.derive.unit(dim.none)
+ScreenFrame = core.ScreenFrame.derive.unit(dim.none)
+ScreenRate = core.ScreenFrame.derive.unit(1 / dim.length)
+Coherency = core.Coherency.derive.unit(dim.none)
+DirectionGradient = core.DirectionGradient.derive.unit(1 / dim.length)
+GaugeField = core.GaugeField.derive.unit(dim.none)
+types = dict(
+    Length=Length, Wavenumber=Wavenumber, Temperature=Temperature,
+    Event=Event, Direction=Direction, Momentum=Momentum, Gradient=Gradient, Connection=Connection,
+    Spin=Spin, Rotor=Rotor, Screen=Screen, ScreenSlice=ScreenSlice, ScreenFrame=ScreenFrame,
+    ScreenRate=ScreenRate, Coherency=Coherency, DirectionGradient=DirectionGradient, GaugeField=GaugeField,
+)
 # The camera's own axes, which the shader takes as constants.
 constants = dict(camera_forward=core.camera_forward, camera_right=core.camera_right, camera_up=core.camera_up)
 mv = core.mv
@@ -29,21 +50,21 @@ geometry = "\n".join([
     "",
     "// One unit along the lab's time, and the part of a direction within the lab's slice of space.",
     "const time = -mv.t.dual();",
-    "const space = Antivector - time * (mv.t & Antivector);",
+    "const space = Direction - time * (mv.t & Direction);",
     "",
     "var<uniform> spin: Spin;",
-    "var<uniform> mass: f32;",
+    "var<uniform> mass: Length;",
     "",
     "struct Field {",
-    "    radius: f32,",
+    "    radius: Length,",
     "    profile: f32,",
-    "    null: Antivector,",
-    "    profile_gradient: Vector,",
-    "    null_gradient: GaugeField,",
-    "    null_curl: Bivector,",
+    "    null: Direction,",
+    "    profile_gradient: Gradient,",
+    "    null_gradient: DirectionGradient,",
+    "    null_curl: Connection,",
     "}",
     "",
-    "fn field(position: Antivector) -> Field {",
+    "fn field(position: Event) -> Field {",
     "    let spatial = space(position);",
     "    // The plane the hole turns in, whose dual is its spin; the volume the position spans with it, and the",
     "    // position's height off it.",
@@ -61,7 +82,7 @@ geometry = "\n".join([
     "    let direction = (radius * spatial - spatial.commutator(turning) - height / radius) / (radius_squared + spin_squared);",
     "    let lever = spatial - 2 * radius * direction + height / radius_squared;",
     "    let direction_gradient = (",
-    "        lever * (radius_gradient & Antivector)",
+    "        lever * (radius_gradient & Direction)",
     "        + radius * space - space.commutator(turning)",
     "        - (space.anticommutator(turning) ^ turning) / radius",
     "    ) / (radius_squared + spin_squared);",
@@ -73,34 +94,34 @@ geometry = "\n".join([
     "    return Field(radius, profile, time - direction, profile_gradient, -direction_gradient, null_curl);",
     "}",
     "",
-    "fn null_plane(geometry: Field) -> Vector {",
+    "fn null_plane(geometry: Field) -> Momentum {",
     "    return -geometry.null.dual();",
     "}",
     "",
     "// The position gauge field: the identity plus the profile times the null dyad, which squares to zero.",
     "fn dyad(geometry: Field) -> GaugeField {",
-    "    return geometry.profile * geometry.null * (null_plane(geometry) & Antivector);",
+    "    return geometry.profile * geometry.null * (null_plane(geometry) & Direction);",
     "}",
     "",
     "fn gauge(geometry: Field) -> GaugeField {",
-    "    return Antivector + dyad(geometry);",
+    "    return Direction + dyad(geometry);",
     "}",
     "",
     "fn gauge_inverse(geometry: Field) -> GaugeField {",
-    "    return Antivector - dyad(geometry);",
+    "    return Direction - dyad(geometry);",
     "}",
     "",
     "// A momentum's direction in the local frame: raised flat and carried through the gauge field.",
-    "fn local(geometry: Field, momentum: Vector) -> Antivector {",
+    "fn local(geometry: Field, momentum: Momentum) -> Direction {",
     "    return gauge(geometry)(-momentum.dual());",
     "}",
     "",
-    "fn proper_squared(geometry: Field, direction: Antivector) -> f32 {",
+    "fn proper_squared(geometry: Field, direction: Direction) -> f32 {",
     "    return -gauge_inverse(geometry)(direction).squared();",
     "}",
     "",
     "// The gradient of a momentum's pairing with the null direction: the momentum pulled back.",
-    "fn overlap_gradient(geometry: Field, momentum: Vector) -> Vector {",
+    "fn overlap_gradient(geometry: Field, momentum: Momentum) -> Gradient {",
     "    return geometry.null_gradient.adjugate()(momentum);",
     "}",
     "",
@@ -109,13 +130,19 @@ geometry = "\n".join([
 rays = "\n".join([
     "// A ray: its event, its momentum, and the camera's screen carried along it.",
     "struct Ray {",
-    "    position: Antivector,",
-    "    momentum: Vector,",
+    "    position: Event,",
+    "    momentum: Momentum,",
     "    screen: ScreenFrame,",
     "}",
     "",
+    "struct RayRate {",
+    "    position: Direction,",
+    "    momentum: Gradient,",
+    "    screen: ScreenRate,",
+    "}",
+    "",
     "// The rotation gauge field: the plane the local frame turns in per unit step along a direction.",
-    "fn rotation(geometry: Field, direction: Antivector) -> Bivector {",
+    "fn rotation(geometry: Field, direction: Direction) -> Connection {",
     "    let null = null_plane(geometry);",
     "    let along = null & direction;",
     "    let turning = geometry.profile_gradient * along + geometry.profile * overlap_gradient(geometry, -direction.dual());",
@@ -123,7 +150,7 @@ rays = "\n".join([
     "}",
     "",
     "// Hamiltonian motion and parallel transport of the screen, per unit of decreasing coordinate time.",
-    "fn rates(ray: Ray) -> Ray {",
+    "fn rates(ray: Ray) -> RayRate {",
     "    let geometry = field(ray.position);",
     "    let overlap = ray.momentum & geometry.null;",
     "    let heading = local(geometry, ray.momentum);",
@@ -131,15 +158,19 @@ rays = "\n".join([
     "    let gradient = geometry.profile_gradient * overlap.squared()",
     "        + 2 * geometry.profile * overlap * overlap_gradient(geometry, ray.momentum);",
     "    let screen_rate = -rotation(geometry, heading).commutator(ray.screen);",
-    "    return Ray(tangent, -gradient, screen_rate) / -(mv.t & tangent);",
+    "    return RayRate(tangent, -gradient, screen_rate) / -(mv.t & tangent);",
     "}",
     "",
-    "fn runge_kutta(ray: Ray, step: f32) -> Ray {",
+    "fn advance(ray: Ray, rate: RayRate, step: Length) -> Ray {",
+    "    return Ray(ray.position + rate.position * step, ray.momentum + rate.momentum * step, ray.screen + rate.screen * step);",
+    "}",
+    "",
+    "fn runge_kutta(ray: Ray, step: Length) -> Ray {",
     "    let first = rates(ray);",
-    "    let second = rates(ray + first * (step / 2));",
-    "    let third = rates(ray + second * (step / 2));",
-    "    let fourth = rates(ray + third * step);",
-    "    return ray + (first + 2 * second + 2 * third + fourth) * (step / 6);",
+    "    let second = rates(advance(ray, first, step / 2));",
+    "    let third = rates(advance(ray, second, step / 2));",
+    "    let fourth = rates(advance(ray, third, step));",
+    "    return advance(ray, first + 2 * second + 2 * third + fourth, step / 6);",
     "}",
     "",
 ])
@@ -149,22 +180,22 @@ disk = "\n".join([
     "const orbit = mv.xy;",
     "const normal = mv.z;",
     "",
-    "var<uniform> outer_radius: f32;",
+    "var<uniform> outer_radius: Length;",
     "var<uniform> inner_depth: f32;",
     "var<uniform> polarization_degree: f32;",
     "var<uniform> clump_contrast: f32;",
-    "var<uniform> elapsed: f32;",
-    "var<uniform> flow_time: f32;",
+    "var<uniform> elapsed: Length;",
+    "var<uniform> flow_time: Length;",
     "var<uniform> fade: f32;",
-    "var<uniform> hottest: f32;",
+    "var<uniform> hottest: Temperature;",
     "// The disk's temperature scale, (accretion rate c^6 / (sigma G^2 M^2))^(1/4), and blackbody light up to the hottest.",
-    "var<uniform> temperature_scale: f32;",
+    "var<uniform> temperature_scale: Temperature;",
     "var blackbodies: texture_2d<f32>;",
     "var filtered: sampler;",
     "// One of the disk's random waves: its whole turns around the disk, waves per unit radius across it, and phase.",
     "struct Mode {",
     "    turns: f32,",
-    "    wavenumber: f32,",
+    "    wavenumber: Wavenumber,",
     "    phase: f32,",
     "}",
     "",
@@ -173,7 +204,7 @@ disk = "\n".join([
     "// The radius of the innermost stable circular orbit in the disk's plane, the spin counted along the orbit, negative",
     "// for gas orbiting against the hole: gas orbiting with the hole reaches inward of the radius without spin, gas",
     "// orbiting against it outward (Bardeen, Press and Teukolsky, 1972).",
-    "fn inner_radius() -> f32 {",
+    "fn inner_radius() -> Length {",
     "    let ratio = (orbit & spin) / mass;",
     "    let first = 1 + pow(1 - ratio * ratio, 1.0 / 3) * (pow(1 + ratio, 1.0 / 3) + pow(1 - ratio, 1.0 / 3));",
     "    let second = sqrt(3 * ratio * ratio + first * first);",
@@ -181,19 +212,19 @@ disk = "\n".join([
     "    return mass * (3 + second - select(reach, -reach, ratio < 0));",
     "}",
     "",
-    "fn orbital_speed(radius: f32) -> f32 {",
+    "fn orbital_speed(radius: Length) -> Wavenumber {",
     "    let alignment = orbit & spin;",
     "    return mass.square_root() / (radius * radius.square_root() + alignment * mass.square_root());",
     "}",
     "",
     "// The unit velocity of the gas orbiting at an event: a turned point moves by its commutator with the plane.",
-    "fn orbiting_gas(position: Antivector, radius: f32) -> Antivector {",
+    "fn orbiting_gas(position: Event, radius: Length) -> Direction {",
     "    let flow = time + orbital_speed(radius) * space(position).commutator(orbit);",
     "    return flow / proper_squared(field(position), flow).square_root();",
     "}",
     "",
     "// The share of a ray's light the disk absorbs where it crosses: its depth over the slant the gas sees.",
-    "fn disk_opacity(crossing: Ray, radius: f32) -> f32 {",
+    "fn disk_opacity(crossing: Ray, radius: Length) -> f32 {",
     "    let inner = inner_radius();",
     "    let fraction = (radius - inner) / (outer_radius - inner);",
     "    let depth = inner_depth * (1 - fraction) * (1 - fraction);",
@@ -204,7 +235,7 @@ disk = "\n".join([
     "",
     "// The disk's random waves where the gas seen at `position` was a time `before` ago. The clock starts when light leaves",
     "// the hole's centre for the camera at its `distance`, so that moving the camera does not turn the disk.",
-    "fn waves(position: Antivector, radius: f32, before: f32) -> f32 {",
+    "fn waves(position: Event, radius: Length, before: Length) -> f32 {",
     "    let angle = orbital_speed(radius) * (elapsed - before + (mv.t & position) + distance);",
     "    let carried = (orbit * (angle / 2)).exp() >> position;",
     "    let around = atan2(mv.y & carried, mv.x & carried);",
@@ -218,7 +249,7 @@ disk = "\n".join([
     "",
     "// A relativistic thin disk's temperature at an oblate radius, from the flux of Page and Thorne (1974): zero at the",
     "// innermost stable orbit, falling as the radius to the power -3/4 far out.",
-    "fn rest_temperature(radius: f32) -> f32 {",
+    "fn rest_temperature(radius: Length) -> Temperature {",
     "    let ratio = (orbit & spin) / mass;",
     "    let root_radius = sqrt(radius / mass);",
     "    let edge = sqrt(inner_radius() / mass);",
@@ -234,7 +265,7 @@ disk = "\n".join([
     "}",
     "",
     "// Linear light the disk emits towards the camera: a blackbody at the shifted temperature, textured.",
-    "fn disk_light(crossing: Ray, radius: f32) -> vec3<f32> {",
+    "fn disk_light(crossing: Ray, radius: Length) -> vec3<f32> {",
     "    let gas = orbiting_gas(crossing.position, radius);",
     "    // A blackbody seen at a shifted frequency is a blackbody at the shifted temperature.",
     "    let shift = (crossing.momentum & at_rest()) / (crossing.momentum & gas);",
@@ -242,8 +273,8 @@ disk = "\n".join([
     "    let entries = f32(textureDimensions(blackbodies).x);",
     "    let entry = clamp(shift * rest_temperature(radius) / hottest, 0.0, 1.0) * (entries - 1) + 0.5;",
     "    let colour = textureSampleLevel(blackbodies, filtered, vec2<f32>(entry / entries, 0.5), 0.0).rgb;",
-    "    let rings = 0.90 + 0.045 * sin(11 * radius) + 0.025 * sin(19 * radius);",
-    "    let clumps = cos(fade) * waves(crossing.position, radius, 0.0) + sin(fade) * waves(crossing.position, radius, flow_time);",
+    "    let rings = 0.90 + 0.045 * sin(11 * radius / mass) + 0.025 * sin(19 * radius / mass);",
+    "    let clumps = cos(fade) * waves(crossing.position, radius, 0.0 * flow_time) + sin(fade) * waves(crossing.position, radius, flow_time);",
     "    return colour * rings * exp(clump_contrast * clumps);",
     "}",
     "",
@@ -266,12 +297,12 @@ disk = "\n".join([
 camera = "\n".join([
     "var<uniform> azimuth: f32;",
     "var<uniform> inclination: f32;",
-    "var<uniform> distance: f32;",
+    "var<uniform> distance: Length;",
     "var<uniform> analyzer: ScreenSlice;",
     "var<uniform> half_view: f32;",
     "var<uniform> step_fraction: f32;",
     "var<uniform> n_steps: u32;",
-    "var<uniform> escape_radius: f32;",
+    "var<uniform> escape_radius: Length;",
     "var stars: texture_2d<f32>;",
     "",
     "// What a ray brings back: the disk's light, the share of it an analyzer passes, and the starlight.",
@@ -287,18 +318,18 @@ camera = "\n".join([
     "}",
     "",
     "// The camera's eye, at its distance from the hole along its own backward direction.",
-    "fn eye() -> Antivector {",
+    "fn eye() -> Event {",
     "    return (orientation() >> mv.z.dual()) * distance;",
     "}",
     "",
     "// The camera at rest: a unit along the lab's time measured in proper time at the eye.",
-    "fn at_rest() -> Antivector {",
+    "fn at_rest() -> Direction {",
     "    return time / proper_squared(field(eye()), time).square_root();",
     "}",
     "",
     "// The radius inside every photon orbit, where no ray turns back out.",
-    "fn capture_radius() -> f32 {",
-    "    return 1.05 * (mass + sqrt(mass * mass - spin.squared()));",
+    "fn capture_radius() -> Length {",
+    "    return 1.05 * (mass + (mass * mass - spin.squared()).square_root());",
     "}",
     "",
     "// The static camera's rest frame carried into the local Kerr–Schild frame.",
@@ -309,7 +340,7 @@ camera = "\n".join([
     "}",
     "",
     "// The camera's own right and up across a ray, as a map from the screen's two axes.",
-    "fn camera_screen(position: Antivector, momentum: Vector) -> ScreenFrame {",
+    "fn camera_screen(position: Event, momentum: Momentum) -> ScreenFrame {",
     "    let geometry = field(position);",
     "    let boost = camera_boost(geometry);",
     "    let heading = boost.reverse() >> local(geometry, momentum);",
@@ -323,7 +354,7 @@ camera = "\n".join([
     "}",
     "",
     "// The starlight a ray escaping along a direction brings: the sky's image at its longitude and latitude.",
-    "fn starlight(direction: Antivector) -> vec3<f32> {",
+    "fn starlight(direction: Direction) -> vec3<f32> {",
     "    let longitude = atan2(mv.y & direction, mv.x & direction);",
     "    let latitude = asin((mv.z & direction) / space(direction).squared().square_root());",
     "    let place = vec2<f32>(longitude / (2 * pi) + 0.5, 0.5 - latitude / pi);",
@@ -384,12 +415,12 @@ camera = "\n".join([
 
 def shader() -> Shader:
     """Compiles the supersampled Kerr camera WGSL shader for static figures and animations."""
-    return Shader(geometry + rays + disk + camera + supersampled(), core.ga, types, constants)
+    return Shader(geometry + rays + disk + camera + supersampled(), core.ga, types, constants, units=True)
 
 
 def live_shader() -> Shader:
     """Compiles the single-sample Kerr camera WGSL shader for interactive live views."""
-    return Shader(geometry + rays + disk + camera + sampled(1), core.ga, types, constants)
+    return Shader(geometry + rays + disk + camera + sampled(1), core.ga, types, constants, units=True)
 
 
 def scene() -> dict:
@@ -400,7 +431,7 @@ def scene() -> dict:
         distance=scenarios.camera_distance,
         outer_radius=scenarios.disk_outer_radius, inner_depth=scenarios.inner_depth,
         polarization_degree=scenarios.polarization_degree, clump_contrast=render.clump_contrast,
-        elapsed=0.0, flow_time=scenarios.flow_time, fade=0.0, analyzer=mv.x,
+        elapsed=0.0 * scenarios.flow_time, flow_time=scenarios.flow_time, fade=0.0, analyzer=mv.x,
         hottest=hottest, temperature_scale=scenarios.disk_temperature_scale,
         blackbodies=render.blackbody_table(hottest, n_table_entries), modes=render.wave_modes(),
         half_view=scenarios.half_view,
@@ -416,7 +447,7 @@ def image_shape() -> tuple[int, int]:
 
 def disk_flow_samples(tracer: Shader, values: dict) -> Iterator[dict]:
     """Yields GPU-traced pixel samples across one orbital loop of the accretion disk."""
-    for index, elapsed in enumerate(np.linspace(0, scenarios.flow_time, scenarios.n_flow_frames, endpoint=False)):
+    for index, elapsed in enumerate(np.linspace(0, 1, scenarios.n_flow_frames, endpoint=False) * scenarios.flow_time):
         yield tracer(image_shape(), **values | dict(elapsed=elapsed, fade=np.pi / 2 * index / scenarios.n_flow_frames))
 
 

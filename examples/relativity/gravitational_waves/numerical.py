@@ -12,7 +12,7 @@ from numga.topology import Topology
 from examples.util import shapes
 
 ga = Algebra("x+y+z+w+")
-mv = NumpyContext(ga).multivector
+mv = NumpyContext(ga, units=True).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Plane = ga.gatype.vector()                                                     # Vector+
 Point = ga.gatype.antivector()                                                 # Antivector-
@@ -40,9 +40,9 @@ def picking(topology: Topology, vertices: Point) -> Callable[[Point], np.ndarray
     return located
 
 
-def largest(value: SparseExtensor) -> float:
+def largest(value: SparseExtensor) -> Scalar:
     """The largest absolute entry in `value`'s sparse block array sets the regularization scale."""
-    return float(np.abs(np.asarray(value.cells.kernel)).max())
+    return mv.scalar([float(np.abs(np.asarray(value.cells.kernel)).max())], unit=value.unit)
 
 
 def scalar_value(value: Scalar) -> float:

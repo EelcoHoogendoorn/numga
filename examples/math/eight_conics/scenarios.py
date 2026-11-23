@@ -6,8 +6,10 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from numga import stack
+from numga import dim, stack
 from examples.math.eight_conics import core
+
+length = core.mv.scalar(1.0, unit=dim.length)                           # [] Scalar+
 
 n_default_frames = 216
 frame_duration_ms = 40
@@ -17,10 +19,10 @@ closing_edges = np.array([9, 10, 11])
 def double_contact_pair() -> tuple[core.Quadric, core.Quadric, core.Plane, core.Point]:
     """A unit circle and a plane dyad produce a second conic in double contact at two real crossings (`[2] Point-`)."""
     strength = 2.5
-    pair_offset = 0.5
-    pair_weight = 0.7
+    pair_offset = 0.5 * length                                              # [] Scalar+
+    pair_weight = 0.7 / length                                              # [] Scalar+
     center = core.mv.w.dual()                                               # [] Point-
-    semi_axes = stack((core.mv.x.dual(), core.mv.y.dual()))                 # [2] Point-
+    semi_axes = stack((core.mv.x.dual(), core.mv.y.dual())) * length        # [2] Point-
     sphere = core.ellipsoid(center, semi_axes)                              # [] Plane+ <- Point-
     pair_plane = (core.mv.x - core.mv.w * pair_offset) * pair_weight        # [] Plane+
     double_plane = pair_plane * (pair_plane & core.Point)                   # [] Plane+ <- Point-
@@ -36,11 +38,11 @@ def cube_states(n_frames: int) -> Iterator[tuple[core.Quadric, core.Plane, core.
     phases = np.linspace(0, 2 * np.pi, n_frames, endpoint=False)
     plane_angles = np.arange(3) * (2 * np.pi / 3)
     couplings = mean_couplings + coupling_amplitude * np.cos(phases[:, None] + plane_angles)
-    plane_offsets = np.array([0.20, 0.24, 0.16])
-    plane_weight = 1.3
+    plane_offsets = np.array([0.20, 0.24, 0.16]) * length                   # [3] Scalar+
+    plane_weight = 1.3 / length                                             # [] Scalar+
 
     center = core.mv.w.dual()                                               # [] Point-
-    semi_axes = stack((core.mv.x.dual(), core.mv.y.dual()))                 # [2] Point-
+    semi_axes = stack((core.mv.x.dual(), core.mv.y.dual())) * length        # [2] Point-
     sphere = core.ellipsoid(center, semi_axes)                              # [] Plane+ <- Point-
     plane_rotors = (core.mv.xy * (-plane_angles / 2)).exp()                 # [3] Rotor+
     normals = plane_rotors >> core.mv.x                                     # [3] Plane+
@@ -69,7 +71,7 @@ def main() -> None:
     save_animation(frames, "eight_conics_eighth", frame_duration_ms)
 
     # checks
-    basis_points = stack((core.mv.x.dual(), core.mv.y.dual(), core.mv.w.dual()))  # [3] Point-
+    basis_points = stack((core.mv.x.dual() * length, core.mv.y.dual() * length, core.mv.w.dual()))  # [3] Point-
     assert ((sphere(pair_contacts) & pair_contacts).abs() < 1e-9).all()
     assert ((contact_quadric(pair_contacts) & pair_contacts).abs() < 1e-9).all()
     tangent_residual = (contact_quadric(pair_contacts) - sphere(pair_contacts))[..., None] & basis_points  # [2, 3] Scalar+

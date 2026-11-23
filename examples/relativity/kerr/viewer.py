@@ -84,9 +84,9 @@ fn fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
 
 
 # --- math -----------------------------------------------------------------------------
-def luminance(temperature: float) -> float:
+def luminance(temperature: core.Scalar) -> float:
     """Gives a blackbody's linear sRGB luminance at `temperature` K."""
-    return float(render.blackbody(np.array(temperature)) @ render.luminance_weights)
+    return float(render.blackbody(np.asarray(temperature.to_array())) @ render.luminance_weights)
 
 
 def max_steps(step_fraction: float) -> int:
@@ -103,7 +103,8 @@ def main() -> None:
     tracer = gpu.live_shader()
     device = tracer.device
     values = gpu.scene()
-    state = dict(azimuth=0.0, inclination=scenarios.camera_inclination, distance=scenarios.camera_distance,
+    state = dict(azimuth=0.0, inclination=scenarios.camera_inclination,
+                 distance=float(scenarios.camera_distance.to_array()),
                  step_fraction=initial_step, flowing=True, elapsed=0.0, spinning=True, sweep=0.0, following=True,
                  reference=luminance(scenarios.exposure_temperature), dragging=None)
 
@@ -154,8 +155,9 @@ def main() -> None:
     @canvas.request_draw
     def draw() -> None:
         current_time = time.perf_counter()
+        flow_period = float(scenarios.flow_time.to_array())
         if state["flowing"]:
-            state["elapsed"] = (state["elapsed"] + (current_time - clock["last"]) * scenarios.flow_time / 10) % scenarios.flow_time
+            state["elapsed"] = (state["elapsed"] + (current_time - clock["last"]) * flow_period / 10) % flow_period
         if state["spinning"]:
             state["sweep"] += (current_time - clock["last"]) * 2 * np.pi / spin_period
         clock["last"] = current_time
@@ -163,10 +165,11 @@ def main() -> None:
         target = context.get_current_texture()
         columns, rows = target.size[0], target.size[1]
         frame = values | dict(
-            azimuth=state["azimuth"], inclination=state["inclination"], distance=state["distance"],
-            spin=mv.xy.dual() * spin_size,
-            elapsed=state["elapsed"],
-            fade=np.pi / 2 * state["elapsed"] / scenarios.flow_time,
+            azimuth=state["azimuth"], inclination=state["inclination"],
+            distance=state["distance"] * scenarios.unit_length,
+            spin=mv.xy.dual() * (spin_size * scenarios.unit_length),
+            elapsed=state["elapsed"] * scenarios.unit_length,
+            fade=np.pi / 2 * state["elapsed"] / flow_period,
             step_fraction=state["step_fraction"], n_steps=max_steps(state["step_fraction"]))
         encoder = device.create_command_encoder()
         outputs = tracer.encode(encoder, (rows, columns), ("viewer",), frame)

@@ -19,7 +19,7 @@ family_colours = np.array([
     [0.60, 0.48, 0.92],
 ])
 # The diagram is laid out in a plane of its own.
-layout = NumpyContext(PGA2D).multivector
+layout = NumpyContext(PGA2D, units=True).multivector
 # The diagram's nodes' radius in pixels, wide enough for a numeral at the size of a tick label; how much the diagram's
 # and the lattice's edges cover.
 node_radius = 8.0

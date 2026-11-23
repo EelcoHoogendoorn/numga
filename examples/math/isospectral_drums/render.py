@@ -9,13 +9,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 
-from numga import stack
+from numga import dim, stack
 from numga.topology import Topology
 from numga.wgsl import Shader
 from numga.render import contours, simplices
 from numga.render.drawing import Draw, Target, drawn
 from examples.util.panels import offset_panel, overlay
-from examples.math.isospectral_drums.core import Point, Scalar, ga, mv
+from examples.math.isospectral_drums.core import Point, Scalar, ga, length, mv
 
 n_pixels = 260
 colours = LinearSegmentedColormap.from_list(
@@ -48,7 +48,7 @@ def amplitudes(field: Scalar) -> np.ndarray:
 def welded_tiling(corners: Point) -> tuple[Topology, Point]:
     """Coincident corners across `[..., 3]` triangle tiles merge into one shared topology and vertex array (`[...] Point-`)."""
     copies = corners.reshape(-1)                                                # [...] Point-
-    matches = (copies[:, None] - copies[None]).antinorm() < 1e-9
+    matches = (copies[:, None] - copies[None]).antinorm() < 1e-9 * length
     welds, firsts, vertex_indices = np.unique(matches.argmax(axis=0), return_index=True, return_inverse=True)
     return Topology(len(welds), vertex_indices.reshape(corners.shape)), copies[firsts]
 
@@ -64,10 +64,10 @@ def tiles_figure(tiles: Point) -> plt.Figure:
     half_span = stack([(high - low).max() for low, high in extents]).max() * 1.08 / 2  # [] Scalar+
     for ax, drum_tiles, (low, high) in zip(axes, tiles, extents):
         centre = (low + high) / 2                                               # [2] Scalar+
-        limits = stack((centre - half_span, centre + half_span), axis=-1).to_array()
-        ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+        limits = stack((centre - half_span, centre + half_span), axis=-1)       # [2, 2] Scalar+
+        ax.set_aspect("equal")
         ax.set_axis_off()
-        camera = offset_panel(ax, mv.x, mv.y)
+        camera = offset_panel(ax, mv.x, mv.y, xlim=limits[0], ylim=limits[1])
         topology, welds = welded_tiling(drum_tiles)
         overlay(ax, [
             contours.picture(drum_tiles.reshape(-1), pieces, np.zeros(3 * n_tiles), np.repeat(tile_colours, 3, axis=0), camera),
@@ -86,7 +86,7 @@ var<storage, read> tiles: array<Tile>;
 var<storage, read> owners: array<u32>;
 // The drum's middle, and how far across the image a unit length reaches.
 var<uniform> centre: Point;
-var<uniform> scale: f32;
+var<uniform> scale: Scale;
 var<uniform> exposure: f32;
 var colours: texture_2d<f32>;
 var filtered: sampler;
@@ -139,13 +139,17 @@ fn shade(corner: Corner) -> @location(0) vec4<f32> {
 @cache
 def membrane_shader() -> Shader:
     """Compiles the WGSL shader that colours membrane displacements and supersamples nodal lines and tile seams."""
-    return Shader(membrane_source, ga, dict(Point=Point), dict(outline=outline, x_plane=mv.x, y_plane=mv.y))
+    return Shader(
+        membrane_source, ga,
+        dict(Point=Point.derive.unit(dim.length), Scale=Scalar.derive.unit(1 / dim.length)),
+        dict(outline=outline, x_plane=mv.x, y_plane=mv.y), units=True,
+    )
 
 
 class Membrane:
     """GPU renderer draws a drum triangulation of `n_pixels` by `n_pixels` pixels with antialiased nodal curves and tile outlines."""
 
-    def __init__(self, vertices: Point, triangles: np.ndarray, corners: Point, scale: float):
+    def __init__(self, vertices: Point, triangles: np.ndarray, corners: Point, scale: Scalar):
         self.vertices, self.triangles, self.corners, self.scale = vertices.batch(), triangles, corners, scale
         low, high = extent(vertices)                                            # [2] Scalar+, [2] Scalar+
         # Midpoint of the drum's extent as an intrinsic planar point.
@@ -174,7 +178,7 @@ def drum_frames(
 ) -> Iterator[np.ndarray]:
     """Yields side-by-side `[n_pixels, 2 * n_pixels, 3]` RGB displacement maps for the two tiled drums at shared scale and colour range."""
     widest = stack([(high - low).max() for low, high in map(extent, vertices)]).max()  # [] Scalar+
-    scale = float((0.91 * n_pixels / widest).to_array())
+    scale = 0.91 * n_pixels / widest                                            # [] Scalar+
     membranes = tuple(
         Membrane(drum_vertices, topology.elements[2], drum_tiles, scale)
         for drum_vertices, topology, drum_tiles in zip(vertices, topologies, tiles)
@@ -188,15 +192,15 @@ def pieces_figure(vertices: Point, topology: Topology, pieces: Scalar, exposure:
     values = amplitudes(pieces)
     low, high = extent(vertices)                                                # [2] Scalar+, [2] Scalar+
     centre, half_span = (low + high) / 2, (high - low).max() * 1.05 / 2         # [2] Scalar+, [] Scalar+
-    limits = stack((centre - half_span, centre + half_span), axis=-1).to_array()
+    limits = stack((centre - half_span, centre + half_span), axis=-1)           # [2, 2] Scalar+
     places = vertices.batch()                                                   # [...] Point-
     rim = topology.border
     figure, axes = plt.subplots(1, len(values), figsize=(10, 2.5), facecolor="white")
     figure.subplots_adjust(0, 0, 1, 1, wspace=0.08)
     for ax, field in zip(axes, values):
-        ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
+        ax.set_aspect("equal")
         ax.set_axis_off()
-        camera = offset_panel(ax, mv.x, mv.y)
+        camera = offset_panel(ax, mv.x, mv.y, xlim=limits[0], ylim=limits[1])
         shades = colours(Normalize(-exposure, exposure)(field))[:, :3]
         nodal_lines = contours.Level(0.0, nodal_ink, nodal_width)
         overlay(ax, [
