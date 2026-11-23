@@ -47,7 +47,7 @@ Extensor(intrinsic bivector, shape=(3,))
 
 ## The numga WGSL dialect
 
-`Shader(source, algebra, types, constants)` maps each entry in `types` to a generated WGSL struct holding that `GAType`'s blade coefficients in `float32`, checking orientations and grades at compile time under numga's own rules ([Orientation in numga](orientation.md)). Products (`*`, `^`, `&`, `|`, `>>`, `<<`), map calls (`disk(p)`), `~`, `.involute()`, `.dual()`, `.adjugate()`, `.inverse()`, `.norm()`, `.antinorm()` and `.exp()` lower into exact polynomial functions (`shader.code` inspects the emitted WGSL).
+`Shader(source, algebra, types, constants)` maps each entry in `types` to a generated WGSL struct holding that `GAType`'s blade coefficients in `float32`, checking orientations, grades and physical units at compile time under numga's own rules ([Orientation in numga](orientation.md), [Physical units in numga](units.md)). Products (`*`, `^`, `&`, `|`, `>>`, `<<`), map calls (`disk(p)`), `~`, `.involute()`, `.dual()`, `.adjugate()`, `.inverse()`, `.norm()`, `.antinorm()` and `.exp()` lower into exact polynomial functions (`shader.code` inspects the emitted WGSL).
 
 Calling `shader(shape, ...)` packs `Extensor` uniforms and input storage arrays, allocates and zero-clears any omitted `read_write` storage arrays to `shape`, and dispatches every `@compute` entry point. Non-scalar `GAType` outputs unpack back into `float64` `Extensor` batches, while `f32` and vector outputs return NumPy arrays.
 

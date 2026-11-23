@@ -2,7 +2,7 @@
 
 This document examines how physical units behave in a geometric algebra whose elements combine coefficients of different units. A plane in projective geometric algebra combines a normal without a unit with an offset in metres, the rate of a rigid body combines an angular velocity with a linear velocity, and an electromagnetic field combines an electric field with a magnetic field.
 
-Following an approach developed by valneq for plane-based projective geometric algebra [[7]](#references), physical units are taken here to sit on the coefficients of an element, with none on the algebra or its basis vectors. A single condition on products then decides which expressions are consistent, and the units of an element decide which transformations may act on it. [Physical units in numga](../docs/units.md) describes how numga checks these units.
+Following an approach developed by valneq for plane-based projective geometric algebra [[7]](#references), physical units are taken here to sit on the coefficients of an element, with none on the algebra or its basis vectors. A single condition on products then decides which expressions are consistent, and the units of an element decide which transformations may act on it.
 
 ## Units on coefficients
 
@@ -42,6 +42,8 @@ gradient_a = -facet / volume                     # [] Vector+, {x/y/z: 1/m, w: 1
 ```
 
 The unit pattern of a line, a part without w and a part with one more length, is assumed nowhere in these lines. It follows from the units of the points and the rule for products. The simplex gradient has the pattern of a plane divided by a length, and its pairing with a point is a number without a unit, as the weight of a point is.
+
+Units also distinguish products from ratios. The rotor that turns one vector `a` onto another `b` of equal length is often written as a product `b * a` when both vectors are assumed to have unit length, hiding a factor of squared length. Written as a ratio `b / a`, the result has no unit for vectors of any length and keeps the same expression when lengths carry units.
 
 In rigid-body mechanics, `rate & momentum` pairs each blade with its complement, so the angular velocity multiplies the angular momentum and the linear velocity multiplies the linear momentum, and every term is in joules. A rate paired with itself gives the pitch of its screw:
 
@@ -96,7 +98,7 @@ In spacetime (`x+ y+ z+ t-`), the equations of electromagnetism that use no metr
 
 ```python
 faraday_gauss = wavevector ^ field               # [] Trivector+, {xyt/yzt/zxt: V/m², xyz: T/m}
-ampere_gauss = wavevector ^ excitation           # [] Antivector-, {xyz: C/m³, yzt/xzt/xyt: A/m²}
+ampere_gauss = wavevector ^ excitation           # [] Antivector-, {xyz: C/m³, yzt/zxt/xyt: A/m²}
 lagrangian = -(field & excitation) / 2           # [] Scalar+, J/m³
 excitation = medium(field)                       # [] Antibivector-, {yz/zx/xy: C/m², xt/yt/zt: A/m}
 ```
