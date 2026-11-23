@@ -88,15 +88,17 @@ def simplex_inertia_random(corners: Extensor, n_samples: int, rng: np.random.Gen
 
 def run_simplex_demo() -> None:
     """A tetrahedron's exact, grid, and Monte Carlo inertia maps agree on momentum, rate recovery, and kinetic energy."""
-    from numga import NumpyContext
+    from numga import NumpyContext, dim, stack
     from numga.algebras import PGA3D
 
-    context = NumpyContext(PGA3D)
+    context = NumpyContext(PGA3D, units=True)
     mv = context.multivector
+    length = mv.scalar(1.0, unit=dim.length)
+    time = mv.scalar(1.0, unit=dim.time)
 
     # Tetrahedron corners, grid subdivisions per edge, and Monte Carlo sample count.
     n_corners = 4
-    corners = mv.point([[1.0, 0.0, 0.0], [-0.5, 0.866, 0.0], [-0.5, -0.866, 0.0], [0.0, 0.0, 1.414]])  # [n_corners] Point-
+    corners = mv.point([[1.0, 0.0, 0.0], [-0.5, 0.866, 0.0], [-0.5, -0.866, 0.0], [0.0, 0.0, 1.414]], unit=dim.length)  # [n_corners] Point-
     n_steps, n_samples = 100, 100000
 
     # 1. Exact lumped, midpoint-grid, and Monte Carlo inertia maps (`Antibivector- <- Bivector+`).
@@ -118,7 +120,7 @@ def run_simplex_demo() -> None:
         print(f"Monte Carlo Random Inertia:\n{random_inertia.coefficient_table()}")
 
     # 2. Applying the inertia map to a rate produces the body's momentum antibivector.
-    rate = mv.bivector([1, 0, 0, 0, 0, 0])                                           # [] Bivector+
+    rate = mv.yz / time                                                              # [] Bivector+
     momentum = lumped_inertia(rate)                                                  # [] Antibivector-
     print(f"\nRate bivector:\n{rate.coefficient_table()}")
     print(f"Momentum antibivector:\n{momentum.coefficient_table()}")
@@ -132,11 +134,12 @@ def run_simplex_demo() -> None:
     print(f"Kinetic energy:\n{kinetic_energy.coefficient_table()}")
 
     # checks
-    rate_blades = mv.bivector(np.eye(6, dtype=int))                                  # [6] Bivector+
-    forque_blades = rate_blades.dual()                                               # [6] Antibivector-
-    assert ((forque_blades & (recovered_rate - rate)).abs() < 1e-12).all()
-    assert ((rate_blades & (brute_inertia(rate) - momentum)).abs() < 1e-3).all()
-    assert ((rate_blades & (random_inertia(rate) - momentum)).abs() < 1e-2).all()
+    # Rotation blades carry unit scale while translation blades carry `length`, matching the heterogeneous PGA3D rate and momentum units.
+    rate_blades = stack((mv.yz, mv.zx, mv.xy, mv.xw * length, mv.yw * length, mv.zw * length))  # [6] Bivector+
+    forque_blades = stack((mv.yz.dual(), mv.zx.dual(), mv.xy.dual(), mv.xw.dual() / length, mv.yw.dual() / length, mv.zw.dual() / length))  # [6] Antibivector-
+    assert ((forque_blades & (recovered_rate - rate)).abs() < 1e-12 / time).all()
+    assert ((rate_blades & (brute_inertia(rate) - momentum)).abs() < 1e-3 * length**2 / time).all()
+    assert ((rate_blades & (random_inertia(rate) - momentum)).abs() < 1e-2 * length**2 / time).all()
 
 
 if __name__ == "__main__":

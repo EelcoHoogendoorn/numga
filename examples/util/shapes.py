@@ -38,7 +38,7 @@ from numga.topology import Topology, orient_coherently, reverse_orientation
 @cache
 def algebra(n_dim: int):
     """Cached multivector namespace for the unnamed Euclidean algebra of dimension `n_dim`."""
-    return NumpyContext(Algebra.from_pqr(n_dim, 0, 0)).multivector
+    return NumpyContext(Algebra.from_pqr(n_dim, 0, 0), units=True).multivector
 
 
 def planes(n_dim: int) -> Extensor:

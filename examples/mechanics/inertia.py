@@ -68,7 +68,7 @@ def main(signature: str, seed: int) -> tuple[Extensor, Extensor]:
     """Both a random mass cloud and a moved diagonal inertia diagonalize under their recovered motors."""
     # --- plumbing: inputs for the two independent constructions.
     ga = Algebra(signature)
-    context = NumpyContext(ga, dtype=np.complex128)
+    context = NumpyContext(ga, dtype=np.complex128, units=True)
     mv = context.multivector
     Rate = ga.gatype.bivector()
     n_planes = ga.dimension

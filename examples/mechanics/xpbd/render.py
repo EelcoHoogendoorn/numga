@@ -124,7 +124,8 @@ def shader() -> Shader:
     """Compiles and caches the supersampled WGSL ray-tracing shader for the chain scene."""
     return Shader(supersampled() + quadric_crossings() + lamp_shading() + tangent_seen() + source, ga,
                   dict(Point=Point, Plane=Plane, Tangent=Plane, Motor=Motor, Quadric=Quadric),
-                  dict(axes=axes, shadow=shadow, floor_light=floor_light, floor_dark=floor_dark, background=background))
+                  dict(axes=axes, shadow=shadow, floor_light=floor_light, floor_dark=floor_dark, background=background),
+                  units=True)
 
 
 def framing(points: Point, floor: Plane, clearance: float) -> solids.View:

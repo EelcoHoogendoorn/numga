@@ -57,7 +57,7 @@ var<storage, read> discs: array<Disc>;
 fn sample(place: vec2<f32>) -> Sample {
     // The sensor plane and the point of it at the place, both carried from home by the frame.
     let sensor = frame >> home;
-    let point = frame >> (origin + (axes.dual() * (screen(place) * half_height)).sum());
+    let point = frame >> (origin + (axes.dual() * screen(place)).sum() * half_height);
     var colour = vec3<f32>(0.0);
     for (var index = 0u; index < arrayLength(&discs); index++) {
         let disc = discs[index];
@@ -77,11 +77,26 @@ fn sample(place: vec2<f32>) -> Sample {
 @cache
 def sensor_shader() -> Shader:
     """Compiles the supersampled WGSL sensor shader with the home sensor geometry bound as constants."""
+    ScenePoint = Point.derive.projective(dim.length)
+    ScenePlane = Plane.derive.projective(dim.length)
+    ConePlane = Plane.derive.unit(dim.length**3).derive.projective(dim.length)
     return Shader(
         supersampled() + sensor_source,
         ga,
-        dict(Point=Point, Plane=Plane, Motor=Motor, Quadric=Quadric),
-        dict(origin=origin, home=home, axes=sensor_axes, half_height=sensor_half_extents[1], edge=edge_width),
+        dict(
+            Point=ScenePoint,
+            Plane=ScenePlane,
+            Motor=Motor.derive.projective(dim.length),
+            Quadric=ga.gatype((ConePlane, ScenePoint)),
+        ),
+        dict(
+            origin=origin,
+            home=home,
+            axes=sensor_axes,
+            half_height=mv.scalar(sensor_half_extents[1], unit=dim.length),
+            edge=mv.scalar(edge_width, unit=dim.length),
+        ),
+        units=True,
     )
 
 

@@ -42,9 +42,9 @@ lamp = (mv.x * -0.4 + mv.y * 0.4 + mv.z * 0.82).dual()                          
 
 source = '''
 var<uniform> turn: Rotor;
-var<uniform> centre: Point;
-var<uniform> radius: f32;
-var<uniform> half_width: f32;
+var<uniform> centre: Position;
+var<uniform> radius: Length;
+var<uniform> half_width: Length;
 var<storage, read> marks: array<Point>;
 
 alias Sample = vec4<f32>;
@@ -57,7 +57,7 @@ fn segment_distance(point: Point, start: Point, end: Point) -> f32 {
 }
 
 fn sample(place: vec2<f32>) -> Sample {
-    let offset = ((axes.dual() * (screen(place) * half_width)).sum() - centre) / radius;
+    let offset = ((axes.dual() * screen(place)).sum() * half_width - centre) / radius;
     let offset_squared = offset.scalar_norm_squared();
     if (offset_squared > 1) {
         return vec4<f32>(0.0);
@@ -87,7 +87,7 @@ def ball_shader() -> Shader:
     return Shader(
         supersampled() + source,
         ga,
-        dict(Point=Point, Rotor=Rotor),
+        dict(Point=Point, Position=Point.derive.unit(dim.length), Length=Scalar.derive.unit(dim.length), Rotor=Rotor),
         dict(
             axes=axes,
             planes=planes,
@@ -99,6 +99,7 @@ def ball_shader() -> Shader:
             circle=circle_colour,
             trail=trail_colour,
         ),
+        units=True,
     )
 
 
@@ -129,9 +130,9 @@ def ball_frame(
     ball = ball_shader()(
         (n_pixels, n_pixels),
         turn=turn,
-        centre=position / dim.length,
-        radius=float((radius / dim.length).to_array()),
-        half_width=float((half_width / dim.length).to_array()),
+        centre=position,
+        radius=radius,
+        half_width=half_width,
         marks=marks,
     )["image"]
     composite = ball[..., :3] + (1 - ball[..., 3:]) * background

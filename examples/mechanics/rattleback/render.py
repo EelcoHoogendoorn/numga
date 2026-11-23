@@ -15,8 +15,7 @@ from itertools import chain
 import matplotlib.pyplot as plt
 import numpy as np
 
-from numga import concatenate, dim, stack
-from numga.algebras import PGA3D
+from numga import concatenate, dim
 from numga.render import solids
 from numga.render.solids import lamp_shading, quadric_regions
 from numga.wgsl import Shader, supersampled
@@ -26,8 +25,7 @@ from examples.util.panels import image_figure
 mv = core.mv
 origin = core.origin                                                  # [] Point-
 flip = mv.antipseudoscalar([1.0])                                     # [] Antipseudoscalar-
-axes_steps = stack((mv.x.dual(), mv.y.dual(), mv.z.dual())) * dim.length  # [3] Direction-
-view_step = -mv.z.dual() * dim.length                                 # [] Direction-
+include = solids.context.include_from_algebra
 
 Point = core.Point
 Plane = core.Plane
@@ -43,7 +41,6 @@ margin = 0.1
 
 lamp_offset = mv.direction([-0.3, -0.6, 0.85])                        # [] Direction-
 lamp = lamp_offset / lamp_offset.antinorm()                           # [] Direction-
-lamp_step = lamp * dim.length                                         # [] Direction-
 lighting = dict(ambient=0.38, fill_tilt=0.0, headlight=0.0, gloss=0.0, shininess=32.0)
 
 paint = np.array([0.19, 0.52, 0.62])
@@ -159,8 +156,8 @@ fn seen(start: Point, direction: Point) -> vec3<f32> {
 
 fn sample(place: vec2<f32>) -> Sample {
     let screen_offset = screen(place) * half_height;
-    let start = camera >> (origin + (axes_steps * vec3<f32>(screen_offset, back)).sum());
-    let direction = camera >> view_step;
+    let start = camera >> (origin + (axes.dual() * vec3<f32>(screen_offset, back)).sum());
+    let direction = camera >> -ground_plane.dual();
     let hit = first_hit(start, direction, 0.0);
     let to_ground = -(ground_plane & start) / (ground_plane & direction);
     if (hit.distance >= far || hit.distance > to_ground) {
@@ -178,15 +175,16 @@ fn sample(place: vec2<f32>) -> Sample {
 """
     return Shader(
         supersampled() + quadric_regions() + lamp_shading() + solids.tangent_seen() + wgsl_source,
-        PGA3D,
-        dict(Point=Point, Plane=Plane, Tangent=Plane, Motor=Motor, Quadric=Quadric),
+        solids.ga,
+        dict(Point=solids.Point, Plane=solids.Plane, Tangent=solids.Plane, Motor=solids.Motor, Quadric=solids.Quadric),
         dict(
-            axes_steps=axes_steps, view_step=view_step, origin=origin, plane_x=mv.x, plane_y=mv.y, ground_plane=mv.z,
+            axes=solids.axes, origin=solids.origin, plane_x=solids.mv.x, plane_y=solids.mv.y, ground_plane=solids.mv.z,
             stone=stone, tile_variation=tile_variation, mottling=mottling, mottle_scale=mottle_scale,
             stone_reflectance=stone_reflectance, horizon=horizon, zenith=zenith, lamp_size=lamp_size,
             lamp_brightness=lamp_brightness, shadow=shadow, tile_size=tile_size,
             joint_width=joint_width, joint_darkness=joint_darkness,
         ),
+        units=True,
     )
 
 
@@ -201,7 +199,7 @@ def scene(wood: Quadric, balls: Quadric, motor: Motor) -> dict:
                               np.repeat([steel], n_balls, axis=0)])
     gloss = np.concatenate([[paint_gloss], np.zeros(n_quadrics - 1)])
     mirroring = np.concatenate([np.zeros(n_wood), np.full(n_balls, steel_mirroring)])
-    return dict(parts=dict(first=starts, end=ends), quadrics=solids.placed(quadrics, motor),
+    return dict(parts=dict(first=starts, end=ends), quadrics=include(solids.placed(quadrics, motor)),
                 finishes=dict(colour=colours, gloss=gloss, mirroring=mirroring))
 
 
@@ -224,7 +222,7 @@ def picture(wood: Quadric, balls: Quadric, motor: Motor, camera_view: solids.Vie
     raw_image = shader()(
         camera_view.shape, **scene(wood, balls, motor), camera=camera_view.camera,
         back=4 * camera_view.half.max(), half_height=camera_view.half[1],
-        lamp=solids.seen_lamp(camera_view, lamp), lamp_in_scene=lamp_step,
+        lamp=solids.seen_lamp(camera_view, lamp), lamp_in_scene=include(lamp),
         **lighting, **solids.steps(camera_view),
     )["image"]
     return np.round(np.clip(raw_image, 0, 1) * 255).astype(np.uint8)

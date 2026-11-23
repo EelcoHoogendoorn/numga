@@ -97,7 +97,8 @@ def quadric_shader() -> Shader:
                   dict(Point=solids.Point, Plane=solids.Plane, Tangent=solids.Plane, Motor=solids.Motor,
                        Quadric=solids.Quadric),
                   dict(axes=solids.axes, background=background, ground_colour=ground_colour, square_size=square_size,
-                       checker_tones=checker_tones, sector_angle=sector_angle))
+                       checker_tones=checker_tones, sector_angle=sector_angle),
+                  units=True)
 
 
 def frame(motor: core.Motor, parts: core.Quadric, ground: core.Quadric, view: tuple[float, float], centre: core.Point,

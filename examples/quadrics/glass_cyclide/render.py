@@ -248,6 +248,7 @@ def shader() -> Shader:
             view_axis=view_axis,
             zenith_plane=zenith_plane,
         ),
+        units=True,
     )
 
 

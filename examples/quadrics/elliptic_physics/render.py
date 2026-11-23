@@ -140,6 +140,7 @@ def hemisphere_shader() -> Shader:
             rim=to_rgb(rim_colour),
             background=to_rgb(background_colour),
         ),
+        units=True,
     )
 
 

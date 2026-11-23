@@ -23,7 +23,7 @@ from examples.util.panels import fitted, labels, offset_panel, overlay, show
 # Meeting a spatial direction's worldsheet with the observer's slice gives its spatial point.
 space_slice = core.mv.t ^ (core.Direction & core.time)
 # Two-dimensional Euclidean plane holding the in-phase and quadrature wave amplitudes as antivectors.
-phase_plane = NumpyContext(VGA2D).multivector
+phase_plane = NumpyContext(VGA2D, units=True).multivector
 # Display unit scales for electric field and electric polarization on shared transverse screens.
 field_scale = core.mv.scalar([1.0], unit=dim.voltage / dim.length)            # [] Scalar+
 polarization_scale = core.mv.scalar([1.0], unit=dim.charge / dim.length**2)   # [] Scalar+

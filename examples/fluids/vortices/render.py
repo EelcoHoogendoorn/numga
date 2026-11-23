@@ -165,14 +165,14 @@ alias Sample = vec3<f32>;
 var<storage, read> centres: array<Point>;
 var<storage, read> circulations: array<Circulation>;
 var<storage, read> copies: array<Point>;
-var<uniform> core_squared: f32;
+var<uniform> core_squared: Area;
 var<uniform> middle: Point;
-var<uniform> half_height: f32;
-var<uniform> scale: f32;
+var<uniform> half_height: Length;
+var<uniform> scale: Rate;
 
 fn sample(place: vec2<f32>) -> Sample {
     let point = middle + (directions * screen(place)).sum() * half_height;
-    var vorticity = circulations[0] * 0.0;
+    var vorticity = circulations[0] / core_squared * 0.0;
     for (var vortex = 0u; vortex < arrayLength(&centres); vortex++) {
         for (var copy = 0u; copy < arrayLength(&copies); copy++) {
             let separation = point - (centres[vortex] + copies[copy]);
@@ -193,7 +193,13 @@ def shader() -> Shader:
     return Shader(
         supersampled() + source,
         core.ga,
-        dict(Point=core.Point, Circulation=core.Circulation),
+        dict(
+            Point=core.Point.derive.unit(dim.length),
+            Circulation=core.Circulation.derive.unit(dim.length**2 / dim.time),
+            Length=core.Scalar.derive.unit(dim.length),
+            Area=core.Scalar.derive.unit(dim.length**2),
+            Rate=core.Scalar.derive.unit(1 / dim.time),
+        ),
         dict(
             directions=stack((mv.x, mv.y)).dual(),
             plane_unit=mv.xy.dual(),
@@ -202,6 +208,7 @@ def shader() -> Shader:
             turning=turning,
             counter=counter,
         ),
+        units=True,
     )
 
 
@@ -221,10 +228,10 @@ def vorticity_image(
         centres=centres,
         circulations=circulations,
         copies=copies,
-        core_squared=float((core_radius / dim.length).to_array())**2,
+        core_squared=core_radius**2,
         middle=middle,
-        half_height=float((half_height / dim.length).to_array()),
-        scale=float((scale * dim.time).to_array()),
+        half_height=half_height,
+        scale=scale,
     )["image"]
 
 

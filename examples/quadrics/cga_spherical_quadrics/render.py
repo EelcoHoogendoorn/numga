@@ -70,6 +70,7 @@ def hemisphere_shader() -> Shader:
             rim=to_rgb(rim_hex),
             background=to_rgb(background_hex),
         ),
+        units=True,
     )
 
 

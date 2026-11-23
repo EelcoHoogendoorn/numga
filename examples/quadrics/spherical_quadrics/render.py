@@ -314,7 +314,8 @@ constants = dict(
 @cache
 def view_shader(source: str) -> Shader:
     """Compiles the supersampled WGSL shader for one spherical-conic panel."""
-    return Shader(supersampled() + common + source, ga, dict(Point=Point, Plane=Plane, Polarity=Polarity), constants)
+    return Shader(supersampled() + common + source, ga, dict(Point=Point, Plane=Plane, Polarity=Polarity), constants,
+                  units=True)
 
 
 def panel_image(source: str, **values) -> np.ndarray:

@@ -39,7 +39,7 @@ site_radius, bond_radius = 0.13, 0.035
 sphere_source = '''
 // Unit sphere of light directions under orthographic rays, coloured by normalized rotary power and shaded by a lamp.
 var<uniform> rotary: Rotary;
-var<uniform> limit: f32;
+var<uniform> limit: Limit;
 var<uniform> turn: Rotor;
 var<uniform> half_height: f32;
 var<uniform> lamp: Field;
@@ -202,29 +202,30 @@ def crystal_figure(
 
 
 @cache
-def sphere_shader(rotary_type: object) -> Shader:
+def sphere_shader(rotary_type: object, limit_type: object) -> Shader:
     """Compiled WGSL shader evaluating a `rotary_type` gyration map across the visible hemisphere of directions."""
     return Shader(
         supersampled() + sphere_source,
         ga,
-        dict(Rotary=rotary_type, Rotor=Rotor, Field=Field, Direction=Direction),
+        dict(Rotary=rotary_type, Limit=limit_type, Rotor=Rotor, Field=Field, Direction=Direction),
         dict(frame=stack((mv.x, mv.y, mv.z)).dual(), sense=mv.x.dual() & mv.y.dual() & mv.z.dual()),
+        units=True,
     )
 
 
 def optical_activity_figure(gyrations: Gyration) -> plt.Figure:
     """Each panel colours the unit sphere of light directions by signed rotary power, red for one sense and blue for the opposite sense."""
-    normalized = gyrations / core.rotary_dim                                    # [...] RotaryPower- <- (Direction-, Direction-)
     turn = (mv.xy * (-azimuth / 2)).exp() * (mv.yz * (-(np.pi / 2 - elevation) / 2)).exp()  # [] Rotor+
     toward_lamp = turn >> (mv.x * 0.4 + mv.y * 0.7 + mv.z * 0.6)                # [] Field+
     directions = spiral_turns(n_framing) >> mv.x.dual()                         # [n_framing] Direction-
-    limit = np.abs(normalized[:, None](directions, directions).to_array()).max()
+    sense = mv.x.dual() & mv.y.dual() & mv.z.dual()                             # [] Scalar-
+    limit = (gyrations[:, None](directions, directions) * sense).abs().max()    # [] Scalar+
     view = solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, 1 + margin), 1)
     colours = plt.get_cmap("RdBu_r")(np.linspace(0, 1, 256))[None, :, :3]
-    fig, axes = panel_row([view.half] * normalized.shape[0], 2.6)
+    fig, axes = panel_row([view.half] * gyrations.shape[0], 2.6)
     view = fitted(view, axes[0])
-    for ax, response in zip(axes, normalized):
-        image = sphere_shader(normalized.gatype)(
+    for ax, response in zip(axes, gyrations):
+        image = sphere_shader(gyrations.gatype, limit.gatype)(
             view.shape,
             rotary=response,
             limit=limit,
