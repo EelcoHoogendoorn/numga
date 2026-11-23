@@ -35,18 +35,18 @@ origin = core.mv.w.dual()                                                  # [] 
 
 # --- plumbing -------------------------------------------------------------------------
 def point_coordinates(batches: list[core.Point]) -> core.Scalar:
-    """Reads planar coordinates (`[2, ...] Scalar+, length`) across batches of finite points by homogeneous plane pairing."""
+    """Reads planar coordinates (`[2, ...] Scalar+`) across batches of finite points by homogeneous plane pairing."""
     points = concatenate([batch.reshape(-1) for batch in batches])         # [...] Point-
     return (stack((core.mv.x, core.mv.y))[:, None] & points) / (core.mv.w & points)
 
 
 def _viewport_limits(batches: list[core.Point]) -> core.Scalar:
-    """Computes square viewport bounds (`[2, 2] Scalar+, length`) enclosing all given point batches with margin for arrow chevrons."""
-    coordinates = point_coordinates(batches)                               # [2, ...] Scalar+, length
+    """Computes square viewport bounds (`[2, 2] Scalar+`) enclosing all given point batches with margin for arrow chevrons."""
+    coordinates = point_coordinates(batches)                               # [2, ...] Scalar+
     low, high = coordinates.min(axis=-1), coordinates.max(axis=-1)         # [2] Scalar+, [2] Scalar+
     center = (low + high) / 2                                              # [2] Scalar+
     half_width = (high - low).max() * 0.58
-    return stack([center - half_width, center + half_width])               # [2, 2] Scalar+, length
+    return stack([center - half_width, center + half_width])               # [2, 2] Scalar+
 
 
 def _panel_axes(axes: plt.Axes, limits: core.Scalar) -> None:
@@ -57,7 +57,7 @@ def _panel_axes(axes: plt.Axes, limits: core.Scalar) -> None:
 
 
 def _panel_camera(axes: plt.Axes, limits: core.Scalar) -> Camera:
-    """Builds a pixel-scaled projective camera over `limits` (`[2, 2] Scalar+, length`)."""
+    """Builds a pixel-scaled projective camera over `limits` (`[2, 2] Scalar+`)."""
     return panel(axes, core.mv.x, core.mv.y, core.mv.w, xlim=limits[:, 0], ylim=limits[:, 1])
 
 
@@ -91,7 +91,7 @@ def setup_figure(
     body = point_coordinates([hull])                                       # [2, n_vertices] Scalar+
     display_length = (body.max(axis=-1) - body.min(axis=-1)).max() * 0.3
     tips = mounts + directions * display_length                            # [n_thrusters] Point-
-    limits = _viewport_limits([hull, tracking_points, mounts, tips])       # [2, 2] Scalar+, length
+    limits = _viewport_limits([hull, tracking_points, mounts, tips])       # [2, 2] Scalar+
     figure, axes = charts.subplots(280, 260, layout="constrained")
     _panel_axes(axes, limits)
     camera = _panel_camera(axes, limits)
@@ -141,15 +141,15 @@ def costs_figure(values: core.StateCost) -> plt.Figure:
     """Draws one shared remaining-cost contour across logarithmically spaced horizons in the zero-heading slice."""
     n_values, n_cases = values.shape
     horizon_steps = np.geomspace(1, n_values, n_horizons).astype(int)      # [n_horizons]
-    offsets = cost_grid_extent * np.linspace(-1.0, 1.0, n_samples)         # [n_samples] Scalar+, length
+    offsets = cost_grid_extent * np.linspace(-1.0, 1.0, n_samples)         # [n_samples] Scalar+
     samples = -core.mv.yw * offsets[:, None] - core.mv.xw * offsets[None, :]  # [n_samples, n_samples] Twist+
-    costs = values[horizon_steps - 1, :, None, None](samples, samples)     # [n_horizons, n_cases, n_samples, n_samples] Scalar+, cost
+    costs = values[horizon_steps - 1, :, None, None](samples, samples)     # [n_horizons, n_cases, n_samples, n_samples] Scalar+
     sample_motors = (samples * -0.5).exp()                                 # [n_samples, n_samples] Motor+
     points = sample_motors >> origin                                       # [n_samples, n_samples] Point-
-    coordinates = point_coordinates([points])                              # [2, ...] Scalar+, length
+    coordinates = point_coordinates([points])                              # [2, ...] Scalar+
     grid = Topology.grid(n_samples, n_samples)
     colours = plt.get_cmap("viridis")(np.linspace(0.15, 0.8, n_horizons))  # [n_horizons, 4]
-    limits = stack([coordinates.min(axis=-1), coordinates.max(axis=-1)])   # [2, 2] Scalar+, length
+    limits = stack([coordinates.min(axis=-1), coordinates.max(axis=-1)])   # [2, 2] Scalar+
     figure, panels = charts.subplots(280 * n_cases, 260, ncols=n_cases, squeeze=False, layout="constrained")
     for axes in panels[0]:
         _panel_axes(axes, limits)

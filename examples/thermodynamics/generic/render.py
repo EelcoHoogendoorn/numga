@@ -149,7 +149,7 @@ def damping(
     first_state = next(states)
     charts = Charts(energies_of, surface_entropy_of)
     state_path, entropies, mechanical = [], [], []
-    initial_energies = stack(energies_of(first_state))                                      # [3] Scalar+, energy_dim
+    initial_energies = stack(energies_of(first_state))                                      # [3] Scalar+
     frame_step = float(frame_time.to_array())
     for state in chain([first_state], states):
         kinetic, spring, internal = energies_of(state)

@@ -12,20 +12,21 @@ from numga.topology import Topology
 from examples.optics.coating import core
 
 real = core.real
+length = real.scalar(1.0, unit=dim.length)
 # Wavelengths and thicknesses in nanometres.
-design_wavelength = real.scalar(550.0, unit=dim.length)
+design_wavelength = 550.0 * length
 n_wavelengths = 401
-wavelengths = real.scalar(np.linspace(450, 850, n_wavelengths)[:, None], unit=dim.length)
+wavelengths = np.linspace(450, 850, n_wavelengths) * length
 incident_index = 1.0
 substrate_index = 1.5
 coating_indices = np.array([substrate_index, np.sqrt(incident_index * substrate_index), 1.38])
-optical_thicknesses = stack([real.scalar(0.0, unit=dim.length), design_wavelength / 4, design_wavelength / 4])
+optical_thicknesses = stack([0.0 * length, design_wavelength / 4, design_wavelength / 4])
 coating_thicknesses = optical_thicknesses / coating_indices
 ordinary_index = 1.5
 extraordinary_index = 1.8
 surrounding_index = (ordinary_index + extraordinary_index) / 2
 # Pitch of one full turn of the crystal optic axis.
-pitch = real.scalar(400.0, unit=dim.length)
+pitch = 400.0 * length
 n_turns = 6
 n_slices_per_turn = 16
 n_layers = n_turns * n_slices_per_turn
@@ -38,24 +39,24 @@ polarization_signs = np.array([1.0, -1.0])
 band_wavelength = pitch * surrounding_index
 
 # Time-domain pulse parameters on a 1D periodic loop of nodes.
-node_spacing = real.scalar(40.0, unit=dim.length)
+node_spacing = 40.0 * length
 n_nodes = 1000
 courant = 1.0
-slab_start = real.scalar(18000.0, unit=dim.length)
-pulse_start = real.scalar(10000.0, unit=dim.length)
-pulse_width = real.scalar(1000.0, unit=dim.length)
-light_travel = real.scalar(27000.0, unit=dim.length)
+slab_start = 18000.0 * length
+pulse_start = 10000.0 * length
+pulse_width = 1000.0 * length
+light_travel = 27000.0 * length
 n_steps = round(float((light_travel / (courant * node_spacing)).to_array()))
 n_frames = 168
 hand_signs = np.array([1.0, -1.0])
 n_samples_per_layer = 5
 frame_duration_ms = 40
 n_axion_jumps = 241
-axion_jumps = real.scalar(np.linspace(-3, 3, n_axion_jumps)[:, None], unit=core.admittance_dim)
+axion_jumps = np.linspace(-3, 3, n_axion_jumps) / core.Z_0
 n_angles = 41
 incidence_angles = np.linspace(0, np.deg2rad(70), n_angles)
 n_map_wavelengths = 121
-map_wavelengths = real.scalar(np.linspace(450, 850, n_map_wavelengths)[:, None], unit=dim.length)
+map_wavelengths = np.linspace(450, 850, n_map_wavelengths) * length
 
 # Unit-amplitude linear and circular electric polarizations in electric field units.
 linear_polarization = core.mv.xt * core.electric_dim                              # Polarization+

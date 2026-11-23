@@ -62,7 +62,7 @@ def mode_shapes(rest: Point, deformed: Point, edges: np.ndarray) -> plt.Figure:
         padding = mode_margin * (high - low)
         xlim = stack((low[0] - padding[0], high[0] + padding[0]))
         ylim = stack((low[1] - padding[1], high[1] + padding[1]))
-        axes.set(xlim=xlim.to_array(), ylim=ylim.to_array(), aspect="equal")
+        axes.set_aspect("equal")
         axes.set_axis_off()
         panels.append(axes)
         bounds.append((xlim, ylim))
@@ -187,12 +187,12 @@ def beam_animation(edges: np.ndarray, states: Iterable) -> Iterator[np.ndarray]:
 
 
 @charts.style()
-def buckling_figure(displacements: Extensor | np.ndarray, midspans: Point, critical: Extensor | float) -> plt.Figure:
+def buckling_figure(displacements: Extensor, midspans: Point, critical: Extensor) -> plt.Figure:
     """Plots midspan lateral deflection against prescribed end displacement alongside the Euler
     critical threshold."""
     deflection = (midspans.context.multivector.y & midspans[:, 0].batch()).abs().to_array()
-    x_values = displacements.to_array() if isinstance(displacements, Extensor) else displacements
-    threshold = float(critical.to_array()) if isinstance(critical, Extensor) else critical
+    x_values = displacements.to_array()
+    threshold = float(critical.to_array())
     figure, axes = charts.subplots(400, 220, layout="constrained")
     axes.plot(x_values, deflection, color="#0f172a")
     axes.axhline(0, color=cross_colour, linewidth=charts.FRAME_WIDTH, zorder=0)

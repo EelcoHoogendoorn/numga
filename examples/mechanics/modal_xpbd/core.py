@@ -33,6 +33,7 @@ from examples.mechanics.modal_xpbd.scenarios import Bodies, Constraints, Shape, 
 ga: Algebra
 ctx: Context
 mv = ctx.multivector
+
 Scalar = ga.gatype.scalar()                                                # Scalar+
 Point = ga.gatype.antivector()                                             # Antivector-
 Twist = ga.gatype.bivector()                                               # Bivector+
@@ -54,27 +55,27 @@ def girder(n_bays: int, length: Scalar, height: Scalar, stiffness: Scalar, densi
     V, E = topology.n_elements
     # Subtracting each bar's tail from its head cancels unit point weights into an ideal displacement.
     ends = topology.d[0]                                                   # Scalar+[E <- V]
-    bar_displacements = (ends * positions).cast(Displacement)              # Antivector-[E], length
+    bar_displacements = (ends * positions).cast(Displacement)              # Antivector-[E]
     # Dualizing once with the Euclidean metric turns each bar displacement into the force plane along
     # that bar, whose pairing with the displacement gives the squared bar length.
-    pulls = bar_displacements.dual_inverse()                               # Vector+[E], length
-    lengths = (pulls & bar_displacements).square_root()                    # Scalar+[E], length
+    pulls = bar_displacements.dual_inverse()                               # Vector+[E]
+    lengths = (pulls & bar_displacements).square_root()                    # Scalar+[E]
     unit_forces = pulls / lengths                                          # Vector+[E]
     # Each bar measures axial stretch by pairing its unit force with relative end displacement and
     # pulls back along the same line of action.
-    bars = unit_forces * (unit_forces & Displacement) * stiffness / lengths  # (Vector+ <- Antivector-)[E], mass/time^2
+    bars = unit_forces * (unit_forces & Displacement) * stiffness / lengths  # (Vector+ <- Antivector-)[E]
     stretching = ends * Displacement                                       # (Antivector- <- Antivector-)[E <- V]
-    masses = (density * length * height / V).broadcast_to((V,)).field()    # Scalar+[V], mass
-    weights = spdiag(masses * Displacement.dual_inverse())                 # (Vector+ <- Antivector-)[V <- V], mass
+    masses = (density * length * height / V).broadcast_to((V,)).field()    # Scalar+[V]
+    weights = spdiag(masses * Displacement.dual_inverse())                 # (Vector+ <- Antivector-)[V <- V]
     # Pull bar stiffnesses back to the vertices through the coboundary adjugate.
-    girder_stiffness = stretching.adjugate()(bars(stretching))             # (Vector+ <- Antivector-)[V <- V], mass/time^2
+    girder_stiffness = stretching.adjugate()(bars(stretching))             # (Vector+ <- Antivector-)[V <- V]
     # Drop the three zero-frequency planar rigid motions carried by the body's motor.
-    squared_frequencies, modes = girder_stiffness.eigh(weights, 3 + n_modes)  # [3 + n_modes] Scalar+, 1/time^2; Antivector-[V], 1/mass^(1/2)
+    squared_frequencies, modes = girder_stiffness.eigh(weights, 3 + n_modes)  # [3 + n_modes] Scalar+, Antivector-[V]
     squared_frequencies, modes = squared_frequencies[3:], modes[3:]        # [n_modes] Scalar+, Antivector-[V]
-    centre = (positions * masses).sites.sum() / masses.sites.sum()         # [] Antivector-, 1 | length
-    rest = positions - centre + mv.w.dual()                                # Antivector-[V], 1 | length
+    centre = (positions * masses).sites.sum() / masses.sites.sum()         # [] Antivector-
+    rest = positions - centre + mv.w.dual()                                # Antivector-[V]
     inertia = (masses * rest).regressive(rest.commutator(Twist)).sites.sum()  # [] Antibivector- <- Bivector+
-    compliance = 1 / squared_frequencies                                   # [n_modes] Scalar+, time^2
+    compliance = 1 / squared_frequencies                                   # [n_modes] Scalar+
     return Shape(rest=rest, modes=modes, compliance=compliance, masses=masses, edges=edges, inertia=inertia)
 
 
@@ -85,7 +86,7 @@ def world_points(bodies: Bodies, shape: Shape) -> Point:
     return bodies.motor.batch() >> local_points                            # [..., n_bodies] Antivector-[V]
 
 
-def modal_terms(bodies: Bodies, previous_amplitudes: Scalar, dt: float) -> tuple[Scalar, Scalar, Scalar]:
+def modal_terms(bodies: Bodies, previous_amplitudes: Scalar, dt: Scalar) -> tuple[Scalar, Scalar, Scalar]:
     """Implicit spring and dashpot weights over step `dt` determine each mode's effective
     compliance, predictor residual, and unit-load response (`[..., n_modes] Scalar+[n_bodies]`)."""
     # Unit modal mass gives omega * alpha == sqrt(alpha), vanishing cleanly on rigid bodies (alpha == 0).
@@ -115,7 +116,7 @@ def coupling(bodies: Bodies, constraints: Constraints) -> tuple[SparseExtensor, 
     return rigid, modal, modal_load, gap
 
 
-def project_constraints(bodies: Bodies, constraints: Constraints, previous_amplitudes: Scalar, mode_reactions: Scalar, dt: float) -> tuple[Bodies, Scalar]:
+def project_constraints(bodies: Bodies, constraints: Constraints, previous_amplitudes: Scalar, mode_reactions: Scalar, dt: Scalar) -> tuple[Bodies, Scalar]:
     """Solving the joint Schur complement closes all constraint gaps at once while updating body
     motors, modal amplitudes, and accumulated modal reactions."""
     compliance, residual, response = modal_terms(bodies, previous_amplitudes, dt)  # [..., n_modes] Scalar+[n_bodies], Scalar+[n_bodies], Scalar+[n_bodies]
@@ -141,7 +142,7 @@ def project_constraints(bodies: Bodies, constraints: Constraints, previous_ampli
     return constrained_bodies, mode_reactions
 
 
-def step(bodies: Bodies, constraints: Constraints, dt: float, gravity: Displacement) -> Bodies:
+def step(bodies: Bodies, constraints: Constraints, dt: Scalar, gravity: Displacement) -> Bodies:
     """Free rigid-body prediction under `gravity` followed by simultaneous modal and joint
     projection advances `bodies` by one step `dt`."""
     previous = bodies

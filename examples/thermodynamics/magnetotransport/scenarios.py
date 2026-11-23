@@ -21,42 +21,44 @@ States = Iterator[tuple[core.Scalar, core.Potential, core.Spatial, core.Potentia
 
 # Electrons and holes carry opposite charges, opposite entropy per unit charge (equal positive entropy per carrier), and unit mobility, with zero spin skew.
 valences = np.array([-1, 1])                                                  # [2]
-entropies_per_charge = mv.scalar([[-1.0], [1.0]], unit=dim.voltage / dim.temperature)   # [2] Scalar+, voltage/temperature
-mobilities = mv.scalar([[1.0], [1.0]], unit=dim.length**2 / (dim.voltage * dim.time))   # [2] Scalar+, length^2/(voltage*time)
+entropy_per_carrier = mv.scalar(1.0, unit=core.thermopower_dim)               # [] Scalar+
+mobility = mv.scalar(1.0, unit=core.mobility_dim)                             # [] Scalar+
+entropies_per_charge = valences * entropy_per_carrier                         # [2] Scalar+
+mobilities = mobility.broadcast_to((2,))                                      # [2] Scalar+
 skews = np.zeros(2)                                                           # [2]
 carriers = (valences, entropies_per_charge, mobilities, skews)
-total_density = mv.scalar(1.0, unit=dim.current * dim.time / dim.length**2)   # [] Scalar+, current*time/length^2
-sheet_resistance = 1 / (total_density * mobilities[0])                        # [] Scalar+, voltage/current
-conductivity = mv.scalar(1.5, unit=dim.voltage * dim.current / dim.temperature**2)   # [] Scalar+, current*voltage/temperature^2
-strength = mv.scalar(2.0, unit=dim.voltage * dim.time / dim.length**2)        # [] Scalar+, voltage*time/length^2
-current = mv.scalar(1.0, unit=dim.current)                                    # [] Scalar+, current
-temperature_fall = mv.scalar(1.0, unit=dim.temperature / dim.length)          # [] Scalar+, temperature/length
+total_density = mv.scalar(1.0, unit=core.sheet_density_dim)                   # [] Scalar+
+sheet_resistance = 1 / (total_density * mobility)                             # [] Scalar+
+conductivity = mv.scalar(1.5, unit=core.conductivity_dim)                     # [] Scalar+
+strength = mv.scalar(2.0, unit=core.magnetic_dim)                             # [] Scalar+
+current = mv.scalar(1.0, unit=dim.current)                                    # [] Scalar+
+temperature_fall = mv.scalar(1.0, unit=core.thermal_fall_dim)                 # [] Scalar+
 
 # Cosine sweep from pure electrons (-1) through compensation (0) to pure holes (+1) at fixed magnetic field.
 n_frames = 75
 frame_duration_ms = 40
 balances = -np.cos(np.linspace(0, np.pi, n_frames))                           # [n_frames]
-densities = np.stack([(1 - balances) / 2, (1 + balances) / 2], axis=-1) * total_density   # [n_frames, 2] Scalar+, current*time/length^2
-magnetic = np.ones(n_frames) * strength * mv.xy                               # [n_frames] Magnetic+, voltage*time/length^2
+densities = np.stack([(1 - balances) / 2, (1 + balances) / 2], axis=-1) * total_density   # [n_frames, 2] Scalar+
+magnetic = np.ones(n_frames) * strength * mv.xy                               # [n_frames] Magnetic+
 
 # Cosine sweep of the magnetic field from +strength through zero to -strength at carrier compensation.
-reversal = np.cos(np.linspace(0, np.pi, n_frames)) * strength * mv.xy         # [n_frames] Magnetic+, voltage*time/length^2
-compensation = np.full((n_frames, 2), 0.5) * total_density                    # [n_frames, 2] Scalar+, current*time/length^2
+reversal = np.cos(np.linspace(0, np.pi, n_frames)) * strength * mv.xy         # [n_frames] Magnetic+
+compensation = np.full((n_frames, 2), 0.5) * total_density                    # [n_frames, 2] Scalar+
 n_gallery_colours = 64
 
 # Spin-up and spin-down electrons at zero external field with opposite spin skew-scattering tangents.
 spin_valences = np.array([-1, -1])                                            # [2]
-spin_entropies_per_charge = mv.scalar([[-1.0], [-1.0]], unit=dim.voltage / dim.temperature)   # [2] Scalar+, voltage/temperature
-spin_mobilities = mv.scalar([[1.0], [1.0]], unit=dim.length**2 / (dim.voltage * dim.time))   # [2] Scalar+, length^2/(voltage*time)
+spin_entropies_per_charge = spin_valences * entropy_per_carrier               # [2] Scalar+
+spin_mobilities = mobilities                                                  # [2] Scalar+
 spin_skews = np.array([1.0, -1.0])                                            # [2]
 spin_carriers = (spin_valences, spin_entropies_per_charge, spin_mobilities, spin_skews)
 magnetizations = np.cos(np.linspace(0, np.pi, n_frames))                      # [n_frames]
-spin_densities = np.stack([(1 + magnetizations) / 2, (1 - magnetizations) / 2], axis=-1) * total_density   # [n_frames, 2] Scalar+, current*time/length^2
-no_field = mv.zeros(core.Magnetic, n_frames)                                  # [n_frames] Magnetic+, 0
+spin_densities = np.stack([(1 + magnetizations) / 2, (1 - magnetizations) / 2], axis=-1) * total_density   # [n_frames, 2] Scalar+
+no_field = mv.zeros(core.Magnetic, n_frames)                                  # [n_frames] Magnetic+
 
 # Conductor dimensions, triangulation counts, and matched pixel resolutions.
 bar_length, n_rows, n_columns = 3.0, 12, 30
-length = mv.scalar(bar_length, unit=dim.length)                               # [] Scalar+, length
+length = mv.scalar(bar_length, unit=dim.length)                               # [] Scalar+
 outer_radius, inner_radius, n_rings, n_sectors = mv.scalar(1.0, unit=dim.length), mv.scalar(0.4, unit=dim.length), 6, 48
 ring_resolution = mv.scalar(110.0, unit=dim.pixel / dim.length)
 bar_resolution = 2 / bar_length * ring_resolution
@@ -80,27 +82,27 @@ def nearest_vertices(places: np.ndarray, targets: np.ndarray) -> np.ndarray:
 # --- scenes ---------------------------------------------------------------------------
 def bar(n_rows: int, n_columns: int
         ) -> tuple[Topology, core.Point, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Delaunay triangulation of the staggered lattice builds the Hall bar topology, unit-weight `vertices` (`Point-[V], 1 | length`), end contacts, and probe pairs (`[2]`)."""
+    """Delaunay triangulation of the staggered lattice builds the Hall bar topology, unit-weight `vertices` (`Point-[V]`), end contacts, and probe pairs (`[2]`)."""
     places = bar_lattice(bar_length, n_rows, n_columns)                       # [V, 2]
     left_contacts, right_contacts = (np.flatnonzero(places[:, 0] == end) for end in (0, bar_length))
     middle = bar_length / 2
     plus_probes = nearest_vertices(places, np.array([[middle - 0.5, -0.5], [middle, -0.5]]))    # [2]
     minus_probes = nearest_vertices(places, np.array([[middle + 0.5, -0.5], [middle, 0.5]]))    # [2]
     # Dualizing spatial coordinates in lengths plus a unit along w embeds vertices as unit-weight points.
-    vertices = (mv(core.Upright, places) * dim.length + mv.w).dual().field()  # Point-[V], 1 | length
+    vertices = (mv(core.Upright, places, unit=dim.length) + mv.w).dual().field()   # Point-[V]
     topology, _ = shapes.delaunay(places)
     return topology, vertices, left_contacts, right_contacts, plus_probes, minus_probes
 
 
 def ring(n_rings: int, n_sectors: int) -> tuple[Topology, core.Point, np.ndarray, np.ndarray]:
-    """Concentric staggered circles around the origin form the Corbino ring topology, unit-weight `vertices` (`Point-[V], 1 | length`), and inner and outer rim contacts (`[n_sectors]`)."""
-    radii = inner_radius + np.linspace(0, 1, n_rings + 1) * (outer_radius - inner_radius)   # [n_rings + 1] Scalar+, length
+    """Concentric staggered circles around the origin form the Corbino ring topology, unit-weight `vertices` (`Point-[V]`), and inner and outer rim contacts (`[n_sectors]`)."""
+    radii = inner_radius + np.linspace(0, 1, n_rings + 1) * (outer_radius - inner_radius)   # [n_rings + 1] Scalar+
     staggers = (np.arange(n_rings + 1) % 2)[:, None] / 2                      # [n_rings + 1, 1]
     angles = 2 * np.pi * (np.arange(n_sectors) + staggers) / n_sectors        # [n_rings + 1, n_sectors]
     turns = (mv.xy * (-angles / 2)).exp()                                     # [n_rings + 1, n_sectors] Rotor+
-    vertices = (core.origin + radii[:, None] * (turns >> core.x_direction)).reshape(-1).field()   # Point-[V], 1 | length
+    vertices = (core.origin + radii[:, None] * (turns >> core.x_direction)).reshape(-1).field()   # Point-[V]
     inner_contacts, outer_contacts = np.arange(n_sectors), np.arange(n_sectors) + n_rings * n_sectors
-    coordinates = shapes.read(vertices.batch(), stack((mv.x / dim.length, mv.y / dim.length)))    # [V, 2]
+    coordinates = shapes.read(vertices.batch(), stack((mv.x, mv.y)))          # [V, 2]
     disc_topology, _ = shapes.delaunay(coordinates)
     hole_faces = np.isin(disc_topology.elements[2], inner_contacts).all(axis=-1)
     return disc_topology.subset(~hole_faces, 2), vertices, inner_contacts, outer_contacts
@@ -119,13 +121,13 @@ def conductor_states(topology: Topology, vertices: core.Point, high_contacts: np
 def bar_readings(topology: Topology, plus_probes: np.ndarray, minus_probes: np.ndarray, states: list
                  ) -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Scalar, core.Scalar]:
     """Longitudinal and transverse probe pairs read longitudinal resistance, Hall resistance, Seebeck thermopower, Nernst signal, and Righi-Leduc temperature ratio."""
-    electric_potentials = stack([potentials for _, potentials, _, _, _ in states])   # [n_frames] Potential+[V], voltage | temperature
-    thermal_potentials = stack([potentials for _, _, _, potentials, _ in states])    # [n_frames] Potential+[V], voltage | temperature
+    electric_potentials = stack([potentials for _, potentials, _, _, _ in states])   # [n_frames] Potential+[V]
+    thermal_potentials = stack([potentials for _, _, _, potentials, _ in states])    # [n_frames] Potential+[V]
     voltmeters = topology.reading(plus_probes, 0) - topology.reading(minus_probes, 0)   # Scalar+[2 <- V]
-    electric_voltages = (voltmeters * (electric_potentials & core.time)).batch() / current   # [n_frames, 2] Scalar+, voltage/current
-    thermal_voltages = (voltmeters * (thermal_potentials & core.time)).batch()               # [n_frames, 2] Scalar+, voltage
-    probe_temperatures = (voltmeters * (thermal_potentials & core.entropy)).batch()          # [n_frames, 2] Scalar+, temperature
-    longitudinal_drop = probe_temperatures[:, 0]                              # [n_frames] Scalar+, temperature
+    electric_voltages = (voltmeters * (electric_potentials & core.time)).batch() / current   # [n_frames, 2] Scalar+
+    thermal_voltages = (voltmeters * (thermal_potentials & core.time)).batch()               # [n_frames, 2] Scalar+
+    probe_temperatures = (voltmeters * (thermal_potentials & core.entropy)).batch()          # [n_frames, 2] Scalar+
+    longitudinal_drop = probe_temperatures[:, 0]                              # [n_frames] Scalar+
     return (electric_voltages[:, 0], electric_voltages[:, 1], -thermal_voltages[:, 0] / longitudinal_drop,
             -thermal_voltages[:, 1] / longitudinal_drop, probe_temperatures[:, 1] / longitudinal_drop)
 
@@ -134,34 +136,33 @@ def interior_readings() -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Sca
     """Interior drives of an endless insulated bar determine longitudinal resistance, Hall resistance,
     Seebeck thermopower, Nernst signal, and the Righi-Leduc temperature ratio from `response` alone."""
     conducting = core.response(magnetic, *carriers, densities, conductivity)  # [n_frames] Flux- <- Drive+
-    current_driven, heat_driven = core.interior(conducting)                   # [n_frames] Drive+, voltage/length | temperature/length
-    sheet_current, thermal_fall = dim.current / dim.length, dim.temperature / dim.length
-    return ((current_driven & (core.x_direction & core.time)) / sheet_current,
-            (current_driven & (core.y_direction & core.time)) / sheet_current,
-            -(heat_driven & (core.x_direction & core.time)) / thermal_fall,
-            -(heat_driven & (core.y_direction & core.time)) / thermal_fall,
-            (heat_driven & (core.y_direction & core.entropy)) / thermal_fall)
+    current_driven, heat_driven = core.interior(conducting)                   # [n_frames] Drive+
+    return ((current_driven & (core.x_direction & core.time)) / core.sheet_current_dim,
+            (current_driven & (core.y_direction & core.time)) / core.sheet_current_dim,
+            -(heat_driven & (core.x_direction & core.time)) / core.thermal_fall_dim,
+            -(heat_driven & (core.y_direction & core.time)) / core.thermal_fall_dim,
+            (heat_driven & (core.y_direction & core.entropy)) / core.thermal_fall_dim)
 
 
 def ring_resistances(topology: Topology, high_contacts: np.ndarray, low_contacts: np.ndarray,
                      states: list) -> core.Scalar:
-    """Rim voltage divided by drive current gives the Corbino ring's two-terminal resistance (`[n_frames] Scalar+, voltage/current`)."""
-    electric_potentials = stack([potentials for _, potentials, _, _, _ in states])   # [n_frames] Potential+[V], voltage | temperature
+    """Rim voltage divided by drive current gives the Corbino ring's two-terminal resistance (`[n_frames] Scalar+`)."""
+    electric_potentials = stack([potentials for _, potentials, _, _, _ in states])   # [n_frames] Potential+[V]
     voltmeter = topology.reading(high_contacts[:1], 0) - topology.reading(low_contacts[:1], 0)   # Scalar+[1 <- V]
     return (voltmeter * (electric_potentials & core.time)).batch()[:, 0] / current
 
 
 def end_fluxes() -> core.Flux:
     """Evaluating the single-species responses on a unit longitudinal electric drive gives the pure-electron and pure-hole fluxes (`[2] Flux-`)."""
-    pure_species = np.eye(2) * total_density                                  # [2, 2] Scalar+, current*time/length^2
-    return core.response(strength * mv.xy, *carriers, pure_species, conductivity)(mv.xt * (dim.voltage / dim.length))
+    pure_species = np.eye(2) * total_density                                  # [2, 2] Scalar+
+    return core.response(strength * mv.xy, *carriers, pure_species, conductivity)(mv.xt * core.electric_field_dim)
 
 
 def main() -> None:
     from examples.util.animation import save_animation, save_figure
     from examples.thermodynamics.magnetotransport import render
 
-    save_figure(render.turns_figure(mv.xt * (dim.voltage / dim.length), end_fluxes()), "magnetotransport_turns")
+    save_figure(render.turns_figure(mv.xt * core.electric_field_dim, end_fluxes()), "magnetotransport_turns")
     bar_topology, bar_vertices, left_contacts, right_contacts, plus_probes, minus_probes = bar(n_rows, n_columns)
     ring_topology, ring_vertices, inner_contacts, outer_contacts = ring(n_rings, n_sectors)
     save_figure(render.conductors_figure(bar_topology, bar_vertices, (left_contacts, right_contacts), ring_topology,
@@ -213,30 +214,31 @@ def main() -> None:
 
     # checks
     middle = n_frames // 2
-    hall_scale = strength / total_density                                     # [] Scalar+, voltage/current
+    hall_scale = strength / total_density                                     # [] Scalar+
     assert ((resistance[[0, -1]] - sheet_resistance).abs() < 1e-2 * sheet_resistance).all()
     assert ((hall[[0, -1]] - hall_scale / valences).abs() < 2e-2 * hall_scale).all()
     assert hall[middle].abs() < 1e-12 * hall_scale
     assert nernst.abs().argmax() == middle
     assert (righi_leduc[[0, middle, -1]].abs() < 1e-10).all()
     assert righi_leduc[middle // 2] * righi_leduc[-1 - middle // 2] < 0
-    corbino_resistance = sheet_resistance * (1 + (mobilities[0] * strength) ** 2) * (outer_radius / inner_radius).log() / (2 * np.pi)
+    corbino_resistance = sheet_resistance * (1 + (mobility * strength) ** 2) * (outer_radius / inner_radius).log() / (2 * np.pi)
     assert ((ring_resistances(ring_topology, inner_contacts, outer_contacts, ring_states)
              - corbino_resistance).abs() < 1e-2 * corbino_resistance).all()
-    thermopower_scale = entropies_per_charge[1]
     for measured, found, scale in zip(
             (resistance, hall, seebeck, nernst, righi_leduc), interior_readings(),
-            (sheet_resistance, sheet_resistance, thermopower_scale, thermopower_scale, 1.0)):
+            (sheet_resistance, sheet_resistance, entropy_per_carrier, entropy_per_carrier, 1.0)):
         assert ((found - measured).abs() < 0.1 * scale).all()
 
     assert ((spin_hall[[0, -1]] - sheet_resistance * spin_skews).abs() < 2e-2 * sheet_resistance).all()
     assert spin_hall[middle].abs() < 1e-12 * sheet_resistance
     assert spin_resistance.argmax() == middle
-    assert spin_nernst.abs().max() < 1e-10 * thermopower_scale
+    assert spin_nernst.abs().max() < 1e-10 * entropy_per_carrier
 
+    unit_drives = stack((mv.xt * core.electric_field_dim, mv.yt * core.electric_field_dim,
+                         mv.xs * core.thermal_fall_dim, mv.ys * core.thermal_fall_dim))   # [4] Drive+
     spin_responses = core.response(no_field, *spin_carriers, spin_densities, conductivity)   # [n_frames] Flux- <- Drive+
-    np.testing.assert_allclose(spin_responses[::-1].kernel, spin_responses.adjugate().kernel,
-                               atol=1e-12 * np.abs(spin_responses.kernel).max())
+    spin_difference = spin_responses[::-1] - spin_responses.adjugate()        # [n_frames] Flux- <- Drive+
+    assert (unit_drives[:, None, None] & spin_difference(unit_drives[None, :, None])).abs().max() < mv.scalar(1e-12, unit=core.power_density_dim)
 
 
 def pinned() -> None:

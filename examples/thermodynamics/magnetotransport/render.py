@@ -13,7 +13,7 @@ from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.ticker import MultipleLocator
 
-from numga import Unit, concatenate, dim, stack
+from numga import concatenate, dim, stack
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, flow, simplices
 from numga.topology import Topology
@@ -22,9 +22,6 @@ from examples.util import charts
 from examples.util.panels import image_figure, offset_panel, overlay
 
 mv = core.mv
-power_dim = dim.voltage * dim.current
-resistance_dim = dim.voltage / dim.current
-thermopower_dim = dim.voltage / dim.temperature
 State = tuple[core.Scalar, core.Potential, core.Spatial, core.Potential, core.Spatial]
 Frame = tuple[core.Magnetic, State, State]
 DrivenState = tuple[core.Scalar, core.Potential, core.Spatial]
@@ -81,9 +78,9 @@ def white_composite(picture: np.ndarray) -> np.ndarray:
     return np.round(np.clip(composited_rgb, 0, 1) * 255).astype(np.uint8)
 
 
-def potential_readings(potentials: Extensor, quantity: core.Parcel, unit: Unit) -> np.ndarray:
-    """Pairing `potentials` (`[...] Potential+[V]`) with a unit `quantity` (`Parcel-`) and dividing by `unit` extracts dimensionless vertex electrochemical potentials or temperatures."""
-    return ((potentials.batch() & quantity) / unit).to_array().reshape(potentials.batch().shape)
+def potential_readings(potentials: Extensor, quantity: core.Parcel) -> np.ndarray:
+    """Pairing `potentials` (`[...] Potential+[V]`) with a unit `quantity` (`Parcel-`) extracts vertex electrochemical potentials or temperatures."""
+    return (potentials.batch() & quantity).to_array().reshape(potentials.batch().shape)
 
 
 def temperature_tints(temperatures: np.ndarray, reach: float) -> np.ndarray:
@@ -93,21 +90,21 @@ def temperature_tints(temperatures: np.ndarray, reach: float) -> np.ndarray:
 
 def conductor_camera(vertices: core.Point, across_plane: core.Plane, up_plane: core.Plane,
                      resolution: core.Scalar) -> Camera:
-    """Frames `vertices` (`Point-[V], 1 | length`) with `margin` padding in a `Camera` mapping `across_plane` and
-    `up_plane` into `dim.pixel` at `resolution` (`pixel/length`)."""
-    across, up = resolution * across_plane, resolution * up_plane             # Plane+, pixel/length
-    xs, ys = (across & vertices.batch()).reshape(-1), (up & vertices.batch()).reshape(-1)   # [V] Scalar+, pixel
-    pad = resolution * margin                                                 # [] Scalar+, pixel
-    lower_bound = stack((xs.min(), ys.min())) - pad                           # [2] Scalar+, pixel
-    upper_bound = stack((xs.max(), ys.max())) + pad                           # [2] Scalar+, pixel
+    """Frames `vertices` (`Point-[V]`) with `margin` padding in a `Camera` mapping `across_plane` and
+    `up_plane` into `dim.pixel` at `resolution`."""
+    across, up = resolution * across_plane, resolution * up_plane             # Plane+
+    xs, ys = (across & vertices.batch()).reshape(-1), (up & vertices.batch()).reshape(-1)   # [V] Scalar+
+    pad = resolution * margin                                                 # [] Scalar+
+    lower_bound = stack((xs.min(), ys.min())) - pad                           # [2] Scalar+
+    upper_bound = stack((xs.max(), ys.max())) + pad                           # [2] Scalar+
     return Camera(across, up, 0 * across, mv.w, 0.0, (lower_bound + upper_bound) / 2, (upper_bound - lower_bound) / 2)
 
 
 def patch_camera(height: int, resolution: core.Scalar) -> Camera:
-    """Frames the magnetic-field indicator strip around the origin at `height` pixels tall and `resolution` (`pixel/length`)."""
-    across, up = resolution * mv.x, resolution * mv.y                         # Plane+, pixel/length
-    half_width = resolution * (arc_reach * patch_reach + margin)              # [] Scalar+, pixel
-    half = stack((half_width, mv.scalar(height / 2, unit=dim.pixel)))         # [2] Scalar+, pixel
+    """Frames the magnetic-field indicator strip around the origin at `height` pixels tall and `resolution`."""
+    across, up = resolution * mv.x, resolution * mv.y                         # Plane+
+    half_width = resolution * (arc_reach * patch_reach + margin)              # [] Scalar+
+    half = stack((half_width, mv.scalar(height / 2, unit=dim.pixel)))         # [2] Scalar+
     return Camera(across, up, 0 * across, mv.w, 0.0, 0 * half, half)
 
 
@@ -124,10 +121,10 @@ def field_patch(centre: core.Point, magnetic: core.Magnetic, reference: core.Mag
                 resolution: core.Scalar, camera: Camera) -> list:
     """Draws `magnetic` (`[] Magnetic+`) relative to `reference` as an area-scaled disc with a sense-indicating rim chevron."""
     share = (magnetic.scalar_product(~reference) / reference.scalar_norm_squared()).to_array()
-    size = radius * np.sqrt(np.abs(share))                                    # [] Scalar+, length
+    size = radius * np.sqrt(np.abs(share))                                    # [] Scalar+
     angles = np.sign(share) * (arc_start + np.linspace(0, arc_span, n_arc))   # [n_arc]
     turns = (reference.normalized() * (-angles / 2)).exp()                    # [n_arc] Rotor+
-    arc_points = centre + (arc_reach * size) * (turns >> core.x_direction)    # [n_arc] Point-, 1 | length
+    arc_points = centre + (arc_reach * size) * (turns >> core.x_direction)    # [n_arc] Point-
     tip_mask = np.arange(n_arc - 1) == n_arc - 2                              # [n_arc - 1]
     return [simplices.markers(stack([centre]), magnetic_colour, resolution * size, camera, opacity=patch_opacity),
             simplices.strokes(arc_points, Topology.chains([n_arc]), magnetic_colour, arc_width, camera,
@@ -137,19 +134,19 @@ def field_patch(centre: core.Point, magnetic: core.Magnetic, reference: core.Mag
 def face_corners(topology: Topology, vertices: core.Point) -> tuple[core.Point, Topology]:
     """Splits `topology` into disconnected triangles (`[3 * F] Point-`) so piecewise-constant triangle velocities render cleanly."""
     V, E, F = topology.n_elements
-    corners = (topology.incidence[2, 0] * vertices).batch().reshape(-1)       # [3 * F] Point-, 1 | length
+    corners = (topology.incidence[2, 0] * vertices).batch().reshape(-1)       # [3 * F] Point-
     return corners, Topology(3 * F, np.arange(3 * F).reshape(3, F).T)
 
 
 def reference_screen_speed(velocities: core.Spatial, resolution: core.Scalar) -> core.Scalar:
-    """Median screen speed (`[] Scalar+, pixel/time`) of spatial drift `velocities` (`[2] Spatial-[F], length/time`)."""
-    speeds = resolution * velocities.batch().antinorm()                       # [2, F] Scalar+, pixel/time
+    """Median screen speed (`[] Scalar+`) of spatial drift `velocities` (`[2] Spatial-[F]`)."""
+    speeds = resolution * velocities.batch().antinorm()                       # [2, F] Scalar+
     return mv.scalar(float(np.median(speeds.to_array())), unit=speeds.unit)
 
 
 def contact_voltage(potentials: core.Potential, contacts: tuple[np.ndarray, np.ndarray]) -> float:
     """Difference in electrochemical potential between the first vertices of the two contact sets gives the terminal voltage."""
-    values = potential_readings(potentials, core.time, dim.voltage)
+    values = potential_readings(potentials, core.time)
     return values[contacts[0][0]] - values[contacts[1][0]]
 
 
@@ -171,11 +168,11 @@ def conductor_layers(topology: Topology, vertices: core.Point, contacts: tuple[n
     """Assembles temperature tint, electrochemical equipotential contours, two-species velocity streaks, and gold contacts for one conductor."""
     points = vertices.batch()
     face_places, split_topology = face_corners(topology, vertices)
-    temperatures = potential_readings(potentials, core.entropy, dim.temperature)   # [V]
+    temperatures = potential_readings(potentials, core.entropy)               # [V]
     lines = contours.Lines(spacing, spacing / 2, np.append(level_colour, level_ink), level_width)
     corner_velocities = [concatenate([velocities[kind].batch()] * 3) for kind in range(len(streak_colours))]
     return [contours.picture(points, topology, temperatures, temperature_tints(temperatures, reach), camera),
-            contours.picture(points, topology, potential_readings(potentials, core.time, dim.voltage), np.zeros(3), camera,
+            contours.picture(points, topology, potential_readings(potentials, core.time), np.zeros(3), camera,
                              lines=(lines,), opacity=0.0),
             *[flow.layer(face_places, split_topology, velocity, camera, reference_speed, colour, length=streak_length,
                          grain_pixels=grain, speck_pixels=streak_speck, ink_opacity=streak_ink * share)
@@ -250,7 +247,7 @@ def heat_driven_animation(bar_topology: Topology, bar_vertices: core.Point,
                           frames: Iterable[Frame]) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames of the open-circuit heat-driven Hall bar and Corbino ring scaled to `reference`."""
     field, *conductors = reference
-    scales = [(abs(potential_readings(thermal, core.entropy, dim.temperature)[contacts[0][0]]),
+    scales = [(abs(potential_readings(thermal, core.entropy)[contacts[0][0]]),
                abs(contact_voltage(thermal, contacts)) / n_levels,
                reference_screen_speed(drifts, resolution))
               for (_, _, drifts, thermal, _), contacts, resolution in zip(
@@ -276,13 +273,11 @@ def turns_figure(drive: core.Drive, fluxes: core.Flux) -> Figure:
     electrons, holes = fluxes
     compensated_flux = (electrons + holes) / 2                                # [] Flux-
     arrows = stack((0 * fluxes, fluxes), axis=-1).reshape(-1)                 # [4] Flux-
-    charge_flux_dim = dim.current / dim.length
-    entropy_flux_dim = power_dim / (dim.temperature * dim.length)
-    electric_field_dim = dim.voltage / dim.length
-    field_xlim = np.array(turn_across) * local_mv.scalar(1.0, unit=electric_field_dim)
-    field_ylim = np.array(turn_up) * local_mv.scalar(1.0, unit=electric_field_dim)
+    entropy_flux_dim = core.power_dim / (dim.temperature * dim.length)
+    field_xlim = np.array(turn_across) * local_mv.scalar(1.0, unit=core.electric_field_dim)
+    field_ylim = np.array(turn_up) * local_mv.scalar(1.0, unit=core.electric_field_dim)
     for ax, planes, flux_dim in zip(axes, ((local_mv.xt, local_mv.yt), (local_mv.xs, local_mv.ys)),
-                                    (charge_flux_dim, entropy_flux_dim)):
+                                    (core.sheet_current_dim, entropy_flux_dim)):
         flux_xlim = np.array(turn_across) * local_mv.scalar(1.0, unit=flux_dim)
         flux_ylim = np.array(turn_up) * local_mv.scalar(1.0, unit=flux_dim)
         field_view = offset_panel(ax, x_dir & time_dir, y_dir & time_dir, xlim=field_xlim, ylim=field_ylim)
@@ -304,8 +299,8 @@ def readings_figure(balances: np.ndarray, resistance: core.Scalar, hall: core.Sc
                     nernst: core.Scalar, righi_leduc: core.Scalar, names: list[str]) -> Figure:
     """Plots longitudinal and Hall resistances, Seebeck and Nernst signals, and the Righi-Leduc temperature ratio (`[n_frames] Scalar+`) against carrier `balances`."""
     figure, axes = charts.subplots(*chart_size, nrows=3, sharex=True)
-    for ax, curves, label, spacing in zip(axes, (((resistance / resistance_dim, along_colour, "along"), (hall / resistance_dim, across_colour, "Hall")),
-                                                 ((seebeck / thermopower_dim, along_colour, "Seebeck"), (nernst / thermopower_dim, across_colour, "Nernst")),
+    for ax, curves, label, spacing in zip(axes, (((resistance, along_colour, "along"), (hall, across_colour, "Hall")),
+                                                 ((seebeck, along_colour, "Seebeck"), (nernst, across_colour, "Nernst")),
                                                  ((righi_leduc, heat_colour, "Righi–Leduc"),)),
                                           ("resistance", "thermopower", "temperature\nacross"), (1, 1, 0.1)):
         for values, colour, name in curves:
@@ -324,9 +319,9 @@ def readings_figure(balances: np.ndarray, resistance: core.Scalar, hall: core.Sc
 
 @charts.style()
 def spin_readings_figure(magnetizations: np.ndarray, resistance: core.Scalar, hall: core.Scalar) -> Figure:
-    """Plots longitudinal magnetoresistance and anomalous Hall resistance (`[n_frames] Scalar+, voltage/current`) against `magnetizations` at zero external magnetic field."""
+    """Plots longitudinal magnetoresistance and anomalous Hall resistance (`[n_frames] Scalar+`) against `magnetizations` at zero external magnetic field."""
     figure, ax = charts.subplots(*spin_chart_size)
-    for values, colour, name in ((resistance / resistance_dim, along_colour, "along"), (hall / resistance_dim, across_colour, "Hall")):
+    for values, colour, name in ((resistance, along_colour, "along"), (hall, across_colour, "Hall")):
         curve_values = values.to_array().reshape(-1)
         ax.plot(magnetizations, curve_values, color=colour)
         ax.annotate(name, (magnetizations[-1], curve_values[-1]), xytext=(4, 0), textcoords="offset points", va="center",

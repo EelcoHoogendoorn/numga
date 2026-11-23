@@ -60,9 +60,8 @@ def framed(half: Extensor) -> Camera:
     """Orthographic camera reading `x` and `y` on unit-weight places around the origin into pixels."""
     half_pixels = mv.scalar(n_pixels / 2, unit=dim.pixel)
     scale = half_pixels / half
-    middle = mv.scalar([[0.0], [0.0]], unit=dim.pixel)
-    return Camera(scale * mv.x, scale * mv.y, mv.zeros(mv.x.gatype), mv.w, 0.0,
-                  middle, stack((half_pixels, half_pixels)))
+    half_view = stack((half_pixels, half_pixels))
+    return Camera(scale * mv.x, scale * mv.y, mv.zeros(mv.x.gatype), mv.w, 0.0, 0 * half_view, half_view)
 
 
 def dish_camera(vertices: Extensor) -> Camera:
@@ -105,9 +104,9 @@ def side_by_side(left: list[np.ndarray], right: list[np.ndarray]) -> Iterator[np
 
 
 @charts.style()
-def draw_entropy(times: Extensor | np.ndarray, entropies: Extensor) -> Figure:
+def draw_entropy(times: Extensor, entropies: Extensor) -> Figure:
     """Chart of the total entropy gained since the start against time."""
-    x_values = np.asarray(times.to_array()) if isinstance(times, Extensor) else times
+    x_values = np.asarray(times.to_array())
     figure, axis = charts.subplots(*entropy_size, layout="constrained")
     axis.plot(x_values, (entropies - entropies[0]).to_array(), color=entropy_colour)
     axis.axhline(0.0, color=axis_colour, linewidth=charts.FRAME_WIDTH)

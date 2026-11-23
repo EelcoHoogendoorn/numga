@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import to_rgb
 
-from numga import concatenate, dim, stack
+from numga import concatenate, stack
 from examples.relativity.gps import core
 from examples.util import shapes
 from numga.topology import Topology
@@ -51,7 +51,7 @@ def rest_slice_points(events: core.Event) -> solids.Point:
 
 def fixed_view(receiver: core.Event, orbit_radius: core.Scalar) -> solids.View:
     """Fixed-scale camera view framing the orbital shell above `receiver`."""
-    radius_value = float((orbit_radius / dim.length).to_array())
+    radius_value = float(orbit_radius.to_array())
     centre = solids.origin + (rest_slice_points(receiver) - solids.origin) * (radius_value * 0.3)
     return solids.View(solids.aim(centre, elevation, azimuth), np.full(2, radius_value * 0.95), n_pixels)
 

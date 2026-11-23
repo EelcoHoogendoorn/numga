@@ -21,6 +21,7 @@ from examples.util.panels import image_figure
 from examples.thermodynamics.rubber_band import core
 
 mv = core.mv
+length = mv.scalar(1.0, unit=dim.length)
 # Temperature palette from cooler than the room through grey at room temperature to warmer, plus stroke and weight inks.
 temperature_colours = LinearSegmentedColormap.from_list(
     "temperature", ((0.0, "#2f6eb5"), (0.5, "#7d8794"), (0.75, "#e2913f"), (1.0, "#c0391d")))
@@ -30,15 +31,15 @@ weight_colour = np.array(to_rgb("#5a6068"))
 # Lamp bulb colours (off and lit) and concentric translucent markers for its halo, measured in band widths.
 bulb_colours = np.array([to_rgb("#a3a8ae"), to_rgb("#ffd36b")])
 glow_colour = np.array(to_rgb("#ffaa33"))
-glow_reach, n_glow, glow_opacity = mv.scalar(0.75, unit=dim.length), 12, 0.09
+glow_reach, n_glow, glow_opacity = 0.75 * length, 12, 0.09
 # Resolution (in pixels per band width) and margins (in band widths) for single and side-by-side views, plus stroke widths and bulb radius in pixels.
 pixels_per_width = mv.scalar(64.0, unit=dim.pixel / dim.length)
-margin = mv.scalar(0.12, unit=dim.length)
+margin = 0.12 * length
 pair_pixels_per_width = mv.scalar(48.0, unit=dim.pixel / dim.length)
-pair_margin = mv.scalar(0.45, unit=dim.length)
-pulled_across = mv.scalar(2.6, unit=dim.length)
+pair_margin = 0.45 * length
+pulled_across = 2.6 * length
 outline_width, edge_width, support_width, bulb_radius = 1.5, 1.5, 3.5, 4.5
-support_reach = mv.scalar(0.8, unit=dim.length)
+support_reach = 0.8 * length
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -61,14 +62,14 @@ def scenery(beside: core.Scalar) -> core.Spatial:
 
 
 def framing(scenes: list[core.Point], resolution: core.Scalar, room: core.Scalar) -> Camera:
-    """Camera framing the given point sets with margin `room` at `resolution` (`pixel/length`), reading unweighted
+    """Camera framing the given point sets with margin `room` at `resolution`, reading unweighted
     spatial offsets into `dim.pixel`."""
-    across, up = resolution * mv.x, resolution * mv.y                         # Vector+, pixel/length
-    xs = concatenate([(across & points.batch()).cast(core.Scalar).reshape(-1) for points in scenes])   # Scalar+, pixel
-    ys = concatenate([(up & points.batch()).cast(core.Scalar).reshape(-1) for points in scenes])       # Scalar+, pixel
-    pad = resolution * room                                                   # [] Scalar+, pixel
-    low = stack((xs.min(), ys.min())) - pad                                   # [2] Scalar+, pixel
-    high = stack((xs.max(), ys.max())) + pad                                  # [2] Scalar+, pixel
+    across, up = resolution * mv.x, resolution * mv.y                         # Vector+
+    xs = concatenate([(across & points.batch()).cast(core.Scalar).reshape(-1) for points in scenes])   # Scalar+
+    ys = concatenate([(up & points.batch()).cast(core.Scalar).reshape(-1) for points in scenes])       # Scalar+
+    pad = resolution * room                                                   # [] Scalar+
+    low = stack((xs.min(), ys.min())) - pad                                   # [2] Scalar+
+    high = stack((xs.max(), ys.max())) + pad                                  # [2] Scalar+
     return Camera(across, up, 0 * across, mv.zeros(core.Upright), 1.0, (low + high) / 2, (high - low) / 2)
 
 
@@ -90,7 +91,7 @@ def draw_band(topology: Topology, in_weight: np.ndarray, places: core.Spatial):
     """Draw the unloaded band hanging from its support bar, with triangle edges overlaid and the weight shaded dark."""
     V, E, F = topology.n_elements
     unmarked = np.zeros(V)                                                    # [V]
-    support = scenery(mv.scalar(0.0, unit=dim.length))
+    support = scenery(0 * length)
     camera = framing([places, support], pixels_per_width, margin)
     return image_figure(on_white(drawing.composited([
         contours.picture(places, topology.subset(~in_weight, -1), unmarked, temperature_colours(0.5)[:3], camera),
@@ -105,11 +106,11 @@ def animate(topology: Topology, in_weight: np.ndarray, lamp: core.Spatial, room_
     drawing the glowing lamp beside it, framed on the initial state."""
     states = iter(states)
     first = next(states)
-    support = scenery(mv.scalar(0.0, unit=dim.length))
+    support = scenery(0 * length)
     band, weight = topology.subset(~in_weight, -1), topology.subset(in_weight, -1)
-    glow = lamp + glow_reach * stack((mv.x.dual(), -mv.x.dual(), mv.y.dual(), -mv.y.dual()))   # [4] Spatial-, length
+    glow = lamp + glow_reach * stack((mv.x.dual(), -mv.x.dual(), mv.y.dual(), -mv.y.dual()))   # [4] Spatial-
     camera = framing([first[0], support, glow], pixels_per_width, margin)
-    radii = pixels_per_width * glow_reach * np.linspace(1 / n_glow, 1, n_glow)[::-1]   # [n_glow] Scalar+, pixel
+    radii = pixels_per_width * glow_reach * np.linspace(1 / n_glow, 1, n_glow)[::-1]   # [n_glow] Scalar+
     fixed = simplices.strokes(support, Topology.chains([2]), support_colour, support_width, camera)
     for places, temperatures, lit in chain([first], states):
         bulb = bulb_colours[0] + lit * (bulb_colours[1] - bulb_colours[0])
@@ -127,7 +128,7 @@ def animate_pulled(topology: Topology, in_weight: np.ndarray, room_temperature: 
     reserving vertical room below the initial state for the downward pull."""
     states = iter(states)
     first = next(states)
-    support = scenery(mv.scalar(0.0, unit=dim.length))
+    support = scenery(0 * length)
     band, weight = topology.subset(~in_weight, -1), topology.subset(in_weight, -1)
     camera = framing([first[0], first[0] - drop * mv.y.dual(), support], pixels_per_width, margin)
     fixed = simplices.strokes(support, Topology.chains([2]), support_colour, support_width, camera)
@@ -146,14 +147,14 @@ def animate_together(topology: Topology, in_weight: np.ndarray, lamp: core.Spati
     states = iter(states)
     first = next(states)
     # Shift the pulled band horizontally for side-by-side display.
-    beside = pulled_across * mv.x.dual()                                      # [] Spatial-, length
+    beside = pulled_across * mv.x.dual()                                      # [] Spatial-
     support = scenery(pulled_across)
     band, weight = topology.subset(~in_weight, -1), topology.subset(in_weight, -1)
-    glow = lamp + glow_reach * stack((mv.x.dual(), -mv.x.dual(), mv.y.dual(), -mv.y.dual()))   # [4] Spatial-, length
+    glow = lamp + glow_reach * stack((mv.x.dual(), -mv.x.dual(), mv.y.dual(), -mv.y.dual()))   # [4] Spatial-
     pulled_start = first[1][0] + beside                                       # Point-[V]
     camera = framing([first[0][0], pulled_start, pulled_start - drop * mv.y.dual(), support, glow],
                      pair_pixels_per_width, pair_margin)
-    radii = pair_pixels_per_width * glow_reach * np.linspace(1 / n_glow, 1, n_glow)[::-1]   # [n_glow] Scalar+, pixel
+    radii = pair_pixels_per_width * glow_reach * np.linspace(1 / n_glow, 1, n_glow)[::-1]   # [n_glow] Scalar+
     fixed = simplices.strokes(support, Topology.chains([2]), support_colour, support_width, camera)
     for (places, temperatures, lit), (pulled_places, pulled_temperatures, _) in chain([first], states):
         bulb = bulb_colours[0] + lit * (bulb_colours[1] - bulb_colours[0])

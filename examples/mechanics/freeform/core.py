@@ -12,19 +12,19 @@ volume. Pulling back across `&` via `.adjugate()` collects every sampled force o
 
 from __future__ import annotations
 
-import numpy as np
-
 from numga import NumpyContext, stack
 from numga.algebras import VGA3D as ga
 from examples.mechanics.freeform.weights import kernels
 from numga.topology import Topology
 
 mv = NumpyContext(ga, units=True).multivector
-tetrahedron = Topology(4, [[0, 1, 2, 3]])
+
 Scalar = ga.gatype.scalar()
 # Points and displacements are antivectors; gradients and forces are covectors, vectors.
 Antivector = ga.gatype.antivector()
 Vector = ga.gatype.vector()
+# Planes as the joins of the two directions that span them, oriented within themselves.
+Span = ga.gatype.antibivector()
 Deformation = ga.gatype((Antivector, Antivector))            # Antivector- <- Antivector-
 # The stress maps spatial gradients to forces.
 Stress = ga.gatype((Vector, Vector))                         # Vector+ <- Vector+
@@ -36,8 +36,7 @@ Mass = ga.gatype((Vector, Antivector))                       # Vector+ <- Antive
 planes = stack((mv.x, mv.y, mv.z))                           # [3] Vector+
 directions = planes.dual()                                   # [3] Antivector-
 unit_volume = directions[0] & directions[1] & directions[2]  # Antiscalar-
-# Planes as the joins of the two directions that span them, oriented within themselves.
-Span = ga.gatype.antibivector()
+tetrahedron = Topology(4, [[0, 1, 2, 3]])
 
 
 # --- math -----------------------------------------------------------------------------

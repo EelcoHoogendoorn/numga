@@ -19,8 +19,7 @@ from numga import NumpyContext, dim, stack
 from numga.algebras import STA as ga
 
 mv = NumpyContext(ga, units=True).multivector
-wavenumber = 1 / dim.length
-admittance = dim.admittance
+
 Scalar = ga.gatype.scalar()                                     # Scalar+
 Vector = ga.gatype.vector()                                     # Vector+
 Bivector = ga.gatype.bivector()                                 # Bivector+
@@ -32,6 +31,9 @@ Constitutive = ga.gatype((Antibivector, Bivector))              # Antibivector- 
 WaveMap = ga.gatype((Antivector, Vector))                       # Antivector- <- Vector+
 # A chiral coupling of excitation to field carries intrinsic scalar orientation.
 AxionCoupling = ga.gatype.antipseudoscalar()                    # Scalar-
+
+wavenumber = 1 / dim.length
+admittance = dim.admittance
 
 # Unit timelike direction, spatial axis directions, and spatial coordinate planes of the rest observer.
 time = -mv.t.dual()                                             # [] Antivector-
@@ -46,17 +48,17 @@ root_signs = np.array([-1, 1])
 
 # --- math -----------------------------------------------------------------------------
 def dielectric(permittivity: Scalar, reluctivity: Scalar) -> Constitutive:
-    """Electric swept-plane dyads weighted by `permittivity` (`[..., 3] Scalar+, admittance`) and magnetic spatial-patch dyads weighted by `reluctivity` (`[...] Scalar+, admittance`) sum to the rest-frame constitutive map (`[...] Antibivector- <- Bivector+, admittance`)."""
+    """Electric swept-plane dyads weighted by `permittivity` (`[..., 3] Scalar+`) and magnetic spatial-patch dyads weighted by `reluctivity` (`[...] Scalar+`) sum to the rest-frame constitutive map (`[...] Antibivector- <- Bivector+`)."""
     # Time squares to -1, so electric swept-plane dyads enter with a minus sign.
-    electric = -(permittivity * swept_planes * (Bivector & swept_planes)).sum(axis=-1)  # [...] Antibivector- <- Bivector+, admittance
-    magnetic = (patches * (Bivector & patches)).sum(axis=-1)                            # [] Antibivector- <- Bivector+, 1
-    return electric + reluctivity * magnetic                                            # [...] Antibivector- <- Bivector+, admittance
+    electric = -(permittivity * swept_planes * (Bivector & swept_planes)).sum(axis=-1)  # [...] Antibivector- <- Bivector+
+    magnetic = (patches * (Bivector & patches)).sum(axis=-1)                            # [] Antibivector- <- Bivector+
+    return electric + reluctivity * magnetic                                            # [...] Antibivector- <- Bivector+
 
 
 def potential_map(medium: Constitutive, wavevector: Vector) -> WaveMap:
-    """Wedging a potential with `wavevector` (`1/length`) and applying `medium` (`admittance`) maps each candidate potential to the 4-current it would require (`[...] Antivector- <- Vector+, admittance/length^2`)."""
-    field = wavevector ^ Vector                                               # [...] Bivector+ <- Vector+, 1/length
-    return wavevector ^ medium(field)                                         # [...] Antivector- <- Vector+, admittance/length^2
+    """Wedging a potential with `wavevector` and applying `medium` maps each candidate potential to the 4-current it would require (`[...] Antivector- <- Vector+`)."""
+    field = wavevector ^ Vector                                               # [...] Bivector+ <- Vector+
+    return wavevector ^ medium(field)                                         # [...] Antivector- <- Vector+
 
 
 def fresnel_quartic(
@@ -65,12 +67,12 @@ def fresnel_quartic(
     observer_space: Trivector,
     wavevector: Vector,
 ) -> Scalar:
-    """Volume action of the potential map on `observer_space`, normalized by squared observer frequency, gives the Fresnel quartic (`[...] Scalar+, admittance^3/length^4`)."""
-    wave = potential_map(medium, wavevector)                                  # [...] Antivector- <- Vector+, admittance/length^2
+    """Volume action of the potential map on `observer_space`, normalized by squared observer frequency, gives the Fresnel quartic (`[...] Scalar+`)."""
+    wave = potential_map(medium, wavevector)                                  # [...] Antivector- <- Vector+
     # A physical wave adds a second null direction beyond the gauge wavevector, so 3-volumes collapse.
-    volumes = wave.outermorphism(Trivector)                                   # [...] Vector- <- Trivector+, admittance^3/length^6
-    measured_frequency = wavevector & observer_time                           # [...] Scalar+, 1/length
-    return (observer_space & volumes(observer_space)) / measured_frequency.squared()  # [...] Scalar+, admittance^3/length^4
+    volumes = wave.outermorphism(Trivector)                                   # [...] Vector- <- Trivector+
+    measured_frequency = wavevector & observer_time                           # [...] Scalar+
+    return (observer_space & volumes(observer_space)) / measured_frequency.squared()  # [...] Scalar+
 
 
 def sphere(n_latitudes: int, n_longitudes: int) -> Vector:
@@ -91,14 +93,14 @@ def circle(n_samples: int) -> Vector:
 
 
 def radial_sheets(medium: Constitutive, wavefronts: Vector, frequency: Scalar) -> Vector:
-    """Quadratic interpolation in the squared refractive index yields both polarization sheets (`[..., 2] Vector+, 1/length`) along unit spatial `wavefronts` (`[...] Vector+`) at `frequency` (`1/length`)."""
+    """Quadratic interpolation in the squared refractive index yields both polarization sheets (`[..., 2] Vector+`) along unit spatial `wavefronts` (`[...] Vector+`) at `frequency`."""
     index_squared = np.arange(3)
-    probes = (mv.t + wavefronts[..., None] * np.sqrt(index_squared)) * frequency  # [..., 3] Vector+, 1/length
-    values = fresnel_quartic(medium[..., None], time, rest_space, probes)     # [..., 3] Scalar+, admittance^3/length^4
-    constant, unit, twice = (values[..., i] for i in range(3))                # [...] Scalar+, admittance^3/length^4
-    quadratic = (twice - 2 * unit + constant) / 2                             # [...] Scalar+, admittance^3/length^4
-    linear = unit - constant - quadratic                                      # [...] Scalar+, admittance^3/length^4
+    probes = (mv.t + wavefronts[..., None] * np.sqrt(index_squared)) * frequency  # [..., 3] Vector+
+    values = fresnel_quartic(medium[..., None], time, rest_space, probes)     # [..., 3] Scalar+
+    constant, unit, twice = (values[..., i] for i in range(3))                # [...] Scalar+
+    quadratic = (twice - 2 * unit + constant) / 2                             # [...] Scalar+
+    linear = unit - constant - quadratic                                      # [...] Scalar+
     # Where the sheets coincide the discriminant vanishes up to round-off of either sign.
-    discriminant = (linear.squared() - 4 * quadratic * constant).abs().square_root()  # [...] Scalar+, admittance^3/length^4
-    indices_squared = (-linear[..., None] + discriminant[..., None] * root_signs) / (2 * quadratic[..., None])  # [..., 2] Scalar+, 1
-    return wavefronts[..., None] * (frequency * indices_squared.square_root())  # [..., 2] Vector+, 1/length
+    discriminant = (linear.squared() - 4 * quadratic * constant).abs().square_root()  # [...] Scalar+
+    indices_squared = (-linear[..., None] + discriminant[..., None] * root_signs) / (2 * quadratic[..., None])  # [..., 2] Scalar+
+    return wavefronts[..., None] * (frequency * indices_squared.square_root())  # [..., 2] Vector+

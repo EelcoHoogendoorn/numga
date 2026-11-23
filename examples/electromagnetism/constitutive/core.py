@@ -14,11 +14,6 @@ from numga.algebras import STA
 
 mv = NumpyContext(STA, units=True).multivector
 
-force_dim = dim.mass * dim.length / dim.time**2
-field_dim = force_dim / (dim.current * dim.length)
-permeability_dim = force_dim / dim.current**2
-energy_density_dim = force_dim / dim.length**2
-
 Scalar = STA.gatype.scalar()                                                    # Scalar+
 Covector = STA.gatype.vector()                                                  # Vector+
 Field = STA.gatype.bivector()                                                   # Bivector+
@@ -30,14 +25,22 @@ AxionCoupling = STA.gatype.antipseudoscalar()                                   
 StressEnergy = STA.gatype((Direction, Direction))                               # Antivector- <- Antivector-
 WaveMap = STA.gatype((STA.gatype.odd(), Field))                                 # Odd+ <- Bivector+
 
+force_dim = dim.mass * dim.length / dim.time**2
+field_dim = force_dim / (dim.current * dim.length)
+permeability_dim = force_dim / dim.current**2
+energy_density_dim = force_dim / dim.length**2
+
 # Coherent unit constants keep every quantity O(1) while tracking all electromagnetic dimensions.
-c = mv.scalar(1.0, unit=dim.length / dim.time)                                  # [] Scalar+, length/time
-mu_0 = mv.scalar(1.0, unit=permeability_dim)                                    # [] Scalar+, length*mass/(current^2*time^2)
-eps_0 = 1 / (mu_0 * c**2)                                                       # [] Scalar+, current^2*time^4/(length^3*mass)
+c = mv.scalar(1.0, unit=dim.length / dim.time)                                  # [] Scalar+
+mu_0 = mv.scalar(1.0, unit=permeability_dim)                                    # [] Scalar+
+eps_0 = 1 / (mu_0 * c**2)                                                       # [] Scalar+
+# Reference wavenumber and angular frequency of the travelling waves across one period.
+wavenumber = mv.scalar(1.0, unit=1 / dim.length)                                # [] Scalar+
+omega = c * wavenumber                                                          # [] Scalar+
 
 t, z = mv.t, mv.z                                                               # Vector+, Vector+
 # Time covector scaled by 1 / c so `omega * t_s - k * z` pairs angular frequency with wavenumber.
-t_s = t / c                                                                     # [] Vector+, time/length
+t_s = t / c                                                                     # [] Vector+
 # The observer's direction in time and spatial axes, and the spatial planes across each axis.
 time = -t.dual()                                                                # [] Antivector-
 axes = stack((mv.x.dual(), mv.y.dual(), z.dual()))                              # [3] Antivector-
@@ -50,10 +53,7 @@ patches = magnetic_planes.dual()                                                
 # equal the electric field squared minus the magnetic field squared.
 electric_dyads = -swept_planes * (Field & swept_planes)                         # [3] Antibivector- <- Bivector+
 magnetic_dyads = patches * (Field & patches)                                    # [3] Antibivector- <- Bivector+
-vacuum = Field.dual() / mu_0                                                    # [] Antibivector- <- Bivector+, 1/permeability
-# Reference wavenumber and angular frequency of the travelling waves across one period.
-wavenumber = mv.scalar(1.0, unit=1 / dim.length)                                # [] Scalar+, 1/length
-omega = c * wavenumber                                                          # [] Scalar+, 1/time
+vacuum = Field.dual() / mu_0                                                    # [] Antibivector- <- Bivector+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -72,7 +72,7 @@ def stress_energy(field: Field, excitation: Excitation) -> StressEnergy:
     """The Minkowski stress-energy map (`[...] Antivector- <- Antivector-`) sends each spacetime direction to the energy-momentum current of `field` and `excitation`."""
     # An electric plane pairs with its own dual to minus its square, so pairing the field with its
     # excitation gives minus twice the Lagrangian.
-    negative_lagrangian = (field & excitation) / 2                              # [...] Scalar+, energy/length^3
+    negative_lagrangian = (field & excitation) / 2                              # [...] Scalar+
     # No metric enters: the current combines the Lagrangian along the direction with the interior readout
     # of the field wedged against the excitation.
     return negative_lagrangian * Direction - ((Direction & field) ^ excitation)
@@ -86,7 +86,7 @@ def wave_map(wavevectors: Covector, media: Constitutive) -> WaveMap:
 
 
 def wave_residuals(wavevectors: Covector, media: Constitutive) -> Scalar:
-    """The smallest singular value (`[...] Scalar+`, `1/length`) of the wave map vanishes along wavevectors that carry a plane wave."""
+    """The smallest singular value (`[...] Scalar+`) of the wave map vanishes along wavevectors that carry a plane wave."""
     return wave_map(wavevectors, media).svdvals()[..., -1]
 
 
@@ -97,14 +97,14 @@ def field_modes(wavevectors: Covector, media: Constitutive) -> Field:
 
 
 def travelling_fields(speeds: Scalar, fields: Field, distances: Scalar, n_frames: int) -> Iterator[Field]:
-    """Yields the superposed travelling wave field (`[n_samples] Bivector+`, `mass/(current*time^2)`) across `distances` over `n_frames` evenly spaced times of one period."""
+    """Yields the superposed travelling wave field (`[n_samples] Bivector+`) across `distances` over `n_frames` evenly spaced times of one period."""
     # Scale each mode to unit field strength in `|E| / c` as read by an observer at rest (`field & time`).
-    units = (fields / (fields & time).norm()) * field_dim                       # [2] Bivector+, mass/(current*time^2)
-    period = 2.0 * np.pi / omega                                                # [] Scalar+, time
+    units = (fields / (fields & time).norm()) * field_dim                       # [2] Bivector+
+    period = 2.0 * np.pi / omega                                                # [] Scalar+
     for step_fraction in np.linspace(0.0, 1.0, n_frames, endpoint=False):
-        tau = step_fraction * period                                            # [] Scalar+, time
+        tau = step_fraction * period                                            # [] Scalar+
         phases = (omega * (distances[:, None] / speeds - tau)).cos()            # [n_samples, 2] Scalar+
-        yield (units * phases).sum(axis=-1)                                     # [n_samples] Bivector+, mass/(current*time^2)
+        yield (units * phases).sum(axis=-1)                                     # [n_samples] Bivector+
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -115,5 +115,5 @@ def local_minima(residual: Scalar, threshold: Scalar) -> np.ndarray:
 
 
 def minimum_speeds(speeds: Scalar, residual: Scalar) -> Scalar:
-    """The minimum of `residual` along the leading sample axis selects the phase speed (`[...] Scalar+`, `length/time`) from `speeds`."""
+    """The minimum of `residual` along the leading sample axis selects the phase speed (`[...] Scalar+`) from `speeds`."""
     return speeds[residual.argmin(axis=0)]

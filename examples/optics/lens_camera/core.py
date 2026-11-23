@@ -10,12 +10,11 @@ from __future__ import annotations
 import numpy as np
 
 from numga import Algebra, NumpyContext, dim, stack
-from numga.algebras import PGA3D
+from numga.algebras import PGA3D as ga
 from numga.gatype.traits import Versor
 
-ga = PGA3D
-ctx = NumpyContext(ga, units=True)
-mv = ctx.multivector
+mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                                                     # Scalar+
 Point = ga.gatype.antivector()                                                  # Antivector-
 Plane = ga.gatype.vector()                                                      # Vector+
@@ -32,6 +31,8 @@ Quadric = ga.gatype((Plane, Point))                                             
 # A camera maps a scene point and a pupil point to a sensor point.
 Camera = ga.gatype((Point, Point, Point))                                       # Point- <- (Point-, Point-)
 
+length = mv.scalar(1.0, unit=dim.length)                                        # [] Scalar+
+
 
 # --- plumbing -------------------------------------------------------------------------
 def unit_point(points: Point) -> Point:
@@ -45,21 +46,21 @@ home = mv.x                                                                     
 
 
 def scene_point(coords: np.ndarray) -> Point:
-    """Translating `origin` by `coords` (`[..., 3]`) constructs unit-weight points (`[...] Point-`, `1 | length`)."""
-    translators = (((stack((mv.xw, mv.yw, mv.zw)) * coords).sum(-1) / 2) * dim.length).exp()   # [...] Rotor+, 1 | length
+    """Translating `origin` by `coords` (`[..., 3]`) constructs unit-weight points (`[...] Point-`)."""
+    translators = (((stack((mv.xw, mv.yw, mv.zw)) * coords).sum(-1) / 2) * length).exp()   # [...] Rotor+
     return translators >> origin
 
 
 # --- math -----------------------------------------------------------------------------
 def thin_lens_maps(focal: Scalar) -> tuple[PointMap, LineMap]:
-    """Focal lengths `focal` (`[n_lenses] Scalar+, length`) in the home plane define point collineations (`[n_lenses] Point- <- Point-`) and induced line maps (`[n_lenses] Line- <- Line-`)."""
+    """Focal lengths `focal` (`[n_lenses] Scalar+`) in the home plane define point collineations (`[n_lenses] Point- <- Point-`) and induced line maps (`[n_lenses] Line- <- Line-`)."""
     point_maps = Point + origin * (home & Point) / focal                        # [...] Point- <- Point-
     line_maps = Line - (origin & (Line ^ home)) / focal                         # [...] Line- <- Line-
     return point_maps, line_maps
 
 
 def aperture_ball(radius: Scalar) -> Quadric:
-    """Radius `radius` (`[] Scalar+, length`) around `origin` defines a spherical primal quadric (`[] Plane+ <- Point-`) whose home-plane section bounds the aperture."""
+    """Radius `radius` (`[] Scalar+`) around `origin` defines a spherical primal quadric (`[] Plane+ <- Point-`) whose home-plane section bounds the aperture."""
     coordinate_planes = stack((mv.x, mv.y, mv.z))                               # [3] Plane+
     return (coordinate_planes * (coordinate_planes & Point)).sum(-1) - mv.w * (mv.w & Point) * radius**2
 
@@ -103,7 +104,7 @@ def camera_exposure(
         unit_point(rays ^ front_plane),
         unit_point(front(rays) ^ rear_plane),
         unit_point(rear(front(rays)) ^ sensor),
-    ])                                                                          # [4, ...] Point-, 1 | length
+    ])                                                                          # [4, ...] Point-
     return collineation, camera, frame, image_cones, stack([front_plane, rear_plane, sensor]), ray_vertices
 
 

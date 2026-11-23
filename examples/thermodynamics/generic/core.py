@@ -16,6 +16,7 @@ from numga import Algebra, NumpyContext, dim
 
 ga = Algebra("q0p0s0")
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                               # Scalar+
 State = ga.gatype.antivector()                            # Antivector-
 Potential = ga.gatype.vector()                            # Vector+
@@ -38,29 +39,29 @@ entropy_potential = mv.s                                  # [] Potential+
 
 # --- math -----------------------------------------------------------------------------
 def temperature(state: State, thermal_capacity: Scalar, reference_temperature: Scalar) -> Scalar:
-    """Absolute temperature (`temperature`) of the thermal reservoir from its entropy (`entropy_dim`) and heat capacity (`entropy_dim`)."""
+    """Absolute temperature of the thermal reservoir from its entropy and heat capacity."""
     return reference_temperature * ((mv.s & state) / thermal_capacity).exp()
 
 
 def kinetic_energy(state: State, mass: Scalar) -> Scalar:
-    """Kinetic energy (`energy_dim`) of the oscillating mass."""
+    """Kinetic energy of the oscillating mass."""
     return (mv.p & state).squared() / (2 * mass)
 
 
 def potential_energy(state: State, stiffness: Scalar) -> Scalar:
-    """Elastic energy (`energy_dim`) stored in the spring."""
+    """Elastic energy stored in the spring."""
     return stiffness * (mv.q & state).squared() / 2
 
 
 def internal_energy(state: State, thermal_capacity: Scalar, reference_temperature: Scalar) -> Scalar:
-    """Thermal internal energy (`energy_dim`) of the reservoir."""
+    """Thermal internal energy of the reservoir."""
     return thermal_capacity * temperature(state, thermal_capacity, reference_temperature)
 
 
 def total_energy(
     state: State, mass: Scalar, stiffness: Scalar, thermal_capacity: Scalar, reference_temperature: Scalar
 ) -> Scalar:
-    """Sum of kinetic, elastic and thermal internal energy (`energy_dim`)."""
+    """Sum of kinetic, elastic and thermal internal energy."""
     return (
         kinetic_energy(state, mass)
         + potential_energy(state, stiffness)
@@ -71,7 +72,7 @@ def total_energy(
 def energy_potential(
     state: State, mass: Scalar, stiffness: Scalar, thermal_capacity: Scalar, reference_temperature: Scalar
 ) -> Potential:
-    """Thermodynamic potential combining spring force (`force_dim`) along `q`, velocity (`length/time`) along `p` and temperature (`temperature`) along `s`."""
+    """Thermodynamic potential combining spring force along `q`, velocity along `p` and temperature along `s`."""
     return (
         mv.q * (stiffness * (mv.q & state))
         + mv.p * ((mv.p & state) / mass)
@@ -83,7 +84,7 @@ def friction_mobility(
     state: State, mass: Scalar, friction: Scalar, thermal_capacity: Scalar, reference_temperature: Scalar
 ) -> Map:
     """Positive dyad mapping potentials along the energy-conserving step from momentum into reservoir entropy."""
-    reservoir_temperature = temperature(state, thermal_capacity, reference_temperature)    # [...] Scalar+, temperature
+    reservoir_temperature = temperature(state, thermal_capacity, reference_temperature)    # [...] Scalar+
     # Losing a unit of momentum at velocity v dissipates heat v into the reservoir, raising its entropy by v / T.
     dissipation_step = -mv.p.dual() + mv.s.dual() * ((mv.p & state) / (mass * reservoir_temperature))   # [...] State-
     return dissipation_step * (Potential & dissipation_step) * (friction * reservoir_temperature)

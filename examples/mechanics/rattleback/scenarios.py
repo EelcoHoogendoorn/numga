@@ -18,54 +18,57 @@ from examples.mechanics.rattleback import core
 
 mv = core.mv
 
-semi_axes = mv.scalar([[5], [17 / 16], [1]], unit=dim.length)         # [3] Scalar+, length
-mass = mv.scalar(4.0, unit=dim.mass)                                  # [] Scalar+, mass
-gravity_strength = mv.scalar(9.8, unit=dim.length / dim.time**2)      # [] Scalar+, length/time^2
+length = mv.scalar(1.0, unit=dim.length)                              # [] Scalar+
+rate_unit = mv.scalar(1.0, unit=1 / dim.time)                         # [] Scalar+
 
-deck_height = mv.scalar(0.5, unit=dim.length)                         # [] Scalar+, length
+semi_axes = np.array([5.0, 17 / 16, 1.0]) * length                    # [3] Scalar+
+mass = mv.scalar(4.0, unit=dim.mass)                                  # [] Scalar+
+gravity_strength = mv.scalar(9.8, unit=dim.length / dim.time**2)      # [] Scalar+
+
+deck_height = 0.5 * length                                            # [] Scalar+
 chamfer_roll = np.deg2rad(35)
 chamfer_pitch = np.deg2rad(30)
 chamfer_point = [3.2, 0, 0.2]
 
-ball_radius = mv.scalar(0.4, unit=dim.length)                         # [] Scalar+, length
-ball_fore_offset = mv.scalar(3.0, unit=dim.length)                    # [] Scalar+, length
+ball_radius = 0.4 * length                                            # [] Scalar+
+ball_fore_offset = 3.0 * length                                       # [] Scalar+
 ball_sink = 0.6
-wood_density = mv.scalar(0.7, unit=dim.mass / dim.length**3)          # [] Scalar+, mass/length^3
-steel_density = mv.scalar(7.85, unit=dim.mass / dim.length**3)        # [] Scalar+, mass/length^3
-sample_spacing = mv.scalar(0.15, unit=dim.length)                     # [] Scalar+, length
+wood_density = mv.scalar(0.7, unit=dim.mass / dim.length**3)          # [] Scalar+
+steel_density = mv.scalar(7.85, unit=dim.mass / dim.length**3)        # [] Scalar+
+sample_spacing = 0.15 * length                                        # [] Scalar+
 
 rocking_tilt = np.deg2rad(15)
-reversal_spin_rate = mv.scalar(-1.5, unit=1 / dim.time)               # [] Scalar+, 1/time
-reversal_pitch_rate = mv.scalar(0.1, unit=1 / dim.time)               # [] Scalar+, 1/time
+reversal_spin_rate = -1.5 * rate_unit                                 # [] Scalar+
+reversal_pitch_rate = 0.1 * rate_unit                                 # [] Scalar+
 
-dt = mv.scalar(0.04, unit=dim.time)                                   # [] Scalar+, time
-rocking_duration = mv.scalar(8.0, unit=dim.time)                      # [] Scalar+, time
+dt = mv.scalar(0.04, unit=dim.time)                                   # [] Scalar+
+rocking_duration = mv.scalar(8.0, unit=dim.time)                      # [] Scalar+
 n_rocking_steps = round(float((rocking_duration / dt).to_array()))
 n_reversal_steps = 250
 
 n_gallery_pixels = 420
-gallery_dt = mv.scalar(0.06, unit=dim.time)                           # [] Scalar+, time
+gallery_dt = mv.scalar(0.06, unit=dim.time)                           # [] Scalar+
 gallery_duration_ms = 40
 gallery_span = (mv.scalar(0.4, unit=dim.time), mv.scalar(7.2, unit=dim.time))
 
 
 def sample_grid(axes: core.Scalar, radius: core.Scalar, top: core.Scalar, step: core.Scalar) -> core.Point:
     """Regular 3D grid of unit-weight sample points spanning the hull and inset balls."""
-    zero = mv.scalar(0.0, unit=dim.length)
-    low = ((-axes - stack((zero, 2 * radius, zero))) / dim.length).to_array()
-    high = (stack((axes[0], axes[1] + 2 * radius, top)) / dim.length).to_array()
-    spacing = float((step / dim.length).to_array())
+    zero = 0 * length
+    low = (-axes - stack((zero, 2 * radius, zero))).to_array()
+    high = stack((axes[0], axes[1] + 2 * radius, top)).to_array()
+    spacing = float(step.to_array())
     grid_axes = [np.arange(start, stop, spacing) + spacing / 2 for start, stop in zip(low, high)]
     grid_coords = np.stack(np.meshgrid(*grid_axes, indexing="ij"), axis=-1).reshape(-1, 3)
-    return mv.point(grid_coords, unit=dim.length)                     # [n_grid] Point-, 1 | length
+    return mv.point(grid_coords, unit=dim.length)                     # [n_grid] Point-
 
 
 def rattleback_body() -> tuple[core.Shape, core.Direction, core.Inertia, core.Quadric, core.Quadric, core.Point]:
     """The quadric hull and inset steel balls define the support map, centre offset, sampled inertia, and centred body geometry."""
     directions = core.mirrors.dual()                                  # [3] Direction-
-    outline = (directions * (core.mirrors & core.Direction) * semi_axes).sum(axis=0)  # [] Direction- <- Direction-, length
-    shape = (directions * (core.Plane & directions) * semi_axes**2).sum(axis=0)       # [] Direction- <- Plane+, length^2
-    shell_planes = outline.adjugate().solve(core.mirrors)             # [3] Plane+, 1/length
+    outline = (directions * (core.mirrors & core.Direction) * semi_axes).sum(axis=0)  # [] Direction- <- Direction-
+    shape = (directions * (core.Plane & directions) * semi_axes**2).sum(axis=0)       # [] Direction- <- Plane+
+    shell_planes = outline.adjugate().solve(core.mirrors)             # [3] Plane+
     underside = (shell_planes * (shell_planes & core.Point)).sum(axis=0) - core.infinity * (core.infinity & core.Point)  # [] Plane+ <- Point-
     # Dividing plane half-spaces by the hull length scale puts every quadric pairing on one dimensionless footing.
     unit_length = semi_axes[2]
@@ -74,7 +77,7 @@ def rattleback_body() -> tuple[core.Shape, core.Direction, core.Inertia, core.Qu
     side_turns = (mv.xy * np.array([0, np.pi]) / 2).exp()             # [2] Motor+
     chamfer_turn = (mv.yz * (-chamfer_roll / 2)).exp() * (mv.xz * (chamfer_pitch / 2)).exp()  # [] Motor+
     chamfer_normal = chamfer_turn >> mv.z                             # [] Plane+
-    chamfer_anchor = core.origin + mv.direction(chamfer_point, unit=dim.length)  # [] Point-, 1 | length
+    chamfer_anchor = core.origin + mv.direction(chamfer_point, unit=dim.length)  # [] Point-
     chamfer_planes = side_turns >> (chamfer_normal - core.infinity * (chamfer_normal & chamfer_anchor))  # [2] Plane+
     chamfers = core.half_space(chamfer_planes / unit_length)          # [2] Plane+ <- Point-
     hull_half_width = semi_axes[1] * (1 - (ball_fore_offset / semi_axes[0])**2).square_root()
@@ -82,7 +85,7 @@ def rattleback_body() -> tuple[core.Shape, core.Direction, core.Inertia, core.Qu
         core.origin
         + ball_fore_offset * mv.x.dual()
         + (hull_half_width + ball_radius * (1 - 2 * ball_sink)) * mv.y.dual()
-    )                                                                 # [] Point-, 1 | length
+    )                                                                 # [] Point-
     balls = core.ball(side_turns >> ball_seat, ball_radius)           # [2] Plane+ <- Point-
     wood = concatenate([underside[None], deck[None], chamfers, -balls])  # [6] Plane+ <- Point-
 
@@ -92,10 +95,10 @@ def rattleback_body() -> tuple[core.Shape, core.Direction, core.Inertia, core.Qu
     )
     n_samples = samples.shape[0]
 
-    centre_shift = ((core.origin - mass_centre) * core.origin.inverse() / 2).exp()  # [] Motor+, 1 | length
+    centre_shift = ((core.origin - mass_centre) * core.origin.inverse() / 2).exp()  # [] Motor+
     centred_wood = centre_shift >> wood(centre_shift << core.Point)   # [6] Plane+ <- Point-
     centred_balls = centre_shift >> balls(centre_shift << core.Point)  # [2] Plane+ <- Point-
-    centred_samples = centre_shift >> samples                         # [n_samples] Point-, 1 | length
+    centred_samples = centre_shift >> samples                         # [n_samples] Point-
     return shape, core.origin - mass_centre, inertia, centred_wood, centred_balls, centred_samples
 
 
@@ -103,12 +106,12 @@ def launch_trajectory(tilt: float, spin_rate: core.Scalar, pitch_rate: core.Scal
                       shape: core.Shape, centre: core.Direction,
                       inertia: core.Inertia) -> Iterator[tuple[core.Motor, core.Spin]]:
     """Yields placements (`[] Motor+`) and body-frame spins (`[] Spin+`) for one table-resting launch."""
-    gravity = -core.up * gravity_strength                             # [] Direction-, length/time^2
-    spin = mv.xy * spin_rate - mv.xz * pitch_rate                     # [] Spin+, 1/time
+    gravity = -core.up * gravity_strength                             # [] Direction-
+    spin = mv.xy * spin_rate - mv.xz * pitch_rate                     # [] Spin+
     tilt_motor = (-mv.xz * (tilt / 2)).exp()                          # [] Motor+
     normal = (tilt_motor << core.up).dual_inverse()                   # [] Plane+
-    height = (normal & shape(normal)).square_root() - (normal & centre)  # [] Scalar+, length
-    motor = (core.up * core.origin.inverse() * (height / 2)).exp() * tilt_motor  # [] Motor+, 1 | length
+    height = (normal & shape(normal)).square_root() - (normal & centre)  # [] Scalar+
+    motor = (core.up * core.origin.inverse() * (height / 2)).exp() * tilt_motor  # [] Motor+
     return core.trajectory(motor, spin, step_dt, shape, centre, inertia, mass, gravity, core.up)
 
 
@@ -125,17 +128,17 @@ def main() -> None:
     from examples.util.animation import save_animation, save_figure
     from examples.mechanics.rattleback import render
 
-    duration_ms = round(float((dt / dim.time).to_array()) * 1000)
+    duration_ms = round(float(dt.to_array()) * 1000)
     shape, centre, inertia, wood, balls, samples = rattleback_body()
-    gravity = -core.up * gravity_strength                             # [] Direction-, length/time^2
+    gravity = -core.up * gravity_strength                             # [] Direction-
 
     table_plane = core.up.dual_inverse()                              # [] Plane+
-    rest_height = (table_plane & shape(table_plane)).square_root() - (table_plane & centre)  # [] Scalar+, length
-    rest_placement = (core.up * core.origin.inverse() * (rest_height / 2)).exp()  # [] Motor+, 1 | length
+    rest_height = (table_plane & shape(table_plane)).square_root() - (table_plane & centre)  # [] Scalar+
+    rest_placement = (core.up * core.origin.inverse() * (rest_height / 2)).exp()  # [] Motor+
     save_figure(render.setup_figure(wood, balls, samples, rest_placement), "rattleback_body")
 
     rocking_states: list[tuple[core.Motor, core.Spin]] = []
-    still = mv.scalar(0.0, unit=1 / dim.time)
+    still = 0 * rate_unit
     rocking_stream = islice(launch_trajectory(rocking_tilt, still, still, dt, shape, centre, inertia), n_rocking_steps + 1)
     save_animation(render.frames(wood, balls, samples, recorded_states(rocking_stream, rocking_states)),
                    "rattleback_rocking", duration_ms)
@@ -151,13 +154,13 @@ def main() -> None:
     # checks
     rocking_motors, rocking_spins = (stack(items) for items in zip(*rocking_states))
     reversal_motors, reversal_spins = (stack(items) for items in zip(*reversal_states))
-    rocking_vertical_spin = -(rocking_motors >> rocking_spins).scalar_product(mv.xy)    # [n_rocking_steps + 1] Scalar+, 1/time
-    reversal_vertical_spin = -(reversal_motors >> reversal_spins).scalar_product(mv.xy)  # [n_reversal_steps + 1] Scalar+, 1/time
-    rocking_energies = core.energy(rocking_motors, rocking_spins, shape, centre, inertia, mass, gravity, core.up)      # [n_rocking_steps + 1] Scalar+, length^2*mass/time^2
-    reversal_energies = core.energy(reversal_motors, reversal_spins, shape, centre, inertia, mass, gravity, core.up)   # [n_reversal_steps + 1] Scalar+, length^2*mass/time^2
+    rocking_vertical_spin = -(rocking_motors >> rocking_spins).scalar_product(mv.xy)    # [n_rocking_steps + 1] Scalar+
+    reversal_vertical_spin = -(reversal_motors >> reversal_spins).scalar_product(mv.xy)  # [n_reversal_steps + 1] Scalar+
+    rocking_energies = core.energy(rocking_motors, rocking_spins, shape, centre, inertia, mass, gravity, core.up)      # [n_rocking_steps + 1] Scalar+
+    reversal_energies = core.energy(reversal_motors, reversal_spins, shape, centre, inertia, mass, gravity, core.up)   # [n_reversal_steps + 1] Scalar+
 
-    assert rocking_vertical_spin[0].abs() < mv.scalar(1e-11, unit=1 / dim.time) and rocking_vertical_spin[-1] > mv.scalar(1.4, unit=1 / dim.time)
-    assert reversal_vertical_spin[0] < mv.scalar(-1.4, unit=1 / dim.time) and reversal_vertical_spin[-1] > mv.scalar(1.4, unit=1 / dim.time)
+    assert rocking_vertical_spin[0].abs() < 1e-11 * rate_unit and rocking_vertical_spin[-1] > 1.4 * rate_unit
+    assert reversal_vertical_spin[0] < -1.4 * rate_unit and reversal_vertical_spin[-1] > 1.4 * rate_unit
     assert ((rocking_energies / rocking_energies[0] - 1).abs() < 1e-2).all()
     assert ((reversal_energies / reversal_energies[0] - 1).abs() < 1e-2).all()
 

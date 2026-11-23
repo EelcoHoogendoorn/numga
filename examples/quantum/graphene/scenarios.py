@@ -14,22 +14,23 @@ from numga import dim, stack
 from examples.quantum.graphene import core
 
 mv = core.mv
+energy = mv.scalar(1.0, unit=dim.energy)
 # The slope of the cones, in eV per inverse carbon-carbon distance (`energy * length`).
 cone_slope = 1.5 * core.hopping * core.bond_length
 # The bands: the half width of the square of momenta that holds the Brillouin zone, its samples each way,
 # and no gap.
-zone_extent = mv.scalar(4.5, unit=1 / dim.length)
+zone_extent = 4.5 / core.bond_length
 n_zone_samples = 121
-gapless = mv.scalar(0.0, unit=dim.energy)
+gapless = 0.0 * energy
 # The pseudospin about the valleys: the half width of the square about each, its samples each way, and the gap.
-valley_extent = mv.scalar(0.5, unit=1 / dim.length)
+valley_extent = 0.5 / core.bond_length
 n_valley_samples = 11
-texture_gap = mv.scalar(0.3, unit=dim.energy)
+texture_gap = 0.3 * energy
 # The Berry phase: the loops' radii in inverse carbon-carbon distances, the gaps in eV, and the steps around.
 n_radii = 30
-radii = mv.scalar(np.linspace(0.01, 0.6, n_radii)[:, None], unit=1 / dim.length)
+radii = np.linspace(0.01, 0.6, n_radii) / core.bond_length
 n_gaps = 4
-gaps = mv.scalar(np.array([0.0, 0.2, 0.5, 1.0])[:, None], unit=dim.energy)
+gaps = np.array([0.0, 0.2, 0.5, 1.0]) * energy
 n_loop_steps = 400
 
 
@@ -80,8 +81,8 @@ def main() -> None:
     # vanishes at the valleys, where the cones meet.
     length = field.norm()                                                       # [n_zone_samples, n_zone_samples] Scalar+
     expected_energies = stack((-length, -length, length, length), axis=-1)      # [n_zone_samples, n_zone_samples, 4] Scalar+
-    assert ((energies - expected_energies).abs() < mv.scalar(1e-9, unit=dim.energy)).all()
-    assert (core.pseudospin_field(core.valleys, gapless).norm() < mv.scalar(1e-6, unit=dim.energy)).all()
+    assert ((energies - expected_energies).abs() < 1e-9 * energy).all()
+    assert (core.pseudospin_field(core.valleys, gapless).norm() < 1e-6 * energy).all()
     # The upper band's pseudospin points along the field.
     valley_field = core.pseudospin_field(core.valleys[:, None, None] + offsets, texture_gap)   # [2, n_valley_samples, n_valley_samples] Field+
     assert ((valley_directions - valley_field.normalized().dual()).antinorm() < 1e-9).all()

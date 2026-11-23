@@ -14,6 +14,10 @@ from numga.sparse import Sparse
 from numga.topology import Topology
 from examples import instantiate
 
+force_dim = dim.mass * dim.length / dim.time**2
+density_dim = dim.mass / dim.length**2
+amplitude_dim = dim.length * dim.mass.root(2)
+
 # Chain girder geometry, bar stiffness, density, and retained vibration modes.
 n_bays, length, height = 4, 1.0, 0.2
 stiffness, density, n_modes = 300.0, 1.0, 8
@@ -77,7 +81,7 @@ class Constraints:
     compliance: Extensor                                                   # Scalar+[n_constraints]
 
 
-def truss(mv, n_bays: int, length: float, height: float) -> tuple[Extensor, np.ndarray]:
+def truss(mv, n_bays: int, length: Extensor, height: Extensor) -> tuple[Extensor, np.ndarray]:
     """Rest vertices (`Antivector-[V]`) and bar edge indices (`[E, 2]`) form a cross-braced girder
     of `n_bays` bays."""
     stations = np.arange(n_bays + 1)                                       # [n_bays + 1]
@@ -102,20 +106,19 @@ def girders(mv, shape: Shape, fixed: np.ndarray, damping: np.ndarray, flexibilit
     n_bodies, n_modes, n_cases = len(fixed), shape.modes.shape[0], len(damping)
     motor_type = mv.context.algebra.gatype.rotor().derive.projective(dim.length)
     rate_type = mv.context.algebra.gatype.bivector().derive.unit(1 / dim.time).derive.projective(dim.length)
-    rest = shape.rest.batch()                                              # [V] Antivector-, 1 | length
-    span = mv.x & (rest[-1] - rest[1])                                     # [] Scalar+, length
-    motor = (mv.xw * ((np.arange(n_bodies) - 0.5) * span) * 0.5).exp().cast(motor_type).broadcast_to((n_cases, n_bodies)).field()  # [n_cases] Rotor+[n_bodies], 1 | length
-    amplitude_unit = dim.length * dim.mass.root(2)
-    amplitudes = mv.scalar(np.zeros((n_cases, n_modes, n_bodies, 1)), unit=amplitude_unit).field()  # [n_cases, n_modes] Scalar+[n_bodies], length*mass^(1/2)
-    rates = mv.scalar(np.zeros((n_cases, n_modes, n_bodies, 1)), unit=amplitude_unit / dim.time).field()  # [n_cases, n_modes] Scalar+[n_bodies], length*mass^(1/2)/time
+    rest = shape.rest.batch()                                              # [V] Antivector-
+    span = mv.x & (rest[-1] - rest[1])                                     # [] Scalar+
+    motor = (mv.xw * ((np.arange(n_bodies) - 0.5) * span) * 0.5).exp().retyped(motor_type).broadcast_to((n_cases, n_bodies)).field()  # [n_cases] Rotor+[n_bodies]
+    amplitudes = mv.scalar(0.0, unit=amplitude_dim).broadcast_to((n_cases, n_modes, n_bodies)).field()  # [n_cases, n_modes] Scalar+[n_bodies]
+    rates = mv.scalar(0.0, unit=amplitude_dim / dim.time).broadcast_to((n_cases, n_modes, n_bodies)).field()  # [n_cases, n_modes] Scalar+[n_bodies]
     moving = ~fixed                                                        # [n_bodies]
     return Bodies(
         motor=motor,
-        rate=mv(rate_type, np.zeros((n_cases, n_bodies, 3))).field(),
+        rate=mv.zeros(rate_type, (n_cases, n_bodies)).field(),
         amplitudes=amplitudes,
         rates=rates,
         compliance=(shape.compliance[:, None] * flexibility[:, None, :] * moving).field(),
-        damping=mv.scalar(damping[:, None, None, None]).broadcast_to((n_cases, n_modes, n_bodies)).field(),
+        damping=(damping[:, None, None] * mv.scalar(1.0)).broadcast_to((n_cases, n_modes, n_bodies)).field(),
         masses=shape.masses.sites.sum().broadcast_to((n_cases, n_bodies)).field(),
         inertia=shape.inertia.broadcast_to((n_cases, n_bodies)).field(),
         inverse_inertia=(shape.inertia.inverse() * moving).broadcast_to((n_cases, n_bodies)).field(),
@@ -126,7 +129,7 @@ def point_constraints(mv, shape: Shape, n_bodies: int, body_idx: np.ndarray, cor
     """Anchor vertex selections `corner_idx` (`[2, n_constraints]`) and body incidences `body_idx`
     (`[2, n_constraints]`) form point constraints across `n_bodies` girders."""
     V = len(shape.rest.batch())
-    compliance = mv.scalar([splice], unit=dim.time**2 / dim.mass).broadcast_to(body_idx.shape[-1:]).field()  # Scalar+[n_constraints], time^2/mass
+    compliance = mv.scalar(splice, unit=dim.time**2 / dim.mass).broadcast_to(body_idx.shape[-1:]).field()  # Scalar+[n_constraints]
     ends = Topology(n_bodies, body_idx.T).incidence[1, 0]                  # [2] Scalar+[n_constraints <- n_bodies]
     corners = Sparse.selection(corner_idx, V)                              # [2] Scalar+[n_constraints <- V]
     return Constraints(ends, corners * shape.rest, corners * shape.modes[:, None], compliance)
@@ -172,7 +175,7 @@ def clamped_beam(mv, shape: Shape, n_moving: int, damping: np.ndarray) -> tuple[
 
 
 # --- math -----------------------------------------------------------------------------
-def swing_states(core, shape: Shape, bodies: Bodies, constraints: Constraints, gravity, dt: float, n_substeps: int, n_frames: int) -> Iterator[tuple]:
+def swing_states(core, shape: Shape, bodies: Bodies, constraints: Constraints, gravity, dt: Extensor, n_substeps: int, n_frames: int) -> Iterator[tuple]:
     """Yields `(world_points, bodies)` across `n_frames` frames under `gravity`, advancing
     `n_substeps` steps per frame."""
     for _ in range(n_frames):
@@ -181,7 +184,7 @@ def swing_states(core, shape: Shape, bodies: Bodies, constraints: Constraints, g
             bodies = core.step(bodies, constraints, dt, gravity)
 
 
-def end_loaded_bodies(mv, bodies: Bodies, rest_motor, displacement: float) -> Bodies:
+def end_loaded_bodies(mv, bodies: Bodies, rest_motor, displacement: Extensor) -> Bodies:
     """Translating the right-hand fixed support inward by `displacement` along `x` updates the
     end-loaded column state."""
     motor_step = (mv.xw * (-displacement / 2)).exp()                       # [] Rotor+
@@ -195,7 +198,7 @@ def compression_states(core, shape: Shape, bodies: Bodies, constraints: Constrai
     rest_motor = bodies.motor
     n_bodies = rest_motor.batch().shape[-1]
     middle = n_bodies // 2
-    weightless = core.mv.direction([0, 0], unit=dim.length / dim.time**2)  # [] Antivector-, length/time^2
+    weightless = core.mv.direction([0, 0], unit=dim.length / dim.time**2)  # [] Antivector-
     for displacement in displacements:
         bodies = end_loaded_bodies(core.mv, bodies, rest_motor, displacement)
         for _ in range(n_substeps):
@@ -217,24 +220,22 @@ def main() -> None:
 
     core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D, units=True)
     mv = core.mv
-    force_unit = dim.mass * dim.length / dim.time**2
-    density_unit = dim.mass / dim.length**2
     shape = core.girder(
         n_bays,
         mv.scalar(length, unit=dim.length),
         mv.scalar(height, unit=dim.length),
-        mv.scalar(stiffness, unit=force_unit),
-        mv.scalar(density, unit=density_unit),
+        mv.scalar(stiffness, unit=force_dim),
+        mv.scalar(density, unit=density_dim),
         n_modes,
     )
-    mode_scale = mv.scalar(0.03, unit=dim.length * dim.mass.root(2))
+    mode_scale = mv.scalar(0.03, unit=amplitude_dim)
     save_figure(render.mode_shapes(shape.rest, shape.rest + shape.modes[:4] * mode_scale, shape.edges), "modal_xpbd_modes")
 
     bodies, constraints = hinged_chain(mv, shape, damping, flexibility)
     initial_points = core.world_points(bodies, shape)
     save_figure(render.chain_figure(initial_points, shape.edges), "modal_xpbd_chain")
 
-    gravity = mv.direction([0, -gravity_strength], unit=dim.length / dim.time**2)  # [] Antivector-, length/time^2
+    gravity = mv.direction([0, -gravity_strength], unit=dim.length / dim.time**2)  # [] Antivector-
     step_dt = mv.scalar(dt, unit=dim.time)
     swing_history: list = []
 
@@ -249,12 +250,12 @@ def main() -> None:
         n_beam_bays,
         mv.scalar(float(n_beam_bays), unit=dim.length),
         mv.scalar(beam_height, unit=dim.length),
-        mv.scalar(beam_stiffness, unit=force_unit),
-        mv.scalar(density, unit=density_unit),
+        mv.scalar(beam_stiffness, unit=force_dim),
+        mv.scalar(density, unit=density_dim),
         n_modes,
     )
     beam_bodies, beam_splices = clamped_beam(mv, beam_shape, n_beam_girders, beam_damping)
-    displacements = mv.scalar(end_displacement, unit=dim.length) * np.arange(n_beam_frames) / n_beam_frames  # [n_beam_frames] Scalar+, length
+    displacements = mv.scalar(end_displacement, unit=dim.length) * np.arange(n_beam_frames) / n_beam_frames  # [n_beam_frames] Scalar+
     recorded_midspans: list = []
 
     def beam_frames() -> Iterator:
@@ -263,7 +264,7 @@ def main() -> None:
             yield frame_points
 
     save_animation(render.beam_animation(beam_shape.edges, beam_frames()), "modal_xpbd_buckle", frame_duration_ms)
-    midspans = stack(recorded_midspans)                                    # [n_beam_frames, 1] Antivector-, 1 | length
+    midspans = stack(recorded_midspans)                                    # [n_beam_frames, 1] Antivector-
     critical = critical_displacement(mv.scalar(beam_height, unit=dim.length), mv.scalar(float(n_beam_girders * n_beam_bays), unit=dim.length))
     save_figure(render.buckling_figure(displacements, midspans, critical), "modal_xpbd_buckling")
 
@@ -271,13 +272,13 @@ def main() -> None:
     final_bodies = swing_history[-1]
     rigid, _, _, final_gap = core.coupling(final_bodies, constraints)
     rng = np.random.default_rng(0)
-    forces = mv.vector(rng.normal(size=(1, constraints.ends.shape[0], 3)), unit=force_unit).cast(core.Force).field()  # [1] Vector+[n_constraints], force
+    forces = mv(core.Force, rng.normal(size=(1, constraints.ends.shape[0], 2)), unit=force_dim).field()  # [1] Vector+[n_constraints]
     twist_type = core.Twist.derive.projective(dim.length)
-    twists = mv(twist_type, rng.normal(size=(1, n_links + 1, 3))).field()  # [1] Bivector+[n_links + 1], 1 | length
+    twists = mv(twist_type, rng.normal(size=(1, n_links + 1, 3))).field()  # [1] Bivector+[n_links + 1]
     work_diff = (rigid.adjugate()(forces) & twists).sites.sum() - (forces & rigid(twists)).sites.sum()
-    assert (work_diff.abs() < mv.scalar(1e-12, unit=force_unit * dim.length)).all()
+    assert (work_diff.abs() < mv.scalar(1e-12, unit=force_dim * dim.length)).all()
     assert (final_gap.dual_inverse().norm() < mv.scalar(1e-4, unit=dim.length)).all()
-    deflection = (mv.y & midspans[:, 0]).abs()                             # [n_beam_frames] Scalar+, length
+    deflection = (mv.y & midspans[:, 0]).abs()                             # [n_beam_frames] Scalar+
     assert (deflection[displacements < 0.8 * critical] < mv.scalar(1e-6, unit=dim.length)).all()
     assert (deflection[displacements > 2 * critical] > mv.scalar(0.5, unit=dim.length)).all()
 

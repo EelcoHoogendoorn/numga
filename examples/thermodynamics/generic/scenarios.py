@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-import numpy as np
-
 from numga import dim, stack
 from examples.thermodynamics.generic import core
 
@@ -25,7 +23,7 @@ initial_state = (
 )                                                                                                   # [] State-
 initial_energy = core.total_energy(
     initial_state, mass, stiffness, thermal_capacity, reference_temperature
-)                                                                                                   # [] Scalar+, energy_dim
+)                                                                                                   # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -68,8 +66,8 @@ def main() -> None:
 
     # checks
     states = stack(trajectory)                                                                      # [n_frames] State-
-    kinetic, elastic, internal = energies_of(states)                                                # [n_frames] Scalar+, energy_dim
-    entropies = mv.s & states                                                                       # [n_frames] Scalar+, entropy_dim
+    kinetic, elastic, internal = energies_of(states)                                                # [n_frames] Scalar+
+    entropies = mv.s & states                                                                       # [n_frames] Scalar+
     assert ((kinetic + elastic + internal - initial_energy).abs() < mv.scalar(1e-4, unit=core.energy_dim)).all()
     assert (entropies[1:] - entropies[:-1] >= mv.scalar(-1e-8, unit=core.entropy_dim)).all()
     poisson_entropy = core.poisson_map(core.entropy_potential)

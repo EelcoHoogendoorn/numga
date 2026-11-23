@@ -8,10 +8,10 @@ from __future__ import annotations
 import numpy as np
 
 from numga import NumpyContext
-from numga.algebras import PGA2D
+from numga.algebras import PGA2D as ga
 
-ga = PGA2D
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Plane = ga.gatype.vector()                          # Vector+

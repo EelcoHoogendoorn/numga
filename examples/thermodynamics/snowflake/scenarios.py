@@ -18,24 +18,24 @@ mv = core.mv
 
 # Dish radius and radial ring count for the triangulated disc.
 dish_radius_value, n_divisions = 4.5, 150
-dish_radius = mv.scalar(dish_radius_value, unit=dim.length)                   # [] Scalar+, length
+dish_radius = mv.scalar(dish_radius_value, unit=dim.length)                   # [] Scalar+
 # Initial ice seed radius and smooth interface width.
-seed_radius = mv.scalar(0.1, unit=dim.length)                                 # [] Scalar+, length
-seed_edge = mv.scalar(0.02, unit=dim.length)                                  # [] Scalar+, length
+seed_radius = mv.scalar(0.1, unit=dim.length)                                 # [] Scalar+
+seed_edge = mv.scalar(0.02, unit=dim.length)                                  # [] Scalar+
 # Reference plane for the crystal's six-fold axis, whose normal points upward.
 crystal_axis = mv.y                                                           # [] Upright+
 # Thermal diffusivity, kinetic relaxation modulus, interface gradient width, six-fold anisotropy,
 # steepness regularization, and double-well height.
-diffusivity = mv.scalar(1.0, unit=dim.length**2 / dim.time)                   # [] Scalar+, length^2/time
-relaxation_time = mv.scalar(3e-4, unit=dim.time * dim.temperature)            # [] Scalar+, temperature*time
-mean_width = mv.scalar(0.0082, unit=dim.length * dim.temperature.root(2))     # [] Scalar+, length*temperature^(1/2)
+diffusivity = mv.scalar(1.0, unit=core.diffusivity_dim)                       # [] Scalar+
+relaxation_time = mv.scalar(3e-4, unit=core.relaxation_dim)                   # [] Scalar+
+mean_width = mv.scalar(0.0082, unit=core.width_dim)                           # [] Scalar+
 anisotropy = 0.025
-regularization = mv.scalar(1.0, unit=1 / dim.length)                          # [] Scalar+, 1/length
-well_height = mv.scalar(1 / 6, unit=dim.temperature)                          # [] Scalar+, temperature
+regularization = mv.scalar(1.0, unit=1 / dim.length)                          # [] Scalar+
+well_height = mv.scalar(1 / 6, unit=dim.temperature)                          # [] Scalar+
 # Latent heat per unit ice, melting temperature above the initial water temperature, and absolute zero on that scale.
-latent_heat = mv.scalar(1.8, unit=dim.temperature)                            # [] Scalar+, temperature
-melting_temperature = mv.scalar(1.0, unit=dim.temperature)                    # [] Scalar+, temperature
-absolute_zero = mv.scalar(-5.0, unit=dim.temperature)                         # [] Scalar+, temperature
+latent_heat = mv.scalar(1.8, unit=dim.temperature)                            # [] Scalar+
+melting_temperature = mv.scalar(1.0, unit=dim.temperature)                    # [] Scalar+
+absolute_zero = mv.scalar(-5.0, unit=dim.temperature)                         # [] Scalar+
 # Time step, steps per frame, frame counts to reach ~90% of the dish radius, and frame duration in milliseconds.
 dt, stride = mv.scalar(2e-4, unit=dim.time), 20
 n_snowflake_frames, n_isotropic_frames = 75, 111
@@ -45,13 +45,13 @@ frame_duration_ms = 40
 def dish(n_divisions: int) -> tuple[Topology, core.Point]:
     """The triangulated disc of staggered rings and its unit-weight vertex places."""
     topology, coordinates = shapes.concentric_disk(np.array([dish_radius_value]), n_divisions)
-    vertices = (mv(core.Upright, coordinates) * dim.length + mv.w).dual().field()  # Point-[V], 1 | length
+    vertices = (mv(core.Upright, coordinates, unit=dim.length) + mv.w).dual().field()   # Point-[V]
     return topology, vertices
 
 
 def seed_phase(vertices: core.Point) -> core.Scalar:
     """Initial phase field on the dish, equal to one inside the seed radius with a smooth hyperbolic-tangent rim."""
-    radii = ((mv.x & vertices) * mv.x + (mv.y & vertices) * mv.y).norm()        # Scalar+[V], length
+    radii = ((mv.x & vertices) * mv.x + (mv.y & vertices) * mv.y).norm()        # Scalar+[V]
     return (1 + ((seed_radius - radii) / seed_edge).tanh()) / 2
 
 
@@ -115,10 +115,10 @@ symmetry_settings = {
     "baseline": {},
     "anisotropy": dict(anisotropy=0.04),
     "edge_energy": dict(
-        mean_width=mv.scalar(0.01, unit=dim.length * dim.temperature.root(2)),
+        mean_width=mv.scalar(0.01, unit=core.width_dim),
         well_height=mv.scalar(1 / 4, unit=dim.temperature),
     ),
-    "slow_relaxation": dict(relaxation_time=mv.scalar(6e-4, unit=dim.time * dim.temperature)),
+    "slow_relaxation": dict(relaxation_time=mv.scalar(6e-4, unit=core.relaxation_dim)),
     "small_undercooling": dict(
         latent_heat=mv.scalar(2.2, unit=dim.temperature),
         absolute_zero=mv.scalar(-6.5, unit=dim.temperature),
@@ -159,7 +159,7 @@ def symmetry_preview(settings: dict[str, dict], name: str) -> None:
                                  regularization, setting["well_height"], setting["latent_heat"], melting_temperature,
                                  setting["absolute_zero"], dt, n_preview_frames, stride):
             states.append(state)
-            if np.asarray(state[1] > 0.5)[outer].any():
+            if ((state[1] > 0.5) & outer).any():
                 break
         stepped = time.monotonic() - started
         every = max(1, round(len(states) / n_preview_shown))
@@ -167,7 +167,7 @@ def symmetry_preview(settings: dict[str, dict], name: str) -> None:
         save_animation(frames, f"snowflake_preview_{setting_name}", frame_duration_ms)
         grown.append(frames[-1])
         print(f"{setting_name}: {(len(states) - 1) * stride} steps, time {float(((len(states) - 1) * stride * dt).to_array()):.3f}, "
-              f"stepped in {stepped:.0f} s, reached: {np.asarray(states[-1][1] > 0.5)[outer].any()}")
+              f"stepped in {stepped:.0f} s, reached: {((states[-1][1] > 0.5) & outer).any()}")
         del states
     row = [grown[0]]
     for picture in grown[1:]:

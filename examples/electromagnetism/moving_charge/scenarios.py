@@ -12,31 +12,30 @@ from numga import dim, stack
 from examples.electromagnetism.moving_charge import core
 
 mv = core.mv
-charge_strength = mv.scalar(1.0, unit=dim.charge)                                # [] Scalar+, charge
-core_radius = mv.scalar(0.08, unit=dim.length)                                   # [] Scalar+, length
+length = mv.scalar(1.0, unit=dim.length)
+charge_strength = mv.scalar(1.0, unit=dim.charge)
+core_radius = 0.08 * length
 top_rapidity = 2.0
 # Upright lab window at time zero across which a horizontal charge's field pancakes into a vertical band.
-half_width = mv.scalar(0.45, unit=dim.length)                                    # [] Scalar+, length
-half_height = mv.scalar(0.9, unit=dim.length)                                    # [] Scalar+, length
+half_width, half_height = 0.45 * length, 0.9 * length
 n_columns = 150
 n_rows = 300
 n_frames = 136
 duration_ms = 40
 
 # Opposite-charge dipole parameters for the notebook scenarios.
-dipole_strengths = mv.scalar([[1.0], [-1.0]], unit=dim.charge)                   # [2] Scalar+, charge
-dipole_offsets = mv.scalar([[0.35], [-0.35]], unit=dim.length)                   # [2] Scalar+, length
+dipole_strengths = np.array([1.0, -1.0]) * charge_strength                       # [2] Scalar+
+dipole_offsets = np.array([0.35, -0.35]) * length                                # [2] Scalar+
 dipole_directions = np.array([1.0, -1.0])
 dipole_rapidities = np.array([0.0, 2.0])
-close_half_width = mv.scalar(0.25, unit=dim.length)                              # [] Scalar+, length
-close_half_height = mv.scalar(0.5, unit=dim.length)                              # [] Scalar+, length
+close_half_width, close_half_height = 0.25 * length, 0.5 * length
 n_sweep_frames = 90
 
-orbit_charge = mv.scalar(1.0, unit=dim.charge)                                   # [] Scalar+, charge
-orbit_radius = mv.scalar(1.0, unit=dim.length)                                   # [] Scalar+, length
+orbit_charge = charge_strength
+orbit_radius = 1.0 * length
 orbit_speeds = np.array([0.5, 0.9])
 orbit_names = ("slow", "fast")
-orbit_half_width = mv.scalar(10.0, unit=dim.length)                              # [] Scalar+, length
+orbit_half_width = 10.0 * length
 n_orbit_pixels = 300
 n_orbit_frames = 90
 n_orbit_colours = 32
@@ -51,25 +50,25 @@ def sweep_rapidities(max_rapidity: float, n_total_frames: int) -> np.ndarray:
 def boost_states() -> Iterator[tuple[core.Antivector, core.Bivector, core.Antivector]]:
     """Yields the event grid, electromagnetic field, and four-current (`[n_rows, n_columns]` each) as a
     single charge accelerates from rest to `top_rapidity` and decelerates back to rest."""
-    events = core.event_grid(half_width, half_height, n_columns, n_rows)         # [n_rows, n_columns] Antivector-, length
-    origin = 0 * core.time * dim.length                                          # [] Antivector-, length
+    events = core.event_grid(half_width, half_height, n_columns, n_rows)         # [n_rows, n_columns] Antivector-
+    origin = mv.zeros(core.Event)                                                # [] Antivector-
     for rapidity in sweep_rapidities(top_rapidity, n_frames):
-        boost = (core.mv.xt * (rapidity / 2)).exp()                              # [] Rotor+
+        boost = (mv.xt * (rapidity / 2)).exp()                                   # [] Rotor+
         potentials = core.potential_gradient(
             charge_strength, core_radius, boost, origin, events
-        )                                                                        # [n_rows, n_columns] Vector+ <- Antivector-, charge/length^2
+        )                                                                        # [n_rows, n_columns] Vector+ <- Antivector-
         fields = core.field_gradient(
             charge_strength, core_radius, boost, origin, events
-        )                                                                        # [n_rows, n_columns] Bivector+ <- Antivector-, charge/length^3
+        )                                                                        # [n_rows, n_columns] Bivector+ <- Antivector-
         yield events, core.field(potentials), core.four_current(fields)
 
 
 def orbit_states(orbit_speed: float) -> Iterator[tuple[core.Scalar, core.Antivector]]:
-    """Yields the lab time (`[] Scalar+, length`) and worldline position (`[1] Antivector-, length`) across `n_orbit_frames` of one turn."""
-    period = 2 * np.pi * orbit_radius / orbit_speed                              # [] Scalar+, length
+    """Yields the lab time (`[] Scalar+`) and worldline position (`[1] Antivector-`) across `n_orbit_frames` of one turn."""
+    period = 2 * np.pi * orbit_radius / orbit_speed                              # [] Scalar+
     for step in range(n_orbit_frames):
-        lab_time = period * (step / n_orbit_frames)                              # [] Scalar+, length
-        position, _, _ = core.worldline(orbit_radius, orbit_speed, lab_time[None])  # [1] Antivector-, length
+        lab_time = period * (step / n_orbit_frames)                              # [] Scalar+
+        position, _, _ = core.worldline(orbit_radius, orbit_speed, lab_time[None])  # [1] Antivector-
         yield lab_time, position
 
 
@@ -120,19 +119,19 @@ def main() -> None:
     # checks
     events, top_field, top_current = boost_history[n_frames // 2]
     _, rest_field, _ = boost_history[0]
-    top_boost = (core.mv.xt * (top_rapidity / 2)).exp()                          # [] Rotor+
-    spacetime_axes = stack((core.mv.x, core.mv.y, core.mv.z, core.mv.t))         # [4] Vector+
+    top_boost = (mv.xt * (top_rapidity / 2)).exp()                               # [] Rotor+
+    spacetime_axes = stack((mv.x, mv.y, mv.z, mv.t))                             # [4] Vector+
     # Peak electric strength rises under Lorentz contraction relative to rest, and the four-current matches the
     # Plummer rest density convected along the boosted worldline velocity across all four spacetime components.
     assert ((top_field & core.time).norm().max() > (rest_field & core.time).norm().max()).all()
     rest_offsets = top_boost << events                                           # [n_rows, n_columns] Antivector-
-    separations = rest_offsets - (core.mv.t & rest_offsets) * core.time          # [n_rows, n_columns] Antivector-
+    separations = rest_offsets - (mv.t & rest_offsets) * core.time               # [n_rows, n_columns] Antivector-
     squared_distance = core_radius**2 + (separations | separations)              # [n_rows, n_columns] Scalar+
     plummer_density = (
         3 * charge_strength * core_radius**2 / (4 * np.pi) / (squared_distance * squared_distance * squared_distance.square_root())
     )                                                                            # [n_rows, n_columns] Scalar+
-    plummer_current = plummer_density * (top_boost >> core.time)                 # [n_rows, n_columns] Antivector-, charge/length^3
-    current_tol = core.mv.scalar(1e-9, unit=dim.charge / dim.length**3)
+    plummer_current = plummer_density * (top_boost >> core.time)                 # [n_rows, n_columns] Antivector-
+    current_tol = mv.scalar(1e-9, unit=core.current_dim)
     assert ((spacetime_axes & (top_current - plummer_current)[..., None]).abs() < current_tol).all()
 
 

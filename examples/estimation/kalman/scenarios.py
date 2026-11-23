@@ -22,14 +22,14 @@ from examples.estimation.kalman.core import (
 from numga import dim, stack
 
 # Timestep in seconds, reading count, commanded steps between readings, and random seed.
-dt = mv.scalar(0.1, unit=dim.time)                                              # [] Scalar+, time
+dt = mv.scalar(0.1, unit=dim.time)                                              # [] Scalar+
 n_readings = 12
 n_steps_per_reading = 25
 seed = 2
 # Forward speed (m/s), sinusoidal commanded turn-rate amplitude (rad/s), and angular frequency (rad/s).
-forward_speed = mv.scalar(1.0, unit=dim.length / dim.time)                      # [] Scalar+, length/time
-turn_amplitude = mv.scalar(0.9, unit=1 / dim.time)                              # [] Scalar+, 1/time
-turn_frequency = mv.scalar(0.2, unit=1 / dim.time)                              # [] Scalar+, 1/time
+forward_speed = mv.scalar(1.0, unit=dim.length / dim.time)                      # [] Scalar+
+turn_amplitude = mv.scalar(0.9, unit=1 / dim.time)                              # [] Scalar+
+turn_frequency = mv.scalar(0.2, unit=1 / dim.time)                              # [] Scalar+
 # Translation and rotation standard deviations: per square-root second for motion noise, and per pose reading.
 motion_std = (
     mv.scalar(0.05, unit=dim.length / dim.time.root(2)),
@@ -44,11 +44,11 @@ sigmas = 2.0
 # --- math -----------------------------------------------------------------------------
 def commanded_increments(n_readings: int, n_steps_per_reading: int) -> Twist:
     """Forward speed along `+x` with a sinusoidal turn rate forms the commanded body twists
-    (`[n_readings, n_steps_per_reading] Twist+`, `1 | length`)."""
-    times = np.arange(n_readings * n_steps_per_reading) * dt                    # [n_steps] Scalar+, time
+    (`[n_readings, n_steps_per_reading] Twist+`)."""
+    times = np.arange(n_readings * n_steps_per_reading) * dt                    # [n_steps] Scalar+
     # The generator -mv.wx translates along +x while mv.xy turns about the body origin.
-    turn = turn_amplitude * (turn_frequency * times).sin()                      # [n_steps] Scalar+, 1/time
-    return ((mv.xy * turn - mv.wx * forward_speed) * dt).reshape(n_readings, n_steps_per_reading)   # [n_readings, n_steps_per_reading] Twist+, 1 | length
+    turn = turn_amplitude * (turn_frequency * times).sin()                      # [n_steps] Scalar+
+    return ((mv.xy * turn - mv.wx * forward_speed) * dt).reshape(n_readings, n_steps_per_reading)   # [n_readings, n_steps_per_reading] Twist+
 
 
 def drive_states(
@@ -118,11 +118,11 @@ def main() -> None:
     positions = estimates >> origin                                                 # [...] Point-
     dead_error = (true_positions & (dead >> origin)).norm()                         # [...] Scalar+
     filtered_error = (true_positions & positions).norm()                            # [...] Scalar+
-    assert bool(filtered_error.mean(axis=0) < 0.25 * dead_error.mean(axis=0))
-    frame = stack((mv.yw.dual() / dim.length, mv.wx.dual() / dim.length, mv.xy.dual()))   # [3] Line-, 1/length | 1
+    assert filtered_error.mean(axis=0) < 0.25 * dead_error.mean(axis=0)
+    frame = stack((mv.yw.dual() / dim.length, mv.wx.dual() / dim.length, mv.xy.dual()))   # [3] Line-
     skew = covariances.adjugate() - covariances                                     # [...] Twist+ <- Line-
     symmetry_residual = (frame[:, None] & skew[..., None, None](frame[None, :])).abs().max()   # [] Scalar+
-    assert bool(symmetry_residual < 1e-12)
+    assert symmetry_residual < 1e-12
 
 
 if __name__ == "__main__":

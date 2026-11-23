@@ -24,12 +24,14 @@ from examples.mechanics.modal_xpbd.scenarios import Bodies, Constraints
 
 core = instantiate("examples.mechanics.modal_xpbd.core", PGA2D, JaxContext, units=True)
 mv = core.mv
+
 Displacement, Force, Forque, Motor, Scalar, Twist = (
     core.Displacement, core.Force, core.Forque, core.Motor, core.Scalar, core.Twist,
 )
 # A load on a mode is the dual complement of its scalar amplitude, just as a forque is the dual
 # complement of a twist; unit modal mass maps a load back to an amplitude.
 Load = Scalar.derive.dual                                                  # Antiscalar-
+
 sides = np.array([-1, 1])                                                  # [2]
 
 
@@ -57,7 +59,7 @@ def constraint_gaps(motor: Motor, constraints: Constraints, coordinates: Coordin
     return (anchors * sides).sum(axis=-1).cast(Displacement)               # [...] Antivector-[n_constraints]
 
 
-def project_constraints(bodies: Bodies, constraints: Constraints, previous_amplitudes: Scalar, mode_reactions: Scalar, dt: float) -> tuple[Bodies, Scalar]:
+def project_constraints(bodies: Bodies, constraints: Constraints, previous_amplitudes: Scalar, mode_reactions: Scalar, dt: Scalar) -> tuple[Bodies, Scalar]:
     """Differentiating `constraint_gaps` supplies the rigid and modal coupling maps whose Schur
     complement closes all constraint gaps in one solve."""
     compliance, residual, response = core.modal_terms(bodies, previous_amplitudes, dt)  # [..., n_modes] Scalar+[n_bodies], Scalar+[n_bodies], Scalar+[n_bodies]
@@ -92,7 +94,7 @@ def project_constraints(bodies: Bodies, constraints: Constraints, previous_ampli
     return constrained_bodies, mode_reactions + reaction_change
 
 
-def step(bodies: Bodies, constraints: Constraints, dt: float, gravity: Displacement) -> Bodies:
+def step(bodies: Bodies, constraints: Constraints, dt: Scalar, gravity: Displacement) -> Bodies:
     """Free rigid-body prediction under `gravity` followed by differentiated constraint projection
     advances `bodies` by one step `dt`."""
     previous = bodies
@@ -119,7 +121,7 @@ def step(bodies: Bodies, constraints: Constraints, dt: float, gravity: Displacem
     )
 
 
-def swing_states(bodies: Bodies, constraints: Constraints, gravity: Displacement, dt: float, n_substeps: int, n_frames: int) -> Iterator[Bodies]:
+def swing_states(bodies: Bodies, constraints: Constraints, gravity: Displacement, dt: Scalar, n_substeps: int, n_frames: int) -> Iterator[Bodies]:
     """Yields `n_frames` body states under `gravity`, advancing `n_substeps` compiled steps per
     frame."""
     @jax.jit
@@ -140,12 +142,12 @@ def main() -> None:
         scenarios.n_bays,
         mv.scalar(scenarios.length, unit=dim.length),
         mv.scalar(scenarios.height, unit=dim.length),
-        mv.scalar(scenarios.stiffness, unit=dim.mass * dim.length / dim.time**2),
-        mv.scalar(scenarios.density, unit=dim.mass / dim.length**2),
+        mv.scalar(scenarios.stiffness, unit=scenarios.force_dim),
+        mv.scalar(scenarios.density, unit=scenarios.density_dim),
         scenarios.n_modes,
     )
     bodies, constraints = scenarios.hinged_chain(mv, shape, scenarios.damping, scenarios.flexibility)
-    gravity = mv.direction([0, -scenarios.gravity_strength], unit=dim.length / dim.time**2)  # [] Antivector-, length/time^2
+    gravity = mv.direction([0, -scenarios.gravity_strength], unit=dim.length / dim.time**2)  # [] Antivector-
     dt = mv.scalar(scenarios.dt, unit=dim.time)
     world_points = jax.jit(lambda state: core.world_points(state, shape))
     kept: list = []

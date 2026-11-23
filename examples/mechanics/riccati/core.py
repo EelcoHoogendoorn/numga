@@ -12,13 +12,11 @@ yields a linear feedback map from twists to forques.
 
 from collections.abc import Iterator
 
-import numpy as np
-
 from numga import NumpyContext, dim
-from numga.algebras import PGA2D
+from numga.algebras import PGA2D as ga
 
-ga = PGA2D
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 Motor = ga.gatype.rotor()                           # Rotor+
@@ -30,10 +28,10 @@ Dynamics = ga.gatype((Twist, Twist))                # Twist+ <- Twist+
 Actuation = ga.gatype((Twist, Forque))              # Twist+ <- Forque-
 Feedback = ga.gatype((Forque, Twist))               # Forque- <- Twist+
 
-tracking_weight_unit = dim.cost / (dim.length**2 * dim.time)
-effort_scale_unit = dim.cost / (dim.force**2 * dim.time)
-linear_drag_unit = dim.force * dim.time / dim.length
-angular_drag_unit = dim.force * dim.length * dim.time
+tracking_weight_dim = dim.cost / (dim.length**2 * dim.time)
+effort_scale_dim = dim.cost / (dim.force**2 * dim.time)
+linear_drag_dim = dim.force * dim.time / dim.length
+angular_drag_dim = dim.force * dim.length * dim.time
 
 
 # --- math -----------------------------------------------------------------------------
@@ -46,8 +44,8 @@ def tracking_cost(tracking_points: Point, axes: Point, tracking_weights: Scalar,
 
 def drag_mobility(centre: Point, axes: Point, linear_drag: Scalar, angular_drag: Scalar) -> Actuation:
     """Inverts the translational and rotational drag dyad sum (`[] Twist+ <- Forque-`) into a planar mobility."""
-    linear_lines = centre & axes                                              # [2] Forque-, 1 on x/y and length on w
-    yaw_line = axes[0] & axes[1]                                              # [] Forque-, 1 on w
+    linear_lines = centre & axes                                              # [2] Forque-
+    yaw_line = axes[0] & axes[1]                                              # [] Forque-
     linear = (linear_lines * (Twist & linear_lines) * linear_drag).sum(axis=0)  # [] Forque- <- Twist+
     angular = yaw_line * (Twist & yaw_line) * angular_drag                    # [] Forque- <- Twist+
     return (linear + angular).inverse()

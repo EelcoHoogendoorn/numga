@@ -13,20 +13,23 @@ from examples.fluids.kirchhoff import core
 mv = core.mv
 x, y, z = core.axes                                                           # [] Plane+, Plane+, Plane+
 long_axis, across_axis = core.directions[0], core.directions[1]               # [] Direction-, Direction-
+
+density_dim = dim.mass / dim.length**3
+length = mv.scalar(1.0, unit=dim.length)                                      # [] Scalar+
+density = mv.scalar(1.0, unit=density_dim)                                    # [] Scalar+
+
 # Spheroid aspect ratios from a disc to a rod, and quadrature node count for the confocal pencil.
 n_aspects = 41
 aspects = np.geomspace(0.1, 10, n_aspects)
 n_widenings = 48
 # Gliding ellipsoid parameters across three cases: in vacuum, nearly end-on in fluid, and nearly broadside in fluid.
-density_unit = dim.mass / dim.length**3
-semi_axes = mv.scalar([[3.0], [1.0], [1.0]], unit=dim.length)                 # [3] Scalar+, length
-density = mv.scalar(1.0, unit=density_unit)                                   # [] Scalar+, mass/length^3
-fluid_densities = mv.scalar([[0.0], [1.0], [1.0]], unit=density_unit)         # [3] Scalar+, mass/length^3
+semi_axes = np.array([3.0, 1.0, 1.0]) * length                                # [3] Scalar+
+fluid_densities = np.array([0.0, 1.0, 1.0]) * density                         # [3] Scalar+
 n_cases = fluid_densities.shape[0]
-blow = mv.scalar(12.0, unit=dim.mass * dim.length / dim.time)                 # [] Scalar+, mass*length/time
+blow = mv.scalar(12.0, unit=dim.mass * dim.length / dim.time)                 # [] Scalar+
 headings = np.array([0.1, 0.1, np.pi / 2 - 0.1])
 # Time step, total step count, frame stride, outline sample count, and frame duration.
-dt = mv.scalar(0.16, unit=dim.time)                                           # [] Scalar+, time
+dt = mv.scalar(0.16, unit=dim.time)                                           # [] Scalar+
 n_steps = 250
 n_steps_per_frame = 2
 n_outline = 48
@@ -36,17 +39,12 @@ frame_duration_ms = 40
 # --- math -----------------------------------------------------------------------------
 def energy_ratios() -> core.Scalar:
     """Fluid-to-solid kinetic energy ratios at equal density across spheroid aspect ratios for axial shift, transverse shift, and transverse turn."""
-    spheroid_axes = mv.scalar(
-        np.stack([aspects, np.ones_like(aspects), np.ones_like(aspects)], axis=-1)[..., None],
-        unit=dim.length,
-    )                                                                         # [n_aspects, 3] Scalar+, length
-    stretches = core.ellipsoid_stretch(spheroid_axes)                         # [n_aspects] Direction- <- Direction-, length
-    shapes = stretches(stretches)                                             # [n_aspects] Direction- <- Direction-, length^2
-    unit_density = mv.scalar(1.0, unit=density_unit)
-    zero_density = mv.scalar(0.0, unit=density_unit)
-    solid_inertia = core.total_inertia(shapes, unit_density, zero_density, n_widenings)[:, None]   # [n_aspects, 1] Forque- <- Twist+
-    fluid_inertia = core.total_inertia(shapes, zero_density, unit_density, n_widenings)[:, None]   # [n_aspects, 1] Forque- <- Twist+
-    rates = stack([mv.wx * (dim.length / dim.time), mv.wy * (dim.length / dim.time), mv.zx / dim.time])  # [3] Twist+, 1/time | length/time
+    spheroid_axes = np.stack([aspects, np.ones_like(aspects), np.ones_like(aspects)], axis=-1) * length  # [n_aspects, 3] Scalar+
+    stretches = core.ellipsoid_stretch(spheroid_axes)                         # [n_aspects] Direction- <- Direction-
+    shapes = stretches(stretches)                                             # [n_aspects] Direction- <- Direction-
+    solid_inertia = core.total_inertia(shapes, density, 0 * density, n_widenings)[:, None]   # [n_aspects, 1] Forque- <- Twist+
+    fluid_inertia = core.total_inertia(shapes, 0 * density, density, n_widenings)[:, None]   # [n_aspects, 1] Forque- <- Twist+
+    rates = stack([mv.wx * (dim.length / dim.time), mv.wy * (dim.length / dim.time), mv.zx / dim.time])  # [3] Twist+
     return (rates & fluid_inertia(rates)) / (rates & solid_inertia(rates))    # [n_aspects, 3] Scalar+
 
 
@@ -94,22 +92,22 @@ def main() -> None:
 
     # checks
     # A sphere's added mass equals half the displaced fluid mass in every direction, and pure rotation moves no fluid.
-    unit_stretch = core.ellipsoid_stretch(mv.scalar([[1.0], [1.0], [1.0]], unit=dim.length))   # [] Direction- <- Direction-, length
-    sphere_fluid = core.total_inertia(
-        unit_stretch(unit_stretch), mv.scalar(0.0, unit=density_unit), mv.scalar(1.0, unit=density_unit), n_widenings,
-    )                                                                         # [] Forque- <- Twist+
-    rates = stack([mv.wx * (dim.length / dim.time), mv.wy * (dim.length / dim.time), mv.zx / dim.time])  # [3] Twist+, 1/time | length/time
-    np.testing.assert_allclose((rates & sphere_fluid(rates)).to_array(), [2 * np.pi / 3, 2 * np.pi / 3, 0], atol=1e-12)
+    unit_stretch = core.ellipsoid_stretch(np.ones(3) * length)                # [] Direction- <- Direction-
+    sphere_fluid = core.total_inertia(unit_stretch(unit_stretch), 0 * density, density, n_widenings)  # [] Forque- <- Twist+
+    rates = stack([mv.wx * (dim.length / dim.time), mv.wy * (dim.length / dim.time), mv.zx / dim.time])  # [3] Twist+
+    energy_unit = mv.scalar(1.0, unit=dim.mass * dim.length**2 / dim.time**2)
+    assert ((rates & sphere_fluid(rates)) - np.array([2 * np.pi / 3, 2 * np.pi / 3, 0.0]) * energy_unit).abs().max() < 1e-12 * energy_unit
     # Total kinetic energy of body and fluid is conserved across the trajectory within midpoint-integrator accuracy.
     body_impulses = motors << impulse                                         # [..., n_cases] Forque-
-    energies = (body_impulses & inertias.inverse()(body_impulses)).to_array()
-    np.testing.assert_allclose(energies / energies[0], 1, rtol=1e-2)
+    energies = body_impulses & inertias.inverse()(body_impulses)              # [..., n_cases] Scalar+
+    assert (energies / energies[0] - 1).abs().max() < 1e-2
     # Without fluid the heading stays constant; nearly broadside rocks about broadside; nearly end-on swings past broadside.
     long_axes = motors >> long_axis                                           # [..., n_cases] Direction-
-    headings_over_time = np.arctan2((y & long_axes).to_array(), (x & long_axes).to_array())
-    np.testing.assert_allclose(headings_over_time[:, 0], headings[0], atol=1e-12)
-    assert np.abs(headings_over_time[:, 2] - np.pi / 2).max() < 2 * (np.pi / 2 - headings[2])
-    assert headings_over_time[:, 1].max() > np.pi / 2
+    initial_long = (mv.xy * (-headings[0] / 2)).exp() >> long_axis            # [] Direction-
+    assert ((long_axes[:, 0] - initial_long).antinorm() < 1e-12).all()
+    assert (y & long_axes[:, 2] > 0).all()
+    assert (x & long_axes[:, 2]).abs().max() < np.sin(2 * (np.pi / 2 - headings[2]))
+    assert ((x & long_axes[:, 1]) < 0).any()
 
 
 if __name__ == "__main__":

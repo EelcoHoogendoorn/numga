@@ -38,22 +38,22 @@ def rgb_colour(colour: str) -> np.ndarray:
 
 
 def drive_window(increments) -> tuple[Scalar, float]:
-    """Commanded twist `increments` (`[n_readings, n_steps_per_reading] Twist+`) set a nominal camera box (`[2, 2] Scalar+, length`) and
+    """Commanded twist `increments` (`[n_readings, n_steps_per_reading] Twist+`) set a nominal camera box (`[2, 2] Scalar+`) and
     height-to-width aspect ratio around the meandering trajectory."""
     pose = mv.rotor()                                                           # [] Motor+
     nominal = [origin]
     for increment in increments.reshape(-1):
         pose = pose * (increment * 0.5).exp()                                   # [] Motor+
         nominal.append(pose >> origin)
-    outline = mv.point(outline_coordinates, unit=dim.length)                    # [3] Point-, 1 | length
+    outline = mv.point(outline_coordinates, unit=dim.length)                    # [3] Point-
     enclosing = concatenate([stack(nominal), (pose >> outline)])
-    heights = stack((mv.x, mv.y))[:, None] & enclosing.normalized()             # [2, ...] Scalar+, length
-    low = heights.min(axis=-1)                                                  # [2] Scalar+, length
-    high = heights.max(axis=-1)                                                 # [2] Scalar+, length
-    spans = high - low                                                          # [2] Scalar+, length
+    heights = stack((mv.x, mv.y))[:, None] & enclosing.normalized()             # [2, ...] Scalar+
+    low = heights.min(axis=-1)                                                  # [2] Scalar+
+    high = heights.max(axis=-1)                                                 # [2] Scalar+
+    spans = high - low                                                          # [2] Scalar+
     # Extra breathing room around the nominal commanded path keeps noisy excursions and initial ellipses inside the frame.
     middle, half = (low + high) / 2, spans / 2 + 2.2 * margin * spans.max()     # [2] Scalar+, [2] Scalar+
-    limits = stack((middle - half, middle + half), axis=-1)                     # [2, 2] Scalar+, length
+    limits = stack((middle - half, middle + half), axis=-1)                     # [2, 2] Scalar+
     aspect = float((half[1] / half[0]).to_array())
     return limits, aspect
 
@@ -70,7 +70,7 @@ def tracking_animation(
     ax = figure.add_axes([0, 0, 1, 1])
     camera = panel(ax, mv.x, mv.y, mv.w, xlim=limits[0], ylim=limits[1])
     image = overlay(ax, [np.zeros(camera.shape + (4,))])
-    outline = mv.point(outline_coordinates, unit=dim.length)                    # [3] Point-, 1 | length
+    outline = mv.point(outline_coordinates, unit=dim.length)                    # [3] Point-
     vehicle = Topology(3, [[0, 1, 2]])
 
     true_points: list[Point] = []
@@ -85,7 +85,7 @@ def tracking_animation(
         position = estimate >> origin                                           # [] Point-
         filtered_points.append(position)
         reading_point = reading >> origin                                       # [] Point-
-        if last_reading_point is not None and bool((reading_point - last_reading_point).dual().norm() > 0):
+        if last_reading_point is not None and (reading_point - last_reading_point).dual().norm() > 0:
             reading_points.append(reading_point)
         last_reading_point = reading_point
 

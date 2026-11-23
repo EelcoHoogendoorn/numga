@@ -19,16 +19,6 @@ mv = NumpyContext(ga, dtype=np.complex128, units=True).multivector
 # Real spacetime context for physical parameters and stepping real fields along z without harmonic phase factors.
 real = NumpyContext(ga, units=True).multivector
 
-force_dim = dim.mass * dim.length / dim.time**2
-permeability_dim = force_dim / dim.current**2
-electric_dim = force_dim / (dim.current * dim.time)                               # mass*length/(current*time^3)
-# Coherent vacuum constants keep numerical values O(1) while tracking all electromagnetic dimensions.
-c = real.scalar(1.0, unit=dim.length / dim.time)                                  # [] Scalar+, length/time
-mu_0 = real.scalar(1.0, unit=permeability_dim)                                    # [] Scalar+, length*mass/(current^2*time^2)
-eps_0 = 1 / (mu_0 * c**2)                                                         # [] Scalar+, current^2*time^4/(length^3*mass)
-Z_0 = mu_0 * c                                                                    # [] Scalar+, length^2*mass/(current^2*time^3)
-admittance_dim = 1 / Z_0.unit                                                     # current^2*time^3/(length^2*mass)
-
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 Wavevector = ga.gatype.vector()                                                   # Vector+
 Field = ga.gatype.bivector()                                                      # Bivector+
@@ -45,6 +35,16 @@ Propagation = ga.gatype((Boundary, Boundary))                                   
 PolarizationMap = ga.gatype((Polarization, Polarization))                         # Polarization+ <- Polarization+
 WaveMap = ga.gatype((Field, Polarization))                                        # Field+ <- Polarization+
 Outgoing = ga.gatype((Boundary, Polarization))                                    # Boundary+ <- Polarization+
+
+force_dim = dim.mass * dim.length / dim.time**2
+permeability_dim = force_dim / dim.current**2
+electric_dim = force_dim / (dim.current * dim.time)
+# Coherent vacuum constants keep numerical values O(1) while tracking all electromagnetic dimensions.
+c = real.scalar(1.0, unit=dim.length / dim.time)                                  # [] Scalar+
+mu_0 = real.scalar(1.0, unit=permeability_dim)                                    # [] Scalar+
+eps_0 = 1 / (mu_0 * c**2)                                                         # [] Scalar+
+Z_0 = mu_0 * c                                                                    # [] Scalar+
+admittance_dim = 1 / Z_0.unit
 
 # Observer rest-frame 4-velocity, spatial principal axes, and spatial magnetic bivector planes.
 time = -mv.t.dual()                                                               # Direction-
@@ -63,7 +63,7 @@ electric_trace = mv.z.inverse() | Boundary                                      
 
 # --- math -----------------------------------------------------------------------------
 def dielectric_response(permittivity: Scalar, reluctivity: Scalar) -> Constitutive:
-    """Principal `permittivity` (`[..., 3]`, `eps_0`) and scalar `reluctivity` (`[...]`, `1/mu_0`) assemble the rest-frame constitutive dyad sum (`[...] Excitation- <- Field+`)."""
+    """Principal `permittivity` (`[..., 3]`) and scalar `reluctivity` (`[...]`) assemble the rest-frame constitutive dyad sum (`[...] Excitation- <- Field+`)."""
     # Time squares to minus one, so electric worldsheet dyads enter with a minus sign.
     electric = -(permittivity * swept_planes * (Field & swept_planes)).sum(axis=-1)
     magnetic = (patches * (Field & patches)).sum(axis=-1)
@@ -85,7 +85,7 @@ def layer_operators(response: Constitutive, parallel: Wavevector) -> tuple[Field
 
 
 def layer_propagation(generator: Propagation, travel: Scalar) -> Propagation:
-    """Exponentiating `generator` (`[...] Boundary+ <- Boundary+`) over `travel` (`omega * thickness`, `length/time`) in its eigenmodes builds the transfer map carrying boundary states from a layer's exit face back to its entrance face."""
+    """Exponentiating `generator` (`[...] Boundary+ <- Boundary+`) over `travel` (`omega * thickness`) in its eigenmodes builds the transfer map carrying boundary states from a layer's exit face back to its entrance face."""
     indices, modes = generator.eig()                                              # [..., 4] Scalar+, Boundary+
     frame = (modes * modes.scalar_product(Boundary)).sum(axis=-1)                 # [...] Boundary+ <- Boundary+
     # Solving the mode-dyad frame supplies the biorthogonal reciprocal reading each mode's amplitude.
@@ -100,7 +100,7 @@ def stack_propagation(layers: Iterable[Propagation]) -> Propagation:
 
 
 def exterior_wave(slowness: Scalar, parallel: Wavevector) -> WaveMap:
-    """Completing the 4-potential perpendicular to the ray builds the forward exterior plane-wave map (`[...] Field+ <- Polarization+`) at medium `slowness` (`n/c`, `time/length`) and tangential slowness `parallel`."""
+    """Completing the 4-potential perpendicular to the ray builds the forward exterior plane-wave map (`[...] Field+ <- Polarization+`) at medium `slowness` (`n/c`) and tangential slowness `parallel`."""
     spatial = mv.t.inverse() | (mv.t ^ parallel)
     normal_slowness = (slowness ** 2 - spatial.squared()).square_root()
     # Undo the temporal wedge and add a normal part so wavevector ^ potential has Polarization as its tangential electric trace.

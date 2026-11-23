@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 from matplotlib.image import AxesImage
 
-from numga import concatenate, dim, stack
+from numga import concatenate, stack
 from numga.render import Camera, Scene, simplices, solids
 from numga.topology import Topology
 
@@ -41,8 +41,6 @@ cross_colour, label_colour = "0.85", "0.4"
 cross_reach = 1.1
 # Samples along the propagation axis, arrow stations, and framing times across one period.
 n_samples, n_stations, n_framing = 200, 21, 16
-# Length of the propagation axis drawn.
-z_max = 4.0 * np.pi
 # View elevation and azimuth in radians (azimuth zero looks along +y), margin, and figure dimensions.
 elevation, azimuth = np.radians(20.0), np.radians(-35.0)
 margin, figure_size, figure_dpi = 0.06, (18.3, 3.8), 43
@@ -87,9 +85,9 @@ def origin_cross(ax: plt.Axes, camera: Camera, horizontal_label: str, vertical_l
 def wave_scene(ax: plt.Axes, modes: Modes, distances: core.Scalar) -> Scene:
     """A camera fitted across `n_framing` snapshots of one period frames the propagation axis inside `ax`."""
     speeds, fields = modes
-    axis = solids.origin + (to_scene >> solids.context.include_from_algebra(space_slice(travel * (distances / dim.length))))
-    framing_fields = stack(tuple(core.travelling_fields(speeds, fields, distances, n_framing)))  # [n_framing, n_samples] Bivector+, field
-    electric = to_scene >> solids.context.include_from_algebra(electric_direction(framing_fields / core.field_dim))  # [n_framing, n_samples] Point-
+    axis = solids.origin + (to_scene >> solids.context.include_from_algebra(space_slice(travel * distances)))
+    framing_fields = stack(tuple(core.travelling_fields(speeds, fields, distances, n_framing)))  # [n_framing, n_samples] Bivector+
+    electric = to_scene >> solids.context.include_from_algebra(electric_direction(framing_fields))  # [n_framing, n_samples] Point-
     view = fitted(solids.view([axis + electric], 0.0, elevation, azimuth, margin, 1), ax)
     radius = axis_width / 2 * view.pixel
     line = solids.rods(axis[0], axis[-1], radius)[None]                         # [1, 3] Plane+ <- Point-
@@ -99,7 +97,7 @@ def wave_scene(ax: plt.Axes, modes: Modes, distances: core.Scalar) -> Scene:
 def magnetic_discs(stations: solids.Point, fields: core.Field) -> tuple[solids.Quadric, solids.Point]:
     """Magnetic fields (`[...] Bivector+`) at `stations` (`[...] Point-`) form flat quadric discs (`[..., 1] Plane+ <- Point-`) with sense arcs (`[..., n_arc] Point-`)."""
     # Embedding the magnetic field gives the line through the origin it turns about, weighted by field strength.
-    magnetic = to_scene >> solids.context.include_from_algebra(magnetic_field(fields / core.field_dim))  # [...] Line+
+    magnetic = to_scene >> solids.context.include_from_algebra(magnetic_field(fields))  # [...] Line+
     radii = disc_scale * magnetic.norm().square_root()                          # [...] Scalar+
     centres = solids.translator(stations - solids.origin)                       # [...] Motor+
     pivots = magnetic.normalized()                                              # [...] Line+
@@ -119,8 +117,8 @@ def magnetic_discs(stations: solids.Point, fields: core.Field) -> tuple[solids.Q
 def wave_image(scene: Scene, field: core.Field, distances: core.Scalar) -> np.ndarray:
     """Renders one snapshot (`[rows, columns, 3]`) of `field` (`[n_samples] Bivector+`) along `distances`."""
     view = scene.view
-    axis = solids.origin + (to_scene >> solids.context.include_from_algebra(space_slice(travel * (distances / dim.length))))
-    electric = to_scene >> solids.context.include_from_algebra(electric_direction(field / core.field_dim))  # [n_samples] Point-
+    axis = solids.origin + (to_scene >> solids.context.include_from_algebra(space_slice(travel * distances)))
+    electric = to_scene >> solids.context.include_from_algebra(electric_direction(field))  # [n_samples] Point-
 
     station_idx = np.linspace(0, n_samples - 1, n_stations, dtype=int)
     stations = axis[station_idx]                                                # [n_stations] Point-
@@ -147,7 +145,7 @@ def wave_propagation_panel(ax: plt.Axes, modes: Modes, distances: core.Scalar) -
     """Displays the initial wave field (`tau = 0`) of `modes` along `distances` inside `ax`."""
     speeds, fields = modes
     scene = wave_scene(ax, modes, distances)
-    initial_field = next(core.travelling_fields(speeds, fields, distances, 1))  # [n_samples] Bivector+, field
+    initial_field = next(core.travelling_fields(speeds, fields, distances, 1))  # [n_samples] Bivector+
     return show(ax, wave_image(scene, initial_field, distances), scene.view)
 
 

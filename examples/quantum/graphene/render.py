@@ -56,7 +56,7 @@ def haloed_cross(ax, camera: Camera, horizontal_label: str, vertical_label: str)
     """Draws a faint origin cross with haloed axis labels over a momentum-plane panel."""
     mv = core.mv
     # The cross's two lines from edge to edge of the panel, the momenta along x and along y at its limits.
-    limits = mv.scalar(np.array([ax.get_xlim(), ax.get_ylim()])[..., None], unit=1 / dim.length)  # [2, 2] Scalar+
+    limits = np.array([ax.get_xlim(), ax.get_ylim()]) / core.bond_length       # [2, 2] Scalar+
     ends = (stack((mv.x, mv.y))[:, None] * limits).reshape(-1)                 # [4] Wavevector+
     cross = simplices.strokes(ends, Topology.chains([2, 2]), cross_colour, mv.scalar(charts.FRAME_PX, unit=dim.pixel),
                               camera, cap=simplices.Cap.BUTT)
@@ -75,7 +75,7 @@ def field_figure(momenta: core.Wavevector, field: core.Field) -> plt.Figure:
     mv = momenta.context.multivector
     # The momenta as they are, read by the displacements along x and y.
     places = momenta.reshape(-1)                                                # [...] Wavevector+
-    strength = (field.norm() / dim.energy).reshape(-1).to_array()               # [...]
+    strength = field.norm().reshape(-1).to_array()                              # [...]
     # The field's direction, its parts in the planes yz and zx, pairings with those planes' patches, drawn as a
     # momentum along x and y.
     parts = field.normalized().reshape(-1)[:, None] & stack((mv.yz.dual(), mv.zx.dual()))   # [..., 2] Scalar+
@@ -104,7 +104,7 @@ def grid_faces(n_rows: int, n_columns: int) -> np.ndarray:
 def bands_figure(momenta: core.Wavevector, values: core.Scalar) -> plt.Figure:
     """Draws the upper and lower band sheets over the momentum plane with six Dirac cones at the Brillouin-zone corners."""
     mv = momenta.context.multivector
-    energies = (values / dim.energy).to_array()                                # [..., 4]
+    energies = values.to_array()                                                # [..., 4]
     # The chart's directions: momentum across, along x and y, and energy up, along z.
     horizontal_offsets, vertical_unit = momenta.dual(), mv.z.dual()             # [...] Displacement-, [] Displacement-
     faces = grid_faces(*momenta.shape)
@@ -171,7 +171,7 @@ def textures_figure(pseudospins_at: Callable[[core.Wavevector], core.Pseudospin]
     # The momenta of the pixels as they are, a grid over the momentum plane.
     topology = Topology.grid(n_side, n_side)
     places = pixels.reshape(-1)                                                 # [n_side * n_side] Wavevector+
-    extent_val = float((extent * dim.length).to_array())
+    extent_val = float(extent.to_array())
     bounds = stack((-extent, extent))
     for ax, height, valley_directions in zip(panels, heights, directions):
         colours = texture_map((height + 1) / 2)[..., :3]
@@ -190,8 +190,8 @@ def textures_figure(pseudospins_at: Callable[[core.Wavevector], core.Pseudospin]
 def berry_figure(radii: core.Scalar, gaps: core.Scalar, rotors: core.Rotor, start_directions: core.Pseudospin) -> plt.Figure:
     """Plots the signed Berry phase against loop radius across sublattice gaps for both valleys."""
     phases = berry_phases(rotors, start_directions) / np.pi                     # [...]
-    radii_values = (radii * dim.length).to_array()
-    gap_values = (gaps / dim.energy).to_array()
+    radii_values = radii.to_array()
+    gap_values = gaps.to_array()
     # About half the column: a few curves each way, and their legend beside them.
     figure, ax = charts.subplots(440, 240)
     for gap, pair, colour in zip(gap_values, phases, colours_palette):

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import numpy as np
-
 from numga import NumpyContext, Orientation, stack
 from numga.algebras import VGA3D as ga
 
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()
 # Points and displacements are antivectors; spatial gradients are covectors, vectors.
 Antivector = ga.gatype.antivector()
@@ -16,6 +15,7 @@ Vector = ga.gatype.vector()
 AffinePoint = ga.gatype(ga.subspace.from_grades([0, 2]), orientation=Orientation.intrinsic)
 Evaluation = ga.gatype((Scalar, Scalar))                     # Scalar+ <- Scalar+
 Gradient = ga.gatype((Vector, Scalar))                       # Vector+ <- Scalar+
+
 planes = stack((mv.x, mv.y, mv.z))                           # [3] Vector+
 directions = planes.dual()                                   # [3] Antivector-
 one = mv.antipseudoscalar([1])                               # Antiscalar-

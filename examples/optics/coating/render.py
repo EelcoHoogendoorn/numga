@@ -51,7 +51,7 @@ def quantity_axes(ax: plt.Axes) -> None:
 @charts.style()
 def spectra_figure(wavelengths: core.Scalar, reflectance: core.Scalar) -> plt.Figure:
     """Reflected power percentages across `wavelengths` (`[n_wavelengths]`) plot one curve per coating in `reflectance` (`[3, n_wavelengths] Scalar+`)."""
-    wavelength_nm = (wavelengths / dim.length).to_array()
+    wavelength_nm = wavelengths.to_array()
     figure, ax = charts.subplots(*single_size, layout="constrained")
     ax.set_prop_cycle(color=case_colours)
     for spectrum in reflectance.real().to_array():
@@ -65,7 +65,7 @@ def spectra_figure(wavelengths: core.Scalar, reflectance: core.Scalar) -> plt.Fi
 @charts.style()
 def angular_figure(wavelengths: core.Scalar, angles: np.ndarray, reflectance: core.Scalar) -> plt.Figure:
     """Two side-by-side heatmaps display circular-polarization `reflectance` (`[2, n_angles, n_wavelengths] Scalar+`) across `wavelengths` and incidence `angles`."""
-    wavelength_nm = (wavelengths / dim.length).to_array()
+    wavelength_nm = wavelengths.to_array()
     figure, panels = charts.subplots(*double_size, ncols=2, sharex=True, sharey=True,
                                      layout="constrained")
     for ax, spectrum in zip(panels, reflectance.real().to_array()):
@@ -84,12 +84,12 @@ def internal_field_figure(depths: core.Scalar, fields: core.Field) -> plt.Figure
     n_samples_per_cycle = 80
     times = np.linspace(0, n_cycles, n_cycles * n_samples_per_cycle + 1)
     phase = 2 * np.pi * times
-    flat_depths = (depths / dim.length).to_array().reshape(-1)
+    flat_depths = depths.to_array().reshape(-1)
     mv = fields.real().context.multivector
     # Worldsheet plane swept by x along the observer's time direction.
     along_x = mv.x.dual() & -mv.t.dual()                                          # Excitation-
     cycle_fields = (fields.reshape(fields.shape[0], -1)[:, None] * np.exp(1j * phase)[:, None]).real()  # [...] Field+
-    waves = ((cycle_fields & along_x) / core.electric_dim).to_array()
+    waves = (cycle_fields & along_x).to_array()
     limit = np.max(np.abs(waves))
     figure, panels = charts.subplots(*double_size, ncols=2, sharex=True, sharey=True,
                                      layout="constrained")
@@ -106,7 +106,7 @@ def internal_field_figure(depths: core.Scalar, fields: core.Field) -> plt.Figure
 @charts.style()
 def handedness_figure(wavelengths: core.Scalar, reflectance: core.Scalar) -> plt.Figure:
     """Side-by-side panels plot circular-polarization `reflectance` (`[2, 2, n_wavelengths] Scalar+`) across `wavelengths` for opposite crystal twists."""
-    wavelength_nm = (wavelengths / dim.length).to_array()
+    wavelength_nm = wavelengths.to_array()
     figure, axes = charts.subplots(*double_size, ncols=2, sharex=True, sharey=True,
                                    layout="constrained")
     values = reflectance.real().to_array()
@@ -163,8 +163,8 @@ def pulse_animation(
     view = solids.view([scene_corners], 0.0, pulse_elevation, pulse_azimuth, pulse_margin, n_pulse_pixels)
     line = solids.rods(stations[0], stations[-1], line_width / 2 * view.pixel)[None]
     middle = solids.origin + (upright_turn >> solids.context.include_from_algebra(space_slice((slab[0] + slab[-1]) / 2)))
-    slab_half_length = float(((slab[-1] - slab[0]).antinorm() / 2 / dim.length).to_array())
-    half_width_nm = float((half_width / dim.length).to_array())
+    slab_half_length = float(((slab[-1] - slab[0]).antinorm() / 2).to_array())
+    half_width_nm = float(half_width.to_array())
     half_extents = np.array([half_width_nm, half_width_nm, slab_half_length])
     box = solids.boxes(solids.translator(middle - solids.origin) * upright_turn, half_extents)[None]
     rod_centres = solids.origin + (upright_turn >> solids.context.include_from_algebra(space_slice(rod_middles)))
@@ -178,9 +178,9 @@ def pulse_animation(
         directions = electric_direction(planes)                                   # [...] Direction-
         offsets = upright_turn >> solids.context.include_from_algebra(field_length * directions)
         tips = stations + offsets                                                 # [...] Point-
-        along_x, along_y = ((planes[..., None] & swept) / core.electric_dim).to_array().T
+        along_x, along_y = (planes[..., None] & swept).to_array().T
         hue = (np.arctan2(along_y, along_x) / (2 * np.pi)) % 1
-        strength = np.clip((directions.antinorm() / core.electric_dim).to_array() * 4, 0, 1)
+        strength = np.clip(directions.antinorm().to_array() * 4, 0, 1)
         colours = hsv_to_rgb(np.column_stack([hue, np.full_like(hue, 0.85), np.ones_like(hue)]))
         spoke_indices = np.flatnonzero(strength > spoke_floor)[::2]
         n_spokes = len(spoke_indices)

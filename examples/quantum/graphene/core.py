@@ -31,6 +31,7 @@ from numga import NumpyContext, dim
 from numga.algebras import VGA3D as ga
 
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                                                     # Scalar+
 # A momentum, read by pairing with a displacement, is a wavevector.
 Wavevector = ga.gatype.vector()                                                 # Vector+
@@ -40,16 +41,18 @@ Field = ga.gatype.bivector()                                                    
 Pseudospin = ga.gatype.antibivector()                                           # Antibivector-
 Spinor = ga.gatype.even()                                                       # Even+
 Rotor = ga.gatype.rotor()                                                       # Rotor+
+
 # The energy of a hop between neighbouring atoms (eV) and the carbon-carbon bond length (0.142 nm).
-hopping = mv.scalar(2.8, unit=dim.energy)                                       # [] Scalar+, energy
-bond_length = mv.scalar(1.0, unit=dim.length)                                   # [] Scalar+, length
+hopping = mv.scalar(2.8, unit=dim.energy)                                       # [] Scalar+
+bond_length = mv.scalar(1.0, unit=dim.length)                                   # [] Scalar+
+
 # The bonds from an atom to its three neighbours, a third of a turn apart: displacements, antivectors.
 bond_angles = np.array([1, 3, 5]) * np.pi / 3
 bond_turns = (mv.xy * (-bond_angles / 2)).exp()                                 # [3] Rotor+
-bonds = (bond_turns >> mv.x.dual()) * bond_length                               # [3] Displacement-, length
+bonds = (bond_turns >> mv.x.dual()) * bond_length                               # [3] Displacement-
 # The two inequivalent corners of the Brillouin zone, where the cones sit.
 valleys = mv.vector([[2 * np.pi / 3, 2 * np.pi / (3 * np.sqrt(3)), 0],
-                     [2 * np.pi / 3, -2 * np.pi / (3 * np.sqrt(3)), 0]], unit=1 / dim.length)  # [2] Wavevector+, 1/length
+                     [2 * np.pi / 3, -2 * np.pi / (3 * np.sqrt(3)), 0]], unit=1 / dim.length)  # [2] Wavevector+
 # The pseudospin of a state wholly on the first sublattice: the patch of the plane xy.
 first_sublattice = mv.xy.dual()                                                 # [] Pseudospin-
 # The Hamiltonian, for a given field a map on spinors: minus the field on the left, the plane xy on the right.

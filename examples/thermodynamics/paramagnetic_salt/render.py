@@ -73,15 +73,15 @@ def white_composite(picture: np.ndarray) -> np.ndarray:
 
 
 def scene_points(x_coords: np.ndarray, y_coords: np.ndarray) -> core.Point:
-    """Planar coordinates `x_coords` and `y_coords` (`[...]`) lift to unit-weight projective points (`[...] Point-, 1 | length`)."""
-    return (mv(core.Plane, np.stack([x_coords, y_coords], axis=-1)) * dim.length + mv.w).dual()
+    """Planar coordinates `x_coords` and `y_coords` (`[...]`) lift to unit-weight projective points (`[...] Point-`)."""
+    return (mv(core.Plane, np.stack([x_coords, y_coords], axis=-1), unit=dim.length) + mv.w).dual()
 
 
 def scene_camera() -> Camera:
     """Planar pairing with `pixels_per_width * x`, `pixels_per_width * y`, and point weight `w` frames the crystal slab
     and surrounding magnet gap into `dim.pixel`."""
-    across, up = pixels_per_width * mv.x, pixels_per_width * mv.y             # Plane+, pixel/length
-    low_px, high_px = pixels_per_width * scene_low, pixels_per_width * scene_high   # [2] Scalar+, pixel
+    across, up = pixels_per_width * mv.x, pixels_per_width * mv.y             # Plane+
+    low_px, high_px = pixels_per_width * scene_low, pixels_per_width * scene_high   # [2] Scalar+
     return Camera(across, up, 0 * across, mv.w, 0.0, (low_px + high_px) / 2, (high_px - low_px) / 2)
 
 
@@ -99,9 +99,9 @@ def reservoir_bars(points: core.Point, end_edges: list[Topology], is_linked: np.
                    camera: Camera) -> list:
     """Outlined boundary strokes along `end_edges` render the reservoir bars in `colours` (`[2, 3]`), flush against
     `points` where `is_linked` (`[2]`) holds and offset by `bar_gap` when open."""
-    _, step_across, _, _ = preimage(camera, core.Point)                       # [] Point-, length/pixel
-    outward_steps = stack((-step_across, step_across))                        # [2] Point-, length/pixel
-    bar_offsets = (bar_width / 2 + bar_outline + bar_gap * ~is_linked) * mv.scalar(1.0, unit=dim.pixel)   # [2] Scalar+, pixel
+    _, step_across, _, _ = preimage(camera, core.Point)                       # [] Point-
+    outward_steps = stack((-step_across, step_across))                        # [2] Point-
+    bar_offsets = (bar_width / 2 + bar_outline + bar_gap * ~is_linked) * mv.scalar(1.0, unit=dim.pixel)   # [2] Scalar+
     # Draw an outer stroke first so each temperature-tinted bar stands clear of the white background.
     return [layer for edges, step, offset, colour in zip(end_edges, outward_steps, bar_offsets, colours)
             for layer in (simplices.strokes(points + offset * step, edges, outline_colour,
@@ -116,7 +116,7 @@ def scene(topology: Topology, points: core.Point, end_vertices: list[np.ndarray]
     """Composited triangle tints, gap wash, reservoir bars, and interior spin markers render one RGB frame of the slab
     from `salt_potentials`, `field`, `links`, and `spins`."""
     V, E, F = topology.n_elements
-    temperatures = ((salt_potentials & core.entropy) / dim.temperature).batch().to_array().ravel()   # [V]
+    temperatures = (salt_potentials & core.entropy).batch().to_array().ravel()   # [V]
     is_linked = (links > 0).ravel()                                           # [V]
     is_opposed = ((core.magnet_plane & spins) < 0).ravel()[sites]             # [V_interior]
     # Square-root scaling keeps millitesla fields visible in the wash while leaving zero field white.
@@ -141,7 +141,7 @@ def chart(height: int, corner_entropies: core.Scalar, corner_temperatures: core.
     """Logarithmic temperature and entropy-per-spin axes of height `height` pixels hold the static reference isofields,
     ideal cycle rectangle, and live field-curve and state-dot artists."""
     corner_s = (corner_entropies / (core.one_spin * core.boltzmann)).to_array()   # [4]
-    corner_t = (corner_temperatures / dim.temperature).to_array()             # [4]
+    corner_t = corner_temperatures.to_array()                                 # [4]
     figure = plt.figure(figsize=(chart_width / charts.DPI, height / charts.DPI), dpi=charts.DPI)
     ax = figure.add_axes((0.2, 0.27, 0.75, 0.69))
     for states, salt_potentials in zip(line_states, line_potentials):
@@ -164,7 +164,7 @@ def chart_readings(states: core.State, salt_potentials: core.Potential,
     """Pairing extensive `states` with `s` divided by `spins * boltzmann` and `salt_potentials` with `entropy` extracts
     intensive entropy per spin and temperature arrays (`[...]`)."""
     return (((mv.s & states) / (spins * core.boltzmann)).batch().to_array().reshape(-1),
-            ((salt_potentials & core.entropy) / dim.temperature).batch().to_array().reshape(-1))
+            (salt_potentials & core.entropy).batch().to_array().reshape(-1))
 
 
 # --- drawing --------------------------------------------------------------------------
@@ -174,8 +174,8 @@ def draw_equation_of_state(states: core.State, salt_potentials: core.Potential,
     """Magnetization shares from single-spin `states` (`[...]`) against `field / temperature` from `salt_potentials`
     (`[...]`) trace the spin-half saturation curve alongside the dashed Curie-law slope."""
     shares = ((core.magnet_plane & states) / (core.one_spin * moment)).to_array()   # [...]
-    ratios = (((salt_potentials & core.spin) / (salt_potentials & core.entropy)) / (dim.field / dim.temperature)).to_array()   # [...]
-    curie_field = float(((core.boltzmann / moment) / (dim.field / dim.temperature)).to_array())
+    ratios = ((salt_potentials & core.spin) / (salt_potentials & core.entropy)).to_array()   # [...]
+    curie_field = float((core.boltzmann / moment).to_array())
     figure, ax = charts.subplots(*state_size, layout="constrained")
     ax.plot(ratios, shares, color=profile_colour)
     ax.plot([0, curie_field], [0, 1], "--", color="0.55")
@@ -192,10 +192,10 @@ def draw_cycle(corner_entropies: core.Scalar, corner_temperatures: core.Scalar,
     """Logarithmic temperature-entropy axes display the ideal refrigeration cycle through `corner_entropies` and
     `corner_temperatures` (`[4]`) over labelled constant-field curves."""
     corner_s = (corner_entropies / (core.one_spin * core.boltzmann)).to_array()   # [4]
-    corner_t = (corner_temperatures / dim.temperature).to_array()             # [4]
+    corner_t = corner_temperatures.to_array()                                 # [4]
     line_s = ((mv.s & line_states) / (core.one_spin * core.boltzmann)).to_array()
-    line_t = ((line_potentials & core.entropy) / dim.temperature).to_array()
-    line_fields = ((line_potentials[:, -1] & core.spin) / dim.field).to_array()   # [2]
+    line_t = (line_potentials & core.entropy).to_array()
+    line_fields = (line_potentials[:, -1] & core.spin).to_array()             # [2]
     figure, ax = charts.subplots(*cycle_size, layout="constrained")
     for entropies, temperatures, field in zip(line_s, line_t, line_fields):
         ax.plot(entropies, temperatures, color=line_colour, linewidth=charts.points(line_px))
@@ -221,7 +221,7 @@ def draw_crystal(topology: Topology, vertices: core.Point, sites: np.ndarray, ba
     points = vertices.batch()                                                 # [V] Point-
     _, end_edges = ends(topology, points)
     camera = scene_camera()
-    reservoir_temps = (stack((bath_temperature, load_temperature)) / dim.temperature).to_array()
+    reservoir_temps = stack((bath_temperature, load_temperature)).to_array()
     return image_figure(white_composite(drawing.composited([
         contours.picture(points, topology, np.zeros(V), np.full(3, 0.88), camera),
         simplices.strokes(points, topology, outline_colour, edge_width, camera),
@@ -241,9 +241,9 @@ def animate_crystal(topology: Topology, vertices: core.Point, cell_spins: core.S
     across `frames`."""
     points = vertices.batch()                                                 # [V] Point-
     end_vertices, end_edges = ends(topology, points)
-    reservoir_colours = temperature_rgb((stack((bath_temperature, load_temperature)) / dim.temperature).to_array())   # [2, 3]
+    reservoir_colours = temperature_rgb(stack((bath_temperature, load_temperature)).to_array())   # [2, 3]
     camera = scene_camera()
-    y_coords = ((mv.y / dim.length) & points).to_array().ravel()              # [V]
+    y_coords = (mv.y & points).to_array().ravel()                             # [V]
     # Track vertices along the horizontal row nearest the slab's centreline on the temperature-entropy chart.
     middle_row = np.flatnonzero(np.isclose(y_coords, y_coords[np.argmin(np.abs(y_coords - (y_coords.min() + y_coords.max()) / 2))]))
     with charts.style():

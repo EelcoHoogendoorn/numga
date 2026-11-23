@@ -136,12 +136,12 @@ def scene_spheres(view: solids.View, scene: Point) -> tuple[solids.Quadric, np.n
 
 def side_image(side: Scene, planes: Plane, radius: Scalar, frame: Motor, ray_vertices: Point) -> np.ndarray:
     """Renders `[rows, columns, 3]` `uint8` RGB pixels of the two translucent lenses, the sensor plate, and the traced ray segments inside `side`."""
-    centres = unit_point(planes[:2] ^ mv.y ^ mv.z)                              # [2] Point-, 1 | length
+    centres = unit_point(planes[:2] ^ mv.y ^ mv.z)                              # [2] Point-
     around = np.linspace(0, 2 * np.pi, n_rim, endpoint=False)
     turns = (mv.yz * (-around / 2)).exp()                                       # [n_rim] Rotor+
     spokes = turns >> mv.y.dual()                                               # [n_rim] Point-
-    radii = stack((radius, mv.scalar(rear_half_height, unit=dim.length)))       # [2] Scalar+, length
-    rims = centres[:, None] + spokes * radii[:, None]                           # [2, n_rim] Point-, 1 | length
+    radii = stack((radius, mv.scalar(rear_half_height, unit=dim.length)))       # [2] Scalar+
+    rims = centres[:, None] + spokes * radii[:, None]                           # [2, n_rim] Point-
     lenses = solids.plates(display_turn >> rims, thickness)                     # [2, n_rim + 2] Plane+
     corners = frame >> scene_point(
         np.array([[0, -1, -1], [0, 1, -1], [0, 1, 1], [0, -1, 1]]) * [0, *sensor_half_extents]

@@ -11,6 +11,7 @@ from numga import Algebra, NumpyContext, dim, stack, where
 
 ga = Algebra("x+y+z+t-w0")
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                                                       # Scalar+
 Event = ga.gatype.antivector()                                                    # Antivector-
 Slice = ga.gatype.vector()                                                        # Vector+
@@ -24,7 +25,8 @@ Orbit = ga.gatype.bivector()                                                    
 Spatial = Slice.derive.within(Algebra("x+y+z+"))                                  # Vector+
 
 # Coherent Earth-radius / light-time unit constant links spatial length and coordinate time.
-c = mv.scalar(1.0, unit=dim.length / dim.time)                                    # [] Scalar+, length/time
+c = mv.scalar(1.0, unit=dim.length / dim.time)                                    # [] Scalar+
+
 origin = mv.w.dual()                                                              # [] Event-
 across = mv.x.dual()                                                              # [] Event-
 time = -mv.t.dual()                                                               # [] Event-
@@ -33,14 +35,14 @@ time = -mv.t.dual()                                                             
 # --- math -----------------------------------------------------------------------------
 def orbit_positions(planes: Orbit, phases: np.ndarray, radius: Scalar,
                     angular_speed: Scalar, times: Scalar) -> Event:
-    """Circular satellite trajectories in `planes` (`[n_satellites] Bivector+`) at `phases`, `radius` (`length`), and
-    `angular_speed` (`1/time`) take coordinate `times` (`[...] Scalar+`, `time`) to `[..., n_satellites] Event-`."""
+    """Circular satellite trajectories in `planes` (`[n_satellites] Bivector+`) at `phases`, `radius`, and
+    `angular_speed` take coordinate `times` (`[...] Scalar+`) to `[..., n_satellites] Event-`."""
     rotations = (-planes * ((phases + angular_speed * times) / 2)).exp()          # [..., n_satellites] Rotor+
     return origin + (rotations >> across) * radius + time * (c * times)           # [..., n_satellites] Event-
 
 
 def spatial_distance(first: Event, second: Event) -> Scalar:
-    """Rest-frame spatial distance (`[...] Scalar+`, `length`) between unit-weight events `first` and `second`
+    """Rest-frame spatial distance (`[...] Scalar+`) between unit-weight events `first` and `second`
     combines the squared coordinate-time separation with minus the spacetime join's squared norm."""
     return ((mv.t & (first - second)).squared() - (first & second).scalar_norm_squared()).square_root()
 
@@ -49,11 +51,11 @@ def emitted_events(receiver: Event, planes: Orbit, phases: np.ndarray, radius: S
                    angular_speed: Scalar, n_steps: int) -> Event:
     """Fixed-point iteration over `n_steps` light-time updates locates the retarded satellite
     transmission events (`[n_satellites] Event-`) whose signals arrive together at `receiver`."""
-    reception_time = (mv.t & receiver) / c                                        # [] Scalar+, time
-    emission_times = reception_time                                               # [] Scalar+, time
+    reception_time = (mv.t & receiver) / c                                        # [] Scalar+
+    emission_times = reception_time                                               # [] Scalar+
     for _ in range(n_steps):
         satellites = orbit_positions(planes, phases, radius, angular_speed, emission_times)  # [n_satellites] Event-
-        emission_times = reception_time - spatial_distance(receiver, satellites) / c  # [n_satellites] Scalar+, time
+        emission_times = reception_time - spatial_distance(receiver, satellites) / c  # [n_satellites] Scalar+
     return orbit_positions(planes, phases, radius, angular_speed, emission_times)  # [n_satellites] Event-
 
 

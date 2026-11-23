@@ -39,7 +39,7 @@ cooling = heat_capacity / warming_time
 lamp_heat = 2 * cooling * (lamp_temperature - room_temperature)
 # Lamp position beside the middle of the hanging band.
 lamp_across, lamp_up = mv.scalar(-1.2, unit=dim.length), mv.scalar(-2.4, unit=dim.length)
-lamp = lamp_across * core.across + lamp_up * core.up                          # [] Spatial-, length
+lamp = lamp_across * core.across + lamp_up * core.up                          # [] Spatial-
 # Time step, unrendered settling steps, lit and dark step counts, frame stride and frame duration.
 dt = mv.scalar(0.025, unit=dim.time)
 n_settling, n_lit, n_dark, n_stride = 3000, 2000, 2000, 40
@@ -74,12 +74,12 @@ def hanging_band() -> tuple[Topology, core.Spatial, np.ndarray, core.Band]:
     """Triangulated strip, unloaded rest positions, boolean face mask for the hanging weight, and assembled band."""
     coordinates = lattice(n_across, n_band_rows + n_weight_rows)              # [V, 2]
     topology, coordinates = shapes.delaunay(coordinates)
-    rest = (mv(core.Upright, coordinates) * dim.length).dual().field()        # Spatial-[V], length
+    rest = mv(core.Upright, coordinates, unit=dim.length).dual().field()      # Spatial-[V]
     # Mark the bottom rows as the denser, stiffer weight and clamp the top row at y == 0.
     band_length = n_band_rows * np.sqrt(3) / 2 / (n_across - 1)
     in_weight = coordinates[topology.elements[2]][..., 1].max(axis=-1) < -band_length + 1e-9   # [F]
     held = np.flatnonzero(coordinates[:, 1] == 0)                            # [V_held]
-    weighting = mv.scalar(in_weight[:, None] * 1.0).field()                  # Scalar+[F]
+    weighting = (in_weight * mv.scalar(1.0)).field()                          # Scalar+[F]
     band = core.band(topology, rest, held, core.constitutive(lame_lambda, lame_mu),
                      1 + (weight_stiffening - 1) * weighting,
                      density + (weight_density - density) * weighting,

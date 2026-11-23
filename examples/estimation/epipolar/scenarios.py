@@ -42,7 +42,7 @@ def house_landmarks() -> Point:
     ahead = np.linspace(*ground_depths, n_ground_ahead)
     grid_x, grid_z = np.meshgrid(across, ahead)
     ground = np.stack([grid_x.ravel(), np.full(grid_x.size, ground_level), grid_z.ravel()], axis=-1)
-    return mv.point(np.concatenate([walls, roof, ground]), unit=dim.length)   # [22] Point-, 1 | length
+    return mv.point(np.concatenate([walls, roof, ground]), unit=dim.length)   # [22] Point-
 
 
 def eased_states(rays: Line, estimated_motors: Motor, n_easing: int, n_hold: int) -> Iterator[tuple[Motor, Point]]:
@@ -70,21 +70,21 @@ def epipolar_scene(
 
     # Camera 1 sits at the origin looking along +z onto the image plane z == camera_scale.
     origin = mv.w.dual()                                                      # [] Point-
-    screen = mv.z - camera_scale * mv.w                                       # [] Plane+, 1 | length
+    screen = mv.z - camera_scale * mv.w                                       # [] Plane+
     camera = (origin & Point) ^ screen                                        # [] Point- <- Point-
 
-    shift_generator = ((stack((mv.xw, mv.yw, mv.zw)) * shift_vector).sum(axis=0) / 2) * dim.length  # [] Twist+, length
-    shift_motor = shift_generator.exp()                                       # [] Motor+, 1 | length
+    shift_generator = ((stack((mv.xw, mv.yw, mv.zw)) * shift_vector).sum(axis=0) / 2) * camera_scale  # [] Twist+
+    shift_motor = shift_generator.exp()                                       # [] Motor+
     turn_motor = (mv.zx * (turn_angle / 2)).exp()                             # [] Motor+
-    true_motor = (shift_motor * turn_motor).normalized()                      # [] Motor+, 1 | length
+    true_motor = (shift_motor * turn_motor).normalized()                      # [] Motor+
 
     # Dividing each projected point by its projective weight places all image points at unit weight on z == camera_scale.
     raw_images = camera(stack([landmarks, true_motor << landmarks]))          # [2, n_landmarks] Point-
-    images = raw_images / (mv.w & raw_images)                                 # [2, n_landmarks] Point-, 1 | length
+    images = raw_images / (mv.w & raw_images)                                 # [2, n_landmarks] Point-
 
-    screen_axes = mv.direction([[1, 0, 0], [0, 1, 0]], unit=dim.length)       # [2] Point-, length
+    screen_axes = mv.direction([[1, 0, 0], [0, 1, 0]], unit=dim.length)       # [2] Point-
     offsets = np.random.default_rng(seed).normal(0.0, noise, size=images.shape + (2,))
-    measured_images = images + (screen_axes * offsets).sum(axis=-1)           # [2, n_landmarks] Point-, 1 | length
+    measured_images = images + (screen_axes * offsets).sum(axis=-1)           # [2, n_landmarks] Point-
 
     rays = (origin & measured_images).normalized()                            # [2, n_landmarks] Line-
     initial_motor = shift_motor.normalized()                                  # [] Motor+
@@ -135,7 +135,7 @@ def main() -> None:
     )
     assert (axis_cosines > np.cos(np.radians(0.5))).all()
     assert (baseline_cosine > np.cos(np.radians(2.0))).all()
-    assert (landmark_rms < mv.scalar(0.1, unit=dim.length)).all()
+    assert (landmark_rms < 0.1 * camera_scale).all()
 
 
 if __name__ == "__main__":

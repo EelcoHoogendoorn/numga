@@ -35,12 +35,12 @@ gallery_colours = 64
 
 # Reduced plane-stress constants for PZT-5A (Martins and Cordioli, Table A3),
 # ordered transverse then parallel to the poling direction at fixed in-plane strain.
-stretch_stiffnesses = core.mv.scalar(np.array([[73.38258], [64.01459]]) * 1e9 / stress_unit, unit=stress_dim)
+stretch_stiffnesses = np.array([73.38258, 64.01459]) * core.mv.scalar(1e9 / stress_unit, unit=stress_dim)
 cross_stiffness = core.mv.scalar(28.18203 * 1e9 / stress_unit, unit=stress_dim)
 shear_stiffness = core.mv.scalar(21.05263 * 1e9 / stress_unit, unit=stress_dim)
-stretch_polarizations = core.mv.scalar(np.array([[-2.008341], [19.12233]]) * field_unit / stress_unit, unit=piezo_dim)
+stretch_polarizations = np.array([-2.008341, 19.12233]) * core.mv.scalar(field_unit / stress_unit, unit=piezo_dim)
 shear_polarization = core.mv.scalar(12.29474 * field_unit / stress_unit, unit=piezo_dim)
-permittivities = core.mv.scalar(np.array([[8.137619], [7.556942]]) * 1e-9 / permittivity_unit, unit=permittivity_dim)
+permittivities = np.array([8.137619, 7.556942]) * core.mv.scalar(1e-9 / permittivity_unit, unit=permittivity_dim)
 
 
 class Strip(Topology):
@@ -112,7 +112,7 @@ def device() -> tuple[Strip, core.Point, core.Scalar, core.Plane, core.Scalar, c
                       tuple[SparseExtensor, SparseExtensor, SparseExtensor]]:
     """Standard bimorph geometry and PZT-5A constants produce the strip fields and assembled enthalpy blocks."""
     topology, coordinates, layer_poling, top_weights, tip_weights = bimorph(length, thickness, n_length, n_thickness)
-    vertices = core.mv(core.Plane, coordinates).dual().field() * dim.length       # Point-[V], length
+    vertices = core.mv(core.Plane, coordinates, unit=dim.length).dual().field()   # Point-[V]
     poling = core.mv.scalar(layer_poling).field()                                 # Scalar+[F]
     top_electrode = core.mv.scalar(top_weights).field()                           # Scalar+[V]
     tip_distribution = core.mv.scalar(tip_weights).field()                        # Scalar+[V]

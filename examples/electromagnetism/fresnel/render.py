@@ -144,10 +144,10 @@ def section_camera(ax: Axes) -> Camera:
 
 
 def section_strokes(sections: core.Vector, camera: Camera) -> np.ndarray:
-    """Solid inner and dashed outer meridian strokes (`[n_section_samples, 2] Vector+, 1/length`) composite over faint origin crosshairs."""
+    """Solid inner and dashed outer meridian strokes (`[n_section_samples, 2] Vector+`) composite over faint origin crosshairs."""
     across_pixel, up_pixel = (axis.dual() / read(axis, axis.dual()) for axis in (camera.across, camera.up))
     across_half, up_half = camera.half[0] * across_pixel, camera.half[1] * up_pixel
-    ends = stack((-across_half, across_half, -up_half, up_half))                    # [4] Vector+, 1/length
+    ends = stack((-across_half, across_half, -up_half, up_half))                    # [4] Vector+
     loop = Topology.loops([sections.shape[0]])
     return drawing.composited([
         simplices.strokes(ends, Topology.chains([2, 2]), cross_colour, charts.FRAME_PX, camera, cap=simplices.Cap.BUTT),

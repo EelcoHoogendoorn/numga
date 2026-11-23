@@ -25,8 +25,8 @@ moment_dim = dim.boltzmann * dim.temperature / dim.field
 conductance_dim = dim.boltzmann * dim.extent / dim.time
 
 # Bohr-magneton electron spin moment, small constant lattice heat capacity per spin, and bath reference temperature.
-moment = mv.scalar(0.6717, unit=moment_dim)                                   # [] Scalar+, boltzmann*temperature/field
-heat_capacity = mv.scalar(0.003, unit=dim.boltzmann)                          # [] Scalar+, boltzmann
+moment = mv.scalar(0.6717, unit=moment_dim)                                   # [] Scalar+
+heat_capacity = mv.scalar(0.003, unit=dim.boltzmann)                          # [] Scalar+
 bath_temperature, load_temperature = mv.scalar(1.0, unit=dim.temperature), mv.scalar(0.01, unit=dim.temperature)
 reference = bath_temperature
 # Highest magnetic field at the bath temperature, lowest field at the load temperature, and bisection steps for the
@@ -37,13 +37,13 @@ n_halvings = 20
 n_shares, largest_share = 120, 0.995
 # Constant-field reference curves on the temperature-entropy chart.
 n_line_samples = 80
-line_temperatures = mv.scalar(np.geomspace([0.45, 5e-4], [1.6, 1.6], n_line_samples, axis=-1)[..., None], unit=dim.temperature)   # [2, n_line_samples] Scalar+, temperature
+line_temperatures = np.geomspace([0.45, 5e-4], [1.6, 1.6], n_line_samples, axis=-1) * mv.scalar(1.0, unit=dim.temperature)   # [2, n_line_samples] Scalar+
 # Crystal aspect ratio, grid resolution, areal spin density, lattice thermal conductivity, and end-switch conductance.
 slab_length, n_along, n_across = 2.0, 17, 9
-length = mv.scalar(slab_length, unit=dim.length)                              # [] Scalar+, length
-spin_density = mv.scalar(1.0, unit=dim.extent / dim.length**2)                # [] Scalar+, extent/length^2
-conductivity = mv.scalar(3.0, unit=conductance_dim)                           # [] Scalar+, boltzmann*extent/time
-link_conductance = mv.scalar(100.0, unit=conductance_dim)                     # [] Scalar+, boltzmann*extent/time
+length = mv.scalar(slab_length, unit=dim.length)                              # [] Scalar+
+spin_density = mv.scalar(1.0, unit=dim.extent / dim.length**2)                # [] Scalar+
+conductivity = mv.scalar(3.0, unit=conductance_dim)                           # [] Scalar+
+link_conductance = mv.scalar(100.0, unit=conductance_dim)                     # [] Scalar+
 # Deterministic seed for vertex spin thresholds and dimensionless field-to-temperature ratios along the live isofield.
 spin_seed = 0
 line_ratios = np.geomspace(1e-4, 15.0, n_line_samples)                        # [n_line_samples]
@@ -62,10 +62,10 @@ frame_duration_ms = 40
 
 
 def corners() -> tuple[core.Scalar, core.Scalar]:
-    """The ideal rectangular refrigeration cycle spans four corners with entropies (`[4] Scalar+, boltzmann*extent`) and temperatures
-    (`[4] Scalar+, temperature`) set by the bath and load isotherms for one spin of extent."""
-    temperatures = stack((bath_temperature, load_temperature))                # [2] Scalar+, temperature
-    fields = stack((highest_field * core.magnet_plane, lowest_field * core.magnet_plane))   # [2] Magnetic+, field
+    """The ideal rectangular refrigeration cycle spans four corners with entropies (`[4] Scalar+`) and temperatures
+    (`[4] Scalar+`) set by the bath and load isotherms for one spin of extent."""
+    temperatures = stack((bath_temperature, load_temperature))                # [2] Scalar+
+    fields = stack((highest_field * core.magnet_plane, lowest_field * core.magnet_plane))   # [2] Magnetic+
     high_field_entropy, low_field_entropy = mv.s & core.equilibrium_state(
         fields, temperatures, core.one_spin, moment, heat_capacity, reference)
     return (stack((low_field_entropy, high_field_entropy, high_field_entropy, low_field_entropy)),
@@ -73,7 +73,7 @@ def corners() -> tuple[core.Scalar, core.Scalar]:
 
 
 def corner_fields() -> core.Magnetic:
-    """Adiabatic entropy matching determines the applied magnetic fields (`[4] Magnetic+, field`) at the four corners
+    """Adiabatic entropy matching determines the applied magnetic fields (`[4] Magnetic+`) at the four corners
     of the ideal cycle."""
     return core.corner_fields(bath_temperature, load_temperature, highest_field, lowest_field, moment, heat_capacity,
                               reference, n_halvings)
@@ -82,7 +82,7 @@ def corner_fields() -> core.Magnetic:
 def lines() -> tuple[core.State, core.Potential]:
     """The highest-field and lowest-field reference curves trace single-spin equilibrium states
     (`[2, n_line_samples] State-`) and potentials (`[2, n_line_samples] Potential+`) across `line_temperatures`."""
-    fields = stack((highest_field * core.magnet_plane, lowest_field * core.magnet_plane))[:, None]   # [2, 1] Magnetic+, field
+    fields = stack((highest_field * core.magnet_plane, lowest_field * core.magnet_plane))[:, None]   # [2, 1] Magnetic+
     states = core.equilibrium_state(fields, line_temperatures, core.one_spin, moment, heat_capacity, reference)
     return states, core.potentials(states, core.one_spin, moment, heat_capacity, reference)
 
@@ -90,7 +90,7 @@ def lines() -> tuple[core.State, core.Potential]:
 def equation_of_state() -> tuple[core.State, core.Potential]:
     """Zero-lattice-entropy single-spin equilibrium states (`[n_shares] State-`) and potentials
     (`[n_shares] Potential+`) trace the magnetization curve from zero up to `largest_share`."""
-    shares = mv.scalar(np.linspace(0, largest_share, n_shares)[:, None])      # [n_shares] Scalar+
+    shares = np.linspace(0, largest_share, n_shares) * mv.scalar(1.0)         # [n_shares] Scalar+
     states = (core.one_spin * moment) * shares * core.spin + (core.one_spin * core.boltzmann) * core.spin_entropy(shares) * core.entropy   # [n_shares] State-
     return states, core.potentials(states, core.one_spin, moment, heat_capacity, reference)
 
@@ -105,7 +105,7 @@ def slab(n_along: int, n_across: int) -> tuple[Topology, np.ndarray]:
 def timeline(coordinates: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, core.Scalar, core.Scalar,
                                                np.ndarray]:
     """Six cycle phases schedule corner endpoints, phase fractions (`[n_steps]`), boundary switch conductances
-    (`[n_steps] Scalar+[V], boltzmann*extent/time`), step durations (`[n_steps] Scalar+, time`), and step counts per frame (`[n_frames]`)
+    (`[n_steps] Scalar+[V]`), step durations (`[n_steps] Scalar+`), and step counts per frame (`[n_frames]`)
     from `coordinates` (`[V, 2]`)."""
     x_coords, y_coords = coordinates.T
     end_weights = np.where((y_coords == 0) | (y_coords == 1), 0.5, 1.0) / (np.unique(y_coords).size - 1)   # [V]
@@ -117,15 +117,15 @@ def timeline(coordinates: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarra
     frame_times = np.concatenate([phase_times[phase] * growth / growth.sum() for phase, growth in enumerate(growths)])
     phase_progress = np.concatenate([(np.arange(frames * steps) + 1) / (frames * steps)
                                      for frames, steps in zip(n_phase_frames, n_phase_steps)])   # [n_steps]
-    links = (mv.scalar(reservoir_links[phase_reservoirs[phases]][..., None]) * link_conductance).field()   # [n_steps] Scalar+[V], boltzmann*extent/time
-    durations = mv.scalar(np.repeat(frame_times / steps_per_frame, steps_per_frame)[:, None], unit=dim.time)   # [n_steps] Scalar+, time
+    links = (reservoir_links[phase_reservoirs[phases]] * link_conductance).field()   # [n_steps] Scalar+[V]
+    durations = np.repeat(frame_times / steps_per_frame, steps_per_frame) * mv.scalar(1.0, unit=dim.time)   # [n_steps] Scalar+
     return phase_starts[phases], phase_ends[phases], phase_progress, links, durations, steps_per_frame
 
 
 def reservoirs(coordinates: np.ndarray) -> core.Scalar:
     """Vertices on the near and far halves of `coordinates` (`[V, 2]`) pair with `bath_temperature` and
-    `load_temperature` (`Scalar+[V], temperature`)."""
-    near = mv.scalar((coordinates[:, 0] < slab_length / 2)[:, None]).field()  # Scalar+[V]
+    `load_temperature` (`Scalar+[V]`)."""
+    near = ((coordinates[:, 0] < slab_length / 2) * mv.scalar(1.0)).field()   # Scalar+[V]
     return bath_temperature * near + load_temperature * (1 - near)
 
 
@@ -138,14 +138,14 @@ def spin_draws(n_vertices: int) -> np.ndarray:
 # --- scenes ---------------------------------------------------------------------------
 def crystal(n_along: int = n_along, n_across: int = n_across) -> tuple[Topology, core.Point, core.Scalar,
                                                                        SparseExtensor, np.ndarray]:
-    """Simplex gradients on the `n_along` by `n_across` slab define unit-weight `vertices` (`Point-[V], 1 | length`), lumped
-    `cell_spins` (`Scalar+[V], extent`), `lattice_conduction` (`(Antiscalar- <- Scalar+)[V <- V]`), and `coordinates`
+    """Simplex gradients on the `n_along` by `n_across` slab define unit-weight `vertices` (`Point-[V]`), lumped
+    `cell_spins` (`Scalar+[V]`), `lattice_conduction` (`(Antiscalar- <- Scalar+)[V <- V]`), and `coordinates`
     (`[V, 2]`)."""
     topology, coordinates = slab(n_along, n_across)
-    vertices = (mv(core.Plane, coordinates) * dim.length + mv.w).dual().field()   # Point-[V], 1 | length
+    vertices = (mv(core.Plane, coordinates, unit=dim.length) + mv.w).dual().field()   # Point-[V]
     areas, gradients = core.triangles(topology, vertices)
-    dual_areas = topology.incidence[2, 0].mean(axis=0).adjugate() * areas     # Scalar+[V], length^2
-    cell_spins = spin_density * dual_areas                                    # Scalar+[V], extent
+    dual_areas = topology.incidence[2, 0].mean(axis=0).adjugate() * areas     # Scalar+[V]
+    cell_spins = spin_density * dual_areas                                    # Scalar+[V]
     lattice_conduction = core.conduction(topology, areas, gradients, conductivity)
     return topology, vertices, cell_spins, lattice_conduction, coordinates
 
@@ -157,7 +157,7 @@ def scene_frames(frames: Iterator[tuple[core.State, core.Potential, core.Magneti
     """Yields each simulation frame augmented with sampled vertex spins (`Spin-[V]`) and instantaneous
     constant-field single-spin states (`[n_line_samples] State-`) and potentials (`[n_line_samples] Potential+`)."""
     for states, salt_potentials, field, links in frames:
-        field_temperatures = moment * (field & core.spin) / (core.boltzmann * line_ratios)   # [n_line_samples] Scalar+, temperature
+        field_temperatures = moment * (field & core.spin) / (core.boltzmann * line_ratios)   # [n_line_samples] Scalar+
         field_states = core.equilibrium_state(field, field_temperatures, core.one_spin, moment, heat_capacity, reference)   # [n_line_samples] State-
         yield (states, salt_potentials, field, links, core.drawn_spins(states, cell_spins, draws, moment), field_states,
                core.potentials(field_states, core.one_spin, moment, heat_capacity, reference))
@@ -169,17 +169,17 @@ def refrigerator(n_along: int = n_along, n_across: int = n_across
                                            core.Scalar, core.Spin, core.State,
                                            core.Potential]]]:
     """An `n_along` by `n_across` crystal starting at `bath_temperature` in the initial corner field provides the
-    `Topology`, `vertices` (`Point-[V], 1 | length`), `cell_spins` (`Scalar+[V], extent`), interior spin indices (`[V_interior]`), and
+    `Topology`, `vertices` (`Point-[V]`), `cell_spins` (`Scalar+[V]`), interior spin indices (`[V_interior]`), and
     streaming cycle frames."""
     topology, vertices, cell_spins, lattice_conduction, coordinates = crystal(n_along, n_across)
     V, E, F = topology.n_elements
     from_corners, to_corners, phase_progress, links, durations, steps_per_frame = timeline(coordinates)
-    fields = core.magnet_fields(corner_fields(), from_corners, to_corners, phase_progress)   # [n_steps] Magnetic+, field
-    reservoir_temperatures = reservoirs(coordinates)                          # Scalar+[V], temperature
-    initial_temperatures = mv.scalar(np.ones((V, 1))).field() * bath_temperature   # Scalar+[V], temperature
+    fields = core.magnet_fields(corner_fields(), from_corners, to_corners, phase_progress)   # [n_steps] Magnetic+
+    reservoir_temperatures = reservoirs(coordinates)                          # Scalar+[V]
+    initial_temperatures = bath_temperature.broadcast_to((V,)).field()        # Scalar+[V]
     initial_states = core.equilibrium_state(corner_fields()[0], initial_temperatures, cell_spins, moment, heat_capacity,
                                             reference)                        # State-[V]
-    draws = mv.scalar(spin_draws(V)[:, None]).field()                         # Scalar+[V]
+    draws = (spin_draws(V) * mv.scalar(1.0)).field()                          # Scalar+[V]
     frames = core.run(cell_spins, lattice_conduction, initial_states, fields, links, reservoir_temperatures, durations,
                       steps_per_frame, moment, heat_capacity, reference)
     return topology, vertices, cell_spins, topology.interior[0], scene_frames(frames, cell_spins, draws)
@@ -218,7 +218,7 @@ def main() -> None:
     assert ((cell_spins.sites.sum() - expected_spins).abs() < 1e-9 * expected_spins).all()
     frame_entropies = stack([
         (mv.s & frame_states).sites.sum() for frame_states, *_ in frames
-    ])                                                                        # [n_frames + 1] Scalar+, boltzmann*extent
+    ])                                                                        # [n_frames + 1] Scalar+
     cumulative_frames = np.cumsum(n_phase_frames)
     bath_end, demagnetized_end, load_end = cumulative_frames[1], cumulative_frames[2], cumulative_frames[4]
     assert (frame_entropies[bath_end] < frame_entropies[0]).all()

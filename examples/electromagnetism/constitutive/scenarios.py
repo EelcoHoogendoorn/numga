@@ -8,7 +8,7 @@ from numga import dim, stack
 
 from examples.electromagnetism.constitutive import core
 
-mv, t, t_s, z, Field = core.mv, core.t, core.t_s, core.z, core.Field
+mv, t, t_s, z = core.mv, core.t, core.t_s, core.z
 c, mu_0, eps_0, wavenumber = core.c, core.mu_0, core.eps_0, core.wavenumber
 Modes = tuple[core.Scalar, core.Field]
 
@@ -45,23 +45,23 @@ frame_duration_ms = 40
 
 # --- math -----------------------------------------------------------------------------
 # Glass, the crystal, and the ferrite at rest.
-media = core.medium(permittivities, inverse_permeabilities)                     # [n_media] Antibivector- <- Bivector+, 1/permeability
+media = core.medium(permittivities, inverse_permeabilities)                     # [n_media] Antibivector- <- Bivector+
 # Along z, an electric field along x feels permittivity along x and magnetic plane zx feels inverse permeability across y;
 # an electric field along y feels the complementary pair.
-expected_speeds = (inverse_permeabilities[:, [1, 0]] / permittivities[:, [0, 1]]).square_root()  # [n_media, 2] Scalar+, length/time
+expected_speeds = (inverse_permeabilities[:, [1, 0]] / permittivities[:, [0, 1]]).square_root()  # [n_media, 2] Scalar+
 
 
 def relativistic_sum(velocities: core.Scalar) -> core.Scalar:
-    """Relativistic velocity addition combines the rest-frame phase speed with `velocities` (`[2, ...] Scalar+`, `length/time`) for co- and counter-propagating waves."""
+    """Relativistic velocity addition combines the rest-frame phase speed with `velocities` (`[2, ...] Scalar+`) for co- and counter-propagating waves."""
     light = expected_speeds[0, 0]
-    flow = senses[:, None] * velocities                                         # [n_senses, ...] Scalar+, length/time
+    flow = senses[:, None] * velocities                                         # [n_senses, ...] Scalar+
     return (light + flow) / (1 + light * flow / c**2)
 
 
 def dispersion() -> tuple[core.Scalar, core.Scalar, core.Scalar]:
-    """Wave residuals (`[n_speeds, n_media] Scalar+`, `1/length`) across trial speeds (`[n_speeds] Scalar+`) vanish at the analytic z-axis speeds (`[n_media, 2] Scalar+`)."""
+    """Wave residuals (`[n_speeds, n_media] Scalar+`) across trial speeds (`[n_speeds] Scalar+`) vanish at the analytic z-axis speeds (`[n_media, 2] Scalar+`)."""
     speeds = np.linspace(*speed_range, n_speeds) * c
-    wavevectors = wavenumber * (speeds * t_s - z)                               # [n_speeds] Vector+, 1/length
+    wavevectors = wavenumber * (speeds * t_s - z)                               # [n_speeds] Vector+
     return speeds, core.wave_residuals(wavevectors[:, None], media), expected_speeds
 
 
@@ -74,14 +74,14 @@ def propagation_modes() -> tuple[Modes, Modes]:
 
 
 def heading_dispersion() -> tuple[np.ndarray, core.Scalar, core.Scalar]:
-    """Wave residuals (`[n_heading_speeds, n_headings, 3] Scalar+`, `1/length`) vary with heading angle (`[n_headings]`) across the xz plane for glass, crystal, and moving glass."""
+    """Wave residuals (`[n_heading_speeds, n_headings, 3] Scalar+`) vary with heading angle (`[n_headings]`) across the xz plane for glass, crystal, and moving glass."""
     angles = np.linspace(0, 2 * np.pi, n_headings)
     speeds = np.linspace(*heading_speed_range, n_heading_speeds) * c
     # Spatial wavevector covectors turned from z toward x across the xz plane.
     slices = (mv.zx * (-angles / 2)).exp() >> z                                 # [n_headings] Vector+
     glass, crystal, _ = media
-    cases = stack([glass, crystal, core.moving_medium(glass, glass_speed)])     # [3] Antibivector- <- Bivector+, 1/permeability
-    wavevectors = wavenumber * (speeds[:, None] * t_s - slices)                 # [n_heading_speeds, n_headings] Vector+, 1/length
+    cases = stack([glass, crystal, core.moving_medium(glass, glass_speed)])     # [3] Antibivector- <- Bivector+
+    wavevectors = wavenumber * (speeds[:, None] * t_s - slices)                 # [n_heading_speeds, n_headings] Vector+
     return angles, core.wave_residuals(wavevectors[..., None], cases), speeds
 
 
@@ -90,8 +90,8 @@ def fresnel_drag() -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Scalar, 
     velocities = np.linspace(*drag_range, n_drags) * c
     speeds = np.linspace(*drag_speed_range, n_drag_speeds) * c
     glass, _, _ = media
-    wavevectors = wavenumber * (speeds[:, None, None] * t_s - senses[:, None] * z)  # [n_drag_speeds, n_senses, 1] Vector+, 1/length
-    found_speeds = core.minimum_speeds(speeds, core.wave_residuals(wavevectors, core.moving_medium(glass, velocities)))  # [n_senses, n_drags] Scalar+, length/time
+    wavevectors = wavenumber * (speeds[:, None, None] * t_s - senses[:, None] * z)  # [n_drag_speeds, n_senses, 1] Vector+
+    found_speeds = core.minimum_speeds(speeds, core.wave_residuals(wavevectors, core.moving_medium(glass, velocities)))  # [n_senses, n_drags] Scalar+
 
     light = expected_speeds[0, 0]
     curve = np.linspace(*drag_range, n_curve) * c
@@ -140,7 +140,7 @@ def main() -> None:
         assert ((found - targets).abs() < speed_step).all()
     # The crystal's waves satisfy both source-free Maxwell equations.
     crystal_speeds, fields = crystal_modes
-    wavevectors = wavenumber * (crystal_speeds * t_s - z)                       # [2] Vector+, 1/length
+    wavevectors = wavenumber * (crystal_speeds * t_s - z)                       # [2] Vector+
     for residual_term in (wavevectors ^ fields, mu_0 * (wavevectors ^ crystal(fields))):
         assert (residual_term.reverse().scalar_product(t * residual_term.involute() * t.inverse()) < 1e-24 * wavenumber**2).all()
     # Streamed travelling fields stay finite and bounded across the period.

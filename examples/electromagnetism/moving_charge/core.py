@@ -30,6 +30,7 @@ from numga import NumpyContext, dim
 from numga.algebras import STA as ga
 
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()
 Vector = ga.gatype.vector()
 Bivector = ga.gatype.bivector()
@@ -38,14 +39,15 @@ Rotor = ga.gatype.rotor()
 PotentialGradient = ga.gatype((Vector, Antivector))                          # Vector+ <- Antivector-
 FieldGradient = ga.gatype((Bivector, Antivector))                            # Bivector+ <- Antivector-
 
+field_dim = dim.charge / dim.length**2
+current_dim = dim.charge / dim.length**3
 # Physical dimension aliases used by the checked WGSL radiation shader (with c = 1 so spacetime coordinates share length).
-Length = Scalar.derive.unit(dim.length)                                      # Scalar+, length
-Charge = Scalar.derive.unit(dim.charge)                                      # Scalar+, charge
-Event = Antivector.derive.unit(dim.length)                                   # Antivector-, length
-Tangent = Antivector.derive.dimensionless                                    # Antivector-, 1
-Bend = Antivector.derive.unit(1 / dim.length)                                # Antivector-, 1/length
-Field = Bivector.derive.unit(dim.charge / dim.length**2)                     # Bivector+, charge/length^2
-WaveAmplitude = Scalar.derive.unit(dim.charge / dim.length)                  # Scalar+, charge/length
+Length = Scalar.derive.unit(dim.length)
+Charge = Scalar.derive.unit(dim.charge)
+Event = Antivector.derive.unit(dim.length)
+Tangent = Antivector.derive.dimensionless
+Bend = Antivector.derive.unit(1 / dim.length)
+Field = Bivector.derive.unit(field_dim)
 
 # Fixed-point light-cone contractions always close in at subluminal speed before Newton steps polish the root.
 n_settle_steps = 6
@@ -65,13 +67,13 @@ def charge_profile(
     positions: Antivector,
     events: Antivector,
 ) -> tuple[Antivector, Scalar, Scalar]:
-    """Pulling `events` into each charge's rest frame gives the spatial separation (`[...] Antivector-, length`),
-    the Coulomb weight per unit separation (`[...] Scalar+, charge/length^3`), and that weight's radial slope (`[...] Scalar+, charge/length^5`)."""
+    """Pulling `events` into each charge's rest frame gives the spatial separation (`[...] Antivector-`),
+    the Coulomb weight per unit separation (`[...] Scalar+`), and that weight's radial slope (`[...] Scalar+`)."""
     # Undo the boost to read each event relative to the charge in the charge's own rest frame, then project out time.
-    rest_offsets = boosts << (events - positions)                            # [...] Antivector-, length
-    separations = rest_offsets - (mv.t & rest_offsets) * time                # [...] Antivector-, length
-    squared_distance = core_radius**2 + (separations | separations)          # [...] Scalar+, length^2
-    weight = strengths / (4 * np.pi) / (squared_distance * squared_distance.square_root())  # [...] Scalar+, charge/length^3
+    rest_offsets = boosts << (events - positions)                            # [...] Antivector-
+    separations = rest_offsets - (mv.t & rest_offsets) * time                # [...] Antivector-
+    squared_distance = core_radius**2 + (separations | separations)          # [...] Scalar+
+    weight = strengths / (4 * np.pi) / (squared_distance * squared_distance.square_root())  # [...] Scalar+
     return separations, weight, -3 * weight / squared_distance
 
 
@@ -83,11 +85,11 @@ def potential_gradient(
     events: Antivector,
 ) -> PotentialGradient:
     """Boosting the rest-frame Coulomb slope maps a spacetime step at each event to the change in
-    four-potential (`[...] Vector+ <- Antivector-, charge/length^2`)."""
+    four-potential (`[...] Vector+ <- Antivector-`)."""
     separations, weight, _ = charge_profile(strengths, core_radius, boosts, positions, events)
     # At rest the potential lies along `mv.t` and varies only with spatial distance from the charge.
-    rest_gradient = weight * mv.t * (separations | Antivector)               # [...] Vector+ <- Antivector-, charge/length^2
-    return boosts >> rest_gradient(boosts << Antivector)                     # [...] Vector+ <- Antivector-, charge/length^2
+    rest_gradient = weight * mv.t * (separations | Antivector)               # [...] Vector+ <- Antivector-
+    return boosts >> rest_gradient(boosts << Antivector)                     # [...] Vector+ <- Antivector-
 
 
 def field_gradient(
@@ -98,34 +100,34 @@ def field_gradient(
     events: Antivector,
 ) -> FieldGradient:
     """Boosting the rest-frame electric-field slope maps a spacetime step at each event to the change
-    in field (`[...] Bivector+ <- Antivector-, charge/length^3`)."""
+    in field (`[...] Bivector+ <- Antivector-`)."""
     separations, weight, weight_slope = charge_profile(strengths, core_radius, boosts, positions, events)
     # At rest the field is purely electric, `(separations & time).dual()`; a step changes its radial weight and turns its direction.
-    radial_term = weight_slope * (separations & time).dual() * (separations | Antivector)  # [...] Bivector+ <- Antivector-, charge/length^3
-    transverse_term = weight * (Antivector & time).dual()                    # [...] Bivector+ <- Antivector-, charge/length^3
-    return boosts >> (radial_term + transverse_term)(boosts << Antivector)   # [...] Bivector+ <- Antivector-, charge/length^3
+    radial_term = weight_slope * (separations & time).dual() * (separations | Antivector)  # [...] Bivector+ <- Antivector-
+    transverse_term = weight * (Antivector & time).dual()                    # [...] Bivector+ <- Antivector-
+    return boosts >> (radial_term + transverse_term)(boosts << Antivector)   # [...] Bivector+ <- Antivector-
 
 
 def field(gradients: PotentialGradient) -> Bivector:
-    """Wedge-contracting each basis vector with `gradients` gives the electromagnetic field (`[...] Bivector+, charge/length^2`)."""
-    return (Vector ^ gradients(Antivector)).trace(1, 2)                      # [...] Bivector+, charge/length^2
+    """Wedge-contracting each basis vector with `gradients` gives the electromagnetic field (`[...] Bivector+`)."""
+    return (Vector ^ gradients(Antivector)).trace(1, 2)                      # [...] Bivector+
 
 
 def four_current(gradients: FieldGradient) -> Antivector:
     """Wedge-contracting each basis vector with the vacuum excitation change gives the source four-current
-    (`[...] Antivector-, charge/length^3`)."""
-    return (Vector ^ vacuum(gradients(Antivector))).trace(1, 2)              # [...] Antivector-, charge/length^3
+    (`[...] Antivector-`)."""
+    return (Vector ^ vacuum(gradients(Antivector))).trace(1, 2)              # [...] Antivector-
 
 
 def worldline(orbit_radius: Scalar, orbit_speed: float, times: Scalar) -> tuple[Antivector, Antivector, Antivector]:
-    """A charge circling at `orbit_speed` on `orbit_radius` (`length`) traces worldline positions (`length`),
-    lab-time tangents (`1`), and lab-time bends (`1/length`)."""
-    angular_rate = orbit_speed / orbit_radius                                # [] Scalar+, 1/length
+    """A charge circling at `orbit_speed` on `orbit_radius` traces worldline positions,
+    lab-time tangents, and lab-time bends (`[...] Antivector-` each)."""
+    angular_rate = orbit_speed / orbit_radius                                # [] Scalar+
     # Turn the starting radius in the `xy` plane, then differentiate by taking commutators with the turning plane.
     turn = (mv.xy * (-0.5 * angular_rate) * times).exp()                     # [...] Rotor+
-    offset = turn >> (mv.x.dual() * orbit_radius)                            # [...] Antivector-, length
-    tangent = time + angular_rate * offset.commutator(mv.xy)                 # [...] Antivector-, 1
-    bend = angular_rate * (tangent - time).commutator(mv.xy)                 # [...] Antivector-, 1/length
+    offset = turn >> (mv.x.dual() * orbit_radius)                            # [...] Antivector-
+    tangent = time + angular_rate * offset.commutator(mv.xy)                 # [...] Antivector-
+    bend = angular_rate * (tangent - time).commutator(mv.xy)                 # [...] Antivector-
     return times * time + offset, tangent, bend
 
 
@@ -135,25 +137,25 @@ def light_cone_gap(
     events: Antivector,
     times: Scalar,
 ) -> tuple[Scalar, Scalar, Scalar]:
-    """Light emitted from the orbit at `times` (`length`) has a time shortfall (`length`) before reaching `events`, a
-    shortfall rate (`1`) with respect to emission time, and a spatial reach (`length`)."""
+    """Light emitted from the orbit at `times` has a time shortfall before reaching `events`, a
+    shortfall rate with respect to emission time, and a spatial reach (`[...] Scalar+` each)."""
     position, tangent, _ = worldline(orbit_radius, orbit_speed, times)
-    ray = events - position                                                  # [...] Antivector-, length
-    spatial_ray = ray - (mv.t & ray) * time                                  # [...] Antivector-, length
-    distance = (spatial_ray | spatial_ray).square_root()                     # [...] Scalar+, length
+    ray = events - position                                                  # [...] Antivector-
+    spatial_ray = ray - (mv.t & ray) * time                                  # [...] Antivector-
+    distance = (spatial_ray | spatial_ray).square_root()                     # [...] Scalar+
     return (mv.t & events) - times - distance, 1 - (spatial_ray | tangent) / distance, distance
 
 
 def retarded_time(orbit_radius: Scalar, orbit_speed: float, events: Antivector) -> Scalar:
-    """Fixed-point light-cone steps followed by Newton steps find the lab emission time (`[...] Scalar+, length`)
+    """Fixed-point light-cone steps followed by Newton steps find the lab emission time (`[...] Scalar+`)
     whose forward light cone hits each event."""
-    times = mv.t & events                                                    # [...] Scalar+, length
+    times = mv.t & events                                                    # [...] Scalar+
     for _ in range(n_settle_steps):
         _, _, distance = light_cone_gap(orbit_radius, orbit_speed, events, times)
-        times = (mv.t & events) - distance                                   # [...] Scalar+, length
+        times = (mv.t & events) - distance                                   # [...] Scalar+
     for _ in range(n_newton_steps):
         shortfall, shortfall_rate, _ = light_cone_gap(orbit_radius, orbit_speed, events, times)
-        times = times + shortfall / shortfall_rate                           # [...] Scalar+, length
+        times = times + shortfall / shortfall_rate                           # [...] Scalar+
     return times
 
 
@@ -164,21 +166,21 @@ def orbit_potential_gradient(
     events: Antivector,
 ) -> PotentialGradient:
     """Differentiating the retarded potential of a circling charge with respect to the observation event
-    gives the potential gradient (`[...] Vector+ <- Antivector-, charge/length^2`)."""
-    emission_times = retarded_time(orbit_radius, orbit_speed, events)        # [...] Scalar+, length
+    gives the potential gradient (`[...] Vector+ <- Antivector-`)."""
+    emission_times = retarded_time(orbit_radius, orbit_speed, events)        # [...] Scalar+
     position, tangent, bend = worldline(orbit_radius, orbit_speed, emission_times)
     # Scale lab-time derivatives by the Lorentz factor to obtain proper four-velocity and proper four-acceleration.
     dilation = 1 / np.sqrt(1 - orbit_speed**2)
-    velocity, acceleration = dilation * tangent, dilation**2 * bend          # [...] Antivector-, 1 and 1/length
-    ray = events - position                                                  # [...] Antivector-, length
+    velocity, acceleration = dilation * tangent, dilation**2 * bend          # [...] Antivector-
+    ray = events - position                                                  # [...] Antivector-
     # The charge's instantaneous spatial slice `-velocity.dual()` pairs with `velocity` to 1 and turns with `-acceleration.dual()`.
-    rest_slice, slice_rate = -velocity.dual(), -acceleration.dual()          # [...] Vector+, 1 and 1/length
-    rest_distance = rest_slice & ray                                         # [...] Scalar+, length
+    rest_slice, slice_rate = -velocity.dual(), -acceleration.dual()          # [...] Vector+
+    rest_distance = rest_slice & ray                                         # [...] Scalar+
     # Stepping the event shifts the retarded emission time along the null ray tangent `-ray.dual()`.
-    emission_slope = (-ray.dual() & Antivector) / rest_distance              # [...] Scalar+ <- Antivector-, 1
-    distance_slope = (rest_slice & Antivector) + ((slice_rate & ray) - 1) * emission_slope  # [...] Scalar+ <- Antivector-, 1
-    weight = orbit_charge / (4 * np.pi) / rest_distance                      # [...] Scalar+, charge/length
-    return -weight * (slice_rate * emission_slope - rest_slice * distance_slope / rest_distance)  # [...] Vector+ <- Antivector-, charge/length^2
+    emission_slope = (-ray.dual() & Antivector) / rest_distance              # [...] Scalar+ <- Antivector-
+    distance_slope = (rest_slice & Antivector) + ((slice_rate & ray) - 1) * emission_slope  # [...] Scalar+ <- Antivector-
+    weight = orbit_charge / (4 * np.pi) / rest_distance                      # [...] Scalar+
+    return -weight * (slice_rate * emission_slope - rest_slice * distance_slope / rest_distance)  # [...] Vector+ <- Antivector-
 
 
 # WGSL shader evaluating the circling charge's retarded field at every supersampled pixel on the GPU. Each rank-1 term
@@ -254,7 +256,7 @@ fn orbit_field(event: Event) -> Field {{
 # --- plumbing -------------------------------------------------------------------------
 def event_grid(half_width: Scalar, half_height: Scalar, n_columns: int, n_rows: int) -> Antivector:
     """Cell-centre spacetime events at lab time zero span `[-half_width, half_width]` by
-    `[-half_height, half_height]` in the `z = 0` plane (`[n_rows, n_columns] Antivector-, length`)."""
-    x = ((np.arange(n_columns) + 0.5) / n_columns * 2 - 1) * half_width       # [n_columns] Scalar+, length
-    y = ((np.arange(n_rows) + 0.5) / n_rows * 2 - 1) * half_height           # [n_rows] Scalar+, length
-    return (mv.x.dual() * x[None, :] + mv.y.dual() * y[:, None]).cast(Antivector)  # [n_rows, n_columns] Antivector-, length
+    `[-half_height, half_height]` in the `z = 0` plane (`[n_rows, n_columns] Antivector-`)."""
+    x = ((np.arange(n_columns) + 0.5) / n_columns * 2 - 1) * half_width       # [n_columns] Scalar+
+    y = ((np.arange(n_rows) + 0.5) / n_rows * 2 - 1) * half_height           # [n_rows] Scalar+
+    return (mv.x.dual() * x[None, :] + mv.y.dual() * y[:, None]).cast(Antivector)  # [n_rows, n_columns] Antivector-

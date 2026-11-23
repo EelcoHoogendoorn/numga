@@ -21,7 +21,7 @@ n_ray_batch = 256
 
 def coordinates(points: Antivector) -> np.ndarray:
     """Pairing `points` with the three coordinate planes reads Cartesian positions (`[..., 3]`)."""
-    return ((stack((mv.x, mv.y, mv.z)) & points[..., None]) / points.unit).to_array()
+    return (stack((mv.x, mv.y, mv.z)) & points[..., None]).to_array()
 
 
 def interior_mask(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -49,11 +49,11 @@ def interior_mask(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
 def volume_samples(topology: Topology, vertices: Antivector, n_samples: int) -> tuple[Antivector, Scalar]:
     """Low-discrepancy Sobol sampling inside the closed surface `topology` draws `n_samples` equal-volume quadrature points (`[n_samples] Antivector-`)."""
     V, E, F = topology.n_elements
-    length_unit = vertices.unit
-    volume_unit = length_unit ** 3
+    length_dim = vertices.unit
+    volume_dim = length_dim ** 3
     corners = topology.incidence[2, 0] * vertices                # [3] Antivector-[F]
     # The enclosed volume equals one sixth of the summed three-corner joins from the origin.
-    volume = float(((corners[0] & corners[1] & corners[2]).sites.sum().abs() / volume_unit).to_array()) / 6
+    volume = float((corners[0] & corners[1] & corners[2]).sites.sum().abs().to_array()) / 6
     places = coordinates(vertices.batch())                       # [V, 3]
     lower, upper = places.min(axis=0), places.max(axis=0)
     triangles = coordinates(corners.batch())                     # [3, F, 3]
@@ -68,8 +68,8 @@ def volume_samples(topology: Topology, vertices: Antivector, n_samples: int) -> 
         accepted_batches.append(accepted)
         n_inside += len(accepted)
     positions = np.concatenate(accepted_batches)[:n_samples]
-    return (mv.vector(positions, unit=length_unit).dual(),
-            mv.scalar(np.full((n_samples, 1), volume / n_samples), unit=volume_unit))
+    return (mv.vector(positions, unit=length_dim).dual(),
+            mv.scalar(volume / n_samples, unit=volume_dim).broadcast_to((n_samples,)))
 
 
 def center_indices(points: np.ndarray, n_centers: int) -> np.ndarray:

@@ -67,12 +67,12 @@ shear_traction = 2 * direct_shear - (Upright | (Upright ^ Spatial.dual_inverse()
 
 # --- math -----------------------------------------------------------------------------
 def triangles(topology: Topology, places: Spatial) -> tuple[Scalar, Upright]:
-    """Triangle areas (`Scalar+[F], length^2`) and corner simplex gradients (`[3] Upright+[F], 1/length`) for the
+    """Triangle areas (`Scalar+[F]`) and corner simplex gradients (`[3] Upright+[F]`) for the
     unloaded vertices; each corner gradient reads one from the facing side to its corner and zero along entropy."""
-    sides = topology.boundary[2, 1] * (topology.d[0] * places)                # [3] Spatial-[F], length
+    sides = topology.boundary[2, 1] * (topology.d[0] * places)                # [3] Spatial-[F]
     # Joining two sides with a unit of entropy gives twice the triangle's signed area.
-    double_areas = (sides[0] & sides[1]) & entropy                            # Scalar-[F], length^2
-    gradients = (entropy & sides) / double_areas                              # [3] Upright+[F], 1/length
+    double_areas = (sides[0] & sides[1]) & entropy                            # Scalar-[F]
+    gradients = (entropy & sides) / double_areas                              # [3] Upright+[F]
     return double_areas.norm() / 2, gradients
 
 
@@ -86,19 +86,19 @@ class Band(NamedTuple):
     """Geometry, operators and parameters of the unloaded band at rest and its surrounding room."""
     corners: Sparse                                                           # [3] Scalar+[F <- V]
     corner_mean: Sparse                                                       # Scalar+[F <- V]
-    rest: Spatial                                                             # Spatial-[V], length
+    rest: Spatial                                                             # Spatial-[V]
     freeing: SparseExtensor                                                   # Scalar+[V <- V]
-    masses: Scalar                                                            # Scalar+[V], extent*mass
-    dual_areas: Scalar                                                        # Scalar+[V], length^2
-    areas: Scalar                                                             # Scalar+[F], length^2
+    masses: Scalar                                                            # Scalar+[V]
+    dual_areas: Scalar                                                        # Scalar+[V]
+    areas: Scalar                                                             # Scalar+[F]
     elastic: Extensor                                                         # [3, 3] (Upright+ <- Spatial-)[F]
-    conduction: SparseExtensor                                                # Scalar+[V <- V], extent*length^2*mass/(temperature*time^3)
-    heat_capacity: Scalar                                                     # [] Scalar+, extent*mass/(temperature*time^2)
-    cooling: Scalar                                                           # [] Scalar+, extent*mass/(temperature*time^3)
-    room_temperature: Scalar                                                  # [] Scalar+, temperature
-    pull: Upright                                                             # [] Upright+, length/time^2
-    drag: Scalar                                                              # [] Scalar+, 1/time
-    hand: Upright                                                             # Upright+[V], extent*length*mass/time^2
+    conduction: SparseExtensor                                                # Scalar+[V <- V]
+    heat_capacity: Scalar                                                     # [] Scalar+
+    cooling: Scalar                                                           # [] Scalar+
+    room_temperature: Scalar                                                  # [] Scalar+
+    pull: Upright                                                             # [] Upright+
+    drag: Scalar                                                              # [] Scalar+
+    hand: Upright                                                             # Upright+[V]
 
 
 def band(topology: Topology, rest: Spatial, held: np.ndarray, material: Elastic, stiffening: Scalar, densities: Scalar,
@@ -112,16 +112,16 @@ def band(topology: Topology, rest: Spatial, held: np.ndarray, material: Elastic,
     corner_mean = corners.mean(axis=0)                                        # Scalar+[F <- V]
     free = topology.reading(np.setdiff1d(np.arange(V), held), 0)              # Scalar+[V_free <- V]
     # Each vertex cell receives one third of the area and mass of its incident triangles.
-    dual_areas = corner_mean.adjugate() * areas                               # Scalar+[V], length^2
-    masses = corner_mean.adjugate() * (densities * areas)                     # Scalar+[V], extent*mass
-    pull = -gravity * mv.y                                                    # [] Upright+, length/time^2
-    hand = hand_pull * (corner_mean.adjugate() * (weighting * densities * areas)) * pull   # Upright+[V], extent*length*mass/time^2
+    dual_areas = corner_mean.adjugate() * areas                               # Scalar+[V]
+    masses = corner_mean.adjugate() * (densities * areas)                     # Scalar+[V]
+    pull = -gravity * mv.y                                                    # [] Upright+
+    hand = hand_pull * (corner_mean.adjugate() * (weighting * densities * areas)) * pull   # Upright+[V]
     # Evaluating the work form on each triangle's corner gradients gives its room-temperature stiffness map.
-    bound = gradients.batch()                                                 # [3, F] Upright+, 1/length
+    bound = gradients.batch()                                                 # [3, F] Upright+
     work = material(bound[:, None], bound[None, :], Spatial, Spatial)         # [3, 3, F] Scalar+ <- (Spatial-, Spatial-)
     elastic = ((Upright & Spatial).solve(work) * (stiffening * areas).batch()).field()   # [3, 3] (Upright+ <- Spatial-)[F]
     # Pulling the unit conductivity back through the corner gradients assembles the vertex conduction map.
-    drives = -gradients ^ mv.s                                                # [3] Bivector+[F], 1/length
+    drives = -gradients ^ mv.s                                                # [3] Bivector+[F]
     local = areas * (mv.s & (gradients[:, None] ^ spreading(drives[None, :])))   # [3, 3] Scalar+[F]
     conduction = conductivity * (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)
     return Band(corners, corner_mean, rest, free.adjugate() * free, masses, dual_areas, areas, elastic, conduction,
@@ -134,17 +134,17 @@ def potentials(band: Band, points: Point) -> Plane:
     room-temperature elastic energy divided by room temperature, stretching at fixed entropy raises its temperature and
     scales its restoring forces in proportion."""
     # Separate each vertex's entropy from its spatial shift relative to rest.
-    held_entropy = mv.s & points                                              # Scalar+[V], extent*length^2*mass/(temperature*time^2)
-    shifts = band.corners * (points.cast(Spatial) - band.rest)                # [3] Spatial-[F], length
+    held_entropy = mv.s & points                                              # Scalar+[V]
+    shifts = band.corners * (points.cast(Spatial) - band.rest)                # [3] Spatial-[F]
     # Room-temperature elastic forces on the corners and the corresponding elastic energy on each triangle.
-    springs = -band.elastic(shifts[None, :]).sum(axis=1)                      # [3] Upright+[F], extent*length*mass/time^2
-    stretch = -(springs & shifts).sum(axis=0) / 2                             # Scalar+[F], extent*length^2*mass/time^2
+    springs = -band.elastic(shifts[None, :]).sum(axis=1)                      # [3] Upright+[F]
+    stretch = -(springs & shifts).sum(axis=0) / 2                             # Scalar+[F]
     # Mean vertex entropy density and stretch determine each triangle's temperature ratio relative to the room.
-    entropy_densities = band.corner_mean * (held_entropy / band.dual_areas)   # Scalar+[F], extent*mass/(temperature*time^2)
+    entropy_densities = band.corner_mean * (held_entropy / band.dual_areas)   # Scalar+[F]
     warmth = ((entropy_densities + stretch / (band.areas * band.room_temperature)) / band.heat_capacity).exp()   # Scalar+[F]
     # Area-average the triangle temperatures onto the vertex cells and scale the corner forces by `warmth`.
-    temperatures = band.room_temperature * (band.corner_mean.adjugate() * (band.areas * warmth)) / band.dual_areas   # Scalar+[V], temperature
-    forces = (band.corners.adjugate() * (warmth * springs)).sum(axis=0)       # Upright+[V], extent*length*mass/time^2
+    temperatures = band.room_temperature * (band.corner_mean.adjugate() * (band.areas * warmth)) / band.dual_areas   # Scalar+[V]
+    forces = (band.corners.adjugate() * (warmth * springs)).sum(axis=0)       # Upright+[V]
     return temperatures * mv.s - forces
 
 
@@ -153,9 +153,9 @@ def move(band: Band, points: Point, velocities: Spatial, forces: Upright, pulled
     """Vertex state and velocities after a mechanical step at fixed entropy under midpoint elastic forces, gravity, air
     drag and the downward hand pull, with the clamped top row held still."""
     # Implicit midpoint air drag updates the free velocities before advancing the positions by the mean velocity.
-    loads = forces + band.masses * band.pull + pulled * band.hand             # Upright+[V], extent*length*mass/time^2
+    loads = forces + band.masses * band.pull + pulled * band.hand             # Upright+[V]
     kicked = band.freeing * (((1 - band.drag * dt / 2) * velocities + dt * (loads / band.masses).dual())
-                             / (1 + band.drag * dt / 2))                      # Spatial-[V], length/time
+                             / (1 + band.drag * dt / 2))                      # Spatial-[V]
     return points + dt * (velocities + kicked) / 2, kicked
 
 
@@ -164,13 +164,13 @@ def exchange(band: Band, points: Point, temperatures: Scalar, lamp: Spatial, lam
     """Entropy gained by each vertex cell over one step from lamp heating, Newton cooling to the room, and heat
     conduction across the band."""
     # Lamp intensity falls off with squared spatial distance after projecting out the entropy component from `points`.
-    offsets = points.cast(Spatial) - lamp                                     # Spatial-[V], length
+    offsets = points.cast(Spatial) - lamp                                     # Spatial-[V]
     exposures = 1 / (1 + (offsets.dual_inverse() & offsets) / reach ** 2)     # Scalar+[V]
     exchanged = dt * band.dual_areas * (lit * lamp_heat * exposures
-                                        - band.cooling * (temperatures - band.room_temperature))   # Scalar+[V], extent*length^2*mass/time^2
-    conducted = -dt * (band.conduction * temperatures)                        # Scalar+[V], extent*length^2*mass/time^2
+                                        - band.cooling * (temperatures - band.room_temperature))   # Scalar+[V]
+    conducted = -dt * (band.conduction * temperatures)                        # Scalar+[V]
     # Adding heat to a cell of constant heat capacity raises its entropy logarithmically with the temperature ratio.
-    capacities = band.heat_capacity * band.dual_areas                         # Scalar+[V], extent*length^2*mass/(temperature*time^2)
+    capacities = band.heat_capacity * band.dual_areas                         # Scalar+[V]
     return capacities * (1 + (exchanged + conducted) / (capacities * temperatures)).log()
 
 
@@ -179,19 +179,19 @@ def step(band: Band, points: Point, velocities: Spatial, lamp: Spatial, lamp_hea
     """Vertex state and velocities after one step, combining a reversible mechanical step at fixed entropy with an
     irreversible entropy shift from the lamp, the room and heat conduction."""
     # Evaluate the potentials at the midpoint to split out the temperatures and the elastic forces.
-    middle = points + dt / 2 * velocities                                     # Point-[V], length | entropy
-    middle_potentials = potentials(band, middle)                              # Plane+[V], force | temperature
-    temperatures = middle_potentials & entropy                                # Scalar+[V], temperature
-    forces = (-middle_potentials).cast(Upright)                               # Upright+[V], extent*length*mass/time^2
+    middle = points + dt / 2 * velocities                                     # Point-[V]
+    middle_potentials = potentials(band, middle)                              # Plane+[V]
+    temperatures = middle_potentials & entropy                                # Scalar+[V]
+    forces = (-middle_potentials).cast(Upright)                               # Upright+[V]
     points, velocities = move(band, points, velocities, forces, pulled, dt)
-    gained = exchange(band, middle, temperatures, lamp, lamp_heat, reach, lit, dt)   # Scalar+[V], extent*length^2*mass/(temperature*time^2)
+    gained = exchange(band, middle, temperatures, lamp, lamp_heat, reach, lit, dt)   # Scalar+[V]
     return points + gained * entropy, velocities
 
 
 def run(band: Band, points: Point, lamp: Spatial, lamp_heat: Scalar, reach: Scalar, exposure: np.ndarray,
         pulling: np.ndarray, dt: Scalar, n_stride: int) -> Iterator[tuple[Point, Scalar, float]]:
     """Yield the band's vertex state, vertex temperatures and lamp state at the start and after each frame stride."""
-    velocities = mv.zeros(Spatial, points.sites.count).field()                # Spatial-[V], 0
+    velocities = mv.zeros(Spatial, points.sites.count).field()                # Spatial-[V]
     yield points, potentials(band, points) & entropy, exposure[0]
     for exposures, pulls in zip(exposure.reshape(-1, n_stride), pulling.reshape(-1, n_stride)):
         for lit, pulled in zip(exposures, pulls):
