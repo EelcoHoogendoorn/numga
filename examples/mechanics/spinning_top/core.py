@@ -24,6 +24,7 @@ from numga.backend.jax import JaxContext
 from examples.mechanics import lie_integrators as lie
 
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                                                    # Scalar+
 Point = ga.gatype.antivector()                                                 # Antivector-
 Plane = ga.gatype.vector()                                                     # Vector+
@@ -34,12 +35,13 @@ Inertia = ga.gatype((Forque, Rate))                                            #
 InverseInertia = ga.gatype((Rate, Forque))                                     # Rate+ <- Forque-
 Motor = ga.gatype.rotor()                                                      # Rotor+
 Quadric = ga.gatype((Plane, Point))                                            # Plane+ <- Point-
-WorldMotor = Motor.derive.projective(dim.length)                               # Rotor+, 1 | length
-WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)       # Bivector+, 1/time | length/time
+WorldMotor = Motor.derive.projective(dim.length)                               # Rotor+
+WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)       # Bivector+
+
 w = mv.w                                                                       # Plane+
 axes = mv(Plane.derive.nondegenerate, np.eye(3))                               # [3] Plane+
 directions = axes.dual()                                                       # [3] Antivector-
-origin = mv.point([0.0, 0.0, 0.0], unit=dim.length)                            # [] Point-, 1 | length
+origin = mv.point([0.0, 0.0, 0.0], unit=dim.length)                            # [] Point-
 up = directions[2]                                                             # [] Antivector-
 
 
@@ -131,7 +133,7 @@ def project_contacts(before: Motor, motor: Motor, inverse_inertia: InverseInerti
     eps_length = ctx_mv.scalar(1e-12, unit=dim.length)
     eps_compliance = ctx_mv.scalar(1e-12, unit=1 / dim.mass)
     eps_speed = ctx_mv.scalar(1e-12, unit=dim.length / dim.time)
-    dynamic_limit = ctx_mv.scalar(1.0) * jnp.asarray(dynamic)[..., None] / dt
+    dynamic_limit = jnp.asarray(dynamic)[..., None] / dt
 
     def press_step(motor: Motor, part: Quadric) -> tuple[Motor, Scalar]:
         # Trailing singleton axes handle one contact part at a time across any leading batch of bodies.

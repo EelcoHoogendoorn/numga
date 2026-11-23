@@ -26,8 +26,6 @@ n_pixels = 400
 lane_gap = 5
 edge_width, grid_width, outline_width = 1.1, 0.6, 1.0
 far_distance = mv.scalar(1e6, unit=dim.length)
-zero_length = mv.scalar(0.0, unit=dim.length)
-zero_area = mv.scalar(0.0, unit=dim.length**2)
 
 
 source = '''
@@ -64,11 +62,11 @@ fn sphere_hit(back: Direction) -> Length {
     let offset = camera - sphere;
     let b = offset | back;
     let discriminant = b * b - (offset | offset) + radius * radius;
-    if (discriminant < zero_area) {
+    if (discriminant < 0) {
         return far;
     }
     let distance = -b - sqrt(discriminant);
-    return select(far, distance, distance > zero_length);
+    return select(far, distance, distance > 0);
 }
 
 struct Entry {
@@ -86,7 +84,7 @@ fn cube_hit(back: Direction) -> Entry {
         let b = slice & back;
         let c = (slice & offset) - half_width;
         if (b == 0) {
-            if (c > zero_length) {
+            if (c > 0) {
                 return Entry(far, 0u);
             }
             continue;
@@ -100,7 +98,7 @@ fn cube_hit(back: Direction) -> Entry {
             exit = crossing;
         }
     }
-    return Entry(select(far, entry, entry < exit && entry > zero_length), entering);
+    return Entry(select(far, entry, entry < exit && entry > 0), entering);
 }
 
 fn sample(place_on_map: vec2<f32>) -> Sample {
@@ -134,7 +132,7 @@ fn sample(place_on_map: vec2<f32>) -> Sample {
     }
     let offset = camera - sphere;
     let closest = -(offset | back);
-    let passing = sqrt(max((offset | offset) - closest * closest, zero_area));
+    let passing = sqrt(max((offset | offset) - closest * closest, 0.0));
     if (abs(passing - radius) < outline_width / 2 * spread * closest && closest < to_cube.distance) {
         colour = rim;
     }
@@ -150,14 +148,13 @@ def photograph_shader() -> Shader:
         core.ga,
         dict(
             Rotor=core.Rotor.derive.unit(dim.none),
-            Event=core.Event,
-            Direction=core.Direction,
-            Length=core.Length,
-            Plane=core.Plane.derive.unit(dim.none),
+            Event=core.Antivector.derive.unit(dim.length),
+            Direction=core.Antivector.derive.unit(dim.none),
+            Length=core.Scalar.derive.unit(dim.length),
+            Plane=core.ga.gatype.vector().derive.unit(dim.none),
         ),
         dict(
             axes=axes, behind=-line_of_sight, time=core.time, far=far_distance,
-            zero_length=zero_length, zero_area=zero_area,
             sky=to_rgb(sky_colour), fill=to_rgb(sphere_colour), grid=to_rgb(grid_colour),
             rim=to_rgb(outline_colour), edge=to_rgb(edge_colour),
             edge_width=edge_width, grid_width=grid_width, outline_width=outline_width,

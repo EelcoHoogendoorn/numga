@@ -10,15 +10,16 @@ from numga import dim
 from examples.relativity.terrell import core
 
 mv = core.mv
-travel, line_of_sight, up = core.space
+_, _, up = core.space
+metre = mv.scalar(1.0, unit=dim.length)
 light_speed = mv.scalar(1.0, unit=core.speed_dim)
-track_distance = mv.scalar(4.5, unit=dim.length)
+track_distance = 4.5 * metre
 body_speeds = light_speed * np.array([0.0, 0.6, 0.9])
 n_frames = 108
 sightings = np.linspace(3 * np.pi / 4, np.pi / 4, n_frames)
-sphere_radius = mv.scalar(1.0, unit=dim.length)
-half_width = mv.scalar(1.0, unit=dim.length)
-height = mv.scalar(1.6, unit=dim.length)
+sphere_radius = 1.0 * metre
+half_width = 1.0 * metre
+height = 1.6 * metre
 meridian_spacing = np.pi / 4
 parallel_spacing = np.pi / 6
 parallel_reach = np.pi / 3
@@ -28,7 +29,7 @@ frame_duration_ms = 40
 
 # --- math -----------------------------------------------------------------------------
 def camera_stream() -> Iterator[core.Antivector]:
-    """Yields the camera's rest-frame position (`[3] Event-`) for the three body speeds across all sightings."""
+    """Yields the camera's rest-frame position (`[3] Antivector-`) for the three body speeds across all sightings."""
     frames = core.boost_rotors(body_speeds, light_speed)                        # [3] Rotor+
     return core.camera_positions(frames, track_distance, sightings)
 
@@ -60,7 +61,7 @@ def main() -> None:
 
     # checks
     frames = core.boost_rotors(body_speeds, light_speed)                        # [3] Rotor+
-    sideways_camera = core.rest_camera(frames, core.sighting_events(track_distance, np.pi / 2))  # [3] Event-
+    sideways_camera = core.rest_camera(frames, core.sighting_events(track_distance, np.pi / 2))  # [3] Antivector-
     leaning = (mv.x & sideways_camera) / sideways_camera.antinorm()             # [3] Scalar+
     assert ((leaning + body_speeds / light_speed).abs() < 1e-8).all()
 

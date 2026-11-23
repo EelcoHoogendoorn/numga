@@ -13,7 +13,8 @@ from examples.mechanics.spinning_top import core
 mv = core.mv
 metre = mv.scalar(1.0, unit=dim.length)
 kilogram = mv.scalar(1.0, unit=dim.mass)
-gravity = mv.scalar(9.81, unit=dim.length / dim.time**2)
+second = mv.scalar(1.0, unit=dim.time)
+gravity = 9.81 * (metre / second**2)
 static_friction = 0.4
 # Semi-axes, relative heights, and masses of the disc, stem, and rounded tip.
 disc_semi_axes = metre * np.array([0.25, 0.25, 0.04])
@@ -25,10 +26,10 @@ tip_mass = 0.15 * kilogram
 # Initial release tilt and vertical clearance above the ground.
 tilt = 0.15
 clearance = 0.002 * metre
-# Simulation horizon, integration time step, substeps per rendered frame, pixel size, and frame duration.
-runtime = mv.scalar(5.0, unit=dim.time)
-dt = mv.scalar(4e-3, unit=dim.time)
+# Integration time step, substeps per rendered frame, frame count, pixel size, and frame duration.
+dt = 4e-3 * second
 n_steps_per_frame = 12
+n_frames = round(5.0 / 4e-3) // n_steps_per_frame
 n_pixels = 260
 frame_duration_ms = 40
 view, view_centre, view_extent = (30, -60), core.origin + core.up * (0.15 * metre), 0.55 * metre
@@ -47,13 +48,13 @@ class Setup:
 
 
 base_setup = Setup(
-    mv.scalar(18.0, unit=1 / dim.time),
+    18.0 / second,
     0.05 * metre,
     0.10 * metre,
     1.0 * kilogram,
-    mv.scalar(0.0, unit=1 / dim.length),
+    0.0 / metre,
     0.3,
-    mv.scalar(0.13, unit=1 / dim.time),
+    0.13 / second,
 )
 variations = {
     "base": base_setup,
@@ -71,7 +72,6 @@ ground_curvature = base_setup.ground_curvature
 spin_rate = base_setup.spin_rate
 drag = base_setup.drag
 n_tops = len(variations)
-n_frames = round(float((runtime / dt).to_array())) // n_steps_per_frame
 
 
 # --- math -----------------------------------------------------------------------------
@@ -121,7 +121,7 @@ def main() -> None:
         leans = core.lean_angle(motors)                                        # [n_frames] Scalar+
         spins = -(mv.xy | rates)                                               # [n_frames] Scalar+
         assert (leans < np.pi / 4).all()
-        assert (spins > 0 * spins).all() and (spins[-1] < spins[0]).all()
+        assert (spins > 0).all() and (spins[-1] < spins[0]).all()
 
 
 if __name__ == "__main__":
