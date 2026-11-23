@@ -22,24 +22,24 @@ space = Algebra("x+y+w0")
 quantities = Algebra("v0m0s0n0")
 ga = space * quantities
 mv = NumpyContext(ga, units=True).multivector
-density_dim = dim.mass / dim.length**3
-diffusivity_dim = dim.length**2 / dim.time
-viscosity_dim = dim.mass / (dim.length * dim.time)
+
 Scalar = ga.gatype.scalar()                                                   # Scalar+
-Antiscalar = ga.gatype.antiscalar()                                           # Antiscalar-
 Point = ga.gatype.antivector()                                                # Antivector-
 Plane = ga.gatype.vector()                                                    # Vector+
 # Spatial coordinate planes and drives coupling spatial gradients to material quantities.
 Upright = Plane.derive.within(plane)                                          # Vector+
 Drive = ga.gatype.bivector().derive.touching(plane, quantities)               # Bivector+
 Flux = ga.gatype.antibivector()                                               # Antibivector-
+
+density_dim = dim.mass / dim.length**3
+diffusivity_dim = dim.length**2 / dim.time
+
 # Horizontal and vertical spatial directions and their conjugate coordinate planes.
 length = mv.x.dual()                                                          # [] Point-
 height = mv.y.dual()                                                          # [] Point-
 directions = stack((length, height))                                          # [2] Point-
 readings = stack((mv.x, mv.y))                                                # [2] Plane+
-# Reference origin at unit projective weight, unit material quantities, and their joint complement for spatial areas.
-origin = mv.w.dual()                                                          # [] Point-
+# Unit material quantities and their joint complement for spatial areas.
 volume = mv.v.dual()                                                          # [] Point-
 mass = mv.m.dual()                                                            # [] Point-
 entropy = mv.s.dual()                                                         # [] Point-

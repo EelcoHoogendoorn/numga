@@ -14,23 +14,19 @@ def test_rate_map_matches_bloch_equations() -> None:
     """The generator's rate of change matches the rotating-frame Bloch cross product minus `t1` and
     `t2` relaxation."""
     mv = core.mv
-    rate_dim = 1 / dim.time
-    detuning = mv.scalar(0.7, unit=rate_dim)
-    drive = mv.scalar(1.3, unit=rate_dim)
-    t1 = mv.scalar(5.0, unit=dim.time)
-    t2 = mv.scalar(2.0, unit=dim.time)
+    microsecond = mv.scalar(1.0, unit=dim.time)
+    rate = 1 / microsecond
+    detuning, drive = 0.7 * rate, 1.3 * rate
+    t1, t2 = 5.0 * microsecond, 2.0 * microsecond
     rates = core.rate_map(detuning, drive, core.magnet_plane, core.drive_plane, core.observer, t1, t2)  # [] State- <- State-
-    assert rates.unit == rate_dim
-    readings = np.array([0.4, -0.2, 0.6])
+    assert rates.unit == core.rate_dim
+    rx, ry, rz = 0.4, -0.2, 0.6
     planes = stack((mv.yz, mv.zx, mv.xy))                                      # [3] Bivector+
-    spin = (planes.dual() * readings).sum(axis=0)                              # [] Spin-
+    spin = (planes.dual() * np.array([rx, ry, rz])).sum(axis=0)                # [] Spin-
     change = 2 * (planes & rates(core.spin_state(spin)).select.antibivector())
-    assert change.unit == rate_dim
-    expected = mv.scalar(
-        (np.cross([1.3, 0.0, 0.7], readings) - np.array([readings[0] / 2.0, readings[1] / 2.0, (readings[2] - 1) / 5.0]))[:, None],
-        unit=rate_dim,
-    )
-    assert ((change - expected).abs() < mv.scalar(1e-12, unit=rate_dim)).all()
+    assert change.unit == core.rate_dim
+    expected = stack((-detuning * ry - rx / t2, detuning * rx - drive * rz - ry / t2, drive * ry - (rz - 1) / t1))
+    assert ((change - expected).abs() < 1e-12 * rate).all()
 
 
 def test_scene_renderers_produce_figures_and_frames() -> None:

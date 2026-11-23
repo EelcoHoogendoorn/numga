@@ -37,7 +37,7 @@ n_animation_colours = 32
 def layer_profiles(heights: core.Scalar, noise_scale: float) -> tuple[core.Scalar, core.Scalar]:
     """Two-layer hyperbolic-tangent temperature and noisy salinity profiles across the mid-depth interface."""
     rng = np.random.default_rng(seed)
-    noise = mv.scalar(rng.standard_normal((len(heights.batch()), 1))).field()  # Scalar+[V]
+    noise = (rng.standard_normal(len(heights.batch())) * mv.scalar(1.0)).field()  # Scalar+[V]
     profile = ((heights - depth / 2) / thickness).tanh()                      # Scalar+[V]
     return (
         temperature_span * (profile / 2),
@@ -93,15 +93,15 @@ def main() -> None:
     )
 
     # checks
-    pull = -core.mv.ym                                                        # [] Drive+
+    pull = -mv.ym                                                             # [] Drive+
     for part, expected in ((core.mass, -1.0), (core.volume, 0.0), (core.entropy, 0.0), (core.salt, 0.0)):
-        assert (((core.mv.y & pull.commutator(part)) - expected).abs() < 1e-12).all()
+        assert (((mv.y & pull.commutator(part)) - expected).abs() < 1e-12).all()
     middle = ((mv.y & vertices.batch()) - depth / 2).abs() < 1e-12 * depth
     _, last_temperature, last_salinity = kept[-1]
     salinities = (opening * last_salinity).batch()[middle]
     temperatures = (opening * last_temperature).batch()[middle]
-    assert bool(salinities[salinities.argmax()] - salinities[salinities.argmin()] > 0.9 * salinity_span)
-    assert bool(
+    assert salinities[salinities.argmax()] - salinities[salinities.argmin()] > 0.9 * salinity_span
+    assert (
         ((temperatures - temperatures.mean()) / temperature_span).squared().mean()
         < ((salinities - salinities.mean()) / salinity_span).squared().mean() / 4
     )

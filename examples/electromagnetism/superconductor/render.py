@@ -17,12 +17,12 @@ from matplotlib.figure import Figure
 from examples.electromagnetism.superconductor import core
 from examples.util.charts import style, subplots
 from examples.util.panels import image_figure
-from numga import dim, stack
-from numga.extensor import Extensor
+from numga import Extensor, dim, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Topology
 
 mv = core.mv
+pixel = mv.scalar(1.0, unit=dim.pixel)
 grid_colour = np.array(to_rgb("#9aa5ae"))
 rod_colour = np.array(to_rgb("#e3e0da"))
 edge_colour = np.array(to_rgb("#7d7466"))
@@ -34,8 +34,8 @@ chart_width, chart_height = 300, 220
 ring_pixels, current_spacing = 130, 0.25
 strongest_field = mv.scalar(3.0, unit=core.field_dim)
 n_pixels = 200
-grid_width = mv.scalar(0.75, unit=dim.pixel)
-edge_width = mv.scalar(1.5, unit=dim.pixel)
+grid_width = 0.75 * pixel
+edge_width = 1.5 * pixel
 line_width = 1.2
 line_spacing = 0.2
 current_share = mv.scalar(1.5, unit=core.field_dim / core.permeability_dim)
@@ -52,13 +52,13 @@ def white_image(picture: np.ndarray) -> np.ndarray:
 def disk_camera(vertices: Extensor, pixels: int = n_pixels) -> Camera:
     """Orthographic pairing with the `x` and `y` planes frames the cross-section disk at `pixels` across."""
     local_mv = vertices.context.multivector
-    half_extent = (local_mv.x & vertices.batch()).abs().max()                 # [] Scalar+, length
+    half_extent = (local_mv.x & vertices.batch()).abs().max()                 # [] Scalar+
     half_pixels = local_mv.scalar(pixels / 2, unit=dim.pixel)
-    scale = half_pixels / half_extent                                         # [] Scalar+, pixel/length
-    middle = local_mv.scalar([[0.0], [0.0]], unit=dim.pixel)
+    scale = half_pixels / half_extent                                         # [] Scalar+
+    half = stack((half_pixels, half_pixels))
     return Camera(scale * local_mv.x, scale * local_mv.y, scale * local_mv.z,
-                  local_mv.zeros(local_mv.x.gatype.derive.unchecked), 1.0,
-                  middle, stack((half_pixels, half_pixels)))
+                  local_mv.zeros(local_mv.x.gatype), 1.0,
+                  0 * half, half)
 
 
 def region_border(vertices: Extensor, topology: Topology, region_mask: np.ndarray, camera: Camera) -> drawing.Draw:

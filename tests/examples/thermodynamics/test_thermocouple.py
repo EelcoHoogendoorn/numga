@@ -14,17 +14,18 @@ n_steps = 2
 def test_response_symmetry_and_dissipation() -> None:
     responses = core.response(scenarios.charges, scenarios.entropies, scenarios.mobilities)   # [2] Flux- <- Drive+
     power_density = core.energy_dim / (dim.length**2 * dim.time)
+    power_tol = mv.scalar(1e-12, unit=power_density)
     asymmetry = responses.adjugate() - responses
-    electric_drives = stack((mv.xt, mv.yt)) * (dim.voltage / dim.length)                      # [2] Drive+, voltage/length
-    thermal_drives = stack((mv.xs, mv.ys)) * (dim.temperature / dim.length)                   # [2] Drive+, temperature/length
+    electric_drives = stack((mv.xt, mv.yt)) * (dim.voltage / dim.length)                      # [2] Drive+
+    thermal_drives = stack((mv.xs, mv.ys)) * (dim.temperature / dim.length)                   # [2] Drive+
     for drives in (electric_drives, thermal_drives):
         dissipation = drives & responses[:, None](drives)
         assert dissipation.unit == power_density
-        assert (dissipation > mv.scalar(0.0, unit=power_density)).all()
-        assert ((drives & asymmetry[:, None](drives)).abs() < mv.scalar(1e-12, unit=power_density)).all()
+        assert (dissipation > 0).all()
+        assert ((drives & asymmetry[:, None](drives)).abs() < power_tol).all()
     cross = (electric_drives & responses[:, None](thermal_drives)) - (thermal_drives & responses[:, None](electric_drives))
     assert cross.unit == power_density
-    assert (cross.abs() < mv.scalar(1e-12, unit=power_density)).all()
+    assert (cross.abs() < power_tol).all()
 
 
 def test_seebeck_voltage_matches_peltier_cooling() -> None:
@@ -40,7 +41,7 @@ def test_seebeck_voltage_matches_peltier_cooling() -> None:
     voltage, cooling = scenarios.readings(topology, second_foot, junction_vertices, states)
     assert voltage.unit == core.reading_dim and cooling.unit == core.reading_dim
     assert ((voltage - cooling).abs() < mv.scalar(1e-9, unit=core.reading_dim)).all()
-    assert voltage[-1] > mv.scalar(0.0, unit=core.reading_dim)
+    assert voltage[-1] > 0
     coarse_resolution = mv.scalar(60.0, unit=dim.pixel / dim.length)
     next(iter(render.animation(topology, vertices, metals, (first_foot, second_foot), coarse_resolution, states[-1], states)))
     plt.close(render.hairpin_figure(topology, vertices, metals, (first_foot, second_foot), coarse_resolution))

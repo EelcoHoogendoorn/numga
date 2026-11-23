@@ -31,13 +31,15 @@ from numga.topology import Topology
 # The trap's plane joined with the condensate's internal phase plane.
 ga = Algebra("x+y+") * Algebra("a+b+")
 mv = NumpyContext(ga, units=True).multivector
-energy_dim = dim.mass * dim.length**2 / dim.time**2
-action_dim = energy_dim * dim.time
+
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Plane = ga.gatype.vector()                                                    # Vector+
 Point = ga.gatype.antivector()                                                # Antivector-
 Wave = Plane.derive.within(Algebra("a+b+"))                                   # Vector+
 Turn = ga.gatype.bivector().derive.within(Algebra("a+b+"))                    # Bivector+
+
+energy_dim = dim.mass * dim.length**2 / dim.time**2
+action_dim = energy_dim * dim.time
 
 # Unit displacements across and up the trap plane from its centre.
 horizontal = mv.x.dual()                                                      # [] Point-

@@ -29,10 +29,10 @@ field_scale = mv.scalar(0.65, unit=dim.length) / field_strength
 
 # --- math -----------------------------------------------------------------------------
 def reference_lattice(n_rings: int, spacing: core.Scalar) -> tuple[Topology, core.Point]:
-    """Axial ring indices and nearest-neighbour edges define the bond topology and reference sites (`Point-[V], length`) of a hexagonal patch."""
+    """Axial ring indices and nearest-neighbour edges define the bond topology and reference sites (`Point-[V]`) of a hexagonal patch."""
     indices, bonds = hexagonal_indices(n_rings)
     topology = Topology(len(indices), bonds)
-    rest_positions = core.lattice_positions(indices, spacing)                   # Point-[V], length
+    rest_positions = core.lattice_positions(indices, spacing)                   # Point-[V]
     return topology, rest_positions
 
 
@@ -47,8 +47,8 @@ def loading_curve(
     n_newton_steps: int,
 ) -> tuple[core.Scalar, core.Field, core.Point, core.Point]:
     """Increasing horizontal field strengths drive equilibrium positions and induced dipoles (`[n_load_samples] Point-[V]`) across the loading sweep."""
-    strengths = field_strength * np.linspace(0, 1, n_load_samples)              # [n_load_samples] Scalar+, field_dim
-    load_fields = core.field_along(core.mv.x.dual()) * strengths                # [n_load_samples] Field+, field_dim
+    strengths = field_strength * np.linspace(0, 1, n_load_samples)              # [n_load_samples] Scalar+
+    load_fields = core.field_along(core.mv.x.dual()) * strengths                # [n_load_samples] Field+
     load_positions = core.mechanical_equilibrium(
         rest_positions, bond_ends, load_fields,
         polarizability, stiffness, tether_stiffness, n_newton_steps,

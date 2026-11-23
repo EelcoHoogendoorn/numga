@@ -14,30 +14,32 @@ from examples.optics.specular_caustics.core import (
 )
 
 x, y = mv.x.dual(), mv.y.dual()                                                   # [] Direction-, Direction-
+metre = mv.scalar(1.0, unit=dim.length)
+second = mv.scalar(1.0, unit=dim.time)
 
 # Four travelling ripple components: propagation angles, wavenumbers, amplitudes, initial phases, and angular frequencies.
 wave_angles = np.array([0, 0.7, 1.5, 2.2])
-wavenumbers = mv.scalar(1.0, unit=1 / dim.length) * np.array([6.0, 8.0, 10.0, 12.0])
-amplitudes = mv.scalar(1.0, unit=dim.length) * np.array([0.045, 0.035, 0.025, 0.018])
-phases = mv.scalar(1.0) * np.array([0.0, 1.2, -0.7, 0.6])
-phase_rates = mv.scalar(1.0, unit=1 / dim.time) * np.array([1.0, -1.0, 2.0, -2.0])
+wavenumbers = np.array([6.0, 8.0, 10.0, 12.0]) / metre
+amplitudes = np.array([0.045, 0.035, 0.025, 0.018]) * metre
+phases = np.array([0.0, 1.2, -0.7, 0.6]) * mv.scalar(1.0)
+phase_rates = np.array([1.0, -1.0, 2.0, -2.0]) / second
 # Air-to-water refractive index ratio and receiver depth below mean water level.
 index_ratio = 0.75
-depth = mv.scalar(2.5, unit=dim.length)
+depth = 2.5 * metre
 # Half-widths of the illuminated water patch and of the rendered receiver window.
-source_halfwidth = mv.scalar(1.6, unit=dim.length)
-receiver_halfwidth = mv.scalar(1.0, unit=dim.length)
+source_halfwidth = 1.6 * metre
+receiver_halfwidth = 1.0 * metre
 # Default grid resolutions and animation frame count.
 n_rays = 640
 n_derivative = 192
 n_frames = 126
 seed = 17
 # Single sinusoidal ripple parameters for the vertical cross-section and Newton path solver.
-ripple_wavenumber = mv.scalar(1.0, unit=1 / dim.length) * np.array([4.0])
-ripple_amplitude = mv.scalar(1.0, unit=dim.length) * np.array([0.12])
-ripple_phase = mv.scalar(1.0) * np.array([0.0])
-seed_offsets = mv.scalar(1.0, unit=dim.length) * np.array([-0.3, 0.0, 0.3])
-section_halfwidth = mv.scalar(0.8, unit=dim.length)
+ripple_wavenumber = np.array([4.0]) / metre
+ripple_amplitude = np.array([0.12]) * metre
+ripple_phase = np.array([0.0]) * mv.scalar(1.0)
+seed_offsets = np.array([-0.3, 0.0, 0.3]) * metre
+section_halfwidth = 0.8 * metre
 n_section = 300
 n_fan = 45
 n_iterations = 3
@@ -45,7 +47,7 @@ n_iterations = 3
 n_pixels = 300
 blur_pixels = 0.95
 exposure = 0.3
-incident_height = mv.scalar(0.6, unit=dim.length)
+incident_height = 0.6 * metre
 frame_duration_ms = 40
 n_colours = 16
 
@@ -67,8 +69,7 @@ def stratified_water_rays(n_grid: int) -> tuple[Horizontal, Scalar, Wavevector]:
 
 def caustic_states(positions: Horizontal, wavevectors: Wavevector, n_steps: int) -> Iterator[Horizontal]:
     """Yields `[n_grid, n_grid] Horizontal-` receiver landings across `n_steps` frames of one wave period."""
-    for time in np.linspace(0, 2 * np.pi, n_steps, endpoint=False):
-        step_time = mv.scalar(float(time), unit=dim.time)
+    for step_time in np.linspace(0, 2 * np.pi, n_steps, endpoint=False) * second:
         yield receiver_landing(positions, wavevectors, amplitudes, phases + phase_rates * step_time, depth, index_ratio)
 
 
@@ -141,14 +142,10 @@ def main() -> None:
 
     # checks
     # The ray map reverses orientation across folded regions, and three distinct entry points focus onto the target.
-    assert bool(area_ratios.min() < 0) and bool(area_ratios.max() > 0)
-    assert (path_residuals.scalar_norm_squared().abs() < mv.scalar(1e-12, unit=dim.length**2)).all()
+    assert area_ratios.min() < 0 and area_ratios.max() > 0
+    assert (path_residuals.scalar_norm_squared().abs() < 1e-12 * metre**2).all()
     crossings = mv.x & path_surface                                               # [3] Scalar+
-    assert (
-        bool(crossings[0] < mv.scalar(-0.2, unit=dim.length))
-        and bool(crossings[1].abs() < mv.scalar(1e-9, unit=dim.length))
-        and bool(crossings[2] > mv.scalar(0.2, unit=dim.length))
-    )
+    assert crossings[0] < -0.2 * metre and crossings[1].abs() < 1e-9 * metre and crossings[2] > 0.2 * metre
 
 
 if __name__ == "__main__":

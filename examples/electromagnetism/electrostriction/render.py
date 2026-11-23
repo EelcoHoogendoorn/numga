@@ -36,12 +36,12 @@ applied_width, applied_chevron = 3.5, 14.0
 
 
 def lattice_axes(rest_positions: Point) -> tuple[plt.Figure, plt.Axes, Scalar, Scalar, Scalar]:
-    """Bounding coordinates of the reference sites frame the lattice panel with room below for the applied-field arrow (`[2] Scalar+, length`)."""
+    """Bounding coordinates of the reference sites frame the lattice panel with room below for the applied-field arrow (`[2] Scalar+`)."""
     mv = rest_positions.context.multivector
-    readings = stack((mv.x, mv.y))[:, None] & rest_positions.batch()                    # [2, ...] Scalar+, length
-    half_size = readings.abs().max(axis=-1) + margin                                    # [2] Scalar+, length
-    xlim = stack((-half_size[0], half_size[0]))                                         # [2] Scalar+, length
-    ylim = stack((-half_size[1] - field_gap - bottom_pad, half_size[1]))                # [2] Scalar+, length
+    readings = stack((mv.x, mv.y))[:, None] & rest_positions.batch()                    # [2, ...] Scalar+
+    half_size = readings.abs().max(axis=-1) + margin                                    # [2] Scalar+
+    xlim = stack((-half_size[0], half_size[0]))                                         # [2] Scalar+
+    ylim = stack((-half_size[1] - field_gap - bottom_pad, half_size[1]))                # [2] Scalar+
     figure, ax = plt.subplots(figsize=(3.4, 3.4), dpi=90)
     figure.subplots_adjust(0.02, 0.03, 0.98, 0.98)
     ax.set(xlim=xlim.to_array(), ylim=ylim.to_array(), aspect="equal")
@@ -78,12 +78,12 @@ def state_layers(
 ) -> list[np.ndarray]:
     """Bond strokes, particle markers, dipole chevrons, and the applied-field arrow compose one equilibrium layer list."""
     V, E = topology.n_elements
-    sites = positions.batch()                                                           # [V] Point-, length
-    dipole_arrows = dipoles.batch() * dipole_scale                                      # [V] Point-, length
+    sites = positions.batch()                                                           # [V] Point-
+    dipole_arrows = dipoles.batch() * dipole_scale                                      # [V] Point-
     dipole_ends = stack((sites - dipole_arrows / 2, sites + dipole_arrows / 2), axis=-1).reshape(-1)
     # Draw the applied field along the spatial direction whose spacetime dual produces it.
-    field_arrow = field_along.solve(applied_field) * field_scale                        # [] Point-, length
-    field_ends = stack((anchor - field_arrow / 2, anchor + field_arrow / 2))            # [2] Point-, length
+    field_arrow = field_along.solve(applied_field) * field_scale                        # [] Point-
+    field_ends = stack((anchor - field_arrow / 2, anchor + field_arrow / 2))            # [2] Point-
     return [
         simplices.strokes(sites, topology, bond_colour, bond_width, camera),
         simplices.markers(sites, bond_colour, particle_radius, camera),

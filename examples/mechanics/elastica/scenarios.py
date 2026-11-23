@@ -121,13 +121,13 @@ def handset_reaches(
     hold: core.Scalar,
     release: core.Scalar,
 ) -> core.Scalar:
-    """Cubic Hermite easing moves the handset out after `hang`, holds it at `reach`, and eases it back (`[n_frames, n_steps] Scalar+, length`)."""
+    """Cubic Hermite easing moves the handset out after `hang`, holds it at `reach`, and eases it back (`[n_frames, n_steps] Scalar+`)."""
     times = np.arange(n_frames * n_steps) * step_dt
     pull_phase = ((times - hang) / pull).clip(0.0, 1.0)
     release_phase = ((times - hang - pull - hold) / release).clip(0.0, 1.0)
     pull_ease = 3 * pull_phase ** 2 - 2 * pull_phase ** 3
     release_ease = 3 * release_phase ** 2 - 2 * release_phase ** 3
-    return (reach * pull_ease * (1 - release_ease)).reshape(n_frames, n_steps)                      # [n_frames, n_steps] Scalar+, length
+    return (reach * pull_ease * (1 - release_ease)).reshape(n_frames, n_steps)                      # [n_frames, n_steps] Scalar+
 
 
 def ribbon_edges(frames: core.Motor, width: core.Scalar) -> core.Point:
@@ -137,7 +137,7 @@ def ribbon_edges(frames: core.Motor, width: core.Scalar) -> core.Point:
 
 
 def thrusts(angles: np.ndarray) -> core.Scalar:
-    """Arithmetic–geometric mean iteration evaluates the elliptic-integral critical thrust (`force`) for each pin angle."""
+    """Arithmetic–geometric mean iteration evaluates the elliptic-integral critical thrust for each pin angle."""
     modulus = np.sin(angles / 2)
     mean, geometric = np.ones_like(modulus), np.sqrt(1 - modulus ** 2)
     for _ in range(8):
@@ -146,7 +146,7 @@ def thrusts(angles: np.ndarray) -> core.Scalar:
 
 
 def chords(angles: np.ndarray) -> core.Scalar:
-    """Arithmetic–geometric mean iteration evaluates the elliptic-integral chord length (`length`) between the two pins."""
+    """Arithmetic–geometric mean iteration evaluates the elliptic-integral chord length between the two pins."""
     modulus = np.sin(angles / 2)
     mean, geometric, weight, deficit = np.ones_like(modulus), np.sqrt(1 - modulus ** 2), 0.5, modulus ** 2 / 2
     for _ in range(8):

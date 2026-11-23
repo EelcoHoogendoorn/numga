@@ -11,7 +11,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.figure import Figure
 
-from numga import Extensor, dim, stack
+from numga import dim, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.render.drawing import Draw
 from numga.topology import Topology
@@ -20,13 +20,14 @@ from examples.util.panels import image_figure
 from examples.thermodynamics.thermocouple import core
 
 mv = core.mv
+pixel = mv.scalar(1.0, unit=dim.pixel)
 temperature_colours = LinearSegmentedColormap.from_list(
     "temperature", ((0.0, "#2f6eb5"), (0.5, "#7d8794"), (0.75, "#e2913f"), (1.0, "#c0391d"))
 )
 rest_colour = np.array(to_rgb("#dde2e8"))
-outline_colour, outline_width = np.array(to_rgb("#4b4f55")), mv.scalar(1.5, unit=dim.pixel)
-contact_colour, contact_width = np.array(to_rgb("#b8860b")), mv.scalar(3.0, unit=dim.pixel)
-junction_width = mv.scalar(1.5, unit=dim.pixel)
+outline_colour, outline_width = np.array(to_rgb("#4b4f55")), 1.5 * pixel
+contact_colour, contact_width = np.array(to_rgb("#b8860b")), 3.0 * pixel
+junction_width = 1.5 * pixel
 level_colour, level_ink, level_width = np.array(to_rgb("#1d2228")), 0.55, 1.0
 n_levels = 12
 margin, gap = 0.08, 24
@@ -46,17 +47,16 @@ def potential_readings(potentials: core.Potential, quantity: core.Parcel) -> np.
     return (potentials.batch() & quantity).to_array()
 
 
-def hairpin_camera(vertices: core.Point, resolution: core.Scalar | float) -> Camera:
+def hairpin_camera(vertices: core.Point, resolution: core.Scalar) -> Camera:
     """Coordinate bounds of unit-weight `vertices` (`Point-[V]`) with `margin` padding define the orthographic planar `Camera` at `resolution` pixels per unit length."""
-    scale = resolution if isinstance(resolution, Extensor) else mv.scalar(float(resolution), unit=dim.pixel / dim.length)
-    scale_value = float(scale.to_array())
-    coordinates = (stack((mv.x, mv.y)) & vertices.batch()[:, None]).to_array()   # [V, 2]
-    lower_bound, upper_bound = coordinates.min(axis=0) - margin, coordinates.max(axis=0) + margin
-    middle = mv.scalar(((lower_bound + upper_bound) / 2 * scale_value)[:, None], unit=dim.pixel)
-    half = mv.scalar(((upper_bound - lower_bound) / 2 * scale_value)[:, None], unit=dim.pixel)
+    coordinates = stack((mv.x, mv.y)) & vertices.batch()[:, None]             # [V, 2] Scalar+
+    pad = mv.scalar(margin, unit=dim.length)
+    lower_bound, upper_bound = coordinates.min(axis=0) - pad, coordinates.max(axis=0) + pad
+    middle = resolution * (lower_bound + upper_bound) / 2
+    half = resolution * (upper_bound - lower_bound) / 2
     return Camera(
-        scale * mv.x,
-        scale * mv.y,
+        resolution * mv.x,
+        resolution * mv.y,
         mv.zeros(mv.x.gatype),
         mv.w,
         0.0,
@@ -127,7 +127,7 @@ def hairpin_figure(
     vertices: core.Point,
     metals: np.ndarray,
     contacts: tuple[np.ndarray, np.ndarray],
-    resolution: float,
+    resolution: core.Scalar,
 ) -> Figure:
     """Uniform fill and boundary strokes depict the unperturbed hairpin with its top junction and gold contact feet."""
     V, E, F = topology.n_elements
@@ -141,7 +141,7 @@ def animation(
     vertices: core.Point,
     metals: np.ndarray,
     contacts: tuple[np.ndarray, np.ndarray],
-    resolution: float,
+    resolution: core.Scalar,
     scale_frame: tuple[core.Potential, core.Potential],
     frames: Iterable[tuple[core.Potential, core.Potential]],
 ) -> Iterator[np.ndarray]:
@@ -163,9 +163,9 @@ def animation(
 
 
 @charts.style()
-def readings_figure(times: core.Scalar | np.ndarray, voltage: core.Scalar, cooling: core.Scalar) -> Figure:
+def readings_figure(times: core.Scalar, voltage: core.Scalar, cooling: core.Scalar) -> Figure:
     """Time-series curves compare the Seebeck foot voltage per unit heating against the Peltier junction cooling per unit current (`[...] Scalar+`)."""
-    time_values = np.asarray(times.to_array()) if isinstance(times, Extensor) else np.asarray(times)
+    time_values = times.to_array()
     figure, ax = charts.subplots(*chart_size)
     ax.plot(time_values, voltage.to_array(), color=voltage_colour)
     ax.plot(time_values[::5], cooling.to_array()[::5], "o", color=cooling_colour)

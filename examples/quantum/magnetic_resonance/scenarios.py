@@ -16,27 +16,29 @@ from numga import dim, stack
 from examples.quantum.magnetic_resonance import core
 
 mv = core.mv
-rate_dim = 1 / dim.time
-t1 = mv.scalar(10.0, unit=dim.time)                                                  # [] Scalar+, time
-t2 = mv.scalar(4.0, unit=dim.time)                                                   # [] Scalar+, time
+microsecond = mv.scalar(1.0, unit=dim.time)
+rate = 1 / microsecond
+
+t1 = 10.0 * microsecond                                                              # [] Scalar+
+t2 = 4.0 * microsecond                                                               # [] Scalar+
 # All spins start along the field, turning in the magnet's plane.
 equilibrium = core.spin_state(core.magnet_plane.dual())                              # [] State-
 # Nutation: three detunings, steady drive, duration, time step, and subsampling stride.
-nutation_detunings = mv.scalar(np.array([0.0, 0.5, 1.0])[:, None], unit=rate_dim)    # [3] Scalar+, 1/time
-nutation_drive = mv.scalar(1.0, unit=rate_dim)                                       # [] Scalar+, 1/time
-nutation_seconds = mv.scalar(40.0, unit=dim.time)                                    # [] Scalar+, time
-nutation_dt = mv.scalar(0.02, unit=dim.time)                                         # [] Scalar+, time
+nutation_detunings = np.array([0.0, 0.5, 1.0]) * rate                                # [3] Scalar+
+nutation_drive = 1.0 * rate                                                          # [] Scalar+
+nutation_seconds = 40.0 * microsecond                                                # [] Scalar+
+nutation_dt = 0.02 * microsecond                                                     # [] Scalar+
 nutation_stride = 5
 # Spectral lines: detuning sweep and drive strengths from weak to saturating.
 n_line_detunings = 241
-line_detunings = mv.scalar(np.linspace(-3.0, 3.0, n_line_detunings)[:, None], unit=rate_dim)   # [241] Scalar+, 1/time
-line_drives = mv.scalar(np.array([0.05, 0.3, 1.0])[:, None], unit=rate_dim)          # [3] Scalar+, 1/time
+line_detunings = np.linspace(-3.0, 3.0, n_line_detunings) * rate                     # [241] Scalar+
+line_drives = np.array([0.05, 0.3, 1.0]) * rate                                      # [3] Scalar+
 # Spin echo: spin count, detuning spread, pulse delay, duration, time step, subsampling stride, and RNG seed.
 n_spins = 300
-spread = mv.scalar(2.0, unit=rate_dim)                                               # [] Scalar+, 1/time
-delay = mv.scalar(2.5, unit=dim.time)                                                # [] Scalar+, time
-echo_seconds = mv.scalar(8.0, unit=dim.time)                                         # [] Scalar+, time
-echo_dt = mv.scalar(0.01, unit=dim.time)                                             # [] Scalar+, time
+spread = 2.0 * rate                                                                  # [] Scalar+
+delay = 2.5 * microsecond                                                            # [] Scalar+
+echo_seconds = 8.0 * microsecond                                                     # [] Scalar+
+echo_dt = 0.01 * microsecond                                                         # [] Scalar+
 echo_stride, seed = 4, 0
 frame_stride, frame_duration_ms = 2, 40
 # Echo and free decay across exponentially doubled delays.
@@ -70,7 +72,7 @@ def echo_stream(n_spins: int, spread: core.Scalar, delay: core.Scalar, seconds: 
                 stride: int, seed: int) -> tuple[core.Scalar, Iterator[core.State]]:
     """Draws `n_spins` inhomogeneous detunings of width `spread` and streams the Hahn echo ensemble
     (`Iterator[State-]`, each `[n_spins] State-`) every `stride` steps."""
-    detunings = spread * np.random.default_rng(seed).normal(0.0, 1.0, n_spins)       # [n_spins] Scalar+, 1/time
+    detunings = spread * np.random.default_rng(seed).normal(0.0, 1.0, n_spins)       # [n_spins] Scalar+
     free_rates = core.rate_map(detunings, 0 * spread, core.magnet_plane, core.drive_plane, core.observer,
                                t1, t2)                                               # [n_spins] State- <- State-
     start = equilibrium.broadcast_to(detunings.shape)                                # [n_spins] State-
@@ -87,7 +89,7 @@ def echo_decay_curves(n_spins: int, spread: core.Scalar, dt: core.Scalar, n_doub
     """Composes `n_doublings` doubled waiting maps with quarter-turn and half-turn pulse maps across
     `n_spins` inhomogeneous detunings, returning total elapsed times alongside the refocused echo and
     free-decay states (`[n_doublings] State-`)."""
-    detunings = spread * np.random.default_rng(seed).normal(0.0, 1.0, n_spins)       # [n_spins] Scalar+, 1/time
+    detunings = spread * np.random.default_rng(seed).normal(0.0, 1.0, n_spins)       # [n_spins] Scalar+
     free_rates = core.rate_map(detunings, 0 * spread, core.magnet_plane, core.drive_plane, core.observer,
                                t1, t2)                                               # [n_spins] State- <- State-
     waiting = stack(list(core.doubled_spans(core.step_evolution(free_rates, dt), n_doublings)))  # [n_doublings, n_spins] State- <- State-
@@ -95,7 +97,7 @@ def echo_decay_curves(n_spins: int, spread: core.Scalar, dt: core.Scalar, n_doub
     turn = core.drive_pulse(core.drive_plane, np.pi) >> core.State                   # [] State- <- State-
     echo_map = waiting(turn(waiting(tip))).mean(axis=-1)                             # [n_doublings] State- <- State-
     decay_map = waiting(waiting(tip)).mean(axis=-1)                                  # [n_doublings] State- <- State-
-    times = 2 * dt * 2.0 ** np.arange(n_doublings)                                   # [n_doublings] Scalar+, time
+    times = 2 * dt * 2.0 ** np.arange(n_doublings)                                   # [n_doublings] Scalar+
     return times, echo_map(equilibrium), decay_map(equilibrium)
 
 
@@ -135,7 +137,7 @@ def main() -> None:
     # After several `t1` intervals the driven spins settle onto the solved stationary states.
     assert ((final_state - steady_states).antinorm() < 1e-2).all()
     # Stationary states have vanishing generator rates and match the analytical Bloch line shapes.
-    assert (line_rates.antinorm() < mv.scalar(1e-12, unit=rate_dim)).all()
+    assert (line_rates.antinorm() < 1e-12 * rate).all()
     grid_detunings, grid_drives = line_detunings[:, None], line_drives[None, :]
     denominator = 1 + (grid_detunings * t2) ** 2 + grid_drives**2 * t1 * t2
     line_spins = 2 * line_states.select.antibivector()                               # [..., ...] Spin-

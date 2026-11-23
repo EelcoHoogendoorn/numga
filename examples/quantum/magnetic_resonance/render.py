@@ -192,8 +192,8 @@ def echo_frames(detunings: Extensor | np.ndarray, dt: Extensor | float, delay: E
         trace.spines[["top", "right"]].set_visible(False)
         figure.tight_layout()
         camera = offset_panel(top, across, up)
-        line_px = mv.scalar(charts.LINE_PX, unit=dim.pixel) if first.has_units else charts.LINE_PX
-        marker_px = mv.scalar(charts.MARKER_PX / 2, unit=dim.pixel) if first.has_units else charts.MARKER_PX / 2
+        line_px = mv.scalar(charts.LINE_PX, unit=dim.pixel)
+        marker_px = mv.scalar(charts.MARKER_PX / 2, unit=dim.pixel)
         rim = simplices.strokes(equator, Topology.loops([n_rim_samples]), equator_colour, line_px, camera)
         spins = overlay(top, [rim])
         times, strength = [], []

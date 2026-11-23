@@ -11,12 +11,13 @@ from numga import dim, stack
 from examples.fluids.stokes_swimmer import core
 
 mv = core.mv
+length = mv.scalar(1.0, unit=dim.length)
 # Swimmer geometry: half-length of the centre link, bead offsets along the centre link and each arm,
 # and the regularized blob radius.
-hinge_half_span = mv.scalar(0.8, unit=dim.length)
-centre_offsets = mv.scalar(1.0, unit=dim.length) * np.array([-0.5, 0.0, 0.5])
-arm_offsets = mv.scalar(1.0, unit=dim.length) * np.array([0.35, 0.7, 1.05])
-bead_radius = mv.scalar(0.14, unit=dim.length)
+hinge_half_span = 0.8 * length
+centre_offsets = np.array([-0.5, 0.0, 0.5]) * length
+arm_offsets = np.array([0.35, 0.7, 1.05]) * length
+bead_radius = 0.14 * length
 # Stroke amplitude in radians, cycles, steps per cycle, stroke frequency, the steps per frame, and frame duration.
 amplitude = 1.05
 stroke_rate = mv.scalar(1.0, unit=1 / dim.time)
@@ -37,7 +38,7 @@ def strokes() -> tuple[np.ndarray, core.Point, core.Force, core.Motor, core.Poin
     forces carried into the world."""
     n_steps = n_cycles * n_steps_per_cycle
     step_phase = 2 * np.pi / n_steps_per_cycle
-    dt = step_phase / stroke_rate                                               # [] Scalar+, time
+    dt = step_phase / stroke_rate                                               # [] Scalar+
     phases = np.arange(n_steps) * step_phase                                    # [n_steps]
 
     # Swimmer 0 traces a circle in hinge space; swimmer 1 retraces an asymmetric line.
@@ -48,7 +49,7 @@ def strokes() -> tuple[np.ndarray, core.Point, core.Force, core.Motor, core.Poin
     rates = stroke_rate * np.stack([
         np.stack([-amplitude * np.sin(phases), amplitude * np.cos(phases)], axis=-1),
         np.stack([-amplitude * np.sin(phases), 0.5 * amplitude * np.sin(phases)], axis=-1),
-    ], axis=1)                                                                  # [n_steps, 2, 2] Scalar+, 1/time
+    ], axis=1)                                                                  # [n_steps, 2, 2] Scalar+
 
     sites, shape_velocities = core.three_link_shape(hinge_half_span, centre_offsets, arm_offsets, angles, rates)
     body_rate, forces = core.force_free_motion(sites, shape_velocities, bead_radius)   # [n_steps, 2] Twist+, Force+[n_beads]
@@ -97,11 +98,11 @@ def main() -> None:
     cycle_motors = motors[::n_steps_per_cycle]                                  # [n_cycles + 1, 2] Motor+
     flapper_start = sites[0, 1].batch()                                         # [9] Point-
     flapper_returns = (cycle_motors[1:, 1, None] >> flapper_start) - flapper_start  # [n_cycles, 9] Direction-
-    assert (flapper_returns.antinorm() < mv.scalar(1e-4, unit=dim.length)).all()
+    assert (flapper_returns.antinorm() < 1e-4 * length).all()
     cycle_centres = positions[::n_steps_per_cycle, 0]                           # [n_cycles + 1] Point-
-    cycle_advances = mv.x & (cycle_centres[1:] - cycle_centres[:-1])            # [n_cycles] Scalar+, length
-    assert (cycle_advances.abs() > mv.scalar(0.04, unit=dim.length)).all()
-    assert ((cycle_advances - cycle_advances[0]).abs() < mv.scalar(1e-3, unit=dim.length)).all()
+    cycle_advances = mv.x & (cycle_centres[1:] - cycle_centres[:-1])            # [n_cycles] Scalar+
+    assert (cycle_advances.abs() > 0.04 * length).all()
+    assert ((cycle_advances - cycle_advances[0]).abs() < 1e-3 * length).all()
 
 
 if __name__ == "__main__":

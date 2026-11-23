@@ -98,7 +98,7 @@ def lap_survey(core: ModuleType, steps, seed: int):
     V, E = topology.n_elements
     tails, heads = topology.elements[1].T                                       # [E], [E]
     metre = core.mv.scalar(1.0, unit=dim.length)
-    identity_pose = core.mv.rotor().retyped(core.Motor.derive.projective(dim.length))   # [] Rotor+, 1 | length
+    identity_pose = core.mv.rotor().retyped(core.Motor.derive.projective(dim.length))   # [] Rotor+
     # Body-frame steps compose on the right; reversing the cumulative left product of reverses gives the cumulative right product.
     truth = concatenate([identity_pose[None], steps.reverse().cumprod(axis=0).reverse()])   # [V] Rotor+
     noises = concatenate([
@@ -126,7 +126,7 @@ def planar_lap_steps(n_steps: int):
     metre = mv.scalar(1.0, unit=dim.length)
     phase = 2 * np.pi * np.arange(n_steps) / n_steps
     turn = mv.xy * (1 + turn_variation * np.sin(2 * phase)) * 2 * np.pi / n_steps          # [n_steps] Twist+
-    slip = mv.yw * (slip_amplitude * metre * np.cos(2 * phase))                             # [n_steps] Twist+, length
+    slip = mv.yw * (slip_amplitude * metre * np.cos(2 * phase))                             # [n_steps] Twist+
     return ((turn + slip + mv.xw * (step_length_value * metre)) * 0.5).exp()                # [n_steps] Rotor+
 
 
@@ -137,7 +137,7 @@ def spatial_lap_steps(n_steps: int):
     phase = 2 * np.pi * np.arange(n_steps) / n_steps
     turn = mv.xy * 2 * np.pi / n_steps                                                      # [] Twist+
     sway = (mv.zx * np.cos(phase) + mv.yz * np.sin(phase)) * sway_amplitude                 # [n_steps] Twist+
-    slip = mv.yw * (slip_amplitude * metre * np.cos(2 * phase)) + mv.zw * (rise_amplitude * metre * np.sin(2 * phase))  # [n_steps] Twist+, length
+    slip = mv.yw * (slip_amplitude * metre * np.cos(2 * phase)) + mv.zw * (rise_amplitude * metre * np.sin(2 * phase))  # [n_steps] Twist+
     return ((turn + sway + slip + mv.xw * (step_length_value * metre)) * 0.5).exp()         # [n_steps] Rotor+
 
 
@@ -207,11 +207,11 @@ def main() -> None:
         dead_gradient, optimum_gradient = endpoint_gradients(steps, most_likely, seed)
         dead_scale = (posterior(dead_gradient) & dead_gradient).max()           # [] Scalar+
         optimum_scale = (posterior(optimum_gradient) & optimum_gradient).max()  # [] Scalar+
-        assert bool(optimum_scale < 1e-12 * dead_scale)
+        assert optimum_scale < 1e-12 * dead_scale
 
     unit_info = plane.body_covariance(plane.mv.scalar(1.0, unit=dim.length), 1.0).inverse()   # [] Forque- <- Twist+
     _, final_damped_uncertainty = recorded[-1]
-    assert bool(final_damped_uncertainty[-1](unit_info).trace(0, 1) < 0.01 * reckoned_uncertainty[-1](unit_info).trace(0, 1))
+    assert final_damped_uncertainty[-1](unit_info).trace(0, 1) < 0.01 * reckoned_uncertainty[-1](unit_info).trace(0, 1)
 
 
 def pinned() -> None:

@@ -35,8 +35,8 @@ def stress_field() -> tuple[core.Planar, core.Stress, core.Scalar, core.Planar, 
     """Kirsch's exterior solution on the `[n_pixels, n_pixels]` pixel grid gives the positions, stress map, principal
     stresses and directions, and principal stress difference."""
     centres = (np.arange(n_pixels) + 0.5) * (2 * extent / n_pixels) - extent
-    positions = core.mv.x.dual() * centres[None, :] + core.mv.y.dual() * centres[:, None]   # [n_pixels, n_pixels] Planar-
-    pull_direction = core.mv.x.dual()                                             # [] Planar-
+    positions = mv.x.dual() * centres[None, :] + mv.y.dual() * centres[:, None]   # [n_pixels, n_pixels] Planar-
+    pull_direction = mv.x.dual()                                                  # [] Planar-
     remote = far_tension * pull_direction * (core.Cut & pull_direction)           # [] Traction- <- Cut+
     stress = core.kirsch_stress(positions, hole_radius, remote)                   # [n_pixels, n_pixels] Traction- <- Cut+
     principal, directions = core.principal_stresses(stress)                       # [n_pixels, n_pixels, 2] Scalar+, Planar-
@@ -47,10 +47,10 @@ def stress_field() -> tuple[core.Planar, core.Stress, core.Scalar, core.Planar, 
 def polariscopes(plate: core.OpticalMap) -> core.Scalar:
     """Two crossed linear polariscopes at `polarizer_angles` and one circular polariscope produce
     `[3, n_pixels, n_pixels] Scalar+` transmitted intensities."""
-    rotors = (core.mv.xy * (-polarizer_angles / 2)).exp()                         # [2] Rotor+
-    axes = rotors >> core.mv.x.dual()                                             # [2] Planar-
+    rotors = (mv.xy * (-polarizer_angles / 2)).exp()                              # [2] Rotor+
+    axes = rotors >> mv.x.dual()                                                  # [2] Planar-
     linear = core.linear_polariscope(plate, axes[:, None, None])                  # [2, n_pixels, n_pixels] Scalar+
-    circular = core.circular_polariscope(plate, core.mv.x.dual())                 # [n_pixels, n_pixels] Scalar+
+    circular = core.circular_polariscope(plate, mv.x.dual())                      # [n_pixels, n_pixels] Scalar+
     return concatenate((linear, circular[None]))                                  # [3, n_pixels, n_pixels] Scalar+
 
 
@@ -60,7 +60,7 @@ def loading_frames(principal: core.Scalar, directions: core.Planar) -> Iterator[
     principal_polarizers = core.polarizer(directions, directions)                 # [n_pixels, n_pixels, 2] Field+ <- Field+
     loaded_plates = (((principal * (1j * delay_per_stress * load)).exp() * principal_polarizers).sum(axis=-1)
                      for load in loads)
-    return (core.circular_polariscope(plate, core.mv.x.dual()) for plate in loaded_plates)
+    return (core.circular_polariscope(plate, mv.x.dual()) for plate in loaded_plates)
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -86,8 +86,8 @@ def main() -> None:
 
     # checks
     outside = positions.antinorm().real() >= hole_radius.real()
-    symmetry_residual = ((core.mv.x & stress(core.mv.y)) - (core.mv.y & stress(core.mv.x))).real()  # [n_pixels, n_pixels] Scalar+, stress
-    assert (symmetry_residual[outside].abs() < core.mv.scalar(1e-10, unit=dim.stress).real()).all()
+    symmetry_residual = ((mv.x & stress(mv.y)) - (mv.y & stress(mv.x))).real()    # [n_pixels, n_pixels] Scalar+
+    assert (symmetry_residual[outside].abs() < mv.scalar(1e-10, unit=dim.stress).real()).all()
 
     expected_circular = (difference.real() * (delay_per_stress.real() / 2)).sin().squared()  # [n_pixels, n_pixels] Scalar+
     assert ((views[2].real()[outside] - expected_circular[outside]).abs() < 1e-10).all()

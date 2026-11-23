@@ -19,8 +19,8 @@ from numga.topology import Topology
 # Drawings render the planar lap in PGA2D.
 core = instantiate("examples.estimation.odometry.core", PGA2D, units=True)
 mv = core.mv
-Point = PGA2D.gatype.antivector()                   # Antivector-
-origin = mv.w.dual()                                # [] Point-
+Point = core.Point
+origin = core.origin
 # Palette for dead reckoning, the estimated poses, the true path, the loop-closing link, and the known start.
 dead_colour, likely_colour = "#d9822b", "#2c5d9e"
 truth_colour, closing_colour, start_colour = "0.75", "#2a9d4a", "0.2"
@@ -37,13 +37,13 @@ likely_mark, closing_mark, start_mark = 2.5, 5.0, 7.0
 
 # --- plumbing -------------------------------------------------------------------------
 def frame_limits(truth: core.Motor, dead: core.Motor) -> core.Scalar:
-    """Bounding coordinates (`[2, 2] Scalar+, length`) enclose the true and dead-reckoned positions with a uniform margin."""
+    """Bounding coordinates (`[2, 2] Scalar+`) enclose the true and dead-reckoned positions with a uniform margin."""
     positions = concatenate([truth, dead]) >> origin                            # [...] Point-
-    readings = stack((mv.x, mv.y))[:, None] & positions.normalized()            # [2, ...] Scalar+, length
-    low = readings.min(axis=-1)                                                 # [2] Scalar+, length
-    high = readings.max(axis=-1)                                                # [2] Scalar+, length
-    spans = high - low                                                          # [2] Scalar+, length
-    margin = 0.15 * spans.max()                                                 # [] Scalar+, length
+    readings = stack((mv.x, mv.y))[:, None] & positions.normalized()            # [2, ...] Scalar+
+    low = readings.min(axis=-1)                                                 # [2] Scalar+
+    high = readings.max(axis=-1)                                                # [2] Scalar+
+    spans = high - low                                                          # [2] Scalar+
+    margin = 0.15 * spans.max()                                                 # [] Scalar+
     return stack((low - margin, high + margin), axis=-1)
 
 

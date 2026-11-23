@@ -70,15 +70,16 @@ def wave_animation(topology: Topology, vertices: core.Point, rotation: core.Scal
                    states: Iterable[core.Wave]) -> Iterator[np.ndarray]:
     """Yields RGB frames (`[n_pixels, n_pixels, 3]`) of the condensate wave in the rotating trap frame inside a
     physically counter-rotating octagonal laboratory viewport."""
-    scale = mv.scalar(n_pixels / 2, unit=dim.pixel) / half_width              # [] Scalar+ (pixel / length)
+    scale = mv.scalar(n_pixels / 2, unit=dim.pixel) / half_width              # [] Scalar+
+    half = scale * stack((half_width, half_width))
     camera = Camera(
         scale * mv.x,
         scale * mv.y,
         0 * scale * mv.x,
-        mv.zeros(mv.x.gatype.derive.unchecked),
+        mv.zeros(mv.x.gatype),
         1.0,
-        mv.scalar(np.zeros((2, 1)), unit=dim.pixel),
-        scale * stack((half_width, half_width)),
+        0 * half,
+        half,
     )
     points = vertices.batch()                                                 # [V] Point-
     viewport_topology, viewport_points = viewport_annulus()

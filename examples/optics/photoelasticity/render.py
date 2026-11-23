@@ -25,14 +25,14 @@ real = real_context.multivector
 
 # --- plumbing -------------------------------------------------------------------------
 def window(positions: core.Planar) -> tuple[core.Scalar, core.Scalar]:
-    """Outer pixel-edge bounds `(xlim, ylim)` (`[2] Scalar+, length` each) enclose a `[n_rows, n_columns] Planar-` grid of pixel
+    """Outer pixel-edge bounds `(xlim, ylim)` (`[2] Scalar+` each) enclose a `[n_rows, n_columns] Planar-` grid of pixel
     centres."""
     n_rows, n_columns = positions.shape
     mv = positions.context.multivector
-    readings = (stack((mv.x, mv.y))[:, None] & positions.reshape(-1)).real()    # [2, n_rows * n_columns] Scalar+, length
+    readings = (stack((mv.x, mv.y))[:, None] & positions.reshape(-1)).real()    # [2, n_rows * n_columns] Scalar+
     lower, upper = readings.min(axis=-1), readings.max(axis=-1)                 # [2] Scalar+, [2] Scalar+
-    half_step = (upper - lower) / (2 * (np.array([n_columns, n_rows]) - 1))     # [2] Scalar+, length
-    bounds = real_context.include_from_algebra(stack((lower - half_step, upper + half_step), axis=-1))  # [2, 2] Scalar+, length
+    half_step = (upper - lower) / (2 * (np.array([n_columns, n_rows]) - 1))     # [2] Scalar+
+    bounds = real_context.include_from_algebra(stack((lower - half_step, upper + half_step), axis=-1))  # [2, 2] Scalar+
     return bounds[0], bounds[1]
 
 
@@ -54,7 +54,7 @@ def plate_image(ax: plt.Axes, values: np.ndarray, xlim: core.Scalar, ylim: core.
     image.set_cmap(cmap)
     image.set_clim(vmin, vmax)
     camera = offset_panel(ax, real.x, real.y, xlim=xlim, ylim=ylim)
-    middle = (real.x.dual() * real.scalar(0.0, unit=dim.length))[None]          # [1] Planar-, length
+    middle = (real.x.dual() * real.scalar(0.0, unit=dim.length))[None]          # [1] Planar-
     radius = float((camera.across & (real.x.dual() * real_context.include_from_algebra(hole_radius.real()))).to_array())
     overlay(ax, [simplices.markers(middle, rim_colour, radius + rim_width / 2, camera),
                  simplices.markers(middle, np.ones(3), radius - rim_width / 2, camera)])
@@ -64,7 +64,7 @@ def plate_image(ax: plt.Axes, values: np.ndarray, xlim: core.Scalar, ylim: core.
 def stress_figure(
     positions: core.Planar, difference: core.Scalar, hole_radius: core.Scalar, far_stress: core.Scalar,
 ) -> plt.Figure:
-    """Renders the normalized principal stress difference (`[n_rows, n_columns] Scalar+, stress`) outside the circular hole."""
+    """Renders the normalized principal stress difference (`[n_rows, n_columns] Scalar+`) outside the circular hole."""
     xlim, ylim = window(positions)
     values = (difference / far_stress).to_array().real
     # Span the colour scale over exterior plate pixels only, excluding pixels covered by the hole.

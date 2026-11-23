@@ -39,16 +39,16 @@ n_rim_points = 4
 
 # --- plumbing -------------------------------------------------------------------------
 def extent(points: core.Point) -> tuple[core.Scalar, core.Scalar]:
-    """Coordinate pairings with the z and y planes bound the points in the bending plane (`[2] Scalar+, length` each)."""
+    """Coordinate pairings with the z and y planes bound the points in the bending plane (`[2] Scalar+` each)."""
     flat_points = points.reshape(-1)                                                    # [...] Point-
-    readings = (stack((mv.z, mv.y))[:, None] & flat_points) / (mv.w & flat_points)      # [2, ...] Scalar+, length
+    readings = (stack((mv.z, mv.y))[:, None] & flat_points) / (mv.w & flat_points)      # [2, ...] Scalar+
     return readings.min(axis=-1), readings.max(axis=-1)
 
 
 def frame_plane(ax: plt.Axes, low: core.Scalar, high: core.Scalar) -> Camera:
     """Frames `ax` around `low` and `high` and pairs points in the bending plane against the z, y, and w planes."""
-    xlim = stack((low[0] - plane_margin, high[0] + plane_margin))                       # [2] Scalar+, length
-    ylim = stack((low[1] - plane_margin, high[1] + plane_margin))                       # [2] Scalar+, length
+    xlim = stack((low[0] - plane_margin, high[0] + plane_margin))                       # [2] Scalar+
+    ylim = stack((low[1] - plane_margin, high[1] + plane_margin))                       # [2] Scalar+
     ax.set(xlim=xlim.to_array(), ylim=ylim.to_array(), aspect="equal")
     ax.set_axis_off()
     return panel(ax, mv.z, mv.y, mv.w, xlim=xlim, ylim=ylim)

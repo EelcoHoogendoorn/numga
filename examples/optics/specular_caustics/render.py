@@ -16,23 +16,25 @@ from numga.render import contours, simplices
 from examples.util.panels import offset_panel, overlay
 from examples.optics.specular_caustics import core
 
+mv = core.mv
+pixel = mv.scalar(1.0, unit=dim.pixel)
 dpi = 100
 colours = LinearSegmentedColormap.from_list(
     "caustics", ["#03101e", "#07334b", "#176b81", "#71bbbf", "#fff4d8"], N=1024,
 )
 
 # Coordinate readout planes spanning the horizontal receiver.
-receiver_planes = stack((core.mv.x, core.mv.y))                                   # [2] Plane+
+receiver_planes = stack((mv.x, mv.y))                                             # [2] Plane+
 # Corner index offsets of a unit grid square for bilinear chart interpolation.
 quad_offsets = np.array([[0, 0], [1, 0], [0, 1], [1, 1]])                         # [4, 2]
 # Fold-curve stroke style and vertical cross-section palette and stroke widths in pixels.
-fold_colour, fold_width = "#ff907a", core.mv.scalar(1.0, unit=dim.pixel)
+fold_colour, fold_width = "#ff907a", 1.0 * pixel
 water_colour, fan_colour, surface_colour, solved_colour, receiver_colour, target_colour = (
     "#e4f2f6", "#7798a6", "#428698", "#df8a35", "#578390", "#b25422")
-fan_width = core.mv.scalar(1.0, unit=dim.pixel)
-surface_width = core.mv.scalar(1.0, unit=dim.pixel)
-solved_width = core.mv.scalar(1.5, unit=dim.pixel)
-target_radius = core.mv.scalar(2.0, unit=dim.pixel)
+fan_width = 1.0 * pixel
+surface_width = 1.0 * pixel
+solved_width = 1.5 * pixel
+target_radius = 2.0 * pixel
 # Fractional vertical margin below the receiver plane in the side-view cross-section.
 section_room = 0.03
 
@@ -106,7 +108,7 @@ def folds_figure(
     chains = Topology.chains([len(curve) for curve in source_curves])
     bounds = stack((-halfwidth, halfwidth))
     overlay(axes, [simplices.strokes(receiver_curves, chains, to_rgb(fold_colour), fold_width,
-                                     offset_panel(axes, core.mv.x, core.mv.y, xlim=bounds, ylim=bounds))])
+                                     offset_panel(axes, mv.x, mv.y, xlim=bounds, ylim=bounds))])
     return figure
 
 
@@ -125,14 +127,14 @@ def paths_figure(
     solution_surface: core.Direction, target_point: core.Direction, incident_height: core.Scalar,
 ) -> plt.Figure:
     """Vertical `xz` cross-section displaying a refracted ray fan and the Newton-solved paths reaching `target_point`."""
-    incoming_fan = fan_surface + core.up * (incident_height - (core.mv.z & fan_surface))  # [n_fan] Direction-
-    incoming_solutions = solution_surface + core.up * (incident_height - (core.mv.z & solution_surface))  # [n_paths] Direction-
+    incoming_fan = fan_surface + core.up * (incident_height - (mv.z & fan_surface))  # [n_fan] Direction-
+    incoming_solutions = solution_surface + core.up * (incident_height - (mv.z & solution_surface))  # [n_paths] Direction-
     destinations = target_point.broadcast_to(solution_surface.shape)              # [n_paths] Direction-
     fan_paths = stack((incoming_fan, fan_surface, fan_landing), axis=1)           # [n_fan, 3] Direction-
     solved_paths = stack((incoming_solutions, solution_surface, destinations), axis=1)  # [n_paths, 3] Direction-
 
-    lower = (core.mv.z & fan_landing).min()                                       # [] Scalar+
-    horizontal_coords = core.mv.x & surface_profile                               # [n_section] Scalar+
+    lower = (mv.z & fan_landing).min()                                            # [] Scalar+
+    horizontal_coords = mv.x & surface_profile                                    # [n_section] Scalar+
     left, right = horizontal_coords.min(), horizontal_coords.max()                # [] Scalar+, Scalar+
     bottom = lower - section_room * (incident_height - lower)                     # [] Scalar+
     aspect = float(((right - left) / (incident_height - bottom)).to_array())
@@ -140,9 +142,9 @@ def paths_figure(
     axes = figure.add_axes((0, 0, 1, 1))
     axes.set_aspect("equal")
     axes.set_axis_off()
-    camera = offset_panel(axes, core.mv.x, core.mv.z, xlim=stack((left, right)), ylim=stack((bottom, incident_height)))
+    camera = offset_panel(axes, mv.x, mv.z, xlim=stack((left, right)), ylim=stack((bottom, incident_height)))
 
-    receiver_feet = surface_profile - core.up * ((core.mv.z & surface_profile) - lower)  # [n_section] Direction-
+    receiver_feet = surface_profile - core.up * ((mv.z & surface_profile) - lower)  # [n_section] Direction-
     water_strip = stack((receiver_feet, surface_profile)).reshape(-1)             # [2 * n_section] Direction-
     n_fan_rays, n_paths, n_stages = fan_paths.shape[0], solved_paths.shape[0], fan_paths.shape[1]
     overlay(axes, [

@@ -14,13 +14,14 @@ from numga.topology import Topology
 from examples.fluids.floating import core
 
 mv = core.mv
+metre = mv.scalar(1.0, unit=dim.length)
 # Fresh water's weight per cubic metre, in newtons, and gravity.
-fluid_weight = mv.scalar(9810.0, unit=core.specific_weight_dim)         # [] Scalar+, force/length^3
-gravity = mv.scalar(9.81, unit=dim.length / dim.time**2)                # [] Scalar+, length/time^2
+fluid_weight = mv.scalar(9810.0, unit=core.specific_weight_dim)         # [] Scalar+
+gravity = mv.scalar(9.81, unit=dim.length / dim.time**2)                # [] Scalar+
 # Hull length, beam, draft and freeboard, in metres, and vertical division count below the waterline.
 length, beam, draft, freeboard = 4.0, 1.2, 0.5, 0.4
-beam_length = mv.scalar(beam, unit=dim.length)                          # [] Scalar+, length
-cube_edge = mv.scalar(1.0, unit=dim.length)                             # [] Scalar+, length
+beam_length = beam * metre                                              # [] Scalar+
+cube_edge = 1.0 * metre                                                 # [] Scalar+
 n_divisions = 8
 # Centre-of-gravity heights over the waterline, and the load index and heel of the 3D hull figure.
 centre_heights = [-0.2, -0.1, 0.0, 0.1, 0.2]
@@ -44,8 +45,8 @@ n_warm_steps = 1
 released_loads = [1, 4]
 release_heel = 30.0
 gyration = 0.4
-damping = mv.scalar(0.4, unit=1 / dim.time)                             # [] Scalar+, 1/time
-step_dt = mv.scalar(0.03, unit=dim.time)                                # [] Scalar+, time
+damping = mv.scalar(0.4, unit=1 / dim.time)                             # [] Scalar+
+step_dt = mv.scalar(0.03, unit=dim.time)                                # [] Scalar+
 n_frames = 100
 n_steps_per_frame = 4
 frame_duration_ms = 40
@@ -134,8 +135,8 @@ def ship_scene(n_hull_divisions: int) -> tuple[Topology, core.Point, core.Scalar
 def heeled_ship(hull: core.Point, weight: core.Scalar) -> tuple[core.Motor, core.Forque]:
     """World placement and buoyancy forque of the hull floating at `shown_heel`."""
     turn = heel_motors(np.array([shown_heel]))                          # [1] Motor+
-    zero_height = mv.scalar(np.zeros((1, 1)), unit=dim.length)          # [1] Scalar+, length
-    height = core.equilibrium_heights(hull, turn, weight, zero_height, fluid_weight, n_newton_steps)  # [1] Scalar+, length
+    zero_height = np.zeros(1) * metre                                   # [1] Scalar+
+    height = core.equilibrium_heights(hull, turn, weight, zero_height, fluid_weight, n_newton_steps)  # [1] Scalar+
     push, _ = core.buoyancy(hull, turn << (core.water - height * mv.w), fluid_weight)  # [1] Forque-
     return core.world_placement(turn, height)[0], push[0]
 
@@ -143,34 +144,33 @@ def heeled_ship(hull: core.Point, weight: core.Scalar) -> tuple[core.Motor, core
 def righting_curves(hull: core.Point, weight: core.Scalar, centres: core.Point) -> tuple[core.Forque, core.Stiffness]:
     """Righting couples across heels and loads, together with the upright tilt stiffness of each load."""
     turns = heel_motors(heels)                                          # [n_heels] Motor+
-    initial_heights = mv.scalar(np.zeros((n_heels, 1)), unit=dim.length)   # [n_heels] Scalar+, length
-    heights = core.equilibrium_heights(hull, turns, weight, initial_heights, fluid_weight, n_newton_steps)  # [n_heels] Scalar+, length
+    initial_heights = np.zeros(n_heels) * metre                         # [n_heels] Scalar+
+    heights = core.equilibrium_heights(hull, turns, weight, initial_heights, fluid_weight, n_newton_steps)  # [n_heels] Scalar+
     push, weighing = core.body_forces(hull, turns[:, None], heights[:, None], weight, centres, fluid_weight)  # [n_heels, n_loads] Forque-, Forque-
-    return push + weighing, core.tilt_stiffness(hull, mv.scalar(0.0, unit=dim.length), weight, centres, fluid_weight)
+    return push + weighing, core.tilt_stiffness(hull, 0 * metre, weight, centres, fluid_weight)
 
 
 def cube_stability_map() -> tuple[Topology, core.Point, core.Scalar, core.Forque]:
     """The unit cube surface, its weights across densities, and its righting couples over density and heel."""
     topology, vertices = box_surface(np.ones(3))                        # Point-[V]
     cube = topology.incidence[2, 0] * vertices                          # [3] Point-[F]
-    weights = (fluid_weight * cube_edge**3) * densities[:, None]        # [n_densities, 1] Scalar+, force
+    weights = (fluid_weight * cube_edge**3) * densities[:, None]        # [n_densities, 1] Scalar+
     turns = heel_motors(cube_heels)                                     # [n_cube_heels] Motor+
-    initial_heights = mv.scalar(np.zeros((n_densities, n_cube_heels, 1)), unit=dim.length)  # [n_densities, n_cube_heels] Scalar+, length
-    heights = core.equilibrium_heights(cube, turns, weights, initial_heights, fluid_weight, n_newton_steps)  # [n_densities, n_cube_heels] Scalar+, length
+    initial_heights = np.zeros((n_densities, n_cube_heels)) * metre     # [n_densities, n_cube_heels] Scalar+
+    heights = core.equilibrium_heights(cube, turns, weights, initial_heights, fluid_weight, n_newton_steps)  # [n_densities, n_cube_heels] Scalar+
     push, weighing = core.body_forces(cube, turns, heights, weights, core.origin, fluid_weight)  # [n_densities, n_cube_heels] Forque-, Forque-
     return topology, vertices, weights, push + weighing
 
 
 def stable_heels(couples: core.Forque, heel_grid: np.ndarray) -> core.Scalar:
     """Smallest non-negative heel angle in degrees at which each row of righting couples crosses upward through zero."""
-    moments = -(couples & core.heel_axis)                               # [..., n_cube_heels] Scalar+, torque
+    moments = -(couples & core.heel_axis)                               # [..., n_cube_heels] Scalar+
     below, above = moments[..., :-1], moments[..., 1:]
     span = above - below
-    zero_torque = mv.scalar(0.0, unit=core.torque_dim)
     unit_torque = mv.scalar(1.0, unit=core.torque_dim)
-    share = -below / where(span.abs() > zero_torque, span, unit_torque)
+    share = -below / where(span.abs() > 0, span, unit_torque)
     rests = heel_grid[:-1] + share * np.diff(heel_grid)                 # [..., n_cube_heels - 1] Scalar+
-    stable = (below < zero_torque) & (above >= zero_torque) & (rests > -1e-6)
+    stable = (below < 0) & (above >= 0) & (rests > -1e-6)
     first_index = np.argmax(stable, axis=-1)
     chosen = np.arange(rests.shape[-1]) == first_index[..., None]
     return (rests * chosen).sum(axis=-1)                                # [...] Scalar+
@@ -178,10 +178,10 @@ def stable_heels(couples: core.Forque, heel_grid: np.ndarray) -> core.Scalar:
 
 def resting_cubes(cube: core.Point, cube_densities: list[float], rest_heels: core.Scalar) -> core.Motor:
     """World placements of cubes of the given relative densities floating at their equilibrium heels."""
-    weights = (fluid_weight * cube_edge**3) * np.asarray(cube_densities)   # [n_shown_cubes] Scalar+, force
+    weights = (fluid_weight * cube_edge**3) * np.asarray(cube_densities)   # [n_shown_cubes] Scalar+
     turns = heel_motors(rest_heels)                                     # [n_shown_cubes] Motor+
-    initial_heights = mv.scalar(np.zeros((len(cube_densities), 1)), unit=dim.length)  # [n_shown_cubes] Scalar+, length
-    heights = core.equilibrium_heights(cube, turns, weights, initial_heights, fluid_weight, n_newton_steps)  # [n_shown_cubes] Scalar+, length
+    initial_heights = np.zeros(len(cube_densities)) * metre             # [n_shown_cubes] Scalar+
+    heights = core.equilibrium_heights(cube, turns, weights, initial_heights, fluid_weight, n_newton_steps)  # [n_shown_cubes] Scalar+
     return core.world_placement(turns, heights)                         # [n_shown_cubes] Motor+
 
 
@@ -189,12 +189,12 @@ def release_states(hull: core.Point, weight: core.Scalar, centres: core.Point
                    ) -> Iterator[tuple[core.Twist, core.Motor, core.Forque, core.Forque]]:
     """Yield roll twist, world placement, buoyancy and weight as the heeled hull rolls under hydrostatic torque."""
     n_cases = centres.shape[0]
-    inertia = weight / gravity * (gyration * beam_length) ** 2          # [] Scalar+, mass*length^2
+    inertia = weight / gravity * (gyration * beam_length) ** 2          # [] Scalar+
     roll = core.heel_axis * np.full(n_cases, np.radians(release_heel))  # [n_cases] Twist+
-    roll_rate = core.heel_axis * mv.scalar(np.zeros((n_cases, 1)), unit=1 / dim.time)  # [n_cases] Twist+, 1/time
+    roll_rate = core.heel_axis * (np.zeros(n_cases) * damping)          # [n_cases] Twist+
     turns = (roll * (-1 / 2)).exp()                                     # [n_cases] Motor+
-    initial_heights = mv.scalar(np.zeros((n_cases, 1)), unit=dim.length)   # [n_cases] Scalar+, length
-    heights = core.equilibrium_heights(hull, turns, weight, initial_heights, fluid_weight, n_newton_steps)  # [n_cases] Scalar+, length
+    initial_heights = np.zeros(n_cases) * metre                         # [n_cases] Scalar+
+    heights = core.equilibrium_heights(hull, turns, weight, initial_heights, fluid_weight, n_newton_steps)  # [n_cases] Scalar+
     push, weighing = core.body_forces(hull, turns, heights, weight, centres, fluid_weight)  # [n_cases] Forque-, Forque-
     for _ in range(n_frames):
         yield roll, core.world_placement(turns, heights), push, weighing
@@ -259,9 +259,9 @@ def main() -> None:
     )
 
     # checks
-    arms = -(couples & core.heel_axis) / weight                         # [n_heels, n_loads] Scalar+, length
-    metacentric_heights = stiffnesses(core.heel_axis, core.heel_axis) / weight  # [n_loads] Scalar+, length
-    assert ((arms[1] / np.sin(np.radians(heels[1])) - metacentric_heights).abs() < mv.scalar(1e-2, unit=dim.length)).all()
+    arms = -(couples & core.heel_axis) / weight                         # [n_heels, n_loads] Scalar+
+    metacentric_heights = stiffnesses(core.heel_axis, core.heel_axis) / weight  # [n_loads] Scalar+
+    assert ((arms[1] / np.sin(np.radians(heels[1])) - metacentric_heights).abs() < 1e-2 * metre).all()
     face_up_bounds = (3 - np.sqrt(3)) / 6, (3 + np.sqrt(3)) / 6
     face_up = stable_heels(cube_couples, cube_heels).abs() < 1e-6
     assert np.array_equal(face_up, (densities < face_up_bounds[0]) | (densities > face_up_bounds[1]))

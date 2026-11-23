@@ -22,6 +22,7 @@ from examples.mechanics.spinning_top import core as contact
 
 jax.config.update("jax_enable_x64", True)
 mv = JaxContext(ga, dtype=np.float64, units=True).multivector
+
 Scalar = ga.gatype.scalar()                                                  # Scalar+
 Point = ga.gatype.antivector()                                               # Antivector-
 Plane = ga.gatype.vector()                                                   # Vector+
@@ -35,11 +36,11 @@ Force = ga.gatype.antiscalar()                                               # A
 Inertia = ga.gatype((Forque, Rate))                                          # Forque- <- Rate+
 Hinge = ga.gatype((Force, Scalar))                                           # Force- <- Scalar+
 Quadric = ga.gatype((Plane, Point))                                          # Plane+ <- Point-
+WorldMotor = Motor.derive.projective(dim.length)                             # Rotor+
+WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)     # Bivector+
 
 force_dim = dim.mass * dim.length / dim.time**2
 energy_dim = force_dim * dim.length
-WorldMotor = Motor.derive.projective(dim.length)                             # Rotor+, 1 | length
-WorldRate = Rate.derive.unit(1 / dim.time).derive.projective(dim.length)     # Bivector+, 1/time | length/time
 
 Tree = tuple[Sparse, Sparse, Sparse, Sparse, Sparse, int]
 State = tuple[Motor, Rate, Scalar, Scalar]
@@ -168,7 +169,7 @@ def ground_contact(
     pushes = (depths * contact_stiffness * (1 + contact_damping * sinking_speeds)).clip(0, np.inf)   # [...] Scalar+[n_balls]
     forces = up_direction * pushes - (velocities - normal_part(velocities)) * (pushes * friction)    # [...] Point-[n_balls]
     dampers = normal_part * (depths * contact_stiffness * contact_damping) + (Point - normal_part) * (pushes * friction)
-    springs = normal_part * where(depths > 0 * depths, contact_stiffness, 0 * contact_stiffness)   # [...] (Point- <- Point-)[n_balls]
+    springs = normal_part * where(depths > 0, contact_stiffness, 0 * contact_stiffness)   # [...] (Point- <- Point-)[n_balls]
     damping_maps = bottoms.regressive(dampers(bottoms.commutator(Rate)))     # [...] (Forque- <- Rate+)[n_balls]
     stiffness_maps = bottoms.regressive(springs(bottoms.commutator(Rate)))   # [...] (Forque- <- Rate+)[n_balls]
     return balls.adjugate() * (forces & bottoms), balls.adjugate() * damping_maps, balls.adjugate() * stiffness_maps

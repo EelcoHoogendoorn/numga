@@ -8,18 +8,18 @@ from numga import dim, stack
 from examples.thermodynamics.entropy_production import core
 
 mv = core.mv
-capacity_a = mv.scalar(1.0, unit=core.entropy_dim)                                # [] Scalar+, energy/temperature
-capacity_b = mv.scalar(2.0, unit=core.entropy_dim)                                # [] Scalar+, energy/temperature
-capacities = stack((capacity_a, capacity_b))                                      # [2] Scalar+, energy/temperature
-conductance = mv.scalar(0.6, unit=core.conductance_dim)                           # [] Scalar+, energy/(temperature*time)
-initial_temperature_a = mv.scalar(2.8, unit=dim.temperature)                      # [] Scalar+, temperature
-initial_temperature_b = mv.scalar(0.6, unit=dim.temperature)                      # [] Scalar+, temperature
+capacity_a = mv.scalar(1.0, unit=core.entropy_dim)                                # [] Scalar+
+capacity_b = mv.scalar(2.0, unit=core.entropy_dim)                                # [] Scalar+
+capacities = stack((capacity_a, capacity_b))                                      # [2] Scalar+
+conductance = mv.scalar(0.6, unit=core.conductance_dim)                           # [] Scalar+
+initial_temperature_a = 2.8 * core.reference_temperature                          # [] Scalar+
+initial_temperature_b = 0.6 * core.reference_temperature                          # [] Scalar+
 
 initial_state = (
     mv.a.dual() * (capacity_a * initial_temperature_a)
     + mv.b.dual() * (capacity_b * initial_temperature_b)
-)                                                                                 # [] State-, energy
-relaxation_time = 1 / (conductance * (1 / capacity_a + 1 / capacity_b))           # [] Scalar+, time
+)                                                                                 # [] State-
+relaxation_time = 1 / (conductance * (1 / capacity_a + 1 / capacity_b))           # [] Scalar+
 
 
 # --- math -----------------------------------------------------------------------------
@@ -53,7 +53,7 @@ def main() -> None:
 
     n_frames, n_relaxation_times, frame_duration_ms = 135, 5, 40
     frames = list(exchange(n_frames, n_relaxation_times))
-    first_state, _ = frames[0]                                                    # [] State-, energy
+    first_state, _ = frames[0]                                                    # [] State-
     save_figure(
         render.draw(entropy_of, entropy_potential_of, temperatures_of, core.transfer, capacities, first_state),
         "entropy_production",
@@ -65,16 +65,16 @@ def main() -> None:
     )
 
     # checks
-    states = stack([state for state, _ in frames])                                # [n_frames] State-, energy
-    entropies = entropy_of(states)                                                # [n_frames] Scalar+, energy/temperature
+    states = stack([state for state, _ in frames])                                # [n_frames] State-
+    entropies = entropy_of(states)                                                # [n_frames] Scalar+
     assert (((core.energy_potential & states) - (core.energy_potential & initial_state)).abs()
             < mv.scalar(1e-6, unit=dim.energy)).all()
-    assert (entropies[1:] - entropies[:-1] >= mv.scalar(-1e-6, unit=core.entropy_dim)).all()
+    assert (entropies[1:] - entropies[:-1] >= -1e-6 * capacity_a).all()
     energy_flow = core.mobility(initial_state, capacity_a, capacity_b, conductance)(core.energy_potential)
     flow_tol = mv.scalar(1e-6, unit=dim.energy * dim.temperature / dim.time)
     assert ((mv.a & energy_flow).abs() < flow_tol).all() and ((mv.b & energy_flow).abs() < flow_tol).all()
     equilibrium = (capacity_a * initial_temperature_a + capacity_b * initial_temperature_b) / (capacity_a + capacity_b)
-    assert ((temperatures_of(states[-1]) - equilibrium).abs() < mv.scalar(1e-2, unit=dim.temperature)).all()
+    assert ((temperatures_of(states[-1]) - equilibrium).abs() < 1e-2 * core.reference_temperature).all()
 
 
 if __name__ == "__main__":

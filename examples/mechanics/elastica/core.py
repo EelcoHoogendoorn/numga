@@ -22,6 +22,7 @@ from numga.backend.jax import JaxContext
 
 context = NumpyContext(ga, units=True)
 mv = context.multivector
+
 Scalar = ga.gatype.scalar()                                # Scalar+
 Point = ga.gatype.antivector()                             # Antivector-
 Twist = ga.gatype.bivector()                               # Bivector+
@@ -30,10 +31,10 @@ Motor = ga.gatype.rotor()                                  # Rotor+
 Compliance = ga.gatype((Twist, Forque))                    # Twist+ <- Forque-
 Stiffness = ga.gatype((Forque, Twist))                     # Forque- <- Twist+
 Inertia = ga.gatype((Forque, Twist))                       # Forque- <- Twist+
-
-force_dim = dim.mass * dim.length / dim.time**2
 WorldMotor = Motor.derive.projective(dim.length)
 Rate = Twist.derive.unit(1 / dim.time).derive.projective(dim.length)
+
+force_dim = dim.mass * dim.length / dim.time**2
 
 # Cross-section origin, unit axial shift, and local rotation and force axes (across, up, along).
 centre = mv.w.dual()                                                                   # [] Point-

@@ -23,7 +23,6 @@ oscillator_length = (hbar / (atom_mass * trap_frequency)).square_root()
 oscillator_energy = hbar * trap_frequency
 # Trap radius in oscillator lengths, concentric triangle rings, contact repulsion, rotation rate, ellipticity, and damping.
 radius_lengths, n_rings = 8.0, 36
-radius = radius_lengths * oscillator_length
 repulsion = 200.0 * oscillator_energy * oscillator_length**2
 rotation = 0.9 * trap_frequency
 ellipticity, damping = 0.1, 0.2
@@ -55,7 +54,7 @@ def initial_cloud(trap_potential: core.Scalar) -> tuple[core.Scalar, np.ndarray]
     n_vertices = len(trap_potential.batch())
     chemical_potential = (repulsion * atom_mass * trap_frequency**2 / np.pi).square_root()   # [] Scalar+
     excess = where(trap_potential < chemical_potential, chemical_potential - trap_potential, 0 * trap_potential)
-    noise = mv.scalar(rng.standard_normal((n_vertices, 1))).field()           # Scalar+[V]
+    noise = (rng.standard_normal(n_vertices) * mv.scalar(1.0)).field()        # Scalar+[V]
     amplitudes = (excess / repulsion).square_root() * (1 + amplitude_noise * noise)   # Scalar+[V]
     angles = angle_noise * rng.standard_normal(n_vertices)                    # [V]
     return amplitudes, angles
@@ -113,7 +112,7 @@ def main() -> None:
     assert ((turns + 1).abs() < 1e-6)[vortices].all()
     assert (turns.abs() < 1e-6)[~vortices].all()
     bulk = (counting_radii - 4.0 * oscillator_length).abs() < 1e-12 * oscillator_length   # [n_radii]
-    assert np.allclose(counts[bulk], feynman_counts[bulk].to_array(), rtol=0.2)
+    assert ((feynman_counts[bulk] - counts[bulk]).abs() <= 0.2 * feynman_counts[bulk]).all()
 
 
 def pinned() -> None:

@@ -38,7 +38,7 @@ def tank_camera(period: Extensor, depth: Extensor) -> Camera:
     """Side-on camera reading tank points by planes `x` and `y` at projective weight `w`."""
     pad = margin * depth
     half_x, half_y = period / 2 + pad, depth / 2 + pad
-    scale = mv.scalar(n_pixels / 2, unit=dim.pixel) / half_x                  # [] Scalar+ (pixel / length)
+    scale = mv.scalar(n_pixels / 2, unit=dim.pixel) / half_x                  # [] Scalar+
     return Camera(
         scale * mv.x,
         scale * mv.y,

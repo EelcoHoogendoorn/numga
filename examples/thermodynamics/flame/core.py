@@ -48,6 +48,7 @@ space = Algebra("x+y+w0")
 quantities = Algebra("v0f0h0")
 ga = space * quantities
 mv = JaxContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 # Cell-integrated areas and quantities carry the intrinsic orientation of the six-way join.
 Antiscalar = ga.gatype.antipseudoscalar()                                     # Antipseudoscalar-
@@ -56,10 +57,9 @@ Plane = ga.gatype.vector()                                                    # 
 # Spatial planes reading horizontal and vertical offsets without the projective weight.
 Upright = Plane.derive.within(Algebra("x+y+"))                                # Vector+
 Drive = ga.gatype.bivector().derive.touching(Algebra("x+y+"), Algebra("f0h0"))   # Bivector+
-# Projective origin and horizontal and vertical directions in the plane.
-origin = mv.w.dual()                                                          # [] Antivector-
+
+# Horizontal and vertical directions in the plane, and units of volume, fuel, and heat.
 directions = stack((mv.x.dual(), mv.y.dual()))                                # [2] Antivector-
-# Units of the three quantities: volume, fuel and heat.
 volume = mv.v.dual()                                                          # [] Antivector-
 fuel = mv.f.dual()                                                            # [] Antivector-
 heat = mv.h.dual()                                                            # [] Antivector-
@@ -88,29 +88,29 @@ def burning(topology: Topology, areas: Antiscalar, gradients: Upright, dual_area
     direction and heat and fuel diffuse across the insulated disc."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     # Reaction direction among the quantities, converting one unit of fuel into the adiabatic temperature rise.
-    reaction = adiabatic_rise * heat - fuel                                   # [] Antivector-, 1 | temperature
+    reaction = adiabatic_rise * heat - fuel                                   # [] Antivector-
     # Corner thermal and fuel drives, minus each simplex gradient wedged with its quantity, and isotropic transport maps.
     heat_drives, fuel_drives = -gradients ^ mv.h, -gradients ^ mv.f           # [3] Bivector+[F], [3] Bivector+[F]
     heat_sweeps = directions & heat                                           # [2] Antibivector-
     fuel_sweeps = directions & fuel                                           # [2] Antibivector-
-    conductivity = thermal_diffusivity * (heat_sweeps * (heat_sweeps & Drive)).sum(axis=0)   # [] Antibivector- <- Bivector+, length^2/time
-    diffusivity = fuel_diffusivity * (fuel_sweeps * (fuel_sweeps & Drive)).sum(axis=0)   # [] Antibivector- <- Bivector+, length^2/time
+    conductivity = thermal_diffusivity * (heat_sweeps * (heat_sweeps & Drive)).sum(axis=0)   # [] Antibivector- <- Bivector+
+    diffusivity = fuel_diffusivity * (fuel_sweeps * (fuel_sweeps & Drive)).sum(axis=0)   # [] Antibivector- <- Bivector+
     # Cell heat and fuel outflow operators assembled by wedging the corner simplex gradients with the diffusive fluxes.
-    local = areas * (mv.h & (gradients[:, None] ^ conductivity(heat_drives[None, :])))   # [3, 3] Antipseudoscalar-[F], length^2/time
-    conduction = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V], length^2/time
-    local = areas * (mv.f & (gradients[:, None] ^ diffusivity(fuel_drives[None, :])))   # [3, 3] Antipseudoscalar-[F], length^2/time
-    diffusion = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V], length^2/time
+    local = areas * (mv.h & (gradients[:, None] ^ conductivity(heat_drives[None, :])))   # [3, 3] Antipseudoscalar-[F]
+    conduction = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V]
+    local = areas * (mv.f & (gradients[:, None] ^ diffusivity(fuel_drives[None, :])))   # [3, 3] Antipseudoscalar-[F]
+    diffusion = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Antipseudoscalar-[V <- V]
 
     def fuel_loss(parcels: Point) -> Scalar:
         """Fuel consumed in each parcel over one time step under Arrhenius decay at the parcel's temperature."""
-        temperature = unburnt_temperature + (mv.h & parcels)                  # Scalar+[V], temperature
-        rates = prefactor * (-activation / temperature).exp()                 # Scalar+[V], 1/time
+        temperature = unburnt_temperature + (mv.h & parcels)                  # Scalar+[V]
+        rates = prefactor * (-activation / temperature).exp()                 # Scalar+[V]
         return (mv.f & parcels) * (1 - (-dt * rates).exp())
 
     def step(parcels: Point, _) -> tuple[Point, None]:
         """Parcel field after one step of chemical reaction and explicit heat and fuel diffusion."""
-        heat_rate = -(conduction * (mv.h & parcels)) / dual_areas             # Scalar+[V], temperature/time
-        fuel_rate = -(diffusion * (mv.f & parcels)) / dual_areas              # Scalar+[V], 1/time
+        heat_rate = -(conduction * (mv.h & parcels)) / dual_areas             # Scalar+[V]
+        fuel_rate = -(diffusion * (mv.f & parcels)) / dual_areas              # Scalar+[V]
         return parcels + fuel_loss(parcels) * reaction + dt * (heat_rate * heat + fuel_rate * fuel), None
 
     @jax.jit

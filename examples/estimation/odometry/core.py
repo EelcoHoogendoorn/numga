@@ -19,6 +19,7 @@ from numga.topology import Topology
 ga: Algebra
 ctx: Context
 mv = ctx.multivector
+
 Scalar = ga.gatype.scalar()                         # Scalar+
 Motor = ga.gatype.rotor()                           # Rotor+
 Twist = ga.gatype.bivector()                        # Bivector+
@@ -31,6 +32,7 @@ Plane = ga.gatype.vector()                          # Vector+
 Covariance = ga.gatype((Twist, Forque))             # Twist+ <- Forque-
 Information = ga.gatype((Forque, Twist))            # Forque- <- Twist+
 Quadric = ga.gatype((Plane, Point))                 # Plane+ <- Point-
+
 n_twist_modes = len(Twist.output_subspace)
 # Unit-weight point at the origin carried by each pose motor.
 origin = mv.w.dual()                                # [] Point-
@@ -215,8 +217,8 @@ def covariance_modes(uncertainty: Covariance) -> Twist:
 
 def body_covariance(translation_std: Scalar, rotation_std: float) -> Covariance:
     """Translation variance `translation_std**2` and rotation variance `rotation_std**2` about the body origin form an isotropic body-frame covariance (`[] Twist+ <- Forque-`)."""
-    translations = mv(Translation, np.eye(len(Translation.output_subspace))) * translation_std  # [d] Translation+, length
-    rotations = mv(Rotation, np.eye(len(Rotation.output_subspace))) * rotation_std              # [r] Rotation+, 1
+    translations = mv(Translation, np.eye(len(Translation.output_subspace))) * translation_std  # [d] Translation+
+    rotations = mv(Rotation, np.eye(len(Rotation.output_subspace))) * rotation_std              # [r] Rotation+
     return (
         (translations * (translations & Forque)).sum(axis=0)
         + (rotations * (rotations & Forque)).sum(axis=0)

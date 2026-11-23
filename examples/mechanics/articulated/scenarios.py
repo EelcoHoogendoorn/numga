@@ -13,7 +13,6 @@ from examples.mechanics.articulated import core
 from examples.mechanics.articulated.core import (
     Hinge,
     Inertia,
-    Motor,
     Plane,
     Point,
     Quadric,
@@ -163,7 +162,7 @@ flight_height, flight_speed, flight_seed = 1.4, 0.5, 7
 robot_counts = 4 ** np.arange(7)
 n_timed = 5
 # Intrinsic unit scalar reorienting an intrinsic point join into the extrinsic line through those points.
-flip = mv.antipseudoscalar([1.0])                                              # [] Antipseudoscalar-
+flip = mv.antipseudoscalar(1.0)                                                # [] Antipseudoscalar-
 origin = mv.w.dual()                                                           # [] Point-
 
 
@@ -250,15 +249,15 @@ def humanoid_model() -> tuple[Tree, Rate, Inertia, Point]:
 def hinge_parameters() -> tuple[Scalar, Scalar]:
     """Passive hinge spring stiffness (`Scalar+[E]`) and damping (`Scalar+[E]`) pull the joints toward the home pose."""
     return (
-        mv.scalar(joint_stiffness[:, None], unit=energy_dim).field(),
-        mv.scalar(joint_damping[:, None], unit=energy_dim * dim.time).field(),
+        (joint_stiffness * mv.scalar(1.0, unit=energy_dim)).field(),
+        (joint_damping * mv.scalar(1.0, unit=energy_dim * dim.time)).field(),
     )
 
 
 def stop_parameters() -> tuple[Scalar, Scalar, Scalar]:
     """Lower stop angles (`Scalar+[E]`), upper stop angles (`Scalar+[E]`), and one-sided stop stiffness (`Scalar+[E]`) bound the hinge ranges in radians."""
-    low_stops, high_stops = (mv.scalar(np.radians(bound)[:, None]).field() for bound in joint_ranges.T)
-    return low_stops, high_stops, mv.scalar(np.full((len(joint_bodies), 1), limit_stiffness), unit=energy_dim).field()
+    low_stops, high_stops = ((np.radians(bound) * mv.scalar(1.0)).field() for bound in joint_ranges.T)
+    return low_stops, high_stops, mv.scalar(limit_stiffness, unit=energy_dim).broadcast_to((len(joint_bodies),)).field()
 
 
 def ground_parameters() -> tuple[Plane, Quadric, Scalar, Scalar, Scalar]:
@@ -269,7 +268,7 @@ def ground_parameters() -> tuple[Plane, Quadric, Scalar, Scalar, Scalar]:
     unit_balls = (planes * (planes & Point)).sum(axis=-1) / radii**2 - mv.w * (mv.w & Point)   # [n_balls] Plane+ <- Point-
     ball_shifts = ((mv.w ^ (centres - origin).dual()) / 2).exp()               # [n_balls] Motor+
     surfaces = ball_shifts >> unit_balls(ball_shifts << Point)                 # [n_balls] Plane+ <- Point-
-    stiffness = mv.scalar(np.full((n_balls, 1), contact_stiffness_value), unit=force_dim / dim.length).field()   # Scalar+[n_balls]
+    stiffness = mv.scalar(contact_stiffness_value, unit=force_dim / dim.length).broadcast_to((n_balls,)).field()   # Scalar+[n_balls]
     return mv.z, surfaces, stiffness, contact_damping, friction
 
 
@@ -278,8 +277,8 @@ def drop_state(heights: np.ndarray, tilts: np.ndarray, spins: np.ndarray) -> Sta
     n_robots = len(heights)
     lifts = (mv.zw * (mv.scalar(1.0, unit=dim.length) * (heights / 2))).exp()  # [n_robots] Motor+
     tilts_motor = (mv.yz * (tilts / 2)).exp()                                  # [n_robots] Motor+
-    angles = mv.scalar(np.zeros((n_robots, len(joint_bodies), 1))).field()     # [n_robots] Scalar+[E]
-    speeds = mv.scalar(np.zeros((n_robots, len(joint_bodies), 1)), unit=1 / dim.time).field()   # [n_robots] Scalar+[E]
+    angles = mv.zeros(Scalar.derive.unit(dim.none), (n_robots, len(joint_bodies))).field()      # [n_robots] Scalar+[E]
+    speeds = mv.zeros(Scalar.derive.unit(1 / dim.time), (n_robots, len(joint_bodies))).field()  # [n_robots] Scalar+[E]
     spin_rates = mv.xy * (mv.scalar(1.0, unit=1 / dim.time) * spins)           # [n_robots] Rate+
     return (lifts * tilts_motor).retyped(WorldMotor), spin_rates.retyped(WorldRate), angles, speeds
 
@@ -297,10 +296,8 @@ def flight_speeds() -> np.ndarray:
 def flight_state(n_robots: int) -> State:
     """Initial `State` places `n_robots` humanoids at `flight_height` with zero root rate and shared `flight_speeds()`."""
     lifts = (mv.zw * (mv.scalar(1.0, unit=dim.length) * (np.full(n_robots, flight_height) / 2))).exp()   # [n_robots] Motor+
-    angles = mv.scalar(np.zeros((n_robots, len(joint_names), 1))).field()      # [n_robots] Scalar+[E]
-    speeds = mv.scalar(
-        np.broadcast_to(flight_speeds()[:, None], (n_robots, len(joint_names), 1)), unit=1 / dim.time
-    ).field()
+    angles = mv.zeros(Scalar.derive.unit(dim.none), (n_robots, len(joint_names))).field()       # [n_robots] Scalar+[E]
+    speeds = (np.broadcast_to(flight_speeds(), (n_robots, len(joint_names))) * mv.scalar(1.0, unit=1 / dim.time)).field()
     return lifts.retyped(WorldMotor), mv(WorldRate, np.zeros((n_robots, 6))), angles, speeds
 
 

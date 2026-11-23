@@ -37,7 +37,7 @@ def test_box_buoyancy_metacentric_heights_and_righting_arm_match_closed_forms():
     # Wall-sided Scribanti formula before the deck edge dips: sin(heel) * (GM + BM / 2 * tan(heel)**2).
     heels = np.radians([10.0, 20.0, 30.0])
     turns = (core.heel_axis * (-heels / 2)).exp()
-    heights = core.equilibrium_heights(box, turns, weight, mv.scalar(np.zeros((len(heels), 1)), unit=dim.length), unit_fluid, scenarios.n_newton_steps)
+    heights = core.equilibrium_heights(box, turns, weight, np.zeros(len(heels)) * metre, unit_fluid, scenarios.n_newton_steps)
     push, weighing = core.body_forces(box, turns, heights, weight, centre, unit_fluid)
     righting = -((push + weighing) & core.heel_axis) / weight
     assert righting.unit == dim.length
@@ -61,7 +61,7 @@ def test_cube_floats_face_up_outside_the_unstable_density_band():
     )
     upright = stiffness(core.heel_axis, core.heel_axis)
     assert upright.unit == core.torque_dim
-    assert np.array_equal(upright > mv.scalar(0.0, unit=core.torque_dim), [True, False, False, True])
+    assert np.array_equal(upright > 0, [True, False, False, True])
 
 
 def test_coarse_hull_steps_and_draws_one_frame():

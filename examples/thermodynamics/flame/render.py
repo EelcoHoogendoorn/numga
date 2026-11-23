@@ -55,9 +55,8 @@ def disc_camera(radius: Extensor) -> Camera:
     """Top-down camera framing the disc into pixels, reading spatial places by pairing with `x`, `y` and `w`."""
     half_pixels = mv.scalar(n_pixels / 2, unit=dim.pixel)
     scale = half_pixels / (radius * (1 + margin))
-    middle = mv.scalar([[0.0], [0.0]], unit=dim.pixel)
-    return Camera(scale * mv.x, scale * mv.y, mv.zeros(mv.x.gatype), mv.w, 0.0,
-                  middle, stack((half_pixels, half_pixels)))
+    half = stack((half_pixels, half_pixels))
+    return Camera(scale * mv.x, scale * mv.y, mv.zeros(mv.x.gatype), mv.w, 0.0, 0 * half, half)
 
 
 def burning_paper(points: Extensor, topology: Topology, camera: Camera, heat: np.ndarray,

@@ -31,6 +31,7 @@ from numga import NumpyContext, dim
 from numga.algebras import STA as ga
 
 mv = NumpyContext(ga, units=True).multivector
+
 Scalar = ga.gatype.scalar()                                         # Scalar+
 Vector = ga.gatype.vector()                                         # Vector+
 Bivector = ga.gatype.bivector()                                     # Bivector+
@@ -42,7 +43,10 @@ Rates = ga.gatype((State, State))                                   # State- <- 
 # What becomes of each state over a stretch of time.
 Evolution = ga.gatype((State, State))                               # State- <- State-
 Rotor = ga.gatype.rotor()                                           # Rotor+
-one = mv.scalar([1])                                                # [] Scalar+
+
+rate_dim = 1 / dim.time
+
+one = mv.scalar(1.0)                                                # [] Scalar+
 antiscalar = one.dual()                                             # [] Antiscalar-
 # The spin part of a state: the state less its trace, which pairing with one reads.
 planes = State - antiscalar * (one & State)                         # [] State- <- State-
@@ -63,24 +67,24 @@ def rate_map(detuning: Scalar, drive: Scalar, magnet_plane: Bivector, drive_plan
              observer: Vector, t1: Scalar, t2: Scalar) -> Rates:
     """Combines rotating-frame precession in `magnet_plane` and `drive_plane` with longitudinal `1 / t1`
     and transverse `1 / t2` relaxation seen by `observer` into one generator (`[...] State- <- State-`)."""
-    field = magnet_plane * detuning + drive_plane * drive                       # [...] Bivector+, 1/time
+    field = magnet_plane * detuning + drive_plane * drive                       # [...] Bivector+
     # Precession under `field` acts as the infinitesimal rotor `(field * (-dt / 2)).exp()`.
-    turning = State.commutator(field)                                           # [...] State- <- State-, 1/time
+    turning = State.commutator(field)                                           # [...] State- <- State-
     # Reflection across `observer` keeps the timelike patches that `observer` reads as spin.
     readable = (planes + (observer >> planes) / observer.squared()) / 2         # [] State- <- State-
     # A half turn in `magnet_plane` keeps the readable component along the magnet's patch.
     along_magnet = (readable + (magnet_plane >> readable) / magnet_plane.scalar_norm_squared()) / 2   # [] State- <- State-
     # Longitudinal spin relaxes toward `magnet_plane.dual()` scaled by the trace; transverse spin decays to zero.
-    relaxing = -(along_magnet - magnet_plane.dual() * (one & State)) / t1 - (readable - along_magnet) / t2   # [] State- <- State-, 1/time
-    return turning + relaxing                                                   # [...] State- <- State-, 1/time
+    relaxing = -(along_magnet - magnet_plane.dual() * (one & State)) / t1 - (readable - along_magnet) / t2   # [] State- <- State-
+    return turning + relaxing                                                   # [...] State- <- State-
 
 
 def steady_state(rates: Rates, observer: Vector) -> State:
     """Solves for the stationary state (`[...] State-`) of `rates` by pinning the trace to one half and
     the spacelike planes unreadable to `observer` to zero."""
     unreadable = (planes - (observer >> planes) / observer.squared()) / 2       # [] State- <- State-
-    pin = (1 / dim.time) * (antiscalar * (one & State) + unreadable)            # [] State- <- State-, 1/time
-    return (rates + pin).solve((1 / dim.time) * (antiscalar * 0.5))             # [...] State-
+    pin = rate_dim * (antiscalar * (one & State) + unreadable)                  # [] State- <- State-
+    return (rates + pin).solve(rate_dim * (antiscalar * 0.5))                   # [...] State-
 
 
 def step_evolution(rates: Rates, dt: Scalar) -> Evolution:
