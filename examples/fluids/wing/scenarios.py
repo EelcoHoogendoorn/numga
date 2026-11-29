@@ -9,7 +9,7 @@ import numpy as np
 from numga import stack
 
 from examples.fluids.wing import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Cylinder centre offset behind and above the origin before the map sets wing thickness and camber.
 thickness = 0.1
@@ -105,7 +105,7 @@ def main() -> None:
     positions = core.cylinder_rings(centre, trailing_edge, n_drawn_rings, n_drawn_angles, outer_distance)   # [n_drawn_rings, n_drawn_angles] Point-
     _, gradient, _ = core.cylinder_flow(centre, trailing_edge, swirl, stream, positions)
     assert (core.geometric_derivative(gradient).norm() < 1e-12).all()
-    ring = Topology.loops([n_drawn_angles])
+    ring = Simplicial.loops([n_drawn_angles])
     edge_average = ring.incidence[1, 0].mean(axis=0)                         # Scalar+[E <- V]
     loop_points = wing_points.field()                                        # [n_drawn_rings] Point-[V]
     loop_velocities = wing_velocity.field()                                  # [n_drawn_rings] Point-[V]

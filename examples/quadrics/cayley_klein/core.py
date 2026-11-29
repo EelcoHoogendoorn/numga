@@ -14,7 +14,7 @@ import numpy as np
 
 from numga import Extensor, NumpyContext
 from numga.algebras import PGA2D
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = PGA2D
 ctx = NumpyContext(ga)
@@ -36,7 +36,7 @@ def normalized_pairing(pairing: Extensor, first: Extensor, second: Extensor) -> 
 
 
 def triangle_metrics(
-    topology: Topology, absolute: Polarity, vertices: Point,
+    topology: Simplicial, absolute: Polarity, vertices: Point,
 ) -> tuple[Plane, Scalar, Scalar, Scalar]:
     """Inward side planes (`[3] Plane+[F]`), corner angles (`[3] Scalar+[F]`), opposite side lengths
     (`[3] Scalar+[F]`), and hyperbolic area (`[] Scalar+[F]`) of triangles against `absolute`."""

@@ -25,7 +25,7 @@ n_animation_colours = 32
 
 
 # --- plumbing -------------------------------------------------------------------------
-def sphere(n_levels: int) -> tuple[core.Topology, core.Point]:
+def sphere(n_levels: int) -> tuple[core.Simplicial, core.Point]:
     """Subdividing an icosahedron `n_levels` times produces a triangulated unit sphere with spatial direction vertices (`Point-[V]`)."""
     topology, coordinates = shapes.sphere(n_levels)
     return topology, mv(core.Plane, coordinates).dual().field()

@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 from numga import concatenate, stack
 
 from examples.orientation.mirror_energy.core import Point
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Scene, simplices, solids
 from examples.util.panels import image_figure
 
@@ -39,7 +39,7 @@ def scenes(paths: solids.Point) -> list[Scene]:
     # Coordinate planes cut three great circles on the translucent sphere behind the rods and mass balls.
     circles = solids.Ink(n_masses + 1, solids.half_space(solids.axes), solids.everywhere[None],
                          circle_colour, circle_width, 1.0)
-    path_loops = Topology.loops([n_frames] * n_masses)
+    path_loops = Simplicial.loops([n_frames] * n_masses)
     path_colours = np.repeat(mass_colours, n_frames, axis=0)                    # [n_masses * n_frames, 3]
     return [Scene(view, np.ones(3), [],
                   [(simplices.tubes(concatenate([paths[:, case, mass] for mass in range(n_masses)]), path_loops,
@@ -60,7 +60,7 @@ def case_image(scene: Scene, places: solids.Point, velocities: solids.Point, mas
     balls = [solids.ball(places[mass:mass + 1], mass_radius * np.sqrt(masses[mass]) * view.pixel)
              for mass in range(n_masses)]
     tips = places + velocity_length * velocities                                # [n_masses] Point-
-    arrows = simplices.tubes(stack((places, tips), axis=-1).reshape(-1), Topology.chains([2] * n_masses),
+    arrows = simplices.tubes(stack((places, tips), axis=-1).reshape(-1), Simplicial.chains([2] * n_masses),
                              mass_colours, arrow_width, view, gloss=solids.gloss, chevrons=np.ones(n_masses),
                              chevron=chevron_length)
     parts = [(shape_rods, shape_colour)] + [(ball[:, None], colour) for ball, colour in zip(balls, mass_colours)]

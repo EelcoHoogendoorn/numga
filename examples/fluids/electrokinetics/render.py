@@ -14,7 +14,7 @@ from matplotlib.colors import to_rgb
 from numga import concatenate
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, flow, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util.charts import style, subplots
 from examples.util.panels import image_figure
 from examples.fluids.electrokinetics import core
@@ -57,7 +57,7 @@ def plane_readings(plane: Extensor, values: Extensor) -> np.ndarray:
     return (plane & batched).to_array().reshape(batched.shape)
 
 
-def opened_strip(topology: Topology, vertices: Extensor, n_across: int, period: float) -> tuple[Extensor, Topology]:
+def opened_strip(topology: Simplicial, vertices: Extensor, n_across: int, period: float) -> tuple[Extensor, Simplicial]:
     """Duplicating the first column of `n_across` vertices one `period` downstream opens a periodic strip `topology` at its seam."""
     V, E, F = topology.n_elements
     faces = topology.elements[2]
@@ -66,7 +66,7 @@ def opened_strip(topology: Topology, vertices: Extensor, n_across: int, period: 
     opened_faces = np.where(across_seam, V + faces % n_across, faces)
     points = vertices.batch()                                                 # [V] Point-
     first_column = points[:n_across] + core.axis * period                     # [n_across] Point-
-    return concatenate([points, first_column]), Topology(V + n_across, opened_faces)
+    return concatenate([points, first_column]), Simplicial(V + n_across, opened_faces)
 
 
 def strip_camera(vertices: Extensor, period: float, pixels: int) -> Camera:
@@ -86,21 +86,21 @@ def wall_strokes(points: Extensor, n_across: int, wall_charges: np.ndarray, came
     n_stations = rows.shape[0]
     return simplices.strokes(
         concatenate([rows[:, 0], rows[:, -1]]),
-        Topology.chains([n_stations, n_stations]),
+        Simplicial.chains([n_stations, n_stations]),
         np.concatenate([edge_colours, edge_colours]),
         wall_width,
         camera,
     )
 
 
-def field_layer(points: Extensor, opened: Topology, values: np.ndarray, colours: np.ndarray, camera: Camera) -> np.ndarray:
+def field_layer(points: Extensor, opened: Simplicial, values: np.ndarray, colours: np.ndarray, camera: Camera) -> np.ndarray:
     """Vertex `colours` interpolate across the triangles of `opened` under `camera`."""
     return contours.picture(points, opened, values, colours, camera)
 
 
 def equipotential_lines(
     points: Extensor,
-    opened: Topology,
+    opened: Simplicial,
     potentials: Extensor,
     falls: Extensor,
     n_across: int,
@@ -131,7 +131,7 @@ def seam_values(values: np.ndarray, n_across: int) -> np.ndarray:
     return np.concatenate([values, values[..., :n_across]], axis=-1)
 
 
-def channels_figure(topology: Topology, vertices: Extensor, n_across: int, period: float, wall_charges: np.ndarray):
+def channels_figure(topology: Simplicial, vertices: Extensor, n_across: int, period: float, wall_charges: np.ndarray):
     """Stacked channel panels display the pale liquid interior bounded by wall strokes coloured by `wall_charges`."""
     points, opened = opened_strip(topology, vertices, n_across, period)
     V_opened, E_opened, F_opened = opened.n_elements
@@ -145,7 +145,7 @@ def channels_figure(topology: Topology, vertices: Extensor, n_across: int, perio
 
 def liquid_layers(
     points: Extensor,
-    opened: Topology,
+    opened: Simplicial,
     n_across: int,
     charge: Extensor,
     speeds: Extensor,
@@ -172,7 +172,7 @@ def liquid_layers(
 
 
 def flow_figure(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     n_across: int,
     period: float,
@@ -193,7 +193,7 @@ def flow_figure(
 
 
 def pumping_animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     n_across: int,
     period: float,
@@ -227,7 +227,7 @@ def pumping_animation(
 
 
 def heat_figure(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     n_across: int,
     period: float,
@@ -271,7 +271,7 @@ def efficiency_figure(half_widths: np.ndarray, surface_charges: np.ndarray, effi
 
 
 @style()
-def profiles_figure(topology: Topology, vertices: Extensor, n_across: int, velocities: Extensor):
+def profiles_figure(topology: Simplicial, vertices: Extensor, n_across: int, velocities: Extensor):
     """Cross-channel curves compare pressure-driven and field-driven axial `velocities` (`[2] Point-[F]`) normalized by their station mean."""
     columns = topology.elements[2] // n_across
     station = (columns.min(axis=-1) == 0) & (columns.max(axis=-1) == 1)
@@ -307,7 +307,7 @@ def profiles_figure(topology: Topology, vertices: Extensor, n_across: int, veloc
 
 
 def dyes_animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     n_across: int,
     period: float,

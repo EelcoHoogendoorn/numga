@@ -10,7 +10,7 @@ import numpy as np
 
 from numga import concatenate
 from examples.geometry.three_point_pose import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import solids
 from examples.util.panels import image_figure
 
@@ -19,7 +19,7 @@ target_colour = np.array(to_rgb("#ce713f"))
 # Opacity of each of the moving triangle's two faces.
 triangle_opacity = 0.26
 # Closed three-edge loop joining each marker corner to the next.
-outline = Topology.loops([3])
+outline = Simplicial.loops([3])
 # Camera elevation and azimuth in radians (azimuth zero looks along the positive y axis), frame margin, and pixel width.
 elevation, azimuth = np.radians(55.0), np.radians(-110.0 + 90.0)
 margin, n_pixels = 0.28, 600

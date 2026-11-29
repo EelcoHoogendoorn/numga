@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 
 from numga import stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.relativity.spinors import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -48,7 +48,7 @@ def origin_cross(ax: plt.Axes, camera: Camera, horizontal_label: str, vertical_l
     ax.annotate(vertical_label, (0, 1), xycoords=("data", "axes fraction"), xytext=(0, 4), textcoords="offset points",
                 ha="center", va="bottom", color=label_colour)
     ax.set_axis_off()
-    return simplices.strokes(ends, Topology.chains([2, 2]), rgb_colour(cross_colour), charts.FRAME_PX, camera,
+    return simplices.strokes(ends, Simplicial.chains([2, 2]), rgb_colour(cross_colour), charts.FRAME_PX, camera,
                              cap=simplices.Cap.BUTT)
 
 
@@ -80,7 +80,7 @@ def rotation_animation(
         circle = rim_turns >> horizontal                                        # [n_rim_samples] Antivector-
         base_layers = [
             origin_cross(spin_axis, camera, "x", "z"),
-            simplices.strokes(circle, Topology.loops([n_rim_samples]), rgb_colour(rim_colour), charts.FRAME_PX, camera),
+            simplices.strokes(circle, Simplicial.loops([n_rim_samples]), rgb_colour(rim_colour), charts.FRAME_PX, camera),
         ]
         spin_overlay = overlay(spin_axis, base_layers)
         lamp_camera = offset_panel(port_axis, mv.x, mv.z)
@@ -95,7 +95,7 @@ def rotation_animation(
             arrow = stack((0 * spin_vector, spin_vector))                       # [2] Antivector-
             intensities = np.clip(stack((sum_density, difference_density)).to_array(), 0, 1)
             spin_overlay.set_data(drawing.composited(base_layers + [
-                simplices.strokes(arrow, Topology.chains([2]), rgb_colour(ink_colour), spin_width, camera,
+                simplices.strokes(arrow, Simplicial.chains([2]), rgb_colour(ink_colour), spin_width, camera,
                                   chevrons=np.ones(1), chevron=chevron_length * spin_width, cap=simplices.Cap.BUTT)]))
             port_overlay.set_data(drawing.composited(port_layers + [
                 simplices.markers(centres[port][None], rgb_colour(port_colour), port_radius / lamp_camera.pixel,
@@ -128,10 +128,10 @@ def chirality_figure(
     arrows = stack((0 * tips, tips), axis=-1).reshape(-1)                       # [6] Antivector-
     colours = np.stack([rgb_colour(colour) for colour in (left_colour, right_colour, ink_colour)])
     overlay(ax, [
-        contours.picture(cone, Topology(3, np.array([[0, 1, 2]])), np.zeros(3), rgb_colour(cone_fill), camera),
+        contours.picture(cone, Simplicial(3, np.array([[0, 1, 2]])), np.zeros(3), rgb_colour(cone_fill), camera),
         cross_layer,
-        simplices.strokes(cone, Topology.chains([3]), rgb_colour(rim_colour), charts.FRAME_PX, camera),
-        simplices.strokes(arrows, Topology.chains([2] * 3), colours, current_width, camera,
+        simplices.strokes(cone, Simplicial.chains([3]), rgb_colour(rim_colour), charts.FRAME_PX, camera),
+        simplices.strokes(arrows, Simplicial.chains([2] * 3), colours, current_width, camera,
                           chevrons=np.ones(3), chevron=chevron_length * current_width, cap=simplices.Cap.BUTT)])
     return figure
 

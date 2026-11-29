@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from examples.surfaces.arap import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 n_divisions = 10
@@ -20,8 +20,8 @@ frame_duration_ms = 40
 
 
 # --- plumbing -------------------------------------------------------------------------
-def subdivided_cube(divisions: int) -> tuple[Topology, core.Point]:
-    """Subdividing each face of `[-1, 1]^3` into `divisions` by `divisions` squares builds a closed triangulated cube surface (`Topology`, `Point-[V]`)."""
+def subdivided_cube(divisions: int) -> tuple[Simplicial, core.Point]:
+    """Subdividing each face of `[-1, 1]^3` into `divisions` by `divisions` squares builds a closed triangulated cube surface (`Simplicial`, `Point-[V]`)."""
     grid = np.linspace(-1.0, 1.0, divisions + 1)
     first_coord, second_coord = (axis.ravel() for axis in np.meshgrid(grid, grid, indexing="ij"))
     square = np.arange(divisions)[:, None] * (divisions + 1) + np.arange(divisions)[None, :]
@@ -35,10 +35,10 @@ def subdivided_cube(divisions: int) -> tuple[Topology, core.Point]:
             face_triangles.append(side_triangles + len(face_coords) * len(first_coord))
             face_coords.append(points)
     unique, inverse = np.unique(np.round(np.concatenate(face_coords), 9), axis=0, return_inverse=True)
-    return Topology(len(unique), inverse.reshape(-1)[np.concatenate(face_triangles)]), mv.vector(unique).dual().field()
+    return Simplicial(len(unique), inverse.reshape(-1)[np.concatenate(face_triangles)]), mv.vector(unique).dual().field()
 
 
-def square_bar(divisions: int, length: float) -> tuple[Topology, core.Point]:
+def square_bar(divisions: int, length: float) -> tuple[Simplicial, core.Point]:
     """Stretching `subdivided_cube(divisions)` along `x` forms a closed square bar of cross-section width `2` and length `length`."""
     topology, corners = subdivided_cube(divisions)
     return topology, corners + (mv.x & corners) * mv.x.dual() * (length / 2 - 1)    # Point-[V]
@@ -54,7 +54,7 @@ def far_end_pose(vertices: core.Point, angle: float, length: float) -> core.Poin
 
 
 def bending_setup(divisions: int, n_poses: int):
-    """Rest bar (`Topology`, `Point-[V]`), handle mask (`[V]`), and per-frame target handle poses (`list[Point]`) across `n_poses` bend steps."""
+    """Rest bar (`Simplicial`, `Point-[V]`), handle mask (`[V]`), and per-frame target handle poses (`list[Point]`) across `n_poses` bend steps."""
     topology, rest_vertices = square_bar(divisions, bar_length)
     axial_position = mv.x & rest_vertices                                           # Scalar+[V]
     near_end = axial_position < -bar_length / 2 + end_margin                        # [V]

@@ -12,7 +12,7 @@ from examples.math.spin_groups import core
 from examples.util.panels import fitted, show
 from numga.render import Scene, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 background = np.ones(3)
 # Shared camera elevation and azimuth in radians, framing margin, and per-panel pixel width.
@@ -42,7 +42,7 @@ def orbit_samples(orbits: solids.Point, width: float, camera: solids.View) -> Dr
     """Each sampled orbit in `orbits` (`[n_heights, n_azimuths, n_steps + 1] Point-`) renders as a
     tube chain of pixel diameter `width` coloured by its starting point."""
     n_orbits, n_points = int(np.prod(orbits.shape[:-1])), orbits.shape[-1]
-    chains = Topology.chains([n_points] * n_orbits)
+    chains = Simplicial.chains([n_points] * n_orbits)
     V, E = chains.n_elements
     shades = np.repeat(colours(orbits.shape[:2]).reshape(-1, 3), n_points - 1, axis=0)   # [E, 3]
     return simplices.tubes(orbits.reshape(-1), chains, shades, width, camera, gloss=solids.gloss)

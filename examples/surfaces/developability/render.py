@@ -11,7 +11,7 @@ import numpy as np
 from examples.surfaces.developability import core
 from examples.util.panels import image_figure
 from numga.render.drawing import Draw, Target, drawn
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, samples_per_side
 
 Rotor = core.ga.gatype.rotor()                      # Rotor+
@@ -81,7 +81,7 @@ def camera_pose() -> tuple[Rotor, core.Point]:
     return turn, eye_direction * distance
 
 
-def surface_image(topology: Topology, vertices: core.Point) -> np.ndarray:
+def surface_image(topology: Simplicial, vertices: core.Point) -> np.ndarray:
     """Renders `vertices` (`Point-[V]`) on `topology` with flat per-triangle shading into an RGB image."""
     V, E, F = topology.n_elements
     turn, eye = camera_pose()
@@ -93,12 +93,12 @@ def surface_image(topology: Topology, vertices: core.Point) -> np.ndarray:
     return np.round(np.clip(shown, 0, 1) * 255).astype(np.uint8)
 
 
-def surface_figure(topology: Topology, vertices: core.Point) -> plt.Figure:
+def surface_figure(topology: Simplicial, vertices: core.Point) -> plt.Figure:
     """Wraps the flat-shaded render of `vertices` (`Point-[V]`) in a matplotlib figure."""
     return image_figure(surface_image(topology, vertices))
 
 
-def flow_animation(topology: Topology, states: Iterable[tuple[core.Point, core.Scalar]]) -> Iterator[np.ndarray]:
+def flow_animation(topology: Simplicial, states: Iterable[tuple[core.Point, core.Scalar]]) -> Iterator[np.ndarray]:
     """Yields flat-shaded RGB frames as `vertices` (`Point-[V]`) evolve through `states`."""
     for vertices, _ in states:
         yield surface_image(topology, vertices)

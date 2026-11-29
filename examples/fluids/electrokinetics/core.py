@@ -15,7 +15,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.fluids.electrokinetics.numerical import coupled_solution
 
 # Planar projective spacetime for channel geometry and electrodynamics, joined with volume as a transported quantity.
@@ -52,9 +52,9 @@ def strip(
     n_across: int,
     periods: np.ndarray,
     half_widths: np.ndarray,
-) -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[Simplicial, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Sweeping a transverse chain of `n_across` vertices around a periodic loop of `n_along` stations forms a closed triangulated strip with vertex coordinates (`[..., V, 2]`), periodic seam shifts (`[..., E]`), and lower and upper wall vertex indices (`[n_along]`)."""
-    topology = Topology.chains([n_across]).product(Topology.loops([n_along]))
+    topology = Simplicial.loops([n_along]).product(Simplicial.chains([n_across]))
     stations = np.multiply.outer(periods, np.arange(n_along) / n_along)       # [..., n_along]
     heights = np.multiply.outer(half_widths, np.linspace(-1, 1, n_across))    # [..., n_along, n_across]
     coordinates = np.stack(np.broadcast_arrays(stations[..., None], heights), axis=-1)
@@ -87,7 +87,7 @@ def wall_charge(
     return charges.reshape(vertex_shares.shape[:-1] + (-1,))
 
 
-def strip_placement(topology: Topology, coordinates: np.ndarray, edge_shifts: np.ndarray) -> tuple[Point, Point]:
+def strip_placement(topology: Simplicial, coordinates: np.ndarray, edge_shifts: np.ndarray) -> tuple[Point, Point]:
     """Channel `coordinates` (`[..., V, 2]`) and periodic `edge_shifts` (`[..., E]`) place vertices (`[...] Point-[V]`) at `origin` and form spatial edge displacements (`[...] Point-[E]`)."""
     vertices = (origin + axis * coordinates[..., 0] + across * coordinates[..., 1]).field()  # [...] Point-[V]
     edges = topology.d[0] * vertices + (axis * edge_shifts).field()                          # [...] Point-[E]
@@ -95,7 +95,7 @@ def strip_placement(topology: Topology, coordinates: np.ndarray, edge_shifts: np
 
 
 # --- math -----------------------------------------------------------------------------
-def triangle_geometry(topology: Topology, edges: Point) -> tuple[Scalar, Point, Upright]:
+def triangle_geometry(topology: Simplicial, edges: Point) -> tuple[Scalar, Point, Upright]:
     """Oriented `edges` (`[...] Point-[E]`) determine each triangle's area (`[...] Scalar+[F]`), facing sides (`[..., 3] Point-[F]`), and spatial simplex gradients (`[..., 3] Upright+[F]`)."""
     sides = topology.boundary[2, 1] * edges[..., None]                        # [..., 3] Point-[F]
     # Joining two triangle sides past origin, time and volume gives twice the signed spatial area.
@@ -104,14 +104,14 @@ def triangle_geometry(topology: Topology, edges: Point) -> tuple[Scalar, Point, 
     return double_areas.norm() / 2, sides, gradients
 
 
-def vertex_form(topology: Topology, corner_form: Scalar) -> SparseExtensor:
+def vertex_form(topology: Simplicial, corner_form: Scalar) -> SparseExtensor:
     """Pullback by triangle-corner incidence assembles a local `[..., 3, 3]` form (`Scalar+[F]`) into a vertex operator (`[...] Scalar+[V <- V]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     return (corners[:, None].adjugate() * spdiag(corner_form) * corners[None, :]).sum(axis=-1).sum(axis=-1)
 
 
 def channel_operators(
-    topology: Topology,
+    topology: Simplicial,
     edges: Point,
 ) -> tuple[Scalar, Point, Upright, SparseExtensor, SparseExtensor, Scalar]:
     """Triangle geometry on `edges` (`[...] Point-[E]`) determines areas (`[...] Scalar+[F]`), sides (`[..., 3] Point-[F]`), simplex gradients (`[..., 3] Upright+[F]`), dielectric outflow and stream circulation operators (`[...] Scalar+[V <- V]`), and lumped dual-cell areas (`[...] Scalar+[V]`)."""
@@ -153,7 +153,7 @@ def double_layer(
 
 
 def transport(
-    topology: Topology,
+    topology: Simplicial,
     areas: Scalar,
     sides: Point,
     gradients: Upright,
@@ -197,7 +197,7 @@ def transport(
 
 
 def entropy_production(
-    topology: Topology,
+    topology: Simplicial,
     areas: Scalar,
     circulation: SparseExtensor,
     dual_areas: Scalar,
@@ -216,7 +216,7 @@ def entropy_production(
 
 
 def equilibrium_forces(
-    topology: Topology,
+    topology: Simplicial,
     areas: Scalar,
     gradients: Upright,
     dual_areas: Scalar,
@@ -237,7 +237,7 @@ def equilibrium_forces(
 
 
 def dye_transport(
-    topology: Topology,
+    topology: Simplicial,
     areas: Scalar,
     gradients: Upright,
     velocities: Point,

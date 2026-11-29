@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 
 from numga import stack
 from examples.math.klein_quadric import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices, solids
 from examples.util.panels import image_figure
 
@@ -65,7 +65,7 @@ def picture(lines: core.Bivector, rulings: core.Bivector, transversals: core.Biv
     points = crossings[real_mask(crossings)].real()                           # [...] Antivector-
     # Tube meshes composite sample by sample without ray-tracing through every translucent cylinder layer.
     ruling_ends = [ball_chords(family, hyperboloid_radius) for family in rulings]
-    hyperboloid = [(simplices.tubes(ends.reshape(-1), Topology.chains([2] * len(ends)), colour, 2 * ruling_radius,
+    hyperboloid = [(simplices.tubes(ends.reshape(-1), Simplicial.chains([2] * len(ends)), colour, 2 * ruling_radius,
                                     view, gloss=solids.gloss),
                     # Matching two cylinder wall crossings with a single tube pass squares the transmission factor.
                     1 - (1 - ruling_opacity) ** 2) for ends, colour in zip(ruling_ends, ruling_colours)]

@@ -8,7 +8,7 @@ from matplotlib.colors import to_rgb
 
 from numga import concatenate, stack
 from numga.render import contours, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.math.doubled_algebra import core
 from examples.util.panels import offset_panel, overlay
 
@@ -53,18 +53,18 @@ def shear_figure(
     n_grid_lines = int(np.prod(grid.shape[:-1]))
     n_boundary = len(boundary)
     n_arrows = len(arrows)
-    lines = Topology.chains([grid.shape[-1]] * n_grid_lines)
-    square = Topology(n_boundary, np.array([[0, 1, 2], [0, 2, 3]]))
+    lines = Simplicial.chains([grid.shape[-1]] * n_grid_lines)
+    square = Simplicial(n_boundary, np.array([[0, 1, 2], [0, 2, 3]]))
     # Each sheared basis vector is drawn from the origin as a two-point stroke ending in a chevron.
     arrow_ends = stack((origin.broadcast_to(arrows.shape), arrows), axis=-1).reshape(-1)  # [2 * n_arrows] Vector+
     overlay(ax, [
         contours.picture(boundary, square, np.zeros(n_boundary), fill_colour, camera),
         simplices.strokes(reference_grid.reshape(-1), lines, reference_colour, grid_width, camera),
-        simplices.strokes(reference_boundary, Topology.loops([n_boundary]), reference_colour,
+        simplices.strokes(reference_boundary, Simplicial.loops([n_boundary]), reference_colour,
                           reference_width, camera, dashes=reference_dashes),
         simplices.strokes(grid.reshape(-1), lines, grid_colour, grid_width, camera),
-        simplices.strokes(boundary, Topology.loops([n_boundary]), boundary_colour, boundary_width, camera),
-        simplices.strokes(arrow_ends, Topology.chains([2] * n_arrows), basis_colours, arrow_width,
+        simplices.strokes(boundary, Simplicial.loops([n_boundary]), boundary_colour, boundary_width, camera),
+        simplices.strokes(arrow_ends, Simplicial.chains([2] * n_arrows), basis_colours, arrow_width,
                           camera, chevrons=np.ones(n_arrows), chevron=arrow_chevron),
         simplices.markers(origin[None], dot_colour, dot_radius, camera),
     ])

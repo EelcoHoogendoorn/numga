@@ -9,7 +9,7 @@ import numpy as np
 
 from numga import stack
 from numga.render import Camera, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.electromagnetism.electrostriction.core import Field, Point, Scalar, field_along
 from examples.util import charts
@@ -47,7 +47,7 @@ def lattice_axes(rest_positions: Point) -> tuple[plt.Figure, plt.Axes, Scalar]:
     return figure, ax, half_size
 
 
-def rest_figure(rest_positions: Point, topology: Topology) -> plt.Figure:
+def rest_figure(rest_positions: Point, topology: Simplicial) -> plt.Figure:
     """Markers and bond strokes show the undeformed hexagonal reference lattice."""
     figure, ax, _ = lattice_axes(rest_positions)
     mv = rest_positions.context.multivector
@@ -67,8 +67,8 @@ def state_layers(
     positions: Point,
     dipoles: Point,
     applied_field: Field,
-    topology: Topology,
-    arrow_topology: Topology,
+    topology: Simplicial,
+    arrow_topology: Simplicial,
     anchor: Point,
     camera: Camera,
     dipole_scale: float,
@@ -90,7 +90,7 @@ def state_layers(
             chevrons=np.ones(V), chevron=dipole_chevron,
         ),
         simplices.strokes(
-            field_ends, Topology.chains([2]), applied_colour, applied_width, camera,
+            field_ends, Simplicial.chains([2]), applied_colour, applied_width, camera,
             chevrons=np.ones(1), chevron=applied_chevron,
         ),
     ]
@@ -98,7 +98,7 @@ def state_layers(
 
 def lattice_figure(
     rest_positions: Point,
-    topology: Topology,
+    topology: Simplicial,
     positions: Point,
     dipoles: Point,
     applied_field: Field,
@@ -112,7 +112,7 @@ def lattice_figure(
     camera = offset_panel(ax, mv.x, mv.y)
     rest_sites = rest_positions.batch()                                                 # [V] Point-
     anchor = mv.y.dual() * (-half_size[1] - field_gap / 2)                              # [] Point-
-    arrow_topology = Topology.chains([2] * V)
+    arrow_topology = Simplicial.chains([2] * V)
     reference_layers = [
         simplices.strokes(rest_sites, topology, rest_colour, rest_width, camera, dashes=rest_dashes),
         simplices.markers(rest_sites, rest_colour, rest_radius, camera),
@@ -129,7 +129,7 @@ def lattice_figure(
 
 def lattice_animation(
     rest_positions: Point,
-    topology: Topology,
+    topology: Simplicial,
     dipole_scale: float,
     field_scale: float,
     states: Iterable[tuple[Point, Point, Field]],
@@ -141,7 +141,7 @@ def lattice_animation(
     camera = offset_panel(ax, mv.x, mv.y)
     rest_sites = rest_positions.batch()                                                 # [V] Point-
     anchor = mv.y.dual() * (-half_size[1] - field_gap / 2)                              # [] Point-
-    arrow_topology = Topology.chains([2] * V)
+    arrow_topology = Simplicial.chains([2] * V)
     reference_layers = [
         simplices.strokes(rest_sites, topology, rest_colour, rest_width, camera, dashes=rest_dashes),
         simplices.markers(rest_sites, rest_colour, rest_radius, camera),

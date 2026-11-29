@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 
 from examples.mechanics.composite_strip import core
 from numga.render import meshes, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 n_pixels = 300
 azimuth, elevation = np.deg2rad(-74.0), np.deg2rad(22.0)
@@ -58,7 +58,7 @@ def animate_strips(rest: core.Direction, bounds: core.Direction, across_fibres: 
     lower_indices = np.minimum(np.floor(positions).astype(int), np.array(rest.shape[1:]) - 2)  # [..., 2]
     length_share, width_share = (positions - lower_indices).T                  # [...], [...]
     rows, columns = lower_indices.T
-    fibre_chains = Topology.chains([len(line) for _, line in lines])
+    fibre_chains = Simplicial.chains([len(line) for _, line in lines])
 
     for grids in states:
         placed = solids.origin + solids.context.include_from_algebra(grids)    # [...] Point-

@@ -14,7 +14,7 @@ from matplotlib.figure import Figure
 from numga import stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util import charts
 from examples.util.panels import image_figure
 from examples.thermodynamics.thermocouple import core
@@ -63,7 +63,7 @@ def hairpin_camera(vertices: core.Point, resolution: float) -> Camera:
 
 
 def outline(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     metals: np.ndarray,
     contacts: tuple[np.ndarray, np.ndarray],
@@ -84,7 +84,7 @@ def outline(
 
 
 def layers(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     metals: np.ndarray,
     contacts: tuple[np.ndarray, np.ndarray],
@@ -120,7 +120,7 @@ def layers(
 
 # --- drawing --------------------------------------------------------------------------
 def hairpin_figure(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     metals: np.ndarray,
     contacts: tuple[np.ndarray, np.ndarray],
@@ -134,7 +134,7 @@ def hairpin_figure(
 
 
 def animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     metals: np.ndarray,
     contacts: tuple[np.ndarray, np.ndarray],

@@ -18,7 +18,7 @@ from matplotlib.colors import to_rgb
 from numga import concatenate, stack, where
 from numga.render import Scene, flow, meshes, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.connections import core
 from examples.util.panels import fitted, show
 
@@ -65,11 +65,11 @@ def needles(origins: core.Point, directions: core.Point, colours: np.ndarray,
     tips = origins + directions                                                                   # [...] Point-
     ends = solids.origin + solids.context.include_from_algebra(stack((origins, tips), axis=-1))   # [..., 2] Point-
     n_needles = ends.shape[0]
-    return simplices.tubes(ends.reshape(-1), Topology.chains([2] * n_needles), colours, width, frame,
+    return simplices.tubes(ends.reshape(-1), Simplicial.chains([2] * n_needles), colours, width, frame,
                            solids.gloss, chevrons=np.ones(n_needles), chevron=needle_chevron * width)
 
 
-def shaded_surface(topology: Topology, vertices: core.Point, colours: np.ndarray, frame: solids.View,
+def shaded_surface(topology: Simplicial, vertices: core.Point, colours: np.ndarray, frame: solids.View,
                    face_values: np.ndarray, colour: meshes.Colour) -> Draw:
     """Smooth-shaded triangles of `topology` at `vertices` (`Point-[V]`) evaluate fragment `colour`
     over interpolated `colours` and `face_values`."""
@@ -79,7 +79,7 @@ def shaded_surface(topology: Topology, vertices: core.Point, colours: np.ndarray
 
 
 # --- parallel transport ---------------------------------------------------------------
-def holonomy_animation(sphere: Topology, vertices: core.Point, rings: core.Patch,
+def holonomy_animation(sphere: Simplicial, vertices: core.Point, rings: core.Patch,
                        states: Iterable[tuple[core.Patch, core.Point]]) -> Iterator[np.ndarray]:
     """Yields frames of tangent needles and fading trails carried around latitude `rings` on `sphere`."""
     frame = square_view(transport_view, vertices, holonomy_needle)
@@ -88,7 +88,7 @@ def holonomy_animation(sphere: Topology, vertices: core.Point, rings: core.Patch
     colours = np.array([to_rgb(colour) for colour in ring_colours])                               # [n_rings, 3]
     ball = [(solids.ball(solids.origin, 1.0)[None, None], surface_colour, sphere_opacity)]
     circles = simplices.tubes(concatenate([ring_paths[:, ring] for ring in range(n_rings)]),
-                              Topology.chains([n_points] * n_rings),
+                              Simplicial.chains([n_points] * n_rings),
                               np.repeat(colours, n_points - 1, axis=0), 4 * line_width, frame, solids.gloss)
     scene = Scene(frame, background, [], [(circles, 1.0)], inks=[], translucent=ball)
     ring_patches, ring_tangents = [], []
@@ -106,7 +106,7 @@ def holonomy_animation(sphere: Topology, vertices: core.Point, rings: core.Patch
         yield scene.draw([], inks=[], translucent=[], meshes=[(current, 1.0), (trail, trail_opacity)])
 
 
-def torus_panel(torus: Topology, vertices: core.Point, field: core.Point,
+def torus_panel(torus: Simplicial, vertices: core.Point, field: core.Point,
                 frame: solids.View) -> np.ndarray:
     """Symmetric surface streaks depict the unit direction of `field` (`Point-[V]`) on `torus`."""
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())                # [V] Point-
@@ -114,7 +114,7 @@ def torus_panel(torus: Topology, vertices: core.Point, field: core.Point,
     return flow.draw(points, torus, directions, frame, flow_colour, 1.0, downstream_fraction=0.5)
 
 
-def torus_fields_figure(torus: Topology, vertices: core.Point, fields: list[core.Point]) -> plt.Figure:
+def torus_fields_figure(torus: Simplicial, vertices: core.Point, fields: list[core.Point]) -> plt.Figure:
     """Side-by-side torus panels display each tangent vector field in `fields`."""
     figure, axes = plt.subplots(1, len(fields), figsize=(3.8 * len(fields), 3.6), dpi=100)
     figure.subplots_adjust(left=0, right=1, bottom=0, top=1, wspace=0)
@@ -125,7 +125,7 @@ def torus_fields_figure(torus: Topology, vertices: core.Point, fields: list[core
     return figure
 
 
-def diffusion_animation(torus: Topology, vertices: core.Point,
+def diffusion_animation(torus: Simplicial, vertices: core.Point,
                         fields: Iterable[core.Point]) -> Iterator[np.ndarray]:
     """Yields symmetric surface-grain frames as vector heat `fields` spread across `torus`."""
     frame = square_view(transport_view, vertices, transport_margin)
@@ -134,7 +134,7 @@ def diffusion_animation(torus: Topology, vertices: core.Point,
 
 
 # --- designed fields ------------------------------------------------------------------
-def field_panel(topology: Topology, vertices: core.Point, field: core.Point,
+def field_panel(topology: Simplicial, vertices: core.Point, field: core.Point,
                 frame: solids.View) -> np.ndarray:
     """Directed surface streaks depict the unit tangent `field` (`Point-[V]`) on `topology`."""
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())                # [V] Point-
@@ -142,7 +142,7 @@ def field_panel(topology: Topology, vertices: core.Point, field: core.Point,
     return flow.draw(points, topology, directions, frame, flow_colour, 1.0)
 
 
-def fields_figure(topology: Topology, vertices: core.Point,
+def fields_figure(topology: Simplicial, vertices: core.Point,
                   scenes: list[tuple[core.Point, np.ndarray, list[int]]]) -> plt.Figure:
     """Side-by-side surface-grain panels display `scenes` sized to the horizontal-to-vertical aspect
     of `vertices`."""
@@ -159,7 +159,7 @@ def fields_figure(topology: Topology, vertices: core.Point,
     return figure
 
 
-def turning_animation(topology: Topology, vertices: core.Point,
+def turning_animation(topology: Simplicial, vertices: core.Point,
                       fields: Iterable[core.Point]) -> Iterator[np.ndarray]:
     """Yields surface-grain frames as `fields` rotate continuously around every vertex normal."""
     frame = square_view(view, vertices, 0.0)
@@ -168,7 +168,7 @@ def turning_animation(topology: Topology, vertices: core.Point,
 
 
 # --- stripes --------------------------------------------------------------------------
-def corner_phases(topology: Topology, vertices: core.Point, lines: core.Point,
+def corner_phases(topology: Simplicial, vertices: core.Point, lines: core.Point,
                   stripes: core.Point, advance: core.Scalar) -> tuple[core.Scalar, np.ndarray]:
     """Walking around every triangle of `topology` unwraps each stripe family's corner angles
     (`[F, 3, n_families] Scalar+`) and integer fork turns (`[F, n_families]`)."""
@@ -248,7 +248,7 @@ fn colour(values: vec4<f32>, face_values: vec4<f32>, corner: vec3<f32>, front: b
 '''
 
 
-def bands_image(topology: Topology, vertices: core.Point,
+def bands_image(topology: Simplicial, vertices: core.Point,
                 pattern: tuple[core.Point, core.Point, core.Scalar], frame: solids.View) -> np.ndarray:
     """Smooth anti-aliased stripe bands interpolated from `pattern` shade `topology` in `frame`."""
     corners, turns = corner_phases(topology, vertices, *pattern)
@@ -260,7 +260,7 @@ def bands_image(topology: Topology, vertices: core.Point,
     )
 
 
-def lines_image(topology: Topology, vertices: core.Point,
+def lines_image(topology: Simplicial, vertices: core.Point,
                 pattern: tuple[core.Point, core.Point, core.Scalar], frame: solids.View) -> np.ndarray:
     """Zero-level stripe centrelines of `pattern` trace thin tubes lifted slightly off `topology`."""
     corners, turns = corner_phases(topology, vertices, *pattern)
@@ -278,7 +278,7 @@ def lines_image(topology: Topology, vertices: core.Point,
     tube_points = solids.origin + solids.context.include_from_algebra(segments[:, valid_segments])  # [2, ...] Point-
     n_segments = tube_points.shape[1]
     lines = simplices.tubes(stack((tube_points[0], tube_points[1]), axis=-1).reshape(-1),
-                            Topology.chains([2] * n_segments), dark,
+                            Simplicial.chains([2] * n_segments), dark,
                             line_width * frame.pixels / (panel_inches * panel_dpi), frame, solids.gloss)
     return solids.draw(
         [], frame, background, inks=[], translucent=[],
@@ -287,9 +287,9 @@ def lines_image(topology: Topology, vertices: core.Point,
     )
 
 
-def pattern_figure(topology: Topology, vertices: core.Point,
+def pattern_figure(topology: Simplicial, vertices: core.Point,
                    patterns: list[tuple[core.Point, core.Point, core.Scalar]],
-                   image: Callable[[Topology, core.Point, tuple[core.Point, core.Point, core.Scalar], solids.View], np.ndarray],
+                   image: Callable[[Simplicial, core.Point, tuple[core.Point, core.Point, core.Scalar], solids.View], np.ndarray],
                    scale: float) -> plt.Figure:
     """Side-by-side panels display `patterns` on `topology` using `image` at panel `scale`."""
     side = scale * panel_inches
@@ -302,20 +302,20 @@ def pattern_figure(topology: Topology, vertices: core.Point,
     return figure
 
 
-def bands_figure(topology: Topology, vertices: core.Point,
+def bands_figure(topology: Simplicial, vertices: core.Point,
                  patterns: list[tuple[core.Point, core.Point, core.Scalar]]) -> plt.Figure:
     """Side-by-side panels display shaded stripe bands for `patterns` on `topology`."""
     return pattern_figure(topology, vertices, patterns, bands_image, 1.0)
 
 
-def lines_figure(topology: Topology, vertices: core.Point,
+def lines_figure(topology: Simplicial, vertices: core.Point,
                  patterns: list[tuple[core.Point, core.Point, core.Scalar]],
                  scale: float) -> plt.Figure:
     """Side-by-side panels display stripe centrelines for `patterns` on `topology` at `scale`."""
     return pattern_figure(topology, vertices, patterns, lines_image, scale)
 
 
-def sliding_animation(topology: Topology, vertices: core.Point, lines: core.Point,
+def sliding_animation(topology: Simplicial, vertices: core.Point, lines: core.Point,
                       stripe_fields: Iterable[core.Point], advance: core.Scalar) -> Iterator[np.ndarray]:
     """Yields stripe-band frames as `stripe_fields` rotate about every vertex normal."""
     frame = square_view(view, vertices, 0.0)

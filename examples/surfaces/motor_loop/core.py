@@ -11,7 +11,7 @@ import numpy as np
 
 from numga import NumpyContext, stack
 from numga.algebras import PGA3D as ga
-from numga.topology import SubdividedTopology, Topology
+from numga.topology import Simplicial, Subdivided
 
 ctx = NumpyContext(ga)
 mv = ctx.multivector
@@ -21,7 +21,7 @@ Motor = ga.gatype.rotor()                                                   # Ro
 origin = mv.w.dual()                                                        # Point-
 
 
-def subdivided_motors(topology: SubdividedTopology, motors: Motor) -> Motor:
+def subdivided_motors(topology: Subdivided, motors: Motor) -> Motor:
     """Repeated Loop refinement averages `motors` across each level of `topology` and normalizes every sum back to a unit motor (`[...] Motor+[V_refined]`)."""
     for step in topology.steps:
         motors = (step * motors).normalized()                               # [...] Motor+[V_finer]
@@ -38,7 +38,7 @@ def frame_markers(axis_length: float) -> Point:
     ])                                                                      # [4] Point-
 
 
-def subdivided_surfaces(topology: SubdividedTopology, motors: Motor) -> Point:
+def subdivided_surfaces(topology: Subdivided, motors: Motor) -> Point:
     """Point subdivision refines the vertex origins directly while motor subdivision refines and normalizes `motors` at each level (`[..., 2] Point-[V_refined]`)."""
     point_surface = topology.subdivision * (motors >> origin)               # [...] Point-[V_refined]
     motor_surface = subdivided_motors(topology, motors) >> origin           # [...] Point-[V_refined]
@@ -50,13 +50,13 @@ def ribbon_rest_motors(z_coords: np.ndarray, x_coords: np.ndarray) -> Motor:
     return (mv.zw * (z_coords / 2)).exp() * (mv.xw * (x_coords / 2)).exp()  # [V] Motor+
 
 
-def ribbon_states(topology: SubdividedTopology, markers: Point, motors: Motor) -> Iterator[tuple[Point, Point]]:
+def ribbon_states(topology: Subdivided, markers: Point, motors: Motor) -> Iterator[tuple[Point, Point]]:
     """Yields `(control_frames, surfaces)` (`[4] Point-[V]`, `[2] Point-[V_refined]`) for each frame of `motors`."""
     for frame_motors in motors:
         yield frame_motors[None] >> markers, subdivided_surfaces(topology, frame_motors)
 
 
-def winding_states(topology: SubdividedTopology, markers: Point, rest_motors: Motor,
+def winding_states(topology: Subdivided, markers: Point, rest_motors: Motor,
                    z_coords: np.ndarray, length: float, twist_angle: float, n_frames: int) -> Iterator[tuple[Point, Point]]:
     """Yields `(control_frames, surfaces)` across `n_frames` as the ribbon winds up to `twist_angle` and unwinds back to rest."""
     twist_angles = twist_angle * (1 - np.cos(np.linspace(0, 2 * np.pi, n_frames, endpoint=False))) / 2  # [n_frames]
@@ -66,7 +66,7 @@ def winding_states(topology: SubdividedTopology, markers: Point, rest_motors: Mo
     yield from ribbon_states(topology, markers, motors)
 
 
-def turning_states(topology: SubdividedTopology, markers: Point, rest_motors: Motor,
+def turning_states(topology: Subdivided, markers: Point, rest_motors: Motor,
                    axes: Line, phases: np.ndarray, turn_amplitude: float, n_frames: int) -> Iterator[tuple[Point, Point]]:
     """Yields `(control_frames, surfaces)` across `n_frames` as vertex frames oscillate by `turn_amplitude` around `axes` at `phases`."""
     angles = turn_amplitude * np.sin(np.linspace(0, 2 * np.pi, n_frames, endpoint=False)[:, None] + phases)  # [n_frames, V]

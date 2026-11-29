@@ -12,8 +12,8 @@ This directory holds the tutorials, user guides and reference pages for numga. F
 
 * [Extensor syntax and methods](extensor_syntax.md): algebras, subspaces, `GAType`, partial application, composition, linear algebra solvers and backend contexts.
 * [Orientation in numga](orientation.md): how intrinsic (`-`) and extrinsic (`+`) orientations are typed, propagated and statically checked.
-* [Fields and field maps](fields.md): site axes on extensors, pointwise and coupled maps, and `Sparse` operators.
-* [Simplicial topologies](topology.md): combinatorial simplicial complexes and their incidence, boundary, coboundary and dual operators.
+* [Fields and field maps](fields.md): site axes on extensors, pointwise and coupled maps, `Sparse` operators and graded `MultiChain` cochains.
+* [Topologies](topology.md): combinatorial `Simplicial` and `Cubical` topologies and their incidence, boundary, coboundary and dual operators.
 * [WebGPU shaders and rendering](rendering.md): compiling `Extensor` kernels to WGSL compute shaders and rendering 2D and 3D geometry on the GPU.
 * [Conventions](conventions.md): the identities defining products, duals, norms, maps, forms and solvers.
 * [Internals](internals.md): type layout, symbolic compilation, method dispatch, backends and custom extensor representations.

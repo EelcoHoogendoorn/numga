@@ -16,7 +16,7 @@ from numga import NumpyContext, stack
 from numga.algebras import VGA2D as ga, PGA3D as space
 from numga.extensor import Extensor
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
@@ -31,7 +31,7 @@ SpaceScalar = space.gatype.scalar()                                          # S
 SpacePoint = space.gatype.antivector()                                       # Antivector-
 
 
-def simplex_gradients(topology: Topology, vertices: Point) -> tuple[Patch, Plane]:
+def simplex_gradients(topology: Simplicial, vertices: Point) -> tuple[Patch, Plane]:
     """Each triangle's boundary edges determine its signed area patch (`Patch-[F]`) and three corner simplex gradients (`[3] Plane+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                      # Patch-[F]
@@ -41,14 +41,14 @@ def simplex_gradients(topology: Topology, vertices: Point) -> tuple[Patch, Plane
     return patches, gradients
 
 
-def vertex_whitney_forms(topology: Topology, vertices: Point, points: Point) -> Scalar:
+def vertex_whitney_forms(topology: Simplicial, vertices: Point, points: Point) -> Scalar:
     """Each corner's simplex gradient evaluates the affine vertex 0-forms (`[3, ...] Scalar+[F]`) across `points`."""
     corners = topology.incidence[2, 0] * vertices                            # [3] Point-[F]
     patches, gradients = simplex_gradients(topology, vertices)               # Patch-[F], [3] Plane+[F]
     return 1 + (gradients[:, None] & (points[None, :] - corners[:, None]))   # [3, ...] Scalar+[F]
 
 
-def edge_whitney_forms(topology: Topology, vertices: Point, points: Point) -> Plane:
+def edge_whitney_forms(topology: Simplicial, vertices: Point, points: Point) -> Plane:
     """Radial displacements from each opposite corner over twice the signed patch define the three local edge Whitney 1-forms (`[3, ...] Plane+[F]`) at `points`."""
     corners = topology.incidence[2, 0] * vertices                            # [3] Point-[F]
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
@@ -58,14 +58,14 @@ def edge_whitney_forms(topology: Topology, vertices: Point, points: Point) -> Pl
     return (points[None, :] - corners[:, None]) / (2 * patches)              # [3, ...] Plane+[F]
 
 
-def edge_whitney_map(topology: Topology, vertices: Point, points: Point) -> SparseExtensor:
+def edge_whitney_map(topology: Simplicial, vertices: Point, points: Point) -> SparseExtensor:
     """Local edge 1-forms weighted by oriented face boundaries assemble the evaluation map (`[...] (Plane+ <- Scalar+)[F <- E]`) at `points`."""
     forms = edge_whitney_forms(topology, vertices, points)                   # [3, ...] Plane+[F]
     boundaries = topology.boundary[2, 1][:, None]                            # [3, 1] Scalar+[F <- E]
     return (spdiag(forms) * boundaries).sum(axis=0) * Scalar                 # [...] (Plane+ <- Scalar+)[F <- E]
 
 
-def tetrahedral_forms(topology: Topology, vertices: SpacePoint, degree: int) -> Extensor:
+def tetrahedral_forms(topology: Simplicial, vertices: SpacePoint, degree: int) -> Extensor:
     """Dividing the join of the corners off each `degree`-simplex by all four corners joined gives the tetrahedral Whitney forms (`[...] Extensor+[T]`)."""
     # Reordering the off-simplex corners flips numerator and denominator alike and cancels.
     complements = reduce(and_, topology.off[3, degree] * vertices)
@@ -73,7 +73,7 @@ def tetrahedral_forms(topology: Topology, vertices: SpacePoint, degree: int) -> 
     return complements / (complements & spans)
 
 
-def tetrahedral_helicity(topology: Topology, vertices: SpacePoint) -> SpaceScalar:
+def tetrahedral_helicity(topology: Simplicial, vertices: SpacePoint) -> SpaceScalar:
     """Each edge's Whitney 1-form paired at the centroid with each edge's constant curl integrates to the symmetric volume helicity (`[6, 6] Scalar+[T]`)."""
     corners = topology.incidence[3, 0] * vertices                            # [4] Point-[T]
     forms = tetrahedral_forms(topology, vertices, 1)                         # [6] Bivector+[T]
@@ -86,7 +86,7 @@ def tetrahedral_helicity(topology: Topology, vertices: SpacePoint) -> SpaceScala
     return densities & volume                                                # [6, 6] Scalar+[T]
 
 
-def tetrahedral_edge_pages(topology: Topology, vertices: SpacePoint, n_pages: int) -> SpacePoint:
+def tetrahedral_edge_pages(topology: Simplicial, vertices: SpacePoint, n_pages: int) -> SpacePoint:
     """Evenly spaced points along each edge span `n_pages` level-surface triangles (`[6, n_pages, 3] Point-[T]`) with the opposite edge."""
     corners = topology.incidence[3, 0] * vertices                            # [4] Point-[T]
     tails, heads = topology.corners[3, 1]
@@ -100,7 +100,7 @@ def tetrahedral_edge_pages(topology: Topology, vertices: SpacePoint, n_pages: in
     return stack((opposite_tail, points, opposite_head), axis=-1)            # [6, n_pages, 3] Point-[T]
 
 
-def tetrahedral_face_lines(topology: Topology, vertices: SpacePoint, face_weights: np.ndarray) -> SpacePoint:
+def tetrahedral_face_lines(topology: Simplicial, vertices: SpacePoint, face_weights: np.ndarray) -> SpacePoint:
     """Straight segments from each tetrahedral corner to equal-area subtriangle centres on the opposite face trace the face 2-form field lines (`[4, ..., 2] Point-[T]`)."""
     corners = topology.incidence[3, 0] * vertices                            # [4] Point-[T]
     facets = corners[topology.complements[3, 0].T]                           # [4, 3] Point-[T]
@@ -110,13 +110,13 @@ def tetrahedral_face_lines(topology: Topology, vertices: SpacePoint, face_weight
     return stack((corners[:, None].broadcast_to(crossings.shape), crossings), axis=-1)  # [4, ..., 2] Point-[T]
 
 
-def simplex_gradient_map(topology: Topology, vertices: Point) -> SparseExtensor:
+def simplex_gradient_map(topology: Simplicial, vertices: Point) -> SparseExtensor:
     """Corner simplex gradients summed by face incidence map vertex potentials to piecewise-constant face gradients (`(Plane+ <- Scalar+)[F <- V]`)."""
     patches, gradients = simplex_gradients(topology, vertices)               # Patch-[F], [3] Plane+[F]
     return (spdiag(gradients) * topology.incidence[2, 0]).sum(axis=0) * Scalar  # (Plane+ <- Scalar+)[F <- V]
 
 
-def cochain_maps(topology: Topology, vertices: Point) -> tuple[SparseExtensor, SparseExtensor, SparseExtensor]:
+def cochain_maps(topology: Simplicial, vertices: Point) -> tuple[SparseExtensor, SparseExtensor, SparseExtensor]:
     """Corner simplex gradients and signed patches assemble the centroid edge 1-form map (`(Plane+ <- Scalar+)[F <- E]`), exterior curl (`(Bivector+ <- Scalar+)[F <- E]`), and face 2-form map (`(Bivector+ <- Scalar+)[F]`)."""
     patches, gradients = simplex_gradients(topology, vertices)               # Patch-[F], [3] Plane+[F]
     tails, heads = topology.corners[2, 1]
@@ -131,7 +131,7 @@ def cochain_maps(topology: Topology, vertices: Point) -> tuple[SparseExtensor, S
 
 
 def steady_conduction(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Point,
     conductivity: Conductivity,
     electrodes: np.ndarray,
@@ -153,7 +153,7 @@ def steady_conduction(
     return potential, current
 
 
-def edge_conductance(topology: Topology, vertices: Point, conductivity: Conductivity) -> SparseExtensor:
+def edge_conductance(topology: Simplicial, vertices: Point, conductivity: Conductivity) -> SparseExtensor:
     """Three-midpoint quadrature integrates quadratic products of linear edge 1-forms exactly into the edge conductance (`[...] (Antiscalar- <- Scalar+)[E <- E]`)."""
     patches, corner_gradients = simplex_gradients(topology, vertices)        # Patch-[F], [3] Plane+[F]
     areas = patches.antinorm()                                               # Scalar+[F]

@@ -1,5 +1,5 @@
-"""Edges and vertices of a simplicial `Topology` are rendered on the GPU directly in the scene's own
-algebra as screen-space strokes and markers or as lit 3D tubes.
+"""Edges and vertices of a `Topology` (`Simplicial` or `Cubical`) are rendered on the GPU directly
+in the scene's own algebra as screen-space strokes and markers or as lit 3D tubes.
 
 A stroke is a 1-simplex and a marker is a 0-simplex. `Camera` projects each vertex by regressive
 pairing against the camera's planes without metric assumptions, so the same shader source draws

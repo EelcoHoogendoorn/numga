@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
@@ -24,7 +24,7 @@ Curvature = ga.gatype.antipseudoscalar()                                     # A
 
 # --- math -----------------------------------------------------------------------------
 def plateau_states(
-    topology: Topology, initial_vertices: Point, step_size: float, n_steps: int,
+    topology: Simplicial, initial_vertices: Point, step_size: float, n_steps: int,
 ) -> Iterator[tuple[Point, Scalar, Curvature]]:
     """Yields the surface (`Point-[V]`), total area (`Scalar+`), and interior mean curvature (`Curvature-[V]`) at each damped harmonic step with the boundary wire held."""
     corners = topology.incidence[2, 0]                                       # [3] Scalar+[F <- V]
@@ -57,7 +57,7 @@ def plateau_states(
         vertices = (1 - step_size) * vertices + step_size * harmonic         # Point-[V]
 
 
-def conjugate_minimal_surface(topology: Topology, vertices: Point) -> tuple[Point, Point]:
+def conjugate_minimal_surface(topology: Simplicial, vertices: Point) -> tuple[Point, Point]:
     """Recovers the harmonic conjugate (`Point-[V]`) up to global translation from half the sum of the facing sides around each vertex (`Point-[V]`)."""
     corners = topology.incidence[2, 0]                                       # [3] Scalar+[F <- V]
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
@@ -76,7 +76,7 @@ def conjugate_minimal_surface(topology: Topology, vertices: Point) -> tuple[Poin
 
 
 def bonnet_family(
-    topology: Topology, vertices: Point, conjugate: Point, angles: np.ndarray,
+    topology: Simplicial, vertices: Point, conjugate: Point, angles: np.ndarray,
 ) -> Iterator[tuple[Point, Patch]]:
     """Yields each isometric minimal surface (`Point-[V]`) and its vertex Gauss normals (`Patch-[V]`) along Bonnet's family between a minimal surface and its harmonic conjugate."""
     corners = topology.incidence[2, 0]                                       # [3] Scalar+[F <- V]

@@ -10,7 +10,7 @@ import numpy as np
 
 from numga import stack
 from numga.render import Camera, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.mechanics.slip_systems import core
 from examples.util import charts
@@ -101,12 +101,12 @@ def region_image(ax: plt.Axes, factors: Callable[[core.Direction], core.Scalar],
 def standard_triangle(camera: Camera) -> np.ndarray:
     """Rotor interpolation along the loop edges renders the `[001]`, `[011]`, `[111]` standard triangle onto `camera`."""
     shares = np.linspace(0, 1, n_edge_samples, endpoint=False)                # [n_edge_samples]
-    tails, heads = Topology.loops([3]).incidence[1, 0] * triangle_corners     # [] Direction-[3], Direction-[3]
+    tails, heads = Simplicial.loops([3]).incidence[1, 0] * triangle_corners     # [] Direction-[3], Direction-[3]
     turns = ((heads * tails.inverse()).log() * (shares / 2)).exp()            # [n_edge_samples] Rotor+[3]
     points = (turns >> tails).batch()                                         # [n_edge_samples, 3] Direction-
     edge_points = points[np.arange(n_edge_samples), np.arange(3)[:, None]]    # [3, n_edge_samples] Direction-
     arcs = stereographic_bisectors(edge_points).reshape(-1)                   # [3 * n_edge_samples] Direction-
-    return simplices.strokes(arcs, Topology.loops([3 * n_edge_samples]), to_rgb(edge_colour),
+    return simplices.strokes(arcs, Simplicial.loops([3 * n_edge_samples]), to_rgb(edge_colour),
                              charts.LINE_PX, camera)
 
 
@@ -121,8 +121,8 @@ def draw_disk(ax: plt.Axes, factors: Callable[[core.Direction], core.Scalar], pl
     rim = stereographic_bisectors(rim_rotors >> core.mv.x.dual())             # [n_rim_samples] Direction-
     normals = marker_squares(planes.dual(), normal_reach, np.pi / 4, camera)  # [4, 4] Direction-
     overlay(ax, [
-        simplices.strokes(rim, Topology.loops([n_rim_samples]), to_rgb(edge_colour), charts.LINE_PX, camera),
-        simplices.strokes(normals.reshape(-1), Topology.loops([4] * 4),
+        simplices.strokes(rim, Simplicial.loops([n_rim_samples]), to_rgb(edge_colour), charts.LINE_PX, camera),
+        simplices.strokes(normals.reshape(-1), Simplicial.loops([4] * 4),
                           to_rgb(normal_colour), charts.LINE_PX, camera),
         simplices.markers(stereographic_bisectors(slips.reshape(-1)), to_rgb(normal_colour), charts.MARKER_PX / 2, camera),
         standard_triangle(camera),
@@ -143,7 +143,7 @@ def draw_close(ax: plt.Axes, factors: Callable[[core.Direction], core.Scalar]) -
     diamonds = marker_squares(goal_directions, goal_reach, 0.0, camera)       # [2, 4] Direction-
     return [
         standard_triangle(camera),
-        simplices.strokes(diamonds.reshape(-1), Topology.loops([4] * 2), to_rgb(edge_colour), charts.LINE_PX, camera),
+        simplices.strokes(diamonds.reshape(-1), Simplicial.loops([4] * 2), to_rgb(edge_colour), charts.LINE_PX, camera),
     ]
 
 
@@ -156,7 +156,7 @@ def trail_layers(camera: Camera, axes: core.Direction, amounts: core.Scalar) -> 
         axes[np.arange(n_points), np.arange(n_starts)[:, None]],
     )                                                                         # [n_starts, n_points] Direction-
     return [
-        simplices.strokes(tracks.reshape(-1), Topology.chains([n_points] * n_starts),
+        simplices.strokes(tracks.reshape(-1), Simplicial.chains([n_points] * n_starts),
                           np.moveaxis(colour_mix, 1, 0).reshape(-1, 3) * path_shade, charts.LINE_PX, camera),
         simplices.markers(tracks[:, -1], to_rgb(path_colour), charts.MARKER_PX / 2, camera),
     ]

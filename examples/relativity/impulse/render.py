@@ -14,7 +14,7 @@ from examples.util import charts
 from examples.util.panels import offset_panel, overlay, panel
 from numga import Extensor, stack
 from numga.render import Camera, contours, planar, preimage, simplices, whole
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 rear_colour, front_colour, impulse_colour = "#2475ba", "#db7220", "#258e59"
 door_colour, elastic_colour, contact_colour = "#59616c", "#a64479", "#ba4242"
@@ -69,7 +69,7 @@ def endpoint_polylines(lines: Point, colours: tuple[str, ...], width: float, **s
     n_vertices, n_ends = lines.shape
     by_end = lines[np.arange(n_vertices)[None, :], np.arange(n_ends)[:, None]].reshape(-1)  # [n_ends * n_vertices] Point-
     return partial(
-        simplices.strokes, by_end, Topology.chains([n_vertices] * n_ends),
+        simplices.strokes, by_end, Simplicial.chains([n_vertices] * n_ends),
         np.repeat([ink_rgb(colour) for colour in colours], n_vertices - 1, axis=0), width, **style,
     )
 
@@ -79,7 +79,7 @@ def event_chain(events: Point, colour: str, width: float, **style) -> partial:
     n_events = events.shape[-1]
     return partial(
         simplices.strokes, events.reshape(-1),
-        Topology.chains([n_events] * (int(np.prod(events.shape)) // n_events)), ink_rgb(colour), width, **style,
+        Simplicial.chains([n_events] * (int(np.prod(events.shape)) // n_events)), ink_rgb(colour), width, **style,
     )
 
 
@@ -95,7 +95,7 @@ def square_markers(events: Extensor, colours: np.ndarray, half_side: float, came
     corner_offsets = step_x * np.array([-1, 1, 1, -1]) + step_y * np.array([-1, -1, 1, 1])  # [4] Point-
     corners = events[:, None] + corner_offsets * (half_side * camera.pixel)     # [n_squares, 4] Point-
     return simplices.strokes(
-        corners.reshape(-1), Topology.loops([n_corners] * n_squares),
+        corners.reshape(-1), Simplicial.loops([n_corners] * n_squares),
         np.repeat(np.broadcast_to(colours, (n_squares, 3)), n_corners, axis=0), charts.LINE_PX, camera,
     )
 
@@ -195,7 +195,7 @@ def barn_layers(doors: Point) -> list[partial]:
     n_vertices, n_doors = doors.shape
     return [
         partial(
-            contours.picture, doors.reshape(-1), Topology.grid(n_vertices, n_doors),
+            contours.picture, doors.reshape(-1), Simplicial.grid((n_vertices, n_doors)),
             np.zeros(n_vertices * n_doors), ink_rgb(door_colour), opacity=0.07,
         ),
         endpoint_polylines(doors, (door_colour, door_colour), charts.LINE_PX, dashes=dashed_pattern, cap=simplices.Cap.BUTT, opacity=0.65),
@@ -358,8 +358,8 @@ def rope_comparison(ax: plt.Axes, gap: float, y: float, color: str, title: str, 
     ship_inks = np.stack((ink_rgb(rear_colour), ink_rgb(front_colour)))         # [2, 3]
     span = planar.mv.point([[gap / 2, y - 0.17], [0.0, y - 0.17], [gap / 2, y - 0.17], [gap, y - 0.17]])  # [4] Point-
     return [
-        partial(simplices.strokes, rope, Topology.chains([2]), ink_rgb(color), worldline_px),
-        partial(simplices.strokes, span, Topology.chains([2, 2]), ink_rgb(color), charts.LINE_PX, cap=simplices.Cap.BUTT),
+        partial(simplices.strokes, rope, Simplicial.chains([2]), ink_rgb(color), worldline_px),
+        partial(simplices.strokes, span, Simplicial.chains([2, 2]), ink_rgb(color), charts.LINE_PX, cap=simplices.Cap.BUTT),
         partial(simplices.markers, span[1::2], ink_rgb(color), span_tip_px),
         partial(simplices.markers, rope, np.ones(3), ship_half_side),
         partial(square_markers, rope, ship_inks, ship_half_side),
@@ -402,7 +402,7 @@ def spaceships_figure(tracks: Point, schedules: Point, slices: Point, final_even
     ax.set_title("In the final shared rest frame", pad=note_pad)
     relaxed = planar.mv.point([[1.0, 0.65], [1.0, 2.25]])                       # [2] Point-
     ropes = (
-        [partial(simplices.strokes, relaxed, Topology.chains([2]), ink_rgb(span_colour), charts.LINE_PX, dashes=dotted_pattern, cap=simplices.Cap.BUTT)]
+        [partial(simplices.strokes, relaxed, Simplicial.chains([2]), ink_rgb(span_colour), charts.LINE_PX, dashes=dotted_pattern, cap=simplices.Cap.BUTT)]
         + rope_comparison(ax, gaps[0], 2.05, impulse_colour, "Strain-preserving timing", "1.00 L₀ · no extension")
         + rope_comparison(ax, gaps[1], 0.82, elastic_colour, "Synchronized-clock timing", f"{gaps[1]:.2f} L₀ · {100 * (gaps[1] - 1):.1f}% extension")
     )

@@ -10,7 +10,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA2D as ga
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
@@ -23,11 +23,11 @@ Metric = ga.gatype((Plane, Point))                                           # P
 Conductivity = ga.gatype((Point, Plane))                                     # Point- <- Plane+
 Gradient = ga.gatype((Plane, Scalar))                                        # Plane+ <- Scalar+
 Conductance = ga.gatype((Antiscalar, Scalar))                                # Antiscalar- <- Scalar+
-triangle = Topology(3, [[0, 1, 2]])
+triangle = Simplicial(3, [[0, 1, 2]])
 
 
 # --- math -----------------------------------------------------------------------------
-def metric_basis(topology: Topology, vertices: Point) -> Metric:
+def metric_basis(topology: Simplicial, vertices: Point) -> Metric:
     """Each triangle's three symmetric simplex-gradient products (`[3] (Plane+ <- Point-)[F]`) pair to one on their own side and zero on the other two."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                      # Patch-[F]
@@ -39,7 +39,7 @@ def metric_basis(topology: Topology, vertices: Point) -> Metric:
     return -(first * (second & Point) + second * (first & Point)) / 2        # [3] (Plane+ <- Point-)[F]
 
 
-def intrinsic_areas(topology: Topology, vertices: Point, metrics: Metric) -> Scalar:
+def intrinsic_areas(topology: Simplicial, vertices: Point, metrics: Metric) -> Scalar:
     """Each triangle's metric wedge paired with its reference patch determines its intrinsic area (`[...] Scalar+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                      # Patch-[F]
@@ -48,7 +48,7 @@ def intrinsic_areas(topology: Topology, vertices: Point, metrics: Metric) -> Sca
     return (((metrics(sides[0]) ^ metrics(sides[1])) & patches) / 2).square_root()  # [...] Scalar+[F]
 
 
-def corner_rotors(topology: Topology, vertices: Point, metrics: Metric, areas: Scalar) -> Rotor:
+def corner_rotors(topology: Simplicial, vertices: Point, metrics: Metric, areas: Scalar) -> Rotor:
     """Side pairings and twice the intrinsic area in each face's turning plane form unit corner rotors (`[..., 3] Rotor+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                      # Patch-[F]
@@ -60,7 +60,7 @@ def corner_rotors(topology: Topology, vertices: Point, metrics: Metric, areas: S
     return (dots + 2 * areas[..., None] * turning_planes).normalized()       # [..., 3] Rotor+[F]
 
 
-def vertex_defects(topology: Topology, vertices: Point, corner_turns: Bivector) -> Bivector:
+def vertex_defects(topology: Simplicial, vertices: Point, corner_turns: Bivector) -> Bivector:
     """Interior vertices fall short of a full turn and boundary vertices of a half turn by the angle defect (`[...] Bivector+[V]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     turning_planes = ((sides[0] & sides[1]) / 2).normalized().dual_inverse()  # Bivector+[F]
@@ -72,7 +72,7 @@ def vertex_defects(topology: Topology, vertices: Point, corner_turns: Bivector) 
     return target_turns - (topology.incidence[2, 0].adjugate() * corner_turns).sum(axis=-1)  # [...] Bivector+[V]
 
 
-def triangle_conductivities(topology: Topology, vertices: Point, metrics: Metric, areas: Scalar) -> Conductivity:
+def triangle_conductivities(topology: Simplicial, vertices: Point, metrics: Metric, areas: Scalar) -> Conductivity:
     """Corner cotangents weight the side dyads into each triangle's area-weighted inverse metric (`[...] (Point- <- Plane+)[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     tails, heads = topology.corners[2, 1]
@@ -83,7 +83,7 @@ def triangle_conductivities(topology: Topology, vertices: Point, metrics: Metric
     return ((cotangents / 2) * (sides * (Plane & sides))).sum(axis=-1)       # [...] (Point- <- Plane+)[F]
 
 
-def simplex_gradient(topology: Topology, vertices: Point) -> Gradient:
+def simplex_gradient(topology: Simplicial, vertices: Point) -> Gradient:
     """Corner simplex gradients assemble into the piecewise-linear gradient operator (`(Plane+ <- Scalar+)[F <- V]`) on the reference triangulation."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)             # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                      # Patch-[F]
@@ -91,7 +91,7 @@ def simplex_gradient(topology: Topology, vertices: Point) -> Gradient:
     return (spdiag(gradients) * topology.incidence[2, 0]).sum(axis=0) * Scalar  # (Plane+ <- Scalar+)[F <- V]
 
 
-def steady_potential(topology: Topology, conductance: Conductance,
+def steady_potential(topology: Simplicial, conductance: Conductance,
                      free_indices: np.ndarray, boundary_potential: Scalar) -> Scalar:
     """Current balance at every unpinned vertex determines the steady potential (`[...] Scalar+[V]`) from `boundary_potential`."""
     free = topology.reading(free_indices, 0).adjugate() * Scalar             # (Scalar+ <- Scalar+)[V <- V_free]

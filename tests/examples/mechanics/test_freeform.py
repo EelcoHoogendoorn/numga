@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics.freeform import core, geometry, render, weights
 from examples.mechanics.freeform.numerics import minimized_state
 
@@ -122,7 +122,7 @@ def test_reduced_forces_metric_whitening_and_surface_render():
     assert ((solution - state).scalar_norm_squared().sites.sum() < 1e-16).all()
 
     # Exercise volume sampling and GPU surface rendering on a single closed tetrahedron.
-    tet_topology = Topology(4, [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]])
+    tet_topology = Simplicial(4, [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]])
     tet_vertices = corners
     samples, sample_volumes = geometry.volume_samples(tet_topology, tet_vertices.field(), 8)
     assert len(samples) == 8 and sample_volumes.shape == (8,)

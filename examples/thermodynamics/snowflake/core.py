@@ -52,7 +52,7 @@ from numga import Algebra, stack
 from numga.backend.jax import JaxContext
 from numga.sparse import SparseExtensor, spdiag
 
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 jax.config.update("jax_enable_x64", True)
 
@@ -80,7 +80,7 @@ heat = mv.h.dual()                                                            # 
 
 
 # --- math -----------------------------------------------------------------------------
-def triangles(topology: Topology, vertices: Point) -> tuple[Antiscalar, Upright, Antiscalar]:
+def triangles(topology: Simplicial, vertices: Point) -> tuple[Antiscalar, Upright, Antiscalar]:
     """Triangle areas, corner simplex gradients, and vertex cell areas across the triangulated dish."""
     corners = topology.incidence[2, 0] * vertices                             # [3] Point-[F]
     facing = topology.off[2, 0] * vertices                                    # [2, 3] Point-[F]
@@ -115,7 +115,7 @@ def edge_free_energy(areas: Antiscalar, dual_areas: Antiscalar, gradient: Sparse
     return (areas * widths ** 2 * squared_steepness / 2).sites.sum() + (dual_areas * well).sites.sum()
 
 
-def edge_slope(topology: Topology, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar,
+def edge_slope(topology: Simplicial, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar,
                gradient: SparseExtensor, spreading: Spreading, crystal_axis: Upright, mean_width: float,
                anisotropy: float, regularization: float, well_height: float, phase: Scalar) -> Antiscalar:
     """The derivative of the edge's free energy with respect to the vertex phases, combining the anisotropic gradient
@@ -157,7 +157,7 @@ def total_entropy(areas: Antiscalar, dual_areas: Antiscalar, gradient: SparseExt
     return (dual_areas * parcel_entropies).sites.sum() - edge / absolute_melting
 
 
-def operators(topology: Topology, areas: Antiscalar,
+def operators(topology: Simplicial, areas: Antiscalar,
               gradients: Upright) -> tuple[SparseExtensor, Spreading, SparseExtensor]:
     """The simplex gradient operator from vertex scalars to triangle planes, the isotropic material map for heat and
     ice, and the assembled heat conduction operator across the vertex cells."""
@@ -171,7 +171,7 @@ def operators(topology: Topology, areas: Antiscalar,
     return gradient, spreading, conduction
 
 
-def phase_drive(topology: Topology, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar,
+def phase_drive(topology: Simplicial, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar,
                 gradient: SparseExtensor, spreading: Spreading, crystal_axis: Upright, mean_width: float,
                 anisotropy: float, regularization: float, well_height: float, latent_heat: float,
                 melting_temperature: float, absolute_zero: float, freezing: Point, parcels: Point,
@@ -189,7 +189,7 @@ def phase_drive(topology: Topology, areas: Antiscalar, gradients: Upright, dual_
                              anisotropy, regularization, well_height, phase)
 
 
-def growth(topology: Topology, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar, parcels: Point,
+def growth(topology: Simplicial, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar, parcels: Point,
            phase: Scalar, crystal_axis: Upright, relaxation_time: float, mean_width: float, anisotropy: float,
            regularization: float, well_height: float, latent_heat: float, melting_temperature: float,
            absolute_zero: float, dt: float, n_frames: int, stride: int) -> Iterator[tuple[Point, Scalar]]:

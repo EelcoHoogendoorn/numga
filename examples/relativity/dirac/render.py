@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgb
 
 from numga import stack
 from numga.render import simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.relativity.dirac import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -54,11 +54,11 @@ def scene_picture(places, tip_ends, view: solids.View) -> np.ndarray:
     starts = places[:, -1]                                                      # [n_mixtures] Point-
     trails = places.reshape(-1)                                                 # [n_mixtures * n_steps] Point-
     lines = simplices.tubes(
-        trails, Topology.chains([n_steps] * n_mixtures), np.repeat(rgb, n_steps - 1, axis=0),
+        trails, Simplicial.chains([n_steps] * n_mixtures), np.repeat(rgb, n_steps - 1, axis=0),
         path_width, view, solids.gloss,
     )
     arrows = simplices.tubes(
-        stack((starts, tip_ends), axis=-1).reshape(-1), Topology.chains([2] * n_mixtures), rgb,
+        stack((starts, tip_ends), axis=-1).reshape(-1), Simplicial.chains([2] * n_mixtures), rgb,
         arrow_width, view, solids.gloss, chevrons=np.ones(n_mixtures),
         chevron=chevron_length * arrow_width,
     )

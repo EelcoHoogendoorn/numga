@@ -17,7 +17,7 @@ from examples.util.charts import style, subplots
 from numga import concatenate, stack
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 current_map = colormaps["RdBu_r"]
@@ -46,7 +46,7 @@ def junction_camera(vertices: Extensor) -> Camera:
     return Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, np.zeros(2), half_extents, width_pixels)
 
 
-def current_frames(topology: Topology, vertices: Extensor, currents: Iterable[Extensor]) -> Iterator[np.ndarray]:
+def current_frames(topology: Simplicial, vertices: Extensor, currents: Iterable[Extensor]) -> Iterator[np.ndarray]:
     """Yields RGB frames colouring the triangulated junction by its signed tunnelling current (`Rate+[V]`)."""
     camera = junction_camera(vertices)
     points = vertices.batch()                                                 # [...] Point-
@@ -83,8 +83,8 @@ def pendulum_frames(pivots: Extensor, phases_stream: Iterable[Extensor]) -> Iter
     half_extents = np.array([np.ptp(x_positions) / 2 + skew * pendulum_length, pendulum_length * 1.1])
     camera = Camera(mv.x + skew * mv.b, -mv.a, 0 * mv.x, 0 * mv.x, 1.0,
                     np.array([x_positions.mean(), 0.0]), half_extents, pendulum_pixels)
-    rod_topology = Topology(2 * n_pendula, np.stack([np.arange(n_pendula), n_pendula + np.arange(n_pendula)], axis=-1))
-    axis_stroke = simplices.strokes(pivots, Topology.chains([n_pendula]), axis_colour, axis_width, camera)
+    rod_topology = Simplicial(2 * n_pendula, np.stack([np.arange(n_pendula), n_pendula + np.arange(n_pendula)], axis=-1))
+    axis_stroke = simplices.strokes(pivots, Simplicial.chains([n_pendula]), axis_colour, axis_width, camera)
     for phases in phases_stream:
         displacements = phases.dual()                                         # [n_pendula] Point-
         tips = pivots + pendulum_length * displacements                       # [n_pendula] Point-

@@ -15,7 +15,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Spacetime of the planar junction joined with an orthogonal Euclidean plane for the condensate phase.
 phase_plane = Algebra("a+b+")
@@ -36,7 +36,7 @@ time_step = -mv.t.dual()                                                      # 
 supercurrent = Plane.dual()                                                   # [] Point- <- Plane+
 
 
-def simplex_gradients(topology: Topology, vertices: Point) -> tuple[Scalar, Plane]:
+def simplex_gradients(topology: Simplicial, vertices: Point) -> tuple[Scalar, Plane]:
     """Boundary edges and oriented triangle patches give the triangle areas (`Scalar+[F]`) and corner simplex gradients (`[3] Plane+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)              # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                       # Antibivector-[F]
@@ -45,7 +45,7 @@ def simplex_gradients(topology: Topology, vertices: Point) -> tuple[Scalar, Plan
     return areas, gradients
 
 
-def tension_operator(topology: Topology, areas: Scalar, gradients: Plane) -> SparseExtensor:
+def tension_operator(topology: Simplicial, areas: Scalar, gradients: Plane) -> SparseExtensor:
     """Pulling the triangle gradient-supercurrent pairing back to vertices and dividing by lumped dual areas forms the field tension (`Scalar+[V <- V]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     dual_areas = (corners.adjugate() * (areas / 3)).sum(axis=0)               # Scalar+[V]
@@ -76,7 +76,7 @@ def phase_frames(tension: SparseExtensor, phases: Phase, rates: Rate, dt: float,
         phases = step_turns >> phases                                         # [...] Phase+[V]
 
 
-def field_strengths(topology: Topology, gradients: Plane, phases: Phase) -> Scalar:
+def field_strengths(topology: Simplicial, gradients: Plane, phases: Phase) -> Scalar:
     """Wedging triangle simplex gradients with vertex phase directions gives the squared magnetic field strength (`[...] Scalar+[F]`) in each triangle."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     corner_phases = corners * phases[..., None]                               # [..., 3] Phase+[F]

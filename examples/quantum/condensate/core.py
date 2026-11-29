@@ -26,7 +26,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # The trap's plane joined with the condensate's internal phase plane.
 ga = Algebra("x+y+") * Algebra("a+b+")
@@ -47,7 +47,7 @@ mobility = Plane.dual()                                                       # 
 
 
 # --- plumbing -------------------------------------------------------------------------
-def corner_assembly(topology: Topology, local: Wave) -> SparseExtensor:
+def corner_assembly(topology: Simplicial, local: Wave) -> SparseExtensor:
     """Each triangle's `[3, 3] (Wave+ <- Wave+)[F]` corner coupling pulls back across vertex-triangle incidence to a
     global `(Wave+ <- Wave+)[V <- V]` operator."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
@@ -55,7 +55,7 @@ def corner_assembly(topology: Topology, local: Wave) -> SparseExtensor:
 
 
 # --- math -----------------------------------------------------------------------------
-def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
+def triangle_geometry(topology: Simplicial, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
     """Joining edge displacements with `wave_plane` determines each triangle's area (`Scalar+[F]`), its three corner
     simplex gradients (`[3] Plane+[F]`), and each vertex's lumped dual area (`Scalar+[V]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
@@ -70,7 +70,7 @@ def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Plan
 
 
 def condensate_states(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Point,
     areas: Scalar,
     gradients: Plane,
@@ -116,7 +116,7 @@ def condensate_states(
             yield wave
 
 
-def triangle_windings(topology: Topology, wave: Wave) -> Turn:
+def triangle_windings(topology: Simplicial, wave: Wave) -> Turn:
     """The logarithms of normalized edge rotors summed around each triangle boundary give its phase winding
     (`Turn+[F]`) in whole turns."""
     tail, head = topology.incidence[1, 0] * wave                              # Wave+[E], Wave+[E]
@@ -124,7 +124,7 @@ def triangle_windings(topology: Topology, wave: Wave) -> Turn:
     return (topology.boundary[2, 1] * edge_turns).sum(axis=0) / (2 * np.pi)   # Turn+[F]
 
 
-def vortex_counts(topology: Topology, vertices: Point, wave: Wave, radii: np.ndarray,
+def vortex_counts(topology: Simplicial, vertices: Point, wave: Wave, radii: np.ndarray,
                   vortex_threshold: float) -> np.ndarray:
     """Triangles whose phase winding exceeds `vortex_threshold` accumulate by centroid distance into enclosed vortex
     counts (`[n_radii]`) across `radii` (`[n_radii]`)."""

@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgb
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.math.penrose import core
 
 # Colours of thick rhombi, thin rhombi, and tile borders.
@@ -40,7 +40,7 @@ def tile_picture(corners: core.Point, face_colours: np.ndarray, margins: core.Sc
     n_tiles = int(np.count_nonzero(selected))
     # Split each selected four-corner rhombus into two triangles and draw their exterior border as the tile outline.
     tile_vertices = np.arange(4 * n_tiles).reshape(n_tiles, 4)                # [n_tiles, 4]
-    halves = Topology(4 * n_tiles, tile_vertices[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3))
+    halves = Simplicial(4 * n_tiles, tile_vertices[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3))
     border_edges = halves.border
     places = corners[selected].reshape(-1)                                    # [4 * n_tiles] Point-
     vertex_colours = np.repeat(face_colours[np.nonzero(selected)[1]], 4, axis=0)  # [4 * n_tiles, 3]

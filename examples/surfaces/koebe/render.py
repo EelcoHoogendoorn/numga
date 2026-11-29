@@ -36,7 +36,7 @@ def polyhedron_view(apexes: core.Point, width_px: int) -> solids.View:
     return solids.view([gpu_points(apexes)], 0.0, elevation, azimuth, margin, width_px)
 
 
-def polyhedron_panels(topology: core.Topology, circles: core.Plane, view: solids.View) -> tuple[np.ndarray, np.ndarray]:
+def polyhedron_panels(topology: core.Simplicial, circles: core.Plane, view: solids.View) -> tuple[np.ndarray, np.ndarray]:
     """Renders the primal and dual tangent polyhedra on the left and their orthogonal circle packings on the right."""
     V, E, F = topology.n_elements
     scale = view.pixels / n_pixels
@@ -65,7 +65,7 @@ def polyhedron_panels(topology: core.Topology, circles: core.Plane, view: solids
     )
 
 
-def polyhedron_figure(topology: core.Topology, circles: core.Plane) -> plt.Figure:
+def polyhedron_figure(topology: core.Simplicial, circles: core.Plane) -> plt.Figure:
     """Two-panel figure pairing the primal and dual Koebe polyhedra with their vertex and face circles on the sphere."""
     view = polyhedron_view(core.cone_apexes(circles), n_pixels)
     figure = plt.figure(figsize=(2 * n_pixels / 100, view.shape[0] / 100), dpi=100)
@@ -74,7 +74,7 @@ def polyhedron_figure(topology: core.Topology, circles: core.Plane) -> plt.Figur
     return figure
 
 
-def boost_animation(topology: core.Topology, view: solids.View, states: Iterable[core.Plane]) -> Iterator[np.ndarray]:
+def boost_animation(topology: core.Simplicial, view: solids.View, states: Iterable[core.Plane]) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames of the polyhedra and circle packings across streamed `states`."""
     for circles in states:
         yield np.concatenate(polyhedron_panels(topology, circles, view), axis=1)

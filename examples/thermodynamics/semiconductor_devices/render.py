@@ -27,7 +27,7 @@ from numga import concatenate, stack
 from numga.extensor import Extensor
 from numga.render import contours, drawing, flow, simplices
 from numga.render.camera import Camera
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Band-edge, carrier, junction-line, and dark/lit I-V curve colours, with band tints fading to white at intrinsic density.
 edge_colour, electron_colour, hole_colour = "#2b2f33", "#2166ac", "#b2182b"
@@ -188,7 +188,7 @@ def tints(electrons: np.ndarray, holes: np.ndarray, full: np.ndarray) -> np.ndar
     return np.clip(1 - electron_share[..., None] * (1 - electron_tint) - hole_share[..., None] * (1 - hole_tint), 0, 1)
 
 
-def silicon_layers(topology: Topology, vertices: Extensor, semiconductor: Extensor, electrons: np.ndarray,
+def silicon_layers(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, electrons: np.ndarray,
                    holes: np.ndarray, full: np.ndarray, camera: Camera) -> list:
     """Renders the carrier-tinted silicon triangles and a pixel-thick surface band beneath the gate oxide so the thin
     inversion channel remains visible."""
@@ -199,15 +199,15 @@ def silicon_layers(topology: Topology, vertices: Extensor, semiconductor: Extens
     border = topology.subset(silicon, -1).border
     surface = border.subset(np.isin(border.elements[-1], topology.elements[-1][~silicon]).all(axis=-1), -1)
     colours = tints(electrons, holes, full)                                   # [V, 3]
-    band = surface.product(Topology.chains([2]))
+    band = surface.product(Simplicial.chains([2]))
     V_band, E_band, F_band = band.n_elements
     band_bottom = points - surface_width * camera.pixel * mv.y.dual()
     return [contours.picture(points, topology.subset(silicon, -1), np.zeros(V), colours, camera),
-            contours.picture(concatenate([points, band_bottom]), band, np.zeros(V_band),
-                             np.concatenate([colours, colours]), camera)]
+            contours.picture(stack([points, band_bottom], axis=1).reshape(-1), band, np.zeros(V_band),
+                             np.stack([colours, colours], axis=1).reshape(-1, 3), camera)]
 
 
-def device_layers(topology: Topology, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
+def device_layers(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
                   camera: Camera) -> list:
     """Renders the grey gate oxide, the source and drain metal plugs through the oxide row, and the gate and body
     boundary strokes."""
@@ -233,7 +233,7 @@ def white_composite(picture: np.ndarray) -> np.ndarray:
 
 
 @charts.style()
-def section_figure(topology: Topology, vertices: Extensor, semiconductor: Extensor, dopants: Extensor,
+def section_figure(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, dopants: Extensor,
                    contacts: list[np.ndarray], full: np.ndarray) -> Figure:
     """Silicon doping tints from `dopants` (`Point-[V]`) relative to `full` (`[2]`) combine with oxide and contact
     layers into the MOSFET cross-section figure at `vertices` (`Point-[V]`)."""
@@ -262,7 +262,7 @@ def outputs_axes(axis: plt.Axes, largest_drain: float, current_window: tuple[flo
                   ha="left", va="top")
 
 
-def transistor_animation(topology: Topology, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
+def transistor_animation(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
                        densities_of: Callable[[Extensor], Extensor],
                        terminal_of: Callable[[Extensor], tuple[Extensor, Extensor]], full: np.ndarray,
                        curves: np.ndarray, largest_drain: float, current_window: tuple[float, float], volt: float,
@@ -327,7 +327,7 @@ def window_axes(axis: plt.Axes, vertices: Extensor, left: float, right: float) -
     return panel(axis, mv.x, mv.y, mv.w)
 
 
-def vertex_averages(topology: Topology, values: Extensor) -> Extensor:
+def vertex_averages(topology: Simplicial, values: Extensor) -> Extensor:
     """Incident-triangle sums divided by valence average simplex `values` (`...[F]`) onto vertices (`...[V]`)."""
     V, E, F = topology.n_elements
     mv = values.context.multivector
@@ -350,7 +350,7 @@ def scaled_flow(flow_field: Extensor, reference_flow: float) -> Extensor:
     return mv.scalar(scales[:, None]).field() * flow_field
 
 
-def cell_tints(topology: Topology, vertices: Extensor, dopants: Extensor, generation: Extensor,
+def cell_tints(topology: Simplicial, vertices: Extensor, dopants: Extensor, generation: Extensor,
                full_generation: float, camera: Camera) -> list:
     """Renders optical generation shading (`Scalar+[V]`) together with translucent emitter and back-surface doping
     bands (`Point-[V]`)."""
@@ -366,7 +366,7 @@ def cell_tints(topology: Topology, vertices: Extensor, dopants: Extensor, genera
             contours.picture(points, topology, doping, np.zeros(3), camera, bands=(layers,), opacity=0.0)]
 
 
-def cell_metal(topology: Topology, vertices: Extensor, contacts: list[np.ndarray], camera: Camera) -> list:
+def cell_metal(topology: Simplicial, vertices: Extensor, contacts: list[np.ndarray], camera: Camera) -> list:
     """Renders the front contact fingers resting on the top surface and the back metal contact along the bottom."""
     mv = vertices.context.multivector
     points = vertices.batch()
@@ -379,7 +379,7 @@ def cell_metal(topology: Topology, vertices: Extensor, contacts: list[np.ndarray
             simplices.strokes(points, back_edges, metal_colour, back_stroke, camera)]
 
 
-def streaks(topology: Topology, vertices: Extensor, holes: Extensor, reference_flow: float,
+def streaks(topology: Simplicial, vertices: Extensor, holes: Extensor, reference_flow: float,
             camera: Camera) -> np.ndarray:
     """Renders premultiplied RGBA flow streaks (`[..., 4]`) from triangle hole flows (`Point-[F]`) over `vertices`
     (`Point-[V]`)."""
@@ -388,7 +388,7 @@ def streaks(topology: Topology, vertices: Extensor, holes: Extensor, reference_f
                       length=cell_streak_length) * np.array([1, 1, 1, streak_ink])
 
 
-def window_picture(topology: Topology, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
+def window_picture(topology: Simplicial, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
                    generation: Extensor, full_generation: float, holes: Extensor, reference_flow: float,
                    finger_spacing: float, half_width: float, camera: Camera) -> np.ndarray:
     """Composites tiled solar-cell periods, hole flow streaks (`Point-[F]`), and metal contacts across a window of
@@ -402,7 +402,7 @@ def window_picture(topology: Topology, vertices: Extensor, dopants: Extensor, co
 
 
 @charts.style()
-def cell_figure(topology: Topology, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
+def cell_figure(topology: Simplicial, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
                 generation: Extensor, finger_spacing: float) -> Figure:
     """Tiled periods at `finger_spacing` show the solar-cell geometry, doping bands, and optical `generation` profile
     (`Scalar+[V]`)."""
@@ -422,7 +422,7 @@ def cell_figure(topology: Topology, vertices: Extensor, dopants: Extensor, conta
 
 
 @charts.style()
-def period_figure(topology: Topology, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
+def period_figure(topology: Simplicial, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
                   generation: Extensor, holes: Extensor, reference_flow: float, finger_spacing: float) -> Figure:
     """One full solar-cell period centred on a front finger shows optical `generation` (`Scalar+[V]`), doping bands,
     and hole flow streaks (`Point-[F]`)."""
@@ -486,7 +486,7 @@ def spacing_axes(axis: plt.Axes, finger_spacings: np.ndarray, power_window: tupl
                   ha="left", va="top")
 
 
-def lighting_animation(topology: Topology, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
+def lighting_animation(topology: Simplicial, vertices: Extensor, dopants: Extensor, contacts: list[np.ndarray],
                      generation: Extensor, holes_of: Callable[[Extensor], Extensor],
                      terminal_of: Callable[[Extensor], tuple[Extensor, Extensor]], reference_flow: float,
                      finger_spacing: float, highest_bias: float, full_current: Extensor, volt: float,
@@ -514,7 +514,7 @@ def lighting_animation(topology: Topology, vertices: Extensor, dopants: Extensor
         plt.close(figure)
 
 
-def finger_sweep_animation(topology: Topology, dopants: Extensor, contacts: list[np.ndarray], generation: Extensor,
+def finger_sweep_animation(topology: Simplicial, dopants: Extensor, contacts: list[np.ndarray], generation: Extensor,
                          holes_of: Callable[[Extensor, Extensor], Extensor],
                          power_of: Callable[[float, Extensor, Extensor], Extensor], reference_flow: float,
                          finger_spacings: np.ndarray, full_power: Extensor,

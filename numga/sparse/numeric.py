@@ -1,6 +1,6 @@
 """`Sparse` stores linear couplings of plain floating-point numbers between `shape[1]` input sites
-and `shape[0]` output sites, such as the incidence and boundary operators of a simplicial
-`Topology`. In `cells` of shape `[..., n_couplings]`, entry `i` along the trailing axis couples
+and `shape[0]` output sites, such as the incidence and boundary operators of a `Simplicial` or
+`Cubical` `Topology`. In `cells` of shape `[..., n_couplings]`, entry `i` along the trailing axis couples
 `columns[i]` to `rows[i]`, summing duplicate `(row, column)` pairs into canonical sorted order at
 construction. Leading axes of `cells` batch independent maps that share one sparsity pattern, such
 as the local corners or facets of a simplex family.
@@ -90,6 +90,10 @@ class Sparse:
         """Applying `self` to a NumPy array `[..., shape[1]]` sums weighted input entries into
         `[..., shape[0]]`, while algebraic operands evaluate through `*`."""
         return _applied(operand, self)
+
+    def _applied_by(self, operator: Any) -> Any:
+        # A map of an algebra called on `self` composes with `self` promoted to that algebra's scalars.
+        return typed(operator, self)._applied_by(operator)
 
     def adjugate(self) -> Sparse:
         """Swapping `rows` and `columns` transposes the site couplings so `(S.adjugate() * c) & x`

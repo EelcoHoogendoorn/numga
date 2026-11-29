@@ -2,7 +2,7 @@
 
 This document introduces fields and coupled maps over sites in numga, in both dense and sparse storage.
 
-Where a batch axis holds independent copies that each act on their own, a field is one object spread across coupled sites such as the beads of a chain, the cameras of a rig or the vertices of a [simplicial topology](topology.md). Its sites belong to its type, so a map can couple them:
+Where a batch axis holds independent copies that each act on their own, a field is one object spread across coupled sites such as the beads of a chain, the cameras of a rig or the vertices of a [topology](topology.md). Its sites belong to its type, so a map can couple them:
 
 ```python
 import numpy as np
@@ -121,7 +121,7 @@ Because `energy` is quadratic, a single Newton step recovers `springs.solve(pull
 
 ## Sparse storage
 
-Across a simplicial topology or a lattice, most site pairs do not interact directly: a bead couples to its neighbours and a vertex to its incident edges. `Sparse` stores plain-number couplings (such as incidence signs on a simplicial `Topology`, [Simplicial topologies](topology.md), transposed via `.adjugate()`), while `SparseExtensor` stores typed `Extensor` cells linking each input site (`columns[k]`) to an output site (`rows[k]`), acting on the same fields as a dense field map:
+Across a simplicial or cubical topology, most site pairs do not interact directly: a bead couples to its neighbours and a vertex to its incident edges. `Sparse` stores plain-number couplings (such as incidence signs on a `Simplicial` or `Cubical` `Topology`, [Topologies](topology.md), transposed via `.adjugate()`), while `SparseExtensor` stores typed `Extensor` cells linking each input site (`columns[k]`) to an output site (`rows[k]`), acting on the same fields as a dense field map:
 
 ```python
 from numga.sparse import Sparse, SparseExtensor, spdiag
@@ -166,3 +166,27 @@ Common sparse constructors and conversions:
 Sparse `solve`, `lstsq` and `eigh` take map cells and multivector fields and dispatch through SciPy on the NumPy backend, with `eigh` returning modes as a batch of fields.
 
 In block-matrix notation a sparse extensor of multivector cells is a sparse matrix over the geometric algebra, and its reverse is the conjugate transpose with reversion as the conjugation.
+
+## Graded cochains
+
+An `Extensor` field places multivectors of the algebra at one set of sites, such as vertices or top elements. A topological cochain instead assigns values to oriented elements of a `Topology` ([Topologies](topology.md)) by element dimension: `0`-cochains on vertices, `1`-cochains on edges, `2`-cochains on faces, and so on. `MultiChain` holds those per-grade values in a single object over any `Topology` (`Simplicial`, `Cubical` or `Dual`), and `ChainMap` couples grades through sparse operators such as `topology.coboundary`:
+
+```python
+from numga.chains import MultiChain
+from numga.topology import Cubical
+
+torus = Cubical.torus((4, 4))
+V, E, F = torus.n_elements
+d = torus.coboundary
+
+potential = MultiChain.from_grades({0: mv.scalar(np.arange(float(V))[:, None]).field()})
+circulation = d * potential                                         # grade-1 cochain on [E]
+flux = d * circulation                                              # grade-2 cochain on [F]
+print(circulation.grades, flux[2].norm().batch().max() < 1e-12)
+```
+
+```text
+(1,) True
+```
+
+Indexing `chain[k]` reads grade `k` (returning `0` when absent), `.select[k]` restricts to one or more grades, `.adjugate()` transposes `ChainMap` blocks (`d.adjugate()` applies boundary divergences from higher to lower grades), and versors transform every populated grade via `turn >> chain`.

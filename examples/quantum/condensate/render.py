@@ -16,7 +16,7 @@ from examples.quantum.condensate import core
 from examples.util.charts import style, subplots
 from numga import concatenate
 from numga.render import Camera, contours, drawing
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 count_colour = np.array(to_rgb("#1d4ed8"))                                    # [3]
@@ -49,7 +49,7 @@ def black_composite(picture: np.ndarray) -> np.ndarray:
     return np.round(np.clip(blended, 0, 1) * 255).astype(np.uint8)            # [n_pixels, n_pixels, 3]
 
 
-def viewport_annulus() -> tuple[Topology, core.Point]:
+def viewport_annulus() -> tuple[Simplicial, core.Point]:
     """An annular topology of `2 * n_viewport_sides` triangles and its reference vertices (`[2 * n_viewport_sides]
     Point-`) frame a regular octagonal aperture whose corners stay inside the square picture at every rotation."""
     angles = (np.arange(n_viewport_sides) + 0.5) * (2 * np.pi / n_viewport_sides)   # [n_viewport_sides]
@@ -62,10 +62,10 @@ def viewport_annulus() -> tuple[Topology, core.Point]:
         np.stack((side, n_viewport_sides + side, n_viewport_sides + next_side), axis=-1),
         np.stack((side, n_viewport_sides + next_side, next_side), axis=-1),
     ))
-    return Topology(2 * n_viewport_sides, faces), concatenate((inner_corners, outer_corners))
+    return Simplicial(2 * n_viewport_sides, faces), concatenate((inner_corners, outer_corners))
 
 
-def wave_animation(topology: Topology, vertices: core.Point, rotation: float, frame_time: float,
+def wave_animation(topology: Simplicial, vertices: core.Point, rotation: float, frame_time: float,
                    states: Iterable[core.Wave]) -> Iterator[np.ndarray]:
     """Yields RGB frames (`[n_pixels, n_pixels, 3]`) of the condensate wave in the rotating trap frame inside a
     physically counter-rotating octagonal laboratory viewport."""

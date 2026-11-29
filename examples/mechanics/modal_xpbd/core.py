@@ -24,7 +24,7 @@ import numpy as np
 from numga import Algebra
 from numga.backend.context import Context
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics import lie_integrators as lie
 from examples.mechanics.modal_xpbd.scenarios import Bodies, Constraints, Shape, truss
 
@@ -50,7 +50,7 @@ def girder(n_bays: int, length: float, height: float, stiffness: float, density:
     """Bar stiffness solved against lumped vertex masses reduces a girder of `n_bays` bays to its
     `n_modes` lowest non-rigid vibration modes."""
     positions, edges = truss(mv, n_bays, length, height)                   # Antivector-[V], [E, 2]
-    topology = Topology(positions.batch().shape[-1], edges)
+    topology = Simplicial(positions.batch().shape[-1], edges)
     V, E = topology.n_elements
     # Subtracting each bar's tail from its head cancels unit point weights into an ideal displacement.
     ends = topology.d[0]                                                   # Scalar+[E <- V]

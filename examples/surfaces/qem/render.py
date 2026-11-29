@@ -12,7 +12,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 
 from numga import Extensor, stack
-from examples.surfaces.qem.core import Point, Topology, mv
+from examples.surfaces.qem.core import Point, Simplicial, mv
 from numga.render import meshes, solids
 from examples.util.panels import image_figure
 
@@ -40,18 +40,18 @@ surface_colour = np.array(to_rgb("#8fb3c9"))
 
 
 # --- plumbing -------------------------------------------------------------------------
-def edges(topology: Topology, vertices: Point, width: float) -> Extensor:
+def edges(topology: Simplicial, vertices: Point, width: float) -> Extensor:
     """Build a rod quadric along each edge of `topology`."""
     tails, heads = (topology.incidence[1, 0] * vertices).batch()                # [E] Point-, Point-
     return solids.rods(tails, heads, width / 2)
 
 
-def plates(topology: Topology, vertices: Point, thickness: float) -> Extensor:
+def plates(topology: Simplicial, vertices: Point, thickness: float) -> Extensor:
     """Build a thin plate on each triangle of `topology`."""
     return solids.plates(stack(tuple((topology.incidence[2, 0] * vertices).batch()), axis=-1), thickness)
 
 
-def vertex_panel(star: Topology, vertices: Point, vertex: Point, quadric: Extensor, colours: np.ndarray,
+def vertex_panel(star: Simplicial, vertices: Point, vertex: Point, quadric: Extensor, colours: np.ndarray,
                  ellipsoid_colour: np.ndarray, view: solids.View) -> np.ndarray:
     """Draw a vertex with its incident triangle star and error level-set ellipsoid."""
     pixel = view.pixel
@@ -64,7 +64,7 @@ def vertex_panel(star: Topology, vertices: Point, vertex: Point, quadric: Extens
     return solids.draw(marks, view, background, inks=[], translucent=translucent, meshes=[])
 
 
-def collapse_panel(ridge: Topology, vertices: Point, collapsed: Topology, collapsed_vertices: Point, surviving_faces: np.ndarray,
+def collapse_panel(ridge: Simplicial, vertices: Point, collapsed: Simplicial, collapsed_vertices: Point, surviving_faces: np.ndarray,
                    quadric: Extensor, optimum: Point, view: solids.View) -> np.ndarray:
     """Draw the contracted patch around `optimum` and its error ellipsoid over the faint initial patch."""
     pixel = view.pixel
@@ -87,7 +87,7 @@ def collapse_panel(ridge: Topology, vertices: Point, collapsed: Topology, collap
 
 
 def draw_qem(
-    ridge: Topology,
+    ridge: Simplicial,
     vertices: Point,
     incident_a: np.ndarray,
     incident_b: np.ndarray,
@@ -109,7 +109,7 @@ def draw_qem(
     ], axis=1))
 
 
-def animate_surface(reference: Point, states: Iterator[tuple[Topology, Point]]) -> Iterator[np.ndarray]:
+def animate_surface(reference: Point, states: Iterator[tuple[Simplicial, Point]]) -> Iterator[np.ndarray]:
     """Render progressive surface simplification from a camera framed on `reference`."""
     view = solids.view([reference.batch()], 0.0, bunny_elevation, bunny_azimuth, bunny_margin, bunny_pixels).squared()
     for topology, vertices in states:

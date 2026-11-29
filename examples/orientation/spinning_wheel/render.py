@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 
 from numga import concatenate
 from numga.render import drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay
 
@@ -32,9 +32,9 @@ velocity_reach, push_reach, push_offset = 0.45, 0.45, 0.12
 
 
 # --- plumbing -------------------------------------------------------------------------
-def pairs(n_pairs: int) -> Topology:
+def pairs(n_pairs: int) -> Simplicial:
     """Each of `n_pairs` directed edges connects point `i` to point `i + n_pairs` in a `2 * n_pairs`-vertex topology."""
-    return Topology(2 * n_pairs, np.stack([np.arange(n_pairs), n_pairs + np.arange(n_pairs)], axis=-1))
+    return Simplicial(2 * n_pairs, np.stack([np.arange(n_pairs), n_pairs + np.arange(n_pairs)], axis=-1))
 
 
 class WheelView:
@@ -58,9 +58,9 @@ class WheelView:
         angles = np.linspace(0, 2 * np.pi, n_rim, endpoint=False)
         rounds = (rates.normalized()[:, None] * (-angles / 2)).exp()            # [n_wheels, n_rim] Rotor+
         rims = self.hubs[:, None] + (rounds >> points[:, :1])                   # [n_wheels, n_rim] Point-
-        self.fixed = [simplices.strokes(mirror, Topology.chains([2]), mirror_colour, mirror_width, self.camera,
+        self.fixed = [simplices.strokes(mirror, Simplicial.chains([2]), mirror_colour, mirror_width, self.camera,
                                         dashes=mirror_dashes, cap=simplices.Cap.BUTT),
-                      simplices.strokes(rims.reshape(-1), Topology.loops([n_rim] * n_wheels), rim_colour,
+                      simplices.strokes(rims.reshape(-1), Simplicial.loops([n_rim] * n_wheels), rim_colour,
                                         rim_width, self.camera)]
         self.hub_marks = simplices.markers(self.hubs, spoke_colour, hub_radius, self.camera)
         self.spoke_hubs = self.hubs[np.repeat(np.arange(n_wheels), n_masses)]   # [n_wheels * n_masses] Point-

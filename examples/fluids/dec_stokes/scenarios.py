@@ -10,7 +10,7 @@ from examples.fluids.dec_stokes import render
 from examples.fluids.dec_stokes.core import Operators, stokes_flow
 from examples.util import shapes
 from examples.util.animation import save_figure
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
@@ -57,7 +57,7 @@ def channel_vertices(n_divisions: int) -> tuple[Point, Point, np.ndarray, np.nda
 
 
 def triangulation(vertices: Point, hole: np.ndarray, inlet: np.ndarray, outlet: np.ndarray
-                  ) -> tuple[Topology, Point, np.ndarray, np.ndarray, np.ndarray]:
+                  ) -> tuple[Simplicial, Point, np.ndarray, np.ndarray, np.ndarray]:
     """The Delaunay connectivity with a polygonal hole, and the three sets of boundary edges."""
     # The vertices read across and up by the planes x and y, one step outside the algebra.
     delaunay, _ = shapes.delaunay((stack((mv.x, mv.y)) & vertices.batch()[..., None]).to_array())
@@ -72,7 +72,7 @@ def triangulation(vertices: Point, hole: np.ndarray, inlet: np.ndarray, outlet: 
     return topology, vertices, inlet_edges, outlet_edges, wall_edges
 
 
-def channel(n_divisions: int) -> tuple[Topology, Point, np.ndarray, np.ndarray, np.ndarray]:
+def channel(n_divisions: int) -> tuple[Simplicial, Point, np.ndarray, np.ndarray, np.ndarray]:
     """The Delaunay triangulation of the channel around the circular obstacle, with its boundary edges."""
     boundary, interior, inlet, outlet = channel_vertices(n_divisions)
     spacing = height / n_divisions
@@ -90,14 +90,14 @@ def channel(n_divisions: int) -> tuple[Topology, Point, np.ndarray, np.ndarray, 
     return triangulation(vertices, hole, inlet, outlet)
 
 
-def plain_channel(n_divisions: int) -> tuple[Topology, Point, np.ndarray, np.ndarray, np.ndarray]:
+def plain_channel(n_divisions: int) -> tuple[Simplicial, Point, np.ndarray, np.ndarray, np.ndarray]:
     """The same channel without the obstacle, for its parabolic-flow solution."""
     boundary, interior, inlet, outlet = channel_vertices(n_divisions)
     vertices = concatenate((boundary, interior)).field()
     return triangulation(vertices, np.array([], dtype=int), inlet, outlet)
 
 
-def boundary_flux(topology: Topology, vertices: Point, inlet: np.ndarray, outlet: np.ndarray) -> Scalar:
+def boundary_flux(topology: Simplicial, vertices: Point, inlet: np.ndarray, outlet: np.ndarray) -> Scalar:
     """The parabolic flux through the inlet and outlet edges, zero on every other edge."""
     # The integral of the parabolic profile between each edge's ends gives the edge flux.
     ordinate = mv.y & vertices                                               # Scalar+[V]

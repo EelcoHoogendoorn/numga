@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util import shapes
 from examples.electromagnetism.eddy_brake import core, render, scenarios
 
@@ -15,7 +15,7 @@ principal_axes = stack((core.mv.x.dual(), core.mv.y.dual()))                 # [
 equal_weights = np.array([1.0, 1.0])                                         # [2]
 
 
-def disc_from_shape(shape: tuple[Topology, np.ndarray]) -> tuple:
+def disc_from_shape(shape: tuple[Simplicial, np.ndarray]) -> tuple:
     """Triangulated disc geometry unpacks from a `(topology, coordinates)` shape pair."""
     topology, coordinates = shape
     return scenarios.disc_geometry(topology, coordinates)

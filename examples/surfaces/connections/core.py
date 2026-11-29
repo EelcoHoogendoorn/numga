@@ -38,7 +38,7 @@ import numpy as np
 from numga import NumpyContext, concatenate, stack
 from numga.algebras import VGA3D as ga
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 context = NumpyContext(ga)
 mv = context.multivector
@@ -76,14 +76,14 @@ def parallel_transport(patches: Patch, start: Point) -> Iterator[Point]:
         yield start
 
 
-def vertex_patches(topology: Topology, vertices: Point) -> Patch:
+def vertex_patches(topology: Simplicial, vertices: Point) -> Patch:
     """Joining two boundary edges on each triangle and pulling their area-weighted patches back to
     incident vertices gives the normalized vertex surface patches (`Patch-[V]`)."""
     edges = topology.boundary[2, 1] * (topology.d[0] * vertices)                          # [3] Point-[F]
     return (topology.incidence[2, 0].sum(axis=0).adjugate() * (edges[0] & edges[1])).normalized()
 
 
-def vertex_areas(topology: Topology, vertices: Point) -> Scalar:
+def vertex_areas(topology: Simplicial, vertices: Point) -> Scalar:
     """Distributing one third of each triangle's area (`(edges[0] & edges[1]).norm() / 2`) to its
     three corners gives the lumped vertex areas (`Scalar+[V]`)."""
     edges = topology.boundary[2, 1] * (topology.d[0] * vertices)                          # [3] Point-[F]
@@ -91,7 +91,7 @@ def vertex_areas(topology: Topology, vertices: Point) -> Scalar:
     return corner_mean.adjugate() * ((edges[0] & edges[1]).norm() / 2)
 
 
-def cotangent_weights(topology: Topology, vertices: Point, face_weights: Scalar) -> Scalar:
+def cotangent_weights(topology: Simplicial, vertices: Point, face_weights: Scalar) -> Scalar:
     """Half-cotangents of opposite corner angles weighted by `face_weights` (`Scalar+[F]`) sum into
     the symmetric edge weights (`Scalar+[E]`)."""
     edges = topology.boundary[2, 1] * (topology.d[0] * vertices)                          # [3] Point-[F]
@@ -101,7 +101,7 @@ def cotangent_weights(topology: Topology, vertices: Point, face_weights: Scalar)
     return (topology.incidence[2, 1].adjugate() * (face_weights * cotangents / 2)).sum(axis=0)
 
 
-def connection_operators(topology: Topology, transports: Rotor,
+def connection_operators(topology: Simplicial, transports: Rotor,
                          weights: Scalar) -> tuple[SparseExtensor, SparseExtensor]:
     """Edge endpoint rotors `transports` (`[2] Rotor+[E]`) and edge `weights` (`Scalar+[E]`) assemble
     the sparse covariant derivative (`(Point- <- Point-)[E <- V]`) and connection Laplacian
@@ -146,7 +146,7 @@ def loop_holonomy(patches: Patch) -> Scalar:
     return (loop_rotor * loop_rotor).log() | patches[0].dual()                            # [...] Scalar+
 
 
-def adjusted_transport(topology: Topology, patches: Patch, angles: Scalar) -> Rotor:
+def adjusted_transport(topology: Simplicial, patches: Patch, angles: Scalar) -> Rotor:
     """Composing each edge's dihedral rotor from tail to head with an extra tangent-plane rotation by
     `angles` (`Scalar+[E]`) forms the adjusted edge endpoint rotors (`[2] Rotor+[E]`)."""
     tails, heads = topology.incidence[1, 0] * patches                                     # Patch-[E], Patch-[E]
@@ -155,7 +155,7 @@ def adjusted_transport(topology: Topology, patches: Patch, angles: Scalar) -> Ro
     return stack([edge_rotors, mv.rotor().broadcast_to(edge_rotors.batch().shape).field()])  # [2] Rotor+[E]
 
 
-def trivial_connection(topology: Topology, patches: Patch, indices: np.ndarray,
+def trivial_connection(topology: Simplicial, patches: Patch, indices: np.ndarray,
                        generators: list[np.ndarray]) -> tuple[Scalar, SparseExtensor, Scalar]:
     """Least-squares edge turns (`Scalar+[E]`) cancel face curvature up to `2 * pi * indices` on
     triangles and cancel handle holonomy around `generators`, returning the turns alongside the
@@ -169,7 +169,7 @@ def trivial_connection(topology: Topology, patches: Patch, indices: np.ndarray,
     return circulation.lstsq(target), circulation, target
 
 
-def parallel_field(topology: Topology, patches: Patch, areas: Scalar, weights: Scalar,
+def parallel_field(topology: Simplicial, patches: Patch, areas: Scalar, weights: Scalar,
                    angles: Scalar, normal_stiffness: float) -> tuple[Scalar, Point]:
     """Extracting the two lowest eigenmodes of the adjusted connection with edge turns `angles`
     returns their energies (`[2] Scalar+`) and the unit parallel tangent field (`Point-[V]`)."""
@@ -179,7 +179,7 @@ def parallel_field(topology: Topology, patches: Patch, areas: Scalar, weights: S
     return energies, (field / field.norm()).field()
 
 
-def stripe_family(topology: Topology, vertices: Point, patches: Patch, areas: Scalar,
+def stripe_family(topology: Simplicial, vertices: Point, patches: Patch, areas: Scalar,
                   angles: Scalar, field: Point, regular_faces: Scalar, frequency: float,
                   normal_stiffness: float) -> tuple[Point, Point, Scalar, Scalar]:
     """Adding directional phase advances of `frequency` along `field` (`Point-[V]`) on regular faces
@@ -196,7 +196,7 @@ def stripe_family(topology: Topology, vertices: Point, patches: Patch, areas: Sc
     return field, (stripe / stripe.norm()).field(), advance, energies
 
 
-def spanning_tree_field(topology: Topology, vertices: Point, patches: Patch, angles: Scalar) -> Point:
+def spanning_tree_field(topology: Simplicial, vertices: Point, patches: Patch, angles: Scalar) -> Point:
     """Propagating a unit tangent seed from the first vertex across `topology.spanning_tree` under
     `angles` (`Scalar+[E]`) in one sparse linear solve produces a unit cross-field representative
     (`Point-[V]`) parallel up to quarter turns across non-tree edges."""
@@ -212,7 +212,7 @@ def spanning_tree_field(topology: Topology, vertices: Point, patches: Patch, ang
     return (tree_covariant + root_vertex.adjugate() * root_vertex * Point).solve(root_vertex.adjugate() * seed)
 
 
-def cross_stripes(topology: Topology, vertices: Point, patches: Patch, areas: Scalar,
+def cross_stripes(topology: Simplicial, vertices: Point, patches: Patch, areas: Scalar,
                   angles: Scalar, cross: Point, regular_faces: Scalar, frequency: float,
                   normal_stiffness: float) -> tuple[Point, Point, Scalar]:
     """Coupling the two orthogonal cross-field lines (`[2] Point-[V]`) across edges where quarter or

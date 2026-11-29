@@ -18,7 +18,7 @@ from numga.extensor import Extensor
 from numga.render import contours, simplices
 from numga.render.camera import Camera
 from numga.render.drawing import composited
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # A spin's direction in the film sets the hue; its tilt out of the film darkens the hue toward a deep shade along the
 # field and pales it toward a light one against it, by a power of its reading along the field that holds the hue over
@@ -44,7 +44,7 @@ def lattice_shifts(periods: Extensor) -> Extensor:
     return (periods[0] * steps[:, None] + periods[1] * steps[None, :]).reshape(-1)   # [9] Point-
 
 
-def tiled_triangles(topology: Topology, vertices: Extensor, bonds: Extensor, periods: Extensor) -> tuple[Extensor, Topology]:
+def tiled_triangles(topology: Simplicial, vertices: Extensor, bonds: Extensor, periods: Extensor) -> tuple[Extensor, Simplicial]:
     """Local edge reconstructions translated across all nine periodic copies (`[27 * F] Point-`) keep triangles straddling the torus wrap whole."""
     V, E, F = topology.n_elements
     sides = topology.boundary[2, 1] * bonds                                   # [3] Point-[F]
@@ -53,7 +53,7 @@ def tiled_triangles(topology: Topology, vertices: Extensor, bonds: Extensor, per
     face_corners = stack((first_corners, first_corners + sides[2].batch(), first_corners - sides[1].batch()), axis=-1)   # [F, 3] Point-
     places = (face_corners[None] + lattice_shifts(periods)[:, None, None]).reshape(-1)   # [27 * F] Point-
     n_places = places.shape[0]
-    return places, Topology(n_places, np.arange(n_places).reshape(-1, 3))
+    return places, Simplicial(n_places, np.arange(n_places).reshape(-1, 3))
 
 
 def film_camera(periods: Extensor, low: np.ndarray, high: np.ndarray, n_view_pixels: int) -> Camera:
@@ -68,7 +68,7 @@ def period_bounds(periods: Extensor) -> np.ndarray:
     return np.abs((stack((mv.x, mv.y))[None] & periods[:, None]).to_array()).max(axis=0)
 
 
-def spin_layers(topology: Topology, spins: Extensor, places: Extensor, tile_topology: Topology, view: Camera) -> list:
+def spin_layers(topology: Simplicial, spins: Extensor, places: Extensor, tile_topology: Simplicial, view: Camera) -> list:
     """The colour of each spin's whole direction depicts `spins` (`Spin-[V]`) on the tiled triangles."""
     V, E, F = topology.n_elements
     mv = spins.context.multivector
@@ -94,7 +94,7 @@ def spin_layers(topology: Topology, spins: Extensor, places: Extensor, tile_topo
     return [contours.picture(places, tile_topology, along, colours, view)]
 
 
-def lattice_figure(topology: Topology, vertices: Extensor, bonds: Extensor, periods: Extensor) -> Figure:
+def lattice_figure(topology: Simplicial, vertices: Extensor, bonds: Extensor, periods: Extensor) -> Figure:
     """A close-up around the lattice origin shows tiled bonds, sites, and the dashed fundamental periods where opposite edges wrap."""
     V, E, F = topology.n_elements
     view = film_camera(periods, -np.full(2, corner_reach) / 4, np.full(2, corner_reach), n_pixels)
@@ -106,14 +106,14 @@ def lattice_figure(topology: Topology, vertices: Extensor, bonds: Extensor, peri
     wrap_strokes = stack((-periods, periods), axis=-1).reshape(-1)            # [4] Point-
     n_bond_chains, n_wrap_chains = bond_strokes.shape[0] // 2, wrap_strokes.shape[0] // 2
     return image_figure(white_composite(composited([
-        simplices.strokes(bond_strokes, Topology.chains([2] * n_bond_chains), bond_colour, bond_width, view),
+        simplices.strokes(bond_strokes, Simplicial.chains([2] * n_bond_chains), bond_colour, bond_width, view),
         simplices.markers(tiled_sites, bond_colour, site_radius, view),
-        simplices.strokes(wrap_strokes, Topology.chains([2] * n_wrap_chains), wrap_colour, wrap_width, view, dashes=wrap_dashes),
+        simplices.strokes(wrap_strokes, Simplicial.chains([2] * n_wrap_chains), wrap_colour, wrap_width, view, dashes=wrap_dashes),
     ])))
 
 
 def spin_frames(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     bonds: Extensor,
     periods: Extensor,
@@ -128,7 +128,7 @@ def spin_frames(
 
 
 def comparison_frames(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     bonds: Extensor,
     periods: Extensor,

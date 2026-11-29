@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.electromagnetism.electrostriction import core
 
@@ -26,10 +26,10 @@ field_scale = 0.65 / field_strength
 
 
 # --- math -----------------------------------------------------------------------------
-def reference_lattice(n_rings: int, spacing: float) -> tuple[Topology, core.Point]:
+def reference_lattice(n_rings: int, spacing: float) -> tuple[Simplicial, core.Point]:
     """Axial ring indices and nearest-neighbour edges define the bond topology and reference sites (`Point-[V]`) of a hexagonal patch."""
     indices, bonds = hexagonal_indices(n_rings)
-    topology = Topology(len(indices), bonds)
+    topology = Simplicial(len(indices), bonds)
     rest_positions = core.lattice_positions(indices, spacing)                   # Point-[V]
     return topology, rest_positions
 

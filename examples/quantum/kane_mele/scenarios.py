@@ -11,7 +11,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.quantum.kane_mele import core
 
 mv = core.mv
@@ -46,7 +46,7 @@ class Flake:
     second-neighbour topologies (`E`, `E_next`), intermediate turn sites (`Point-[E_next]`),
     sublattice signs (`Scalar+[V]`), rim indicator (`Scalar+[V]`), and initial edge site (`Scalar+[V]`)."""
 
-    def __init__(self, bonds: Topology, next_bonds: Topology, positions: core.Point, between: core.Point,
+    def __init__(self, bonds: Simplicial, next_bonds: Simplicial, positions: core.Point, between: core.Point,
                  sublattice: core.Scalar, rim: core.Scalar, start_site: core.Scalar) -> None:
         self.bonds = bonds
         self.next_bonds = next_bonds
@@ -78,7 +78,7 @@ def honeycomb_flake(size: int, rim_width: float) -> Flake:
     neighbours = lookup(grid_i[:, None] + sign[:, None] * bond_offsets[:, 0],
                         grid_j[:, None] + sign[:, None] * bond_offsets[:, 1], 1 - sub[:, None])
     first_pairs = _directed_pairs(neighbours)
-    bonds = Topology(V, first_pairs[first_pairs[:, 0] < first_pairs[:, 1]])
+    bonds = Simplicial(V, first_pairs[first_pairs[:, 0] < first_pairs[:, 1]])
 
     # Second neighbours sit one lattice vector away on the same sublattice across a shared opposite-sublattice site.
     next_offsets = np.array([[1, 0], [-1, 1], [0, -1], [-1, 0], [1, -1], [0, 1]])
@@ -98,7 +98,7 @@ def honeycomb_flake(size: int, rim_width: float) -> Flake:
     positions = (basis_u * coord_u + basis_v * coord_v).field()                # Point-[V]
 
     forward = second_pairs[:, 0] < second_pairs[:, 1]
-    next_bonds = Topology(V, second_pairs[forward])
+    next_bonds = Simplicial(V, second_pairs[forward])
     bridge_coords = (bridge_indices + (1 - sub[:, None, None]) / 3)[seconds >= 0][forward]
     between = (basis_u * bridge_coords[:, 0] + basis_v * bridge_coords[:, 1]).field()   # Point-[E_next]
 

@@ -11,7 +11,7 @@ import numpy as np
 from numga import Extensor, stack
 from numga.algebras import PGA2D
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples import instantiate
 
 # Chain girder geometry, bar stiffness, density, and retained vibration modes.
@@ -124,7 +124,7 @@ def point_constraints(mv, shape: Shape, n_bodies: int, body_idx: np.ndarray, cor
     (`[2, n_constraints]`) form point constraints across `n_bodies` girders."""
     V = len(shape.rest.batch())
     compliance = mv.scalar([splice]).broadcast_to(body_idx.shape[-1:]).field()  # Scalar+[n_constraints]
-    ends = Topology(n_bodies, body_idx.T).incidence[1, 0]                  # [2] Scalar+[n_constraints <- n_bodies]
+    ends = Simplicial(n_bodies, body_idx.T).incidence[1, 0]                  # [2] Scalar+[n_constraints <- n_bodies]
     corners = Sparse.selection(corner_idx, V)                              # [2] Scalar+[n_constraints <- V]
     return Constraints(ends, corners * shape.rest, corners * shape.modes[:, None], compliance)
 

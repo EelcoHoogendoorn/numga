@@ -69,7 +69,7 @@ def camera_view(points: solids.Point, n_pixels: int) -> solids.View:
     return solids.view([points], surface_reach, elevation, azimuth, margin, n_pixels).squared()
 
 
-def surface_panel(topology: core.Topology, points: solids.Point, smooth_normals: dict, frame: solids.View,
+def surface_panel(topology: core.Simplicial, points: solids.Point, smooth_normals: dict, frame: solids.View,
                   field: core.Scalar, stream: core.Scalar, velocity: core.Point,
                   field_scale: float, stream_scale: float, n_contours: float) -> np.ndarray:
     """A GPU pass shades the triangulated surface by a scalar field overlaid with uniform-width streamlines."""
@@ -84,7 +84,7 @@ def surface_panel(topology: core.Topology, points: solids.Point, smooth_normals:
     return solids.draw([], frame, background, inks=[], translucent=[], meshes=[(surface, 1.0)])
 
 
-def draw_surface(topology: core.Topology, vertices: core.Point) -> Figure:
+def draw_surface(topology: core.Simplicial, vertices: core.Point) -> Figure:
     """A plainly lit view shows the bare triangulated surface from the mode camera."""
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())   # [V] Point-
     frame = camera_view(points, n_mode_pixels)
@@ -93,7 +93,7 @@ def draw_surface(topology: core.Topology, vertices: core.Point) -> Figure:
     return image_figure(solids.draw([], frame, background, inks=[], translucent=[], meshes=[(surface, 1.0)]))
 
 
-def draw_modes(topology: core.Topology, vertices: core.Point, modes: core.Scalar,
+def draw_modes(topology: core.Simplicial, vertices: core.Point, modes: core.Scalar,
                mode_velocities: core.Point) -> Figure:
     """Side-by-side panels show the selected Laplace–Beltrami streamfunction modes and their streamline contours."""
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())   # [V] Point-
@@ -143,7 +143,7 @@ def draw_conservation(times: np.ndarray, inviscid_energy: core.Scalar, viscous_e
     return figure
 
 
-def animate_flow(topology: core.Topology, vertices: core.Point,
+def animate_flow(topology: core.Simplicial, vertices: core.Point,
                  states: Iterable[tuple[core.Scalar, core.Scalar, core.Point]],
                  n_pixels: int = n_flow_pixels) -> Iterator[np.ndarray]:
     """Each state renders to an RGB frame of surface vorticity and velocity streaks at fixed scales set by the initial

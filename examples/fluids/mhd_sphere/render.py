@@ -52,7 +52,7 @@ def camera_view(points: solids.Point) -> solids.View:
     return solids.view([points], surface_reach, elevation, azimuth, margin, n_pixels).squared()
 
 
-def animation(topology: core.Topology, vertices: core.Point,
+def animation(topology: core.Simplicial, vertices: core.Point,
               frame_channels: Iterable[tuple[core.Scalar, core.Scalar, core.Scalar]]) -> Iterator[np.ndarray]:
     """WebGPU fragment shading yields RGB frames combining stepped vertex current colour with uniform-width flux contours calibrated to the initial flux range."""
     channel_stream = iter(frame_channels)

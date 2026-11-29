@@ -6,7 +6,7 @@ import numpy as np
 
 from examples.fluids.liquid_crystals import core
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 half_width, n_side = 6.0, 49
@@ -24,7 +24,7 @@ dense_activities = np.array([1.2])
 n_dense_substeps = 2
 
 
-def film(n_side: int, half_width: float) -> tuple[Topology, core.Point]:
+def film(n_side: int, half_width: float) -> tuple[Simplicial, core.Point]:
     """Regular grid triangulation builds a square film of `n_side` points per side (`Point-[V]`) across
     `[-half_width, half_width]`."""
     axis = np.linspace(-half_width, half_width, n_side)

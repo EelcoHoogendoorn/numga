@@ -68,7 +68,7 @@ sphere_viscosity = 0.001
 
 
 # --- plumbing -------------------------------------------------------------------------
-def bunny() -> tuple[core.Topology, core.Point]:
+def bunny() -> tuple[core.Simplicial, core.Point]:
     """The triangulated Stanford bunny stands upright at the scenario scale."""
     return core.bunny(bunny_size)
 

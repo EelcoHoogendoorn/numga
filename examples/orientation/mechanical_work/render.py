@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 
 from numga import concatenate, stack
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import drawing, simplices
 from examples.util.panels import overlay, panel
 from examples.orientation.mechanical_work.core import Point
@@ -27,9 +27,9 @@ pivot_radius, rim_width, handle_radius = 4.0, 1.3, 2.7
 
 
 # --- plumbing -------------------------------------------------------------------------
-def pairs(n_pairs: int) -> Topology:
+def pairs(n_pairs: int) -> Simplicial:
     """Each of `n_pairs` directed edges connects point `i` to point `i + n_pairs` in a `2 * n_pairs`-vertex topology."""
-    return Topology(2 * n_pairs, np.stack([np.arange(n_pairs), n_pairs + np.arange(n_pairs)], axis=-1))
+    return Simplicial(2 * n_pairs, np.stack([np.arange(n_pairs), n_pairs + np.arange(n_pairs)], axis=-1))
 
 
 class WorkView:
@@ -55,9 +55,9 @@ class WorkView:
         # Endpoints on the mirror plane x = 0 spanning the vertical view range.
         mirror_ends = mv.w.dual() + mv.y.dual() * stack([lower[1], upper[1]])   # [2] Point-
         trails = paths[np.arange(n_steps), np.arange(n_cranks)[:, None]].reshape(-1)  # [n_cranks * n_steps] Point-
-        self.guides = [simplices.strokes(mirror_ends, Topology.chains([2]), mirror_colour, mirror_width, self.camera,
+        self.guides = [simplices.strokes(mirror_ends, Simplicial.chains([2]), mirror_colour, mirror_width, self.camera,
                                          dashes=mirror_dashes, cap=simplices.Cap.BUTT),
-                       simplices.strokes(trails, Topology.loops([n_steps] * n_cranks), guide_colour,
+                       simplices.strokes(trails, Simplicial.loops([n_steps] * n_cranks), guide_colour,
                                          guide_width, self.camera)]
         self.pivot_marks = [simplices.markers(self.pivots, np.ones(3), pivot_radius + rim_width, self.camera),
                             simplices.markers(self.pivots, crank_colour, pivot_radius, self.camera)]

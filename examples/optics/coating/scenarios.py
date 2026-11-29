@@ -8,7 +8,7 @@ from itertools import islice
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.optics.coating import core
 
 # Wavelengths and thicknesses in nanometres.
@@ -179,7 +179,7 @@ def initial_pulse(positions: np.ndarray) -> core.Field:
 
 
 def pulse_setup(n_run_steps: int, n_run_frames: int) -> tuple[
-    Topology,
+    Simplicial,
     np.ndarray,
     core.Direction,
     core.Direction,
@@ -190,7 +190,7 @@ def pulse_setup(n_run_steps: int, n_run_frames: int) -> tuple[
     Iterator[tuple[core.Field, core.Field]],
 ]:
     """Preparing the 1D periodic loop and initial forward wavepacket returns the loop topology, node positions, display geometry, medium fields, initial total energy, and strided leapfrog state stream."""
-    topology = Topology.loops([n_nodes])
+    topology = Simplicial.loops([n_nodes])
     positions = np.arange(n_nodes) * node_spacing
     inside = ((positions >= slab_start) & (positions < slab_start + n_turns * pitch)).astype(float)
     directors, response = helix_media(positions - slab_start)

@@ -12,7 +12,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.algebras import STA as ga
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 # Spatial planes within spacetime span x, y, and z.
@@ -28,7 +28,7 @@ time = -mv.t.dual()                                 # Antivector-
 electric_current = -(Field & time).dual()           # Point- <- Field+
 
 
-def whitney_operators(topology: Topology, vertices: Point) -> tuple[Scalar, SparseExtensor, SparseExtensor]:
+def whitney_operators(topology: Simplicial, vertices: Point) -> tuple[Scalar, SparseExtensor, SparseExtensor]:
     """Tetrahedral volumes (`Scalar+[T]`), centroid Whitney 1-forms (`(Plane+ <- Scalar+)[T <- E]`), and curls (`(Magnetic+ <- Scalar+)[T <- E]`) map edge circulations onto each tetrahedron."""
     edges = topology.d[0] * vertices                                                    # Point-[E]
     simplex_edges = topology.oriented[3, 1] * edges                                     # [6] Point-[T]
@@ -52,7 +52,7 @@ def magnetic_stiffness(volumes: Scalar, curl: SparseExtensor) -> SparseExtensor:
     return curl.adjugate()(excitation(curl))                                            # (Antiscalar- <- Scalar+)[E <- E]
 
 
-def flow_modes(fluid_topology: Topology, fluid_vertices: Point, embedding: Sparse,
+def flow_modes(fluid_topology: Simplicial, fluid_vertices: Point, embedding: Sparse,
                n_scalar_modes: int, n_modes: int) -> tuple[Scalar, Point, Rate]:
     """Incompressible eigenmodes of the fluid shell give viscous decay rates (`[n_modes] Scalar+`), velocities (`[n_modes] Point-[T]`), and vorticities (`[n_modes] Rate+[T]`)."""
     V_fluid, E_fluid, F_fluid, T_fluid = fluid_topology.n_elements

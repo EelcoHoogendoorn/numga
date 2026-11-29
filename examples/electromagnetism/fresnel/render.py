@@ -13,7 +13,7 @@ from matplotlib.image import AxesImage
 from numga import stack
 from numga.render import Camera, Scene, drawing, meshes, read, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.electromagnetism.fresnel import core
 from examples.util import charts
@@ -91,7 +91,7 @@ def sheet_sides(sheets: core.Vector, view: solids.View) -> list[tuple[Draw, floa
     """Near and far passes render both translucent sheets (`[n_latitudes, n_longitudes, 2] Vector+`) with latitude and longitude grid lines."""
     n_latitudes, n_longitudes, n_sheets = sheets.shape
     faces = sheet_faces(n_latitudes, n_longitudes)
-    topology = Topology(n_latitudes * n_longitudes, faces)
+    topology = Simplicial(n_latitudes * n_longitudes, faces)
     V, E, F = topology.n_elements
     indices = np.stack(np.meshgrid(np.arange(n_latitudes), np.arange(n_longitudes), indexing="ij"), axis=-1)
     grid = indices.reshape(V, 2)[faces]                                             # [F, 3, 2]
@@ -145,9 +145,9 @@ def section_strokes(sections: core.Vector, camera: Camera) -> np.ndarray:
     """Solid inner and dashed outer meridian strokes (`[n_section_samples, 2] Vector+`) composite over faint origin crosshairs."""
     across_unit, up_unit = (axis.dual() / read(axis, axis.dual()) for axis in (camera.across, camera.up))
     ends = view_limit * stack((-across_unit, across_unit, -up_unit, up_unit))       # [4] Vector+
-    loop = Topology.loops([sections.shape[0]])
+    loop = Simplicial.loops([sections.shape[0]])
     return drawing.composited([
-        simplices.strokes(ends, Topology.chains([2, 2]), cross_colour, charts.FRAME_PX, camera, cap=simplices.Cap.BUTT),
+        simplices.strokes(ends, Simplicial.chains([2, 2]), cross_colour, charts.FRAME_PX, camera, cap=simplices.Cap.BUTT),
         simplices.strokes(sections[:, 0], loop, np.array(to_rgb(sheet_colours[0])), charts.LINE_PX, camera),
         simplices.strokes(
             sections[:, 1],

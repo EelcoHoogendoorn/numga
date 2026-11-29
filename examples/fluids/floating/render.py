@@ -14,7 +14,7 @@ from numga import stack
 from examples.fluids.floating import core
 from examples.util import charts
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render.drawing import Draw
 from numga.render import meshes, simplices, solids
 from examples.util.panels import image_figure
@@ -98,7 +98,7 @@ def forces_end_on(view: solids.View, placement: core.Motor, push: core.Forque, c
     tips = starts + scene_up * (np.array([1.0, -1.0]) * force_arrow_scale * 0.6)  # [2] Point-
     arrows = simplices.tubes(
         stack((starts, tips), axis=-1).reshape(-1),
-        Topology.chains([2, 2]),
+        Simplicial.chains([2, 2]),
         np.array([to_rgb(buoyancy_colour), to_rgb(weight_colour)]),
         arrow_width,
         view,
@@ -112,7 +112,7 @@ def forces_end_on(view: solids.View, placement: core.Motor, push: core.Forque, c
     return parts + [(arm[None], (0.1, 0.1, 0.1)), (centre_ball[None, None], to_rgb(weight_colour))], arrows
 
 
-def end_on(topology: core.Topology, points: solids.Point, view: solids.View,
+def end_on(topology: core.Simplicial, points: solids.Point, view: solids.View,
            parts: list[tuple[solids.Quadric, np.ndarray]],
            arrows: list[tuple[Draw, float]]) -> np.ndarray:
     """End-on RGB image of a triangulated body, translucent water box, waterline rod, and overlaid force geometry."""
@@ -158,7 +158,7 @@ def side_by_side(images: list[np.ndarray]) -> np.ndarray:
     )
 
 
-def in_water(topology: core.Topology, points: solids.Point) -> np.ndarray:
+def in_water(topology: core.Simplicial, points: solids.Point) -> np.ndarray:
     """Perspective RGB view of the hull in space with submerged triangles shaded by depth under a translucent water plate."""
     centroids = topology.incidence[2, 0].mean(axis=0) * points.field()  # Point-[F]
     depth = np.clip(-(scene_water & centroids).batch().to_array() / max_shade_depth, 0, 1)
@@ -179,7 +179,7 @@ def in_water(topology: core.Topology, points: solids.Point) -> np.ndarray:
     return solids.draw([], view, background, inks=[], translucent=[(water_plate, np.array(to_rgb(water_colour)), water_opacity)], meshes=[(hull, 1.0)])
 
 
-def draw_ship(topology: core.Topology, vertices: core.Point, placement: core.Motor, push: core.Forque,
+def draw_ship(topology: core.Simplicial, vertices: core.Point, placement: core.Motor, push: core.Forque,
               centre: core.Point) -> plt.Figure:
     """Side-by-side 3D perspective and end-on cross-section of the heeled hull with its hydrostatic force lines."""
     points = include(placement >> vertices.batch())                     # [V] Point-
@@ -213,7 +213,7 @@ def draw_curves(heels: np.ndarray, couples: core.Forque, weight: core.Scalar, st
 
 @charts.style()
 def draw_cubes(densities: np.ndarray, heels: np.ndarray, couples: core.Forque, fluid_weight: float,
-               topology: core.Topology, vertices: core.Point, placements: core.Motor,
+               topology: core.Simplicial, vertices: core.Point, placements: core.Motor,
                shown_densities: list[float], rest_heels: core.Scalar) -> plt.Figure:
     """Equilibrium floating cubes above a contour map of the cube's righting couple over relative density and heel."""
     moments = (-(couples & core.heel_axis) / fluid_weight).to_array()
@@ -237,7 +237,7 @@ def draw_cubes(densities: np.ndarray, heels: np.ndarray, couples: core.Forque, f
     return image_figure(np.concatenate([cubes, plot[:, :cubes.shape[1]]], axis=0))
 
 
-def animate_release(topology: core.Topology, vertices: core.Point, centres: core.Point, heels: np.ndarray,
+def animate_release(topology: core.Simplicial, vertices: core.Point, centres: core.Point, heels: np.ndarray,
                     couples: core.Forque, weight: core.Scalar,
                     frames: Iterable[tuple[core.Twist, core.Motor, core.Forque, core.Forque]]) -> Iterator[np.ndarray]:
     """Yield side-by-side end views of the rolling hulls and their trajectories along the righting arm curves."""

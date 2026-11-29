@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import stack, where
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.geometry.origami import core, scenarios
 
@@ -67,8 +67,8 @@ def test_folds_do_not_pull_buried_layers_through_stationary_paper():
                 first, second = batch_points[faces[turning_face]], batch_points[faces[stationary_face]]
                 # Separating planes perpendicular to the sheet along every polygon edge distinguish
                 # overlapping face interiors from faces that only share a boundary crease.
-                first_tails, first_heads = (Topology.loops([len(first)]).incidence[1, 0] * first.field()).batch()
-                second_tails, second_heads = (Topology.loops([len(second)]).incidence[1, 0] * second.field()).batch()
+                first_tails, first_heads = (Simplicial.loops([len(first)]).incidence[1, 0] * first.field()).batch()
+                second_tails, second_heads = (Simplicial.loops([len(second)]).incidence[1, 0] * second.field()).batch()
                 edges = stack([*(first_tails & first_heads), *(second_tails & second_heads)])
                 edge_planes = (edges | sheet).normalized()
                 first_proj = edge_planes[:, None] & first[None, :]

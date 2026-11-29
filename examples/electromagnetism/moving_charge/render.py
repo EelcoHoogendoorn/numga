@@ -16,7 +16,7 @@ from matplotlib.image import AxesImage
 
 from numga import stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, supersampled
 
 from examples.electromagnetism.moving_charge import core
@@ -107,7 +107,7 @@ def image_panel(
 
 def outlined_strength_layer(
     places: core.Antivector,
-    topology: Topology,
+    topology: Simplicial,
     field: core.Bivector,
     four_current: core.Antivector,
     view: Camera,
@@ -158,7 +158,7 @@ def boost_frames(frames: Iterable[tuple[core.Antivector, core.Bivector, core.Ant
     strength_image = pinned(left_ax, np.zeros(view.shape + (4,)), (*corners[:, 0], *corners[:, 1]))
     left_ax.set_autoscale_on(False)
     places = events.reshape(-1)                                                 # [n_rows * n_columns] Antivector-
-    topology = Topology.grid(n_rows, n_columns)
+    topology = Simplicial.grid((n_rows, n_columns))
     magnetic_image = image_panel(right_ax, events, magnetic_component(field), signed_colours, magnetic_norm)
     for _, field, four_current in chain([(events, field, four_current)], states):
         strength_image.set_data(drawing.composited([outlined_strength_layer(places, topology, field, four_current, view)]))

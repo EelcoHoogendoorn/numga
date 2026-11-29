@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.thermodynamics.magnetotransport import core
 from examples.util import shapes
 
@@ -75,7 +75,7 @@ def nearest_vertices(places: np.ndarray, targets: np.ndarray) -> np.ndarray:
 
 # --- scenes ---------------------------------------------------------------------------
 def bar(n_rows: int, n_columns: int
-        ) -> tuple[Topology, core.Point, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        ) -> tuple[Simplicial, core.Point, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Delaunay triangulation of the staggered lattice builds the Hall bar topology, unit-weight `vertices` (`Point-[V]`), end contacts, and probe pairs (`[2]`)."""
     places = bar_lattice(length, n_rows, n_columns)                           # [V, 2]
     left_contacts, right_contacts = (np.flatnonzero(places[:, 0] == end) for end in (0, length))
@@ -88,7 +88,7 @@ def bar(n_rows: int, n_columns: int
     return topology, vertices, left_contacts, right_contacts, plus_probes, minus_probes
 
 
-def ring(n_rings: int, n_sectors: int) -> tuple[Topology, core.Point, np.ndarray, np.ndarray]:
+def ring(n_rings: int, n_sectors: int) -> tuple[Simplicial, core.Point, np.ndarray, np.ndarray]:
     """Concentric staggered circles around the origin form the Corbino ring topology, unit-weight `vertices` (`Point-[V]`), and inner and outer rim contacts (`[n_sectors]`)."""
     radii = np.linspace(inner_radius, 1.0, n_rings + 1)                       # [n_rings + 1]
     staggers = (np.arange(n_rings + 1) % 2)[:, None] / 2                      # [n_rings + 1, 1]
@@ -102,7 +102,7 @@ def ring(n_rings: int, n_sectors: int) -> tuple[Topology, core.Point, np.ndarray
     return disc_topology.subset(~hole_faces, 2), vertices, inner_contacts, outer_contacts
 
 
-def conductor_states(topology: Topology, vertices: core.Point, high_contacts: np.ndarray, low_contacts: np.ndarray,
+def conductor_states(topology: Simplicial, vertices: core.Point, high_contacts: np.ndarray, low_contacts: np.ndarray,
                      span: float, magnetic: core.Magnetic,
                      carriers: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray],
                      densities: np.ndarray) -> States:
@@ -112,7 +112,7 @@ def conductor_states(topology: Topology, vertices: core.Point, high_contacts: np
                               temperature_fall * span, magnetic, *carriers, densities, conductivity)
 
 
-def bar_readings(topology: Topology, plus_probes: np.ndarray, minus_probes: np.ndarray, states: list
+def bar_readings(topology: Simplicial, plus_probes: np.ndarray, minus_probes: np.ndarray, states: list
                  ) -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Scalar, core.Scalar]:
     """Longitudinal and transverse probe pairs read longitudinal resistance, Hall resistance, Seebeck thermopower, Nernst signal, and Righi-Leduc temperature ratio (`[n_frames] Scalar+`)."""
     electric_potentials = stack([potentials for _, potentials, _, _, _ in states])   # [n_frames] Potential+[V]
@@ -136,7 +136,7 @@ def interior_readings() -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Sca
             heat_driven & (core.y_direction & core.entropy))
 
 
-def ring_resistances(topology: Topology, high_contacts: np.ndarray, low_contacts: np.ndarray,
+def ring_resistances(topology: Simplicial, high_contacts: np.ndarray, low_contacts: np.ndarray,
                      states: list) -> core.Scalar:
     """Rim voltage divided by drive current gives the Corbino ring's two-terminal resistance (`[n_frames] Scalar+`)."""
     electric_potentials = stack([potentials for _, potentials, _, _, _ in states])   # [n_frames] Potential+[V]

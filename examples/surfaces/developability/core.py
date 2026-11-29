@@ -15,7 +15,7 @@ from numga import Extensor, NumpyContext
 from numga.algebras import VGA3D as ga
 from numga.backend.jax import JaxContext
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 
@@ -26,14 +26,14 @@ Patch = ga.gatype.antibivector()                    # Antibivector-
 
 
 # --- math -----------------------------------------------------------------------------
-def corner_angles(topology: Topology, edges: Point) -> Scalar:
+def corner_angles(topology: Simplicial, edges: Point) -> Scalar:
     """Interior angles (`[3] Scalar+[F]`) at the three corners of each triangle measure the turn between the two incident `edges` (`[3] Point-[F]`)."""
     tails, heads = topology.corners[2, 1]                                       # [3] Scalar+[F <- F], [3] Scalar+[F <- F]
     next_edges, previous_edges = edges[tails], edges[heads]                     # [3] Point-[F], [3] Point-[F]
     return (-(next_edges.dual_inverse() & previous_edges) / (next_edges.norm() * previous_edges.norm())).arccos()  # [3] Scalar+[F]
 
 
-def normal_spread(topology: Topology, edges: Point, angles: Scalar) -> tuple[Patch, Extensor]:
+def normal_spread(topology: Simplicial, edges: Point, angles: Scalar) -> tuple[Patch, Extensor]:
     """Unit triangle patches (`Patch-[F]`) and angle-weighted normal-dyad maps (`(Point- <- Point-)[V]`) measure how far the faces around each vertex spread from a single great circle."""
     # Two edge displacements meet in the triangle's oriented normal patch.
     normals = (edges[0] & edges[1]).normalized()                                # Patch-[F]
@@ -41,7 +41,7 @@ def normal_spread(topology: Topology, edges: Point, angles: Scalar) -> tuple[Pat
     return normals, incident_angles * (normals.dual() * (normals & Point))      # Patch-[F], (Point- <- Point-)[V]
 
 
-def energy_gradient(topology: Topology, edges: Point, angles: Scalar, normals: Patch, directions: Point) -> Plane:
+def energy_gradient(topology: Simplicial, edges: Point, angles: Scalar, normals: Patch, directions: Point) -> Plane:
     """The vertex gradient (`Plane+[V]`) of the developability energy at fixed least-spread `directions` (`Point-[V]`) sums each triangle's normal-turning and corner-angle variations."""
     double_areas = (edges[0] & edges[1]).norm()                                 # Scalar+[F]
     corner_directions = topology.incidence[2, 0] * directions                   # [3] Point-[F]
@@ -57,13 +57,13 @@ def energy_gradient(topology: Topology, edges: Point, angles: Scalar, normals: P
     return (topology.incidence[2, 0].adjugate() * normal_variation + (topology.oriented[2, 1] * topology.d[0]).adjugate() * angle_variation).sum(axis=0)  # Plane+[V]
 
 
-def vertex_stiffness(topology: Topology, edges: Point, angles: Scalar) -> Scalar:
+def vertex_stiffness(topology: Simplicial, edges: Point, angles: Scalar) -> Scalar:
     """Diagonal normal-turning curvature (`Scalar+[V]`) sums each incident corner's angle divided by its squared altitude above the opposite edge."""
     double_areas = (edges[0] & edges[1]).norm()                                 # Scalar+[F]
     return (topology.incidence[2, 0].adjugate() * (angles * edges.scalar_norm_squared() / double_areas.squared())).sum(axis=0)  # Scalar+[V]
 
 
-def developability_flow(topology: Topology, vertices: Point, step_scale: float, n_states: int, n_stride: int) -> Iterator[tuple[Point, Scalar]]:
+def developability_flow(topology: Simplicial, vertices: Point, step_scale: float, n_states: int, n_stride: int) -> Iterator[tuple[Point, Scalar]]:
     """Yields `n_states` snapshots of vertex positions (`Point-[V]`) and minimal spread eigenvalues (`Scalar+[V]`) every `n_stride` stiffness-scaled gradient steps."""
     def flow_step(current_vertices: Point, _: None) -> tuple[Point, Scalar]:
         edges = topology.boundary[2, 1] * (topology.d[0] * current_vertices)    # [3] Point-[F]

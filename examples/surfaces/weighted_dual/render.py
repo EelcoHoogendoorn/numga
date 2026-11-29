@@ -12,7 +12,7 @@ from examples.surfaces.weighted_dual import core
 from examples.util.panels import image_figure
 from numga import stack
 from numga.render import simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 sm = solids.mv
 primal_colour = np.array(to_rgb("#287fa0"))         # [3]
@@ -39,12 +39,12 @@ def great_arcs(starts: solids.Point, ends: solids.Point) -> tuple[solids.Quadric
     return solids.half_space((solids.origin & starts & ends) * solids.flip), solids.half_space(chord_planes)
 
 
-def complex_figure(topology: Topology, points: core.Point, duals: core.Point) -> plt.Figure:
+def complex_figure(topology: Simplicial, points: core.Point, duals: core.Point) -> plt.Figure:
     """Wraps the side-by-side spatial and spherical ray-traced panels into a matplotlib `Figure`."""
     return image_figure(complex_image(topology, points, duals))
 
 
-def complex_image(topology: Topology, points: core.Point, duals: core.Point) -> np.ndarray:
+def complex_image(topology: Simplicial, points: core.Point, duals: core.Point) -> np.ndarray:
     """Renders the spatial polyhedron and polar dual beside their great-circle projections (`[n_pixels, 2 * n_pixels, 3]`)."""
     V, E, F = topology.n_elements
     view = solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, half_width), n_pixels)
@@ -74,7 +74,7 @@ def complex_image(topology: Topology, points: core.Point, duals: core.Point) -> 
         axis=-1,
     )                                                                          # [V, 2] Point-
     ray_strokes = simplices.tubes(
-        ray_spans.reshape(-1), Topology.chains([2] * V), ray_colour, ray_width, view, solids.gloss
+        ray_spans.reshape(-1), Simplicial.chains([2] * V), ray_colour, ray_width, view, solids.gloss
     )
     parts = [
         (hull_cones, hull_colour),
@@ -97,7 +97,7 @@ def complex_image(topology: Topology, points: core.Point, duals: core.Point) -> 
     return np.concatenate([space_panel, sphere_panel], axis=1)                 # [n_pixels, 2 * n_pixels, 3]
 
 
-def complex_frames(states: Iterable[tuple[Topology, core.Point, core.Point]]) -> Iterator[np.ndarray]:
+def complex_frames(states: Iterable[tuple[Simplicial, core.Point, core.Point]]) -> Iterator[np.ndarray]:
     """Yields side-by-side rendered frames (`[n_pixels, 2 * n_pixels, 3]`) from a stream of `(topology, points, duals)` states."""
     for geometry in states:
         yield complex_image(*geometry)

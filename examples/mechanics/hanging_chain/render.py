@@ -7,7 +7,7 @@ import numpy as np
 
 from numga import Extensor, concatenate, stack
 from numga.render import simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util import charts
 from examples.util.panels import offset_panel, overlay
 
@@ -74,7 +74,7 @@ def iterates(chains: Extensor, residual: Extensor, catenary: Extensor, pins: Ext
         [
             simplices.strokes(
                 polylines[:-1].reshape(-1),
-                Topology.chains([n_points] * (n_iterates - 1)),
+                Simplicial.chains([n_points] * (n_iterates - 1)),
                 np.repeat(shades, n_points - 1, axis=0),
                 charts.LINE_PX,
                 camera,
@@ -82,14 +82,14 @@ def iterates(chains: Extensor, residual: Extensor, catenary: Extensor, pins: Ext
             # Draw the catenary dashed and twice as wide so it remains visible beneath the final iterate.
             simplices.strokes(
                 catenary,
-                Topology.chains([n_samples]),
+                Simplicial.chains([n_samples]),
                 catenary_color,
                 2 * charts.LINE_PX,
                 camera,
                 dashes=catenary_dashes,
                 cap=simplices.Cap.BUTT,
             ),
-            simplices.strokes(polylines[-1], Topology.chains([n_points]), chain_color, charts.LINE_PX, camera),
+            simplices.strokes(polylines[-1], Simplicial.chains([n_points]), chain_color, charts.LINE_PX, camera),
             simplices.markers(polylines[-1], chain_color, bead_radius, camera),
             simplices.markers(ends, pin_color, bead_radius, camera),
         ],

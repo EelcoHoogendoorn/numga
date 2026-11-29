@@ -16,7 +16,7 @@ from numga.algebras import VGA2D
 from examples.util import charts
 from examples.util.animation import capture
 from examples.electromagnetism.second_harmonic import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, drawing, Scene, simplices, solids
 from examples.util.panels import fitted, labels, offset_panel, overlay, show
 
@@ -96,19 +96,19 @@ def cross(camera: Camera, limit: float) -> np.ndarray:
     """Renders a faint crosshair of half-length `limit` through the origin of `camera`."""
     along, rise = (plane.dual() / (plane & plane.dual()) for plane in (camera.across, camera.up))
     ends = limit * stack((-along, along, -rise, rise))                       # [4]
-    return simplices.strokes(ends, Topology.chains([2, 2]), cross_colour, charts.FRAME_PX, camera,
+    return simplices.strokes(ends, Simplicial.chains([2, 2]), cross_colour, charts.FRAME_PX, camera,
                              cap=simplices.Cap.BUTT)
 
 
 def curve(values: Extensor, colour: str, camera: Camera, **style) -> np.ndarray:
     """Renders a polyline stroke through `values` (`[...]`) on `camera`."""
-    return simplices.strokes(values, Topology.chains([len(values)]), np.array(to_rgb(colour)), curve_width,
+    return simplices.strokes(values, Simplicial.chains([len(values)]), np.array(to_rgb(colour)), curve_width,
                              camera, **style)
 
 
 def arrow(value: Extensor, colour, width: float, chevron: float, camera: Camera, opacity: float = 1.0) -> np.ndarray:
     """Renders an arrow stroke from the origin to `value` on `camera`."""
-    return simplices.strokes(stack((0 * value, value)), Topology.chains([2]), np.array(to_rgb(colour)), width,
+    return simplices.strokes(stack((0 * value, value)), Simplicial.chains([2]), np.array(to_rgb(colour)), width,
                              camera, chevrons=np.ones(1), chevron=chevron, opacity=opacity)
 
 
@@ -126,7 +126,7 @@ def space_scene(view: solids.View) -> Scene:
     parts = [(solids.rods(solids.origin, tips, shaft_radius), axis_colour),
              (solids.ball(tips, tip_radius)[:, None], axis_colour),
              (solids.ball(solids.origin, centre_radius * view.pixel)[None, None], centre_colour)]
-    beam_arrow = simplices.tubes(stack((solids.origin - reach, solids.origin + reach)), Topology.chains([2]),
+    beam_arrow = simplices.tubes(stack((solids.origin - reach, solids.origin + reach)), Simplicial.chains([2]),
                                  beam_colour, arrow_width, view, gloss=solids.gloss, chevrons=np.ones(1),
                                  chevron=beam_chevron)
     return Scene(view, np.ones(3), parts, [(beam_arrow, 1.0)], inks=[], translucent=[])
@@ -268,11 +268,11 @@ def draw_growth(depths: np.ndarray, amplitude: core.Polarization) -> plt.Figure:
     paths = phase_plane.x.dual() * components[..., 0] + phase_plane.y.dual() * components[..., 1]   # [3, ...] Antivector-
     ends = stack((phase_plane.x.dual() * extents[0], phase_plane.y.dual() * extents[1])).reshape(-1)  # [4] Antivector-
     camera = offset_panel(quadrature_axes, phase_plane.x, phase_plane.y)
-    traced = [simplices.strokes(path, Topology.chains([len(path)]), np.array(to_rgb(colour)), curve_width,
+    traced = [simplices.strokes(path, Simplicial.chains([len(path)]), np.array(to_rgb(colour)), curve_width,
                                 camera) for path, colour in zip(paths, case_colours)]
     reached = simplices.markers(paths[:, -1], np.array([to_rgb(colour) for colour in case_colours]),
                                 charts.MARKER_PX / 2, camera)
-    overlay(quadrature_axes, [simplices.strokes(ends, Topology.chains([2, 2]), cross_colour,
+    overlay(quadrature_axes, [simplices.strokes(ends, Simplicial.chains([2, 2]), cross_colour,
                                                 charts.FRAME_PX, camera, cap=simplices.Cap.BUTT),
                               *traced, reached])
     power_axes.set(xlabel="depth in the crystal", ylabel="generated power", xlim=(0, 1), xticks=[], yticks=[])

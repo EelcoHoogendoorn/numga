@@ -8,19 +8,19 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from examples.surfaces.developability import core, render, scenarios
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 
 
-def open_cylinder(n_rings: int, n_sectors: int) -> tuple[Topology, core.Point]:
+def open_cylinder(n_rings: int, n_sectors: int) -> tuple[Simplicial, core.Point]:
     """Sweeping an `n_sectors`-gon loop along an `n_rings`-vertex chain builds an open unit cylinder (`Point-[V]`)."""
     angles = np.linspace(0, 2 * np.pi, n_sectors, endpoint=False)
     ring_rotors = (mv.xy * (-angles / 2)).exp()                                 # [n_sectors] Rotor+
     circle_points = ring_rotors >> mv.x.dual()                                  # [n_sectors] Point-
     axis_step = mv.z.dual()                                                     # [] Point-
     vertices = (circle_points[None, :] + axis_step * np.linspace(-1, 1, n_rings)[:, None]).reshape(-1).field()  # Point-[V]
-    return Topology.loops([n_sectors]).product(Topology.chains([n_rings])), vertices
+    return Simplicial.chains([n_rings]).product(Simplicial.loops([n_sectors])), vertices
 
 
 def test_cylinder_has_zero_developability_energy_and_gradient():

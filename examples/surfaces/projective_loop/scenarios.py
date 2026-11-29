@@ -31,20 +31,20 @@ frame_duration_ms = 40
 
 # The octahedron's topology, and three Loop steps of it with no vertices pinned, composed into one map from its
 # vertex sites to those of the refined topology.
-control_topology = core.Topology(len(octahedron), octahedron_faces)
+control_topology = core.Simplicial(len(octahedron), octahedron_faces)
 refined_topology = control_topology.loop_subdivided(np.zeros(len(octahedron), dtype=bool), n_loop_steps)
 subdivision = refined_topology.subdivision                                  # Scalar+[V_refined <- V]
 
 
 # --- math -----------------------------------------------------------------------------
-def weighted_cases() -> tuple[core.Point, core.Point, core.Topology]:
+def weighted_cases() -> tuple[core.Point, core.Point, core.Simplicial]:
     """Subdivides the octahedron across the three static vertex-weight cases (`[3] Point-[V]`, `[3] Point-[V_refined]`)."""
     controls = (core.mv.point(octahedron) * case_weights).field()           # [3] Point-[V]
     surfaces = subdivision * controls                                       # [3] Point-[V_refined]
     return controls, surfaces, refined_topology
 
 
-def weight_sweep() -> tuple[Iterator[tuple[core.Point, core.Point]], core.Topology]:
+def weight_sweep() -> tuple[Iterator[tuple[core.Point, core.Point]], core.Simplicial]:
     """Yields each frame's control cage (`Point-[V]`) and subdivided surface (`Point-[V_refined]`) as the top vertex weight sweeps along a log-cosine profile."""
     V, E, F = control_topology.n_elements
     n_half_frames = n_sweep_frames // 2 + 1
@@ -56,7 +56,7 @@ def weight_sweep() -> tuple[Iterator[tuple[core.Point, core.Point]], core.Topolo
     return ((control, subdivision * control) for control in controls), refined_topology
 
 
-def perspective_orders() -> tuple[core.Point, core.Point, core.Point, core.Topology]:
+def perspective_orders() -> tuple[core.Point, core.Point, core.Point, core.Simplicial]:
     """Subdivides the octahedron before and after a central collineation (`[2] Point-[V_refined]`) for weighted projective points and for normalised Euclidean positions."""
     rest_control = core.mv.point(octahedron * stretch + offset).field()     # [] Point-[V]
     # The central collineation shifts each point along its line through the centre in proportion to its

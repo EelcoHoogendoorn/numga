@@ -6,7 +6,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import Sparse, SparseExtensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.electromagnetism.piezoelectric import core
 
 length_unit = 1e-3
@@ -35,7 +35,7 @@ shear_polarization = 12.29474 * field_unit / stress_unit
 permittivities = np.array([8.137619, 7.556942]) * 1e-9 / permittivity_unit
 
 
-class Strip(Topology):
+class Strip(Simplicial):
     """Triangulated bimorph strip topology carrying clamp, tip, electrode and bond vertex index sets."""
 
     def __init__(self, n_vertices: int, triangles_table: np.ndarray, clamp_nodes: np.ndarray,

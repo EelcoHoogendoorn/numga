@@ -7,7 +7,7 @@ import numpy as np
 from numga import Algebra, stack
 from examples.util import shapes
 from examples.surfaces.minimal_surfaces.core import (
-    Point, Topology, bonnet_family, conjugate_minimal_surface, ga, mv,
+    Point, Simplicial, bonnet_family, conjugate_minimal_surface, ga, mv,
     plateau_states,
 )
 
@@ -35,7 +35,7 @@ frame_duration_ms = 40
 # --- plumbing -------------------------------------------------------------------------
 def four_arch_dome(
     radius: float, n_divisions: int, rim_arch: float, interior_dome: float,
-) -> tuple[Topology, Point, Point]:
+) -> tuple[Simplicial, Point, Point]:
     """A solid-harmonic rim arch and parabolic interior dome lift a triangulated disk (`Point-[V]`) onto an initial surface (`Point-[V]`) spanning a four-arch wire."""
     topology, flat_coordinates = shapes.triangular_disk(radius, n_divisions)
     flat_vertices = mv(Upright, flat_coordinates).dual().field()             # Point-[V]
@@ -50,7 +50,7 @@ def four_arch_dome(
 
 def enneper_disk(
     radius: float, n_divisions: int,
-) -> tuple[Topology, Point, Point, Point]:
+) -> tuple[Simplicial, Point, Point, Point]:
     """Weierstrass spinor powers map a triangulated disk (`Point-[V]`) onto Enneper's minimal surface (`Point-[V]`) and its closed-form harmonic conjugate (`Point-[V]`)."""
     topology, flat_coordinates = shapes.triangular_disk(radius, n_divisions)
     flat_vertices = mv(Upright, flat_coordinates).dual().field()             # Point-[V]
@@ -64,7 +64,7 @@ def enneper_disk(
 
 def slit_catenoid(
     height: float, azimuth_span: float, n_heights: int, n_azimuths: int,
-) -> tuple[Topology, Point, Point, np.ndarray, np.ndarray]:
+) -> tuple[Simplicial, Point, Point, np.ndarray, np.ndarray]:
     """Turning a hyperbolic cosine profile around the vertical axis builds a triangulated slit catenoid (`Point-[V]`), its closed-form helicoid conjugate (`Point-[V]`), and ring (`[n_heights, n_azimuths]`) and meridian (`[n_azimuths, n_heights]`) vertex indices."""
     heights = np.linspace(-height, height, n_heights)
     azimuths = np.linspace(-azimuth_span, azimuth_span, n_azimuths)
@@ -79,7 +79,7 @@ def slit_catenoid(
     # Split each parameter quad into two counter-clockwise triangles seen from outside.
     first_triangles = np.stack((grid[:-1, :-1], grid[1:, 1:], grid[1:, :-1]), axis=-1).reshape(-1, 3)
     second_triangles = np.stack((grid[:-1, :-1], grid[:-1, 1:], grid[1:, 1:]), axis=-1).reshape(-1, 3)
-    topology = Topology(n_heights * n_azimuths, np.concatenate((first_triangles, second_triangles)))
+    topology = Simplicial(n_heights * n_azimuths, np.concatenate((first_triangles, second_triangles)))
     return topology, catenoid, helicoid, grid, grid.T
 
 

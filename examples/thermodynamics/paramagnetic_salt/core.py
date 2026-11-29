@@ -40,7 +40,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext, stack, where
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Planar projective spacetime with null weight w joined with a metric-free direction s for entropy.
 space = Algebra("x+y+")
@@ -143,7 +143,7 @@ def magnet_fields(corner_fields: Magnetic, from_corners: np.ndarray, to_corners:
     return (log_strengths[from_corners] * (1 - phase_progress) + log_strengths[to_corners] * phase_progress).exp() * magnet_plane
 
 
-def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane]:
+def triangles(topology: Simplicial, vertices: Point) -> tuple[Scalar, Plane]:
     """Joining opposite triangle corners across `vertices` (`Point-[V]`) yields triangle areas (`Scalar+[F]`) and
     spatial simplex gradients (`[3] Plane+[F]`) on `topology`."""
     corners = topology.incidence[2, 0] * vertices                             # [3] Point-[F]
@@ -156,7 +156,7 @@ def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane]:
     return double_areas.norm() / 2, gradients
 
 
-def conduction(topology: Topology, areas: Scalar, gradients: Plane, conductivity: float) -> SparseExtensor:
+def conduction(topology: Simplicial, areas: Scalar, gradients: Plane, conductivity: float) -> SparseExtensor:
     """Pulling isotropic `conductivity` on triangle `areas` (`Scalar+[F]`) back through the adjugate of `gradients`
     (`[3] Plane+[F]`) assembles the vertex heat-conduction map (`(Antiscalar- <- Scalar+)[V <- V]`)."""
     gradient = (spdiag(gradients) * topology.incidence[2, 0]).sum(axis=0) * Scalar   # (Plane+ <- Scalar+)[F <- V]

@@ -14,7 +14,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext
 from numga.sparse import Sparse, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = Algebra("x+t-")
 mv = NumpyContext(ga).multivector
@@ -25,7 +25,7 @@ Patch = ga.gatype.antibivector()                                               #
 Amount = ga.gatype.antiscalar()                                                # Antiscalar-
 WaveMap = ga.gatype((Amount, Scalar))                                          # Amount- <- Scalar+
 GradientMap = ga.gatype((Plane, Scalar))                                       # Plane+ <- Scalar+
-triangle = Topology(3, [[0, 1, 2]])
+triangle = Simplicial(3, [[0, 1, 2]])
 
 # Unit spatial and future-timelike displacements pair to one with `mv.x` and `mv.t`.
 space, time = mv.x.dual(), -mv.t.dual()                                        # [] Point-, Point-
@@ -52,7 +52,7 @@ def edge_whitney_forms(corners: Point, points: Point) -> Plane:
     return (points[None, :] - corner_events[:, None]) / (2 * patch)            # [3, ...] Plane+
 
 
-def spacetime_operators(topology: Topology, vertices: Point) -> tuple[GradientMap, WaveMap, Scalar]:
+def spacetime_operators(topology: Simplicial, vertices: Point) -> tuple[GradientMap, WaveMap, Scalar]:
     """Assembling the simplex gradient across `topology` and pulling back the Lorentzian dual gives the gradient (`(Plane+ <- Scalar+)[F <- V]`), wave operator (`(Amount- <- Scalar+)[V <- V]`), and areas (`Scalar+[F]`)."""
     edges = topology.d[0] * vertices                                           # Point-[E]
     sides = topology.boundary[2, 1] * edges                                    # [3] Point-[F]
@@ -67,7 +67,7 @@ def spacetime_operators(topology: Topology, vertices: Point) -> tuple[GradientMa
 
 
 def causal_wake(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Point,
     wave_operator: WaveMap,
     areas: Scalar,
@@ -91,7 +91,7 @@ def causal_wake(
 
 
 def moving_mirror_wave(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Point,
     gradient: GradientMap,
     wave_operator: WaveMap,

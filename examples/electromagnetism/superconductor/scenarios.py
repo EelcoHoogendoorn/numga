@@ -44,7 +44,7 @@ def cooling_schedule() -> tuple[np.ndarray, np.ndarray]:
     return 1 - np.minimum(temperatures, 1) ** 4, applied_fields
 
 
-def rod_scene(n_divisions: int) -> tuple[core.Topology, np.ndarray, np.ndarray]:
+def rod_scene(n_divisions: int) -> tuple[core.Simplicial, np.ndarray, np.ndarray]:
     """Concentric triangle rings form the disk topology around the unit rod, `z = 0` coordinates (`[V, 3]`), and rod mask (`[V]`)."""
     topology, planar_coords = shapes.concentric_disk(np.array([1.0, outer_radius]), n_divisions)
     V, E, F = topology.n_elements
@@ -55,7 +55,7 @@ def rod_scene(n_divisions: int) -> tuple[core.Topology, np.ndarray, np.ndarray]:
 
 def cooling_run(
     n_divisions: int,
-) -> tuple[core.Topology, core.Point, np.ndarray, Iterator[tuple[core.Scalar, core.Scalar]]]:
+) -> tuple[core.Simplicial, core.Point, np.ndarray, Iterator[tuple[core.Scalar, core.Scalar]]]:
     """The triangulated rod scene pairs with the cooling generator (`[2] Scalar+[V]`) for both conductors."""
     topology, coordinates, in_rod = rod_scene(n_divisions)
     vertices = mv(core.Plane, coordinates).dual().field()                     # Point-[V]
@@ -72,7 +72,7 @@ def cooling_run(
     return topology, vertices, in_rod, states
 
 
-def ring_scene(n_divisions: int) -> tuple[core.Topology, np.ndarray, np.ndarray]:
+def ring_scene(n_divisions: int) -> tuple[core.Simplicial, np.ndarray, np.ndarray]:
     """Concentric triangle rings form the ring topology, `z = 0` coordinates (`[V, 3]`), and central hole mask (`[V]`)."""
     topology, planar_coords = shapes.concentric_disk(np.array([hole_radius, 1.0]), n_divisions)
     V, E, F = topology.n_elements

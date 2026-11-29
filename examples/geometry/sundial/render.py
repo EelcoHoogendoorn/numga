@@ -12,7 +12,7 @@ from examples.util import charts
 from examples.util.animation import capture
 from examples.geometry.sundial import core
 from numga import concatenate, stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, drawing, simplices, solids
 from examples.util.panels import fitted, offset_panel, overlay, show
 
@@ -57,10 +57,10 @@ def face_mask(nodus: core.Point, suns: core.Point) -> np.ndarray:
         & (north > north_range[0]) & (north < north_range[1])
 
 
-def sunlit_chains(suns: core.Point) -> Topology:
+def sunlit_chains(suns: core.Point) -> Simplicial:
     """Edge chains along the last axis of `suns` restrict to segments where the sun stands above the horizon at both ends."""
     n_samples = suns.shape[-1]
-    chains = Topology.chains([n_samples] * (np.prod(suns.shape) // n_samples))
+    chains = Simplicial.chains([n_samples] * (np.prod(suns.shape) // n_samples))
     # Pairing with the dial plane is positive where the sun stands above the horizon at both ends of an edge.
     readings = core.dial & (chains.incidence[1, 0] * suns.reshape(-1).field())   # [2] Scalar+[E]
     return chains.subset((readings > 0).all(axis=0), 1)
@@ -99,7 +99,7 @@ def dial_face_layers(ax: plt.Axes, nodus: core.Point, foot: core.Point, seasons:
                 bbox=dict(facecolor="white", edgecolor="none", pad=0.5))
     # Draw the gnomon's base from the foot of the style to the point on the dial directly below the nodus.
     below_nodus = nodus - core.up * (core.dial & nodus)                        # [] Point-
-    base = simplices.strokes(stack([foot, below_nodus]), Topology.chains([2]), np.array(to_rgb(gnomon_colour)),
+    base = simplices.strokes(stack([foot, below_nodus]), Simplicial.chains([2]), np.array(to_rgb(gnomon_colour)),
                              base_width, camera, cap=simplices.Cap.BUTT)
     return camera, [lines, paths, base]
 

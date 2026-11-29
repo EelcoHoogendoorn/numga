@@ -10,7 +10,7 @@ from examples import MODEL_DIR
 from examples.surfaces.developability import core
 from examples.util import shapes
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 # Stanford bunny asset path, bounding-box scale, and quarter turn bringing the file's y-up axis onto z.
@@ -26,14 +26,14 @@ frame_duration_ms = 40
 
 
 # --- math -----------------------------------------------------------------------------
-def bunny_flow(n_kept: int, n_step_stride: int) -> tuple[Topology, Iterator[tuple[core.Point, core.Scalar]]]:
+def bunny_flow(n_kept: int, n_step_stride: int) -> tuple[Simplicial, Iterator[tuple[core.Point, core.Scalar]]]:
     """Streams `n_kept` states of the upright Stanford bunny (`Point-[V]`, `Scalar+[V]`) every `n_step_stride` developability steps."""
     topology, vertices = bunny_surface()
     return topology, core.developability_flow(topology, vertices, step_scale, n_kept, n_step_stride)
 
 
 # --- plumbing -------------------------------------------------------------------------
-def bunny_surface() -> tuple[Topology, core.Point]:
+def bunny_surface() -> tuple[Simplicial, core.Point]:
     """Loads the triangulated Stanford bunny centred in a box of width `box_size` with its upright vertex field (`Point-[V]`)."""
     topology, coordinates = shapes.surface(bunny_path, box_size)
     raw_vertices = mv.vector(coordinates).dual().field()                        # Point-[V]

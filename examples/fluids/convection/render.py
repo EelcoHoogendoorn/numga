@@ -17,7 +17,7 @@ from matplotlib.figure import Figure
 
 from numga.extensor import Extensor
 from examples.util.charts import FRAME_WIDTH, points, style, subplots
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import image_figure
 from examples.fluids.convection import core
@@ -57,7 +57,7 @@ def layer_camera(period: float) -> Camera:
                   np.array([period / 2 + margin, 0.5 + margin]), n_pixels)
 
 
-def walls(topology: Topology, points: Extensor, camera: Camera):
+def walls(topology: Simplicial, points: Extensor, camera: Camera):
     """Horizontal border edges at the floor and ceiling, coloured warm at the floor and cool at the ceiling."""
     border = topology.border
     tails, heads = border.incidence[1, 0] * points                              # Antivector-[E_border], Antivector-[E_border]
@@ -68,14 +68,14 @@ def walls(topology: Topology, points: Extensor, camera: Camera):
 
 
 # --- drawing --------------------------------------------------------------------------
-def draw_layer(topology: Topology, vertices: Extensor, period: float) -> Figure:
+def draw_layer(topology: Simplicial, vertices: Extensor, period: float) -> Figure:
     """Triangle edges of the opened strip between its warm floor and cool ceiling."""
     camera = layer_camera(period)
     layers = [simplices.strokes(vertices, topology, edge_colour, edge_width, camera), walls(topology, vertices, camera)]
     return image_figure(on_white(drawing.composited(layers)))
 
 
-def animate(topology: Topology, vertices: Extensor, opening: Extensor, period: float,
+def animate(topology: Simplicial, vertices: Extensor, opening: Extensor, period: float,
             frames: Iterable[tuple[Extensor, Extensor, object]]) -> Iterator[np.ndarray]:
     """Frames of the opened strip mapped from the closed strip's stream function and temperature:
     banded temperature from cool blue to warm red with fixed-spacing streamlines between floor and ceiling."""

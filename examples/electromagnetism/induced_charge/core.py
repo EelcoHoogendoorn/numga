@@ -11,7 +11,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import Sparse, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = Algebra("x+y+t-w0")
 mv = NumpyContext(ga).multivector
@@ -27,7 +27,7 @@ sweeps = axes & time                                            # [2] Excitation
 electric_response = (sweeps * (Field & sweeps)).sum(axis=0)     # [] Excitation- <- Field+
 
 
-def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Scalar, Field]:
+def triangle_geometry(topology: Simplicial, vertices: Point) -> tuple[Scalar, Scalar, Field]:
     """Triangle areas (`Scalar+[F]`), vertex dual areas (`Scalar+[V]`), and simplex-gradient electric fields (`[3] Field+[F]`) come from the vertex positions."""
     corners = topology.incidence[2, 0]                          # [3] Scalar+[F <- V]
     corner_mean = corners.mean(axis=0)                          # Scalar+[F <- V]
@@ -42,7 +42,7 @@ def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Scal
     return areas, dual_areas, corner_fields
 
 
-def surface_operators(topology: Topology, areas: Scalar, corner_fields: Field, fractions: Scalar,
+def surface_operators(topology: Simplicial, areas: Scalar, corner_fields: Field, fractions: Scalar,
                       permittivity: float, conductivities: np.ndarray) -> tuple[Sparse, Sparse, Sparse, Scalar]:
     """Permittivity and conductivity weight the same electric-field pairing to form the vertex charge and outflow maps, with interior Poisson operator `(Scalar+ <- Scalar+)[V_interior <- V_interior]`."""
     corners = topology.incidence[2, 0]                          # [3] Scalar+[F <- V]
@@ -59,7 +59,7 @@ def surface_operators(topology: Topology, areas: Scalar, corner_fields: Field, f
     return charge_map, outflow_map, extension, poisson
 
 
-def relaxation_states(topology: Topology, vertices: Point, fractions: Scalar, boundary: Scalar,
+def relaxation_states(topology: Simplicial, vertices: Point, fractions: Scalar, boundary: Scalar,
                       permittivity: float, conductivities: np.ndarray, body_charges: np.ndarray,
                       frame_step: float, n_substeps: int) -> Iterator[tuple[Scalar, Scalar, Scalar, Point]]:
     """Yields the potential (`Scalar+[V]`), integrated vertex charge (`Scalar+[V]`), charge density (`Scalar+[V]`), and rest-charge force (`Point-[F]`) across the relaxation."""

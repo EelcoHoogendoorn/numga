@@ -27,7 +27,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.algebras import STA as ga
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
@@ -45,14 +45,14 @@ axial_excitation = vacuum(mv.xy)                                              # 
 inertia = mv.t | (Current & time).dual()                                      # [] Plane+ <- Current-
 
 
-def triangle_areas(topology: Topology, vertices: Point) -> Scalar:
+def triangle_areas(topology: Simplicial, vertices: Point) -> Scalar:
     """Signed side joins swept along the rod and through time give each triangle's area (`Scalar+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)              # [3] Point-[F]
     double_areas = ((sides[0] & sides[1]) & rod_direction) & time             # Scalar-[F]
     return double_areas.norm() / 2
 
 
-def simplex_gradients(topology: Topology, vertices: Point) -> Plane:
+def simplex_gradients(topology: Simplicial, vertices: Point) -> Plane:
     """Each corner's simplex gradient (`[3] Plane+[F]`) pairs to one from the facing side to that corner."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)              # [3] Point-[F]
     double_areas = ((sides[0] & sides[1]) & rod_direction) & time             # Scalar-[F]
@@ -60,7 +60,7 @@ def simplex_gradients(topology: Topology, vertices: Point) -> Plane:
 
 
 def cooling_states(
-    topology: Topology,
+    topology: Simplicial,
     areas: Scalar,
     gradients: Plane,
     rod_mask: Scalar,
@@ -94,13 +94,13 @@ def cooling_states(
             yield potential, supercurrent
 
 
-def magnetic_field(topology: Topology, gradients: Plane, potential: Scalar) -> Field:
+def magnetic_field(topology: Simplicial, gradients: Plane, potential: Scalar) -> Field:
     """Corner simplex gradients wedged with nodal axial potentials sum to the magnetic field (`[...] Field+[F]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     return (gradients ^ ((corners * potential[..., None]) * mv.z)).sum(axis=-1)
 
 
-def radial_profile(topology: Topology, vertices: Point, field: Field, radial_width: float) -> tuple[Scalar, Scalar]:
+def radial_profile(topology: Simplicial, vertices: Point, field: Field, radial_width: float) -> tuple[Scalar, Scalar]:
     """Triangles along the upper radius give surface depth and magnetic field strength (`[...] Scalar+`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     centroids = corners.mean(axis=0) * vertices                               # Point-[F]
@@ -110,7 +110,7 @@ def radial_profile(topology: Topology, vertices: Point, field: Field, radial_wid
 
 
 def ring_fields(
-    topology: Topology,
+    topology: Simplicial,
     areas: Scalar,
     gradients: Plane,
     in_hole: np.ndarray,
@@ -143,7 +143,7 @@ def ring_fields(
 
 
 def equilibrium_quanta(
-    topology: Topology,
+    topology: Simplicial,
     areas: Scalar,
     gradients: Plane,
     in_hole: np.ndarray,

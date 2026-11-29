@@ -9,7 +9,7 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import VGA2D as ga
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Even = ga.gatype.even()                                                      # Even+
@@ -33,7 +33,7 @@ frame_duration_ms = 40
 # --- plumbing -------------------------------------------------------------------------
 def perforated_annulus(
     hole_radius: float, rim_radius: float, n_rings: int,
-) -> tuple[Topology, Point, np.ndarray, np.ndarray]:
+) -> tuple[Simplicial, Point, np.ndarray, np.ndarray]:
     """Staggered circular vertex rings from `hole_radius` to `rim_radius` triangulate a perforated annulus (`Point-[V]`)."""
     radii = np.linspace(hole_radius, rim_radius, n_rings)
     spacing = (rim_radius - hole_radius) / (n_rings - 1)

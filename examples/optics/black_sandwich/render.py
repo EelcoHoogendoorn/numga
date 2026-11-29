@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 
 from numga import Extensor, concatenate, stack
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import drawing, simplices
 from examples.util.panels import offset_panel, overlay
 from examples.optics.black_sandwich import core
@@ -29,12 +29,12 @@ axis_width, beam_width, outline_width, glyph_width, circle_width = 1.0, 4.0, 1.0
 
 
 # --- plumbing -------------------------------------------------------------------------
-def glyph_strokes(centres: Extensor, half_spans: Extensor) -> tuple[Extensor, Topology]:
+def glyph_strokes(centres: Extensor, half_spans: Extensor) -> tuple[Extensor, Simplicial]:
     """Symmetric segments centred at `centres` (`[n_glyphs]`) and extending by `half_spans` (`[n_glyphs]`)
-    form `[2 * n_glyphs]` endpoints paired by a 1D edge `Topology`."""
+    form `[2 * n_glyphs]` endpoints paired by a 1D edge `Simplicial`."""
     n_glyphs = len(centres)
     endpoints = concatenate([centres - half_spans, centres + half_spans])      # [2 * n_glyphs]
-    return endpoints, Topology(2 * n_glyphs, np.stack([np.arange(n_glyphs), n_glyphs + np.arange(n_glyphs)], axis=-1))
+    return endpoints, Simplicial(2 * n_glyphs, np.stack([np.arange(n_glyphs), n_glyphs + np.arange(n_glyphs)], axis=-1))
 
 
 class Diagram:
@@ -60,7 +60,7 @@ class Diagram:
         polarizer_axes = stack((input_axis, output_axis, input_axis, output_axis))  # [4] Direction-
         polarizers = glyph_strokes(self.components[[0, 2, 3, 5]], polarizer_axes * (0.8 * component_radius))
         radius, field_ring = component_radius / self.camera.pixel, field_radius / self.camera.pixel
-        self.under = [simplices.strokes(self.boundaries, Topology.chains([len(self.boundaries)]), faint_colour,
+        self.under = [simplices.strokes(self.boundaries, Simplicial.chains([len(self.boundaries)]), faint_colour,
                                         axis_width * self.points, self.camera, cap=simplices.Cap.BUTT)]
         self.over = [
             simplices.markers(self.components, outline_colour, radius, self.camera),
@@ -76,7 +76,7 @@ class Diagram:
         """Composited RGBA layer for the `[7] Field+` `stage_fields` and fast `plate_axis`."""
         readings = stage_fields[..., None] & self.swept_planes                 # [7, 2] Scalar+
         strengths = np.clip((readings * readings).sum(axis=-1).to_array(), 0, 1)
-        beam = [simplices.strokes(self.boundaries[stage:stage + 2], Topology.chains([2]), beam_colour,
+        beam = [simplices.strokes(self.boundaries[stage:stage + 2], Simplicial.chains([2]), beam_colour,
                                   beam_width * self.points, self.camera, cap=simplices.Cap.BUTT, opacity=strength)
                 for stage, strength in enumerate(strengths)]
         field_glyphs = glyph_strokes(self.field_places, stage_fields * 0.34)

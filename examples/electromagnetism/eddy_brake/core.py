@@ -25,7 +25,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.algebras import STA2D
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Planar spacetime of the conducting disc, with spatial directions positive and time negative.
 ga = STA2D
@@ -53,7 +53,7 @@ n_magnetic_block_faces = 64
 
 
 # --- math -----------------------------------------------------------------------------
-def disc_reconstruction(topology: Topology, vertices: Point) -> SparseExtensor:
+def disc_reconstruction(topology: Simplicial, vertices: Point) -> SparseExtensor:
     """Whitney edge-element reconstruction maps edge voltages `Scalar+[E]` to centroid electric
     fields `Field+[F]` from the simplex gradients of `vertices` (`Point-[V]`)."""
     edge_displacements = topology.d[0] * vertices                            # Point-[E]
@@ -84,7 +84,7 @@ def fibre_conductivity(face_centers: Point, principal_conductances: np.ndarray,
     return (directions * (Field & (directions & time)) * local_conductances).sum(axis=-1)  # [...] (Current- <- Field+)[F]
 
 
-def steady_response(topology: Topology, edge_displacements: Point, edge_midpoints: Point,
+def steady_response(topology: Simplicial, edge_displacements: Point, edge_midpoints: Point,
                     triangle_areas: Scalar, reconstruction: SparseExtensor,
                     magnetic: Bivector, spin: Bivector,
                     conductivity: Conductivity) -> tuple[Scalar, Amount, Current, Scalar, Moment]:
@@ -121,7 +121,7 @@ def steady_response(topology: Topology, edge_displacements: Point, edge_midpoint
     return potential, flux, current, heating, torque
 
 
-def closed_currents(topology: Topology, triangle_edges: Point,
+def closed_currents(topology: Simplicial, triangle_edges: Point,
                     triangle_areas: Scalar) -> tuple[SparseExtensor, SparseExtensor]:
     """Streamfunctions vanishing on the rim embed from interior vertices via
     `Scalar+[V <- V_interior]` and map to divergence-free sheet currents via
@@ -133,7 +133,7 @@ def closed_currents(topology: Topology, triangle_edges: Point,
     return embedder, curl(embedder)
 
 
-def streamfunction_projector(topology: Topology, triangle_edges: Point, triangle_areas: Scalar,
+def streamfunction_projector(topology: Simplicial, triangle_edges: Point, triangle_areas: Scalar,
                              conductivity: Conductivity) -> Callable[[Current], Scalar]:
     """Resistance-weighted projection maps any sheet current `[...] Current-[F]` to the vertex
     streamfunction `[...] Scalar+[V]` of the nearest closed current vanishing on the rim."""
@@ -145,7 +145,7 @@ def streamfunction_projector(topology: Topology, triangle_edges: Point, triangle
     return lambda face_current: embedder(resistance.solve(pairing(face_current)))
 
 
-def braking(topology: Topology, vertices: Point, edge_displacements: Point, edge_midpoints: Point,
+def braking(topology: Simplicial, vertices: Point, edge_displacements: Point, edge_midpoints: Point,
             triangle_edges: Point, triangle_areas: Scalar, reconstruction: SparseExtensor,
             centre: Point, plane: Bivector, field_strength: float, field_width: float,
             conductivity: Conductivity, inertia: float, orientation: Rotor, spin: Bivector,
@@ -204,7 +204,7 @@ def magnetic_coupling_blocks(corners: Point, triangle_edges: Point, permeability
     self_integral = (4 / 3) * triangle_areas.squared() * (logarithms / lengths).sum(axis=0)  # Scalar+[F]
     F = corners.batch().shape[-1]
     indices = np.arange(F)                                                   # [F]
-    tails, heads = Topology(3, [[0, 1, 2]]).corners[2, 1]                    # [3], [3]
+    tails, heads = Simplicial(3, [[0, 1, 2]]).corners[2, 1]                    # [3], [3]
     areas = triangle_areas.batch()                                           # [F] Scalar+
     # Midpoints between corners and centroid form an exact positive quadratic quadrature rule.
     quadrature_targets = (corners.batch() + corners.mean(axis=0).batch()[None, :]) / 2  # [3, F] Point-
@@ -224,7 +224,7 @@ def magnetic_coupling_blocks(corners: Point, triangle_edges: Point, permeability
             rows[:, None], indices[None, :], (F, F))                         # (Spatial+ <- Current-)[F <- F]
 
 
-def current_modes(topology: Topology, corners: Point, triangle_edges: Point,
+def current_modes(topology: Simplicial, corners: Point, triangle_edges: Point,
                   triangle_areas: Scalar, conductivity: Conductivity,
                   permeability: float,
                   n_modes: int) -> tuple[Scalar, Scalar, SparseExtensor, SparseExtensor, Resistivity]:

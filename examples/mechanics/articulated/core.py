@@ -17,7 +17,7 @@ from numga import Extensor, where
 from numga.algebras import PGA3D as ga
 from numga.backend.jax import JaxContext
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics.spinning_top import core as contact
 
 jax.config.update("jax_enable_x64", True)
@@ -41,7 +41,7 @@ State = tuple[Motor, Rate, Scalar, Scalar]
 
 
 # --- math -----------------------------------------------------------------------------
-def kinematic_tree(topology: Topology, ball_carriers: np.ndarray, n_generations: int) -> Tree:
+def kinematic_tree(topology: Simplicial, ball_carriers: np.ndarray, n_generations: int) -> Tree:
     """Root reading (`Scalar+[1 <- V]`), edge tail and head readings (`Scalar+[E <- V]`), root-to-link path matrix (`Scalar+[V <- E]`), ball-carrier reading (`Scalar+[n_balls <- V]`), and tree depth `n_generations` assemble from the directed joint `topology`."""
     V, E = topology.n_elements
     # Read each directed joint's parent tail and child head separately so every sparse map stores only active couplings.

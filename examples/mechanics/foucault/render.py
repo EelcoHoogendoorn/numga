@@ -10,7 +10,7 @@ import numpy as np
 
 from numga import stack
 from examples.mechanics.foucault import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import solids
 
 swing_colour = "#d06c36"
@@ -61,7 +61,7 @@ def globe_image(earth: core.Rotor, vertical: core.Point, swing: core.Point, nort
     floor_plate = solids.plates(slab, floor_thickness)[None]                  # [1, 6] Plane+
     swing_rod = solids.rods(swing_ends[0], swing_ends[1], swing_radius * view.pixel)  # [3] Plane+ <- Point-
     compass_rod = solids.rods(compass_ends[0], compass_ends[1], compass_radius * view.pixel)  # [3] Plane+ <- Point-
-    rim = Topology.loops([4])
+    rim = Simplicial.loops([4])
     tails, heads = rim.incidence[1, 0] * tile.field()                         # [2] Point-[E]
     rim_rods, rim_joints = solids.edges(tails.batch(), heads.batch(), edge_radius * view.pixel)
     floor_rgb, swing_rgb, compass_rgb, edge_rgb = (

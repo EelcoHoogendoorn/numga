@@ -14,7 +14,7 @@ from numga.algebras import VGA2D as ga
 from numga.sparse import spdiag
 
 from examples.fluids.dec_stokes.numerical import stokes_solution
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
@@ -27,7 +27,7 @@ Patch = ga.gatype.antibivector()                                             # A
 class Operators:
     """The topological exterior derivatives and circumcentric Hodge maps of a triangulated surface."""
 
-    def __init__(self, topology: Topology, vertices: Point):
+    def __init__(self, topology: Simplicial, vertices: Point):
         self.topology, self.vertices = topology, vertices
         V, E, F = topology.n_elements
         # Integrated fields carry one reading per simplex. These derivatives contain

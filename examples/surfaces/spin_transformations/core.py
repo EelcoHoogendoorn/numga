@@ -21,7 +21,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 context = NumpyContext(ga)
 mv = context.multivector
@@ -36,7 +36,7 @@ unit_volume = mv.xyz.dual()                                                    #
 
 
 # --- math -----------------------------------------------------------------------------
-def cotangent_weights(topology: Topology, sides: Point) -> Scalar:
+def cotangent_weights(topology: Simplicial, sides: Point) -> Scalar:
     """Each edge's cotangent weight (`Scalar+[E]`) is half the sum of the cotangents of the two angles
     facing it, read from the edge vectors `sides` (`[3] Point-[F]`) facing each corner."""
     tails, heads = topology.corners[2, 1]
@@ -45,7 +45,7 @@ def cotangent_weights(topology: Topology, sides: Point) -> Scalar:
     return (topology.incidence[2, 1].adjugate() * (cotangents / 2)).sum(axis=0)  # Scalar+[E]
 
 
-def corner_cosines(topology: Topology, vertices: Point) -> Scalar:
+def corner_cosines(topology: Simplicial, vertices: Point) -> Scalar:
     """Each triangle corner's angle cosine (`[3] Scalar+[F]`) comes from the inner product of the two
     edges meeting there over the product of their lengths."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)               # [3] Point-[F]
@@ -54,7 +54,7 @@ def corner_cosines(topology: Topology, vertices: Point) -> Scalar:
     return (after | before) / (after.norm() * before.norm())                   # [3] Scalar+[F]
 
 
-def deformed_surface(topology: Topology, vertices: Point, curvature_change: Scalar) -> Point:
+def deformed_surface(topology: Simplicial, vertices: Point, curvature_change: Scalar) -> Point:
     """The spin transformation for a prescribed `curvature_change` (`Scalar+[F]`) turns the edges by the
     rotor field of least Dirac residual energy per unit vertex area and solves for the vertices (`Point-[V]`)
     whose edges best match the turned ones."""
@@ -74,7 +74,7 @@ def deformed_surface(topology: Topology, vertices: Point, curvature_change: Scal
     return (laplacian * Point).lstsq(topology.d[0].adjugate() * edge_weights * turned_edges)  # Point-[V]
 
 
-def dirac_spheres(topology: Topology, vertices: Point, eigenvalues: np.ndarray, n_states: int) -> tuple[Scalar, Point]:
+def dirac_spheres(topology: Simplicial, vertices: Point, eigenvalues: np.ndarray, n_states: int) -> tuple[Scalar, Point]:
     """Each constant curvature shift in `eigenvalues` (`[n_eigenvalues]`) gives the `n_states` rotor
     eigenfields of least Dirac residual energy (`[n_eigenvalues, n_states] Scalar+`) and spins the
     surface into the corresponding Dirac spheres (`[n_eigenvalues, n_states] Point-[V]`)."""
@@ -94,7 +94,7 @@ def dirac_spheres(topology: Topology, vertices: Point, eigenvalues: np.ndarray, 
     return energies, (laplacian * Point).lstsq(topology.d[0].adjugate() * edge_weights * turned_edges)
 
 
-def geometric_derivative(topology: Topology, vertices: Point) -> SparseExtensor:
+def geometric_derivative(topology: Simplicial, vertices: Point) -> SparseExtensor:
     """The geometric derivative (`Plane+[F <- V]`) of piecewise-linear vertex fields couples each face
     to each of its corners through that corner's simplex gradient, the opposite edge contracted with
     the inverse of twice the face's oriented patch."""
@@ -104,7 +104,7 @@ def geometric_derivative(topology: Topology, vertices: Point) -> SparseExtensor:
     return (spdiag(gradients) * topology.incidence[2, 0]).sum(axis=0)          # Plane+[F <- V]
 
 
-def mean_curvature(topology: Topology, vertices: Point) -> Scalar:
+def mean_curvature(topology: Simplicial, vertices: Point) -> Scalar:
     """Each face's signed mean curvature (`Scalar+[F]`) averages the vertex mean curvatures, where the
     cotangent Laplacian of the positions gives the area-integrated mean-curvature normal met with the
     unit vertex normal over twice the vertex area."""
@@ -127,7 +127,7 @@ def recentred_vertices(vertices: Point) -> Point:
     return centred / centred.norm().sites.mean()                               # Point-[V]
 
 
-def surface_roundness(topology: Topology, vertices: Point) -> Scalar:
+def surface_roundness(topology: Simplicial, vertices: Point) -> Scalar:
     """The relative spread (`[] Scalar+`) of vertex distances from the surface's area-weighted centroid,
     which vanishes on any sphere regardless of vertex crowding."""
     centroids = topology.incidence[2, 0].mean(axis=0) * vertices               # Point-[F]
@@ -139,7 +139,7 @@ def surface_roundness(topology: Topology, vertices: Point) -> Scalar:
     return (distances - mean_distance).squared().sites.mean().square_root() / mean_distance  # [] Scalar+
 
 
-def curvature_flow_states(topology: Topology, vertices: Point, n_steps: int, rate: float) -> Iterator[Point]:
+def curvature_flow_states(topology: Simplicial, vertices: Point, n_steps: int, rate: float) -> Iterator[Point]:
     """Yields the surface vertices (`Point-[V]`) at the start and after each of `n_steps` steps of
     conformal curvature flow, where each step removes a share `rate` of every face's departure from
     the area-weighted mean curvature."""

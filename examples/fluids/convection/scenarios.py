@@ -9,7 +9,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.fluids.convection import core
 
 mv = core.mv
@@ -29,13 +29,13 @@ frame_duration_ms = 40
 n_animation_colours = 48
 
 
-def layer(n_along: int, n_across: int, period: float) -> tuple[Topology, Topology, Sparse, Sparse,
+def layer(n_along: int, n_across: int, period: float) -> tuple[Simplicial, Simplicial, Sparse, Sparse,
                                                                 np.ndarray]:
     """A periodic strip of triangles of unit depth closed along its length, together with the same strip opened at its
     seam one period further along: their topologies with matching triangle order, the vertex-reading maps between the
     closed and opened strips, and the opened strip's vertex coordinates."""
-    closed = Topology.chains([n_across]).product(Topology.loops([n_along]))
-    opened = Topology.chains([n_across]).product(Topology.chains([n_along + 1]))
+    closed = Simplicial.loops([n_along]).product(Simplicial.chains([n_across]))
+    opened = Simplicial.chains([n_along + 1]).product(Simplicial.chains([n_across]))
     V, E, F = closed.n_elements
     V_opened, E_opened, F_opened = opened.n_elements
     places = np.stack(np.meshgrid(np.arange(n_along + 1) / n_along * period, np.linspace(0, 1, n_across),

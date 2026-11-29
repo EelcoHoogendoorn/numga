@@ -11,7 +11,7 @@ import numpy as np
 
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
@@ -23,7 +23,7 @@ up = mv.z.dual()                                    # [] Point-
 
 
 # --- math -----------------------------------------------------------------------------
-def face_planes(topology: Topology, points: Point, heights: Scalar) -> Plane:
+def face_planes(topology: Simplicial, points: Point, heights: Scalar) -> Plane:
     """The plane of each triangle face (`[...] Plane+[F]`) passes through its corners at `heights` (`[...] Scalar+[V]`) and pairs with `point + up` to the terrain height there."""
     lifted = points + up                                                       # Point-[V]
     corners = topology.incidence[2, 0] * lifted                                # [3] Point-[F]
@@ -35,7 +35,7 @@ def face_planes(topology: Topology, points: Point, heights: Scalar) -> Plane:
     return (gradients * corner_heights).sum(axis=-1)                           # [...] Plane+[F]
 
 
-def bar_stresses(topology: Topology, points: Point, heights: Scalar) -> Scalar:
+def bar_stresses(topology: Simplicial, points: Point, heights: Scalar) -> Scalar:
     """The axial stress on each interior bar (`[...] Scalar+[E_interior]`) equals the slope jump between its adjacent faces per unit bar length, positive in tension where the crease bends convex."""
     interior = topology.reading(topology.interior[1], 1)                       # Scalar+[E_interior <- E]
     # Pulling face planes back onto interior edges subtracts the right-hand face plane from the left-hand face plane along each oriented bar.
@@ -49,7 +49,7 @@ def bar_stresses(topology: Topology, points: Point, heights: Scalar) -> Scalar:
     return -(jumps & transverse) / (transverse.antinorm() * bars.antinorm())   # [...] Scalar+[E_interior]
 
 
-def edge_folds(topology: Topology, points: Point, heights: Scalar) -> Scalar:
+def edge_folds(topology: Simplicial, points: Point, heights: Scalar) -> Scalar:
     """The vertical fold across each interior edge (`[...] Scalar+[E_interior]`) measures how far the opposite right-hand corner rises above the left-hand face plane."""
     interior = topology.reading(topology.interior[1], 1)                       # Scalar+[E_interior <- E]
     # Because the right-hand face plane passes through that opposite corner at its lifted height, pairing the slope jump at unit height reads the vertical clearance directly.
@@ -59,7 +59,7 @@ def edge_folds(topology: Topology, points: Point, heights: Scalar) -> Scalar:
 
 
 def breathing_states(
-    topology: Topology,
+    topology: Simplicial,
     points: Point,
     base_heights: Scalar,
     phases: np.ndarray,

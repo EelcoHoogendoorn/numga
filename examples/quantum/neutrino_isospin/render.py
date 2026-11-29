@@ -18,7 +18,7 @@ from numga import stack
 from examples.util.animation import capture
 from examples.quantum.neutrino_isospin import core
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Scene, simplices, solids
 from examples.util.panels import fitted, show
 from numga.render.drawing import Draw
@@ -85,7 +85,7 @@ def circle_inks(circles: list, n_opaque: int) -> list[solids.Ink]:
 def path_marks(path: core.Isospin, view: solids.View) -> tuple[Draw, tuple[solids.Quadric, np.ndarray]]:
     """Tube stroke and green/orange endpoint balls marking `path` (`[...] Isospin-`) on the unit sphere."""
     places = solids.origin + solids.context.include_from_algebra(direction_of_isospin(path))   # [...] Point-
-    stroke = simplices.tubes(places, Topology.chains([len(places)]), path_colour, path_width / view.pixel, view,
+    stroke = simplices.tubes(places, Simplicial.chains([len(places)]), path_colour, path_width / view.pixel, view,
                              gloss=solids.gloss)
     ends = (solids.ball(places[np.array([0, -1])], end_radius)[:, None], np.stack([start_colour, end_colour]))
     return stroke, ends

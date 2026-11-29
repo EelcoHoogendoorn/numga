@@ -34,6 +34,7 @@ import numpy as np
 # Enable 64-bit precision on import so CPU runs match NumPy round-off in numerical checks.
 jax.config.update("jax_enable_x64", True)
 
+from numga.chains import MultiChain
 from numga.extensor import Extensor
 
 from .context import Context, context_from_key
@@ -262,4 +263,18 @@ def _unflatten_extensor(
     return Extensor._from_prepared_kernel(context, gatype, children[0])
 
 
+def _flatten_multichain(chain: MultiChain) -> tuple:
+    grades = chain.grades
+    return tuple(chain[grade] for grade in grades), (len(chain), grades)
+
+
+def _unflatten_multichain(metadata: tuple, children: tuple[Any, ...]) -> MultiChain:
+    n_grades, grades = metadata
+    slots = [None] * n_grades
+    for grade, value in zip(grades, children):
+        slots[grade] = value
+    return MultiChain._from_tuple(tuple(slots))
+
+
 jax.tree_util.register_pytree_node(Extensor, _flatten_extensor, _unflatten_extensor)
+jax.tree_util.register_pytree_node(MultiChain, _flatten_multichain, _unflatten_multichain)

@@ -8,7 +8,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import SparseExtensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.dirac_waves import core
 from examples.util import shapes
 
@@ -29,7 +29,7 @@ n_phases = 25
 # --- math -----------------------------------------------------------------------------
 def sphere_bump_setup(
     subdivisions: int,
-) -> tuple[Topology, core.Point, SparseExtensor, SparseExtensor, SparseExtensor, core.Even]:
+) -> tuple[Simplicial, core.Point, SparseExtensor, SparseExtensor, SparseExtensor, core.Even]:
     """Subdivides the unit sphere (`Point-[V]`), builds its Dirac and area maps, and places an xy-plane Gaussian bump at the north pole."""
     topology, coordinates = shapes.sphere(subdivisions)
     vertices = mv.vector(coordinates).dual().field()                            # Point-[V]
@@ -39,7 +39,7 @@ def sphere_bump_setup(
 
 
 def sphere_standing_setup(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     dirac: SparseExtensor,
     face_areas: SparseExtensor,

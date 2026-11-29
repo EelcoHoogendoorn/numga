@@ -6,7 +6,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.thermodynamics.heat_cycles import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 capacity = 1.5
 hot, cold, entropy_span = 1.5, 1.0, 1.0
@@ -14,11 +14,11 @@ n_steps, frame_duration_ms = 28, 40
 
 
 # --- math -----------------------------------------------------------------------------
-def corners() -> tuple[Topology, core.Scalar, core.Scalar]:
+def corners() -> tuple[Simplicial, core.Scalar, core.Scalar]:
     """Corner loop topology and corner entropies and temperatures for the four Carnot strokes."""
     corner_entropy = core.mv.scalar([[0], [entropy_span], [entropy_span], [0]]).field()   # Scalar+[V]
     corner_temperature = core.mv.scalar([[hot], [hot], [cold], [cold]]).field()           # Scalar+[V]
-    return Topology.loops([corner_entropy.sites.count]), corner_entropy, corner_temperature
+    return Simplicial.loops([corner_entropy.sites.count]), corner_entropy, corner_temperature
 
 
 def cycle(n_steps: int) -> tuple[core.State, core.Scalar, core.Scalar]:

@@ -10,7 +10,7 @@ import numpy as np
 
 from examples.mechanics.shells import core
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 # Disc geometry and rim growth parameters.
@@ -36,7 +36,7 @@ seed = 0
 
 
 # --- plumbing -------------------------------------------------------------------------
-def disc_domain(spacing: float, radius: float) -> tuple[Topology, core.Point, core.Point]:
+def disc_domain(spacing: float, radius: float) -> tuple[Simplicial, core.Point, core.Point]:
     """Triangulating a circular lattice of `radius` at `spacing` gives `(topology, rest_points,
     perturbed_points)` (`Point-[V]`) with small random out-of-plane heights."""
     flat = core.triangular_lattice(spacing, radius)
@@ -49,7 +49,7 @@ def disc_domain(spacing: float, radius: float) -> tuple[Topology, core.Point, co
 
 def strip_domain(
     spacing: float, length: float, width: float,
-) -> tuple[Topology, core.Point, core.Point]:
+) -> tuple[Simplicial, core.Point, core.Point]:
     """Triangulating a rectangular `length`-by-`width` lattice at `spacing` gives `(topology,
     rest_points, perturbed_points)` (`Point-[V]`) with small random out-of-plane heights."""
     flat = core.triangular_lattice(spacing, length)
@@ -63,7 +63,7 @@ def strip_domain(
 # --- math -----------------------------------------------------------------------------
 def disc(
     spacing: float, n_frames: int, n_steps_per_frame: int,
-) -> tuple[Topology, Sparse, Sparse, core.Scalar, core.Chiral, float, core.Scalar, Iterator[core.Point]]:
+) -> tuple[Simplicial, Sparse, Sparse, core.Scalar, core.Chiral, float, core.Scalar, Iterator[core.Point]]:
     """Growing rest edge lengths quadratically toward the rim sets up the disc shell and yields its
     relaxation trajectory (`Iterator[Point-[V]]`)."""
     topology, points, perturbed = disc_domain(spacing, disc_radius)
@@ -84,7 +84,7 @@ def disc(
 
 def strip(
     spacing: float, n_frames: int, n_steps_per_frame: int,
-) -> tuple[Topology, Sparse, Sparse, core.Scalar, core.Chiral, float, core.Scalar, Iterator[core.Point]]:
+) -> tuple[Simplicial, Sparse, Sparse, core.Scalar, core.Chiral, float, core.Scalar, Iterator[core.Point]]:
     """Opposing principal curvatures at plus and minus `pod_angle` from the strip axis set up the
     seed-pod strip shell and yield its relaxation trajectory (`Iterator[Point-[V]]`)."""
     topology, points, perturbed = strip_domain(spacing, strip_length, strip_width)

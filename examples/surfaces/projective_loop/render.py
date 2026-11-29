@@ -25,7 +25,7 @@ n_dots, dot_radius = 28, 1.4
 
 
 # --- plumbing -------------------------------------------------------------------------
-def surface_panel(control: core.Point, control_topology: core.Topology, surface: core.Point, refined_topology: core.Topology,
+def surface_panel(control: core.Point, control_topology: core.Simplicial, surface: core.Point, refined_topology: core.Simplicial,
                   colours: np.ndarray, view: solids.View) -> np.ndarray:
     """Renders a smooth-shaded surface (`Point-[V_refined]`) in the given face colours (`[F_refined, 3]`) inside its dotted control cage (`Point-[V]`)."""
     V, E, F = control_topology.n_elements
@@ -41,7 +41,7 @@ def surface_panel(control: core.Point, control_topology: core.Topology, surface:
     return solids.draw(beads, view, background, inks=[], translucent=[], meshes=[(sheet, 1.0)])
 
 
-def weights_figure(controls: core.Point, control_topology: core.Topology, surfaces: core.Point, refined_topology: core.Topology) -> plt.Figure:
+def weights_figure(controls: core.Point, control_topology: core.Simplicial, surfaces: core.Point, refined_topology: core.Simplicial) -> plt.Figure:
     """Renders each weight case's dotted control cage and subdivided surface side by side from a shared camera."""
     V_refined, E_refined, F_refined = refined_topology.n_elements
     view = solids.view([controls.batch()], 0.0, elevation, azimuth, margin, n_pixels)
@@ -50,8 +50,8 @@ def weights_figure(controls: core.Point, control_topology: core.Topology, surfac
                                         for control, surface in zip(controls, surfaces)], axis=1))
 
 
-def orders_figure(control: core.Point, control_topology: core.Topology, weighted_orders: core.Point, positional_orders: core.Point,
-                  refined_topology: core.Topology) -> plt.Figure:
+def orders_figure(control: core.Point, control_topology: core.Simplicial, weighted_orders: core.Point, positional_orders: core.Point,
+                  refined_topology: core.Simplicial) -> plt.Figure:
     """Renders the surfaces subdivided after the perspective collineation for weighted points and for Euclidean positions, colouring each face from blue where the two refinement orders agree to orange at the largest discrepancy."""
     view = solids.view([control.batch()], 0.0, elevation, azimuth, margin, n_pixels)
     # Each face's gap averages the Euclidean distance between the two orders' unit-weight points across its three corners.
@@ -65,7 +65,7 @@ def orders_figure(control: core.Point, control_topology: core.Topology, weighted
                                                                  (gap[:, None] / largest for gap in gaps))], axis=1))
 
 
-def weights_animation(frames: Iterable[tuple[core.Point, core.Point]], control_topology: core.Topology, refined_topology: core.Topology
+def weights_animation(frames: Iterable[tuple[core.Point, core.Point]], control_topology: core.Simplicial, refined_topology: core.Simplicial
                       ) -> Iterator[np.ndarray]:
     """Yields rendered frames of the dotted control cage and its subdivided surface from a camera framed on the first control cage."""
     V_refined, E_refined, F_refined = refined_topology.n_elements

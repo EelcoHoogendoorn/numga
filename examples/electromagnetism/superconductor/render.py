@@ -18,7 +18,7 @@ from examples.util.charts import style, subplots
 from examples.util.panels import image_figure
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 grid_colour = np.array(to_rgb("#9aa5ae"))
 rod_colour = np.array(to_rgb("#e3e0da"))
@@ -50,14 +50,14 @@ def disk_camera(vertices: Extensor) -> Camera:
     return Camera(mv.x, mv.y, mv.z, 0 * mv.x, 1.0, np.zeros(2), np.array([half_extent, half_extent]), n_pixels)
 
 
-def region_border(vertices: Extensor, topology: Topology, region_mask: np.ndarray, camera: Camera) -> drawing.Draw:
+def region_border(vertices: Extensor, topology: Simplicial, region_mask: np.ndarray, camera: Camera) -> drawing.Draw:
     """Border edges of triangles contained in `region_mask` (`[V]`) form the region outline strokes."""
     region_faces = region_mask[topology.elements[2]].all(axis=-1)
     return simplices.strokes(vertices.batch(), topology.subset(region_faces, -1).border, edge_colour, edge_width, camera)
 
 
 # --- drawing --------------------------------------------------------------------------
-def rod_figure(topology: Topology, vertices: Extensor, in_rod: np.ndarray) -> Figure:
+def rod_figure(topology: Simplicial, vertices: Extensor, in_rod: np.ndarray) -> Figure:
     """Pale grey shading and triangle strokes depict the cross-section disk around the superconducting rod."""
     V, E, F = topology.n_elements
     camera = disk_camera(vertices)
@@ -72,7 +72,7 @@ def rod_figure(topology: Topology, vertices: Extensor, in_rod: np.ndarray) -> Fi
 
 
 def cooling_animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     in_rod: np.ndarray,
     penetration_depth: float,
@@ -115,7 +115,7 @@ def penetration_figure(depths: Extensor, strengths: Extensor, penetration_depth:
     return figure
 
 
-def trapped_figure(topology: Topology, vertices: Extensor, in_hole: np.ndarray, fields: Extensor) -> Figure:
+def trapped_figure(topology: Simplicial, vertices: Extensor, in_hole: np.ndarray, fields: Extensor) -> Figure:
     """Side-by-side ring panels (`[...] Scalar+[V]`) display purple axial field strength beneath current contours."""
     mv = vertices.context.multivector
     camera = Camera(mv.x, mv.y, mv.z, 0 * mv.x, 1.0, np.zeros(2), np.array([1.0, 1.0]), ring_pixels)

@@ -38,7 +38,7 @@ from numga import Algebra, stack
 from numga.backend.jax import JaxContext
 from numga.sparse import spdiag
 
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 jax.config.update("jax_enable_x64", True)
 
@@ -69,7 +69,7 @@ energy = mv.h + mv.f                                                          # 
 
 
 # --- math -----------------------------------------------------------------------------
-def triangles(topology: Topology, vertices: Point) -> tuple[Antiscalar, Upright, Antiscalar]:
+def triangles(topology: Simplicial, vertices: Point) -> tuple[Antiscalar, Upright, Antiscalar]:
     """Triangle areas, corner simplex gradients, and dual vertex cell areas across the triangulated disc."""
     corners = topology.incidence[2, 0] * vertices                             # [3] Antivector-[F]
     facing = topology.off[2, 0] * vertices                                    # [2, 3] Antivector-[F]
@@ -83,7 +83,7 @@ def triangles(topology: Topology, vertices: Point) -> tuple[Antiscalar, Upright,
     return areas, gradients, (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)
 
 
-def burning(topology: Topology, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar, fuel_diffusivity: float,
+def burning(topology: Simplicial, areas: Antiscalar, gradients: Upright, dual_areas: Antiscalar, fuel_diffusivity: float,
             prefactor: float, activation: float, unburnt_temperature: float, parcels: Point, dt: float, n_frames: int,
             n_stride: int) -> Iterator[tuple[Point, Scalar]]:
     """Yield the mixture's parcel field and volumetric reaction rate across frames as fuel burns along the reaction

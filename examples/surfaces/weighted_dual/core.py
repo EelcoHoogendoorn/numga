@@ -14,7 +14,7 @@ import numpy as np
 
 from numga import NumpyContext, concatenate, stack
 from numga.algebras import VGA3D as ga
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
@@ -35,7 +35,7 @@ def spiral_directions(n_points: int, jitter: float, seed: int) -> Point:
     return (spiral + jitter * nudges).normalized().field()                     # Point-[V]
 
 
-def face_poles(topology: Topology, points: Point) -> Point:
+def face_poles(topology: Simplicial, points: Point) -> Point:
     """Each face plane sums its three corner simplex gradients, and its dual about the unit sphere gives the face pole (`Point-[F]`)."""
     corners = topology.incidence[2, 0] * points                                # [3] Point-[F]
     opposite_corners = topology.off[2, 0] * points                             # [2, 3] Point-[F]
@@ -44,7 +44,7 @@ def face_poles(topology: Topology, points: Point) -> Point:
     return gradients.sum(axis=0).dual()                                        # Point-[F]
 
 
-def pole_sides(topology: Topology, points: Point, duals: Point) -> Scalar:
+def pole_sides(topology: Simplicial, points: Point, duals: Point) -> Scalar:
     """Pairings with the three central edge planes (`[3] Scalar+[F]`) are all positive when each face pole projects inside its triangle."""
     corners = topology.incidence[2, 0] * points                                # [3] Point-[F]
     opposite_corners = topology.off[2, 0] * points                             # [2, 3] Point-[F]
@@ -53,8 +53,8 @@ def pole_sides(topology: Topology, points: Point, duals: Point) -> Scalar:
 
 
 def breath_states(
-    topology: Topology, directions: Point, amplitude: float, phases: np.ndarray, n_frames: int
-) -> Iterator[tuple[Topology, Point, Point]]:
+    topology: Simplicial, directions: Point, amplitude: float, phases: np.ndarray, n_frames: int
+) -> Iterator[tuple[Simplicial, Point, Point]]:
     """Yields `(topology, points, duals)` across `n_frames` as vertices oscillate radially along fixed `directions` (`Point-[V]`)."""
     for angle in np.linspace(0, 2 * np.pi, n_frames, endpoint=False):
         radii = mv.scalar((1 + amplitude * np.sin(angle + phases))[:, None]).field()  # Scalar+[V]
@@ -62,7 +62,7 @@ def breath_states(
         yield topology, points, face_poles(topology, points)
 
 
-def edge_folds(topology: Topology, directions: Point, weights: Scalar) -> Scalar:
+def edge_folds(topology: Simplicial, directions: Point, weights: Scalar) -> Scalar:
     """Signed dihedral folds (`[...] Scalar+[E_interior]`) across interior edges vary linearly with the four incident vertex weights."""
     interior = topology.reading(topology.interior[1], 1)                       # Scalar+[E_interior <- E]
     # Gather each interior edge's endpoints together with the opposite corners of its left and right triangles.
@@ -83,7 +83,7 @@ def edge_folds(topology: Topology, directions: Point, weights: Scalar) -> Scalar
     return (volumes * (corner_weights * signs)).sum(axis=-1) * left_volume     # [...] Scalar+[E_interior]
 
 
-def pole_insides(topology: Topology, directions: Point, weights: Scalar) -> Scalar:
+def pole_insides(topology: Simplicial, directions: Point, weights: Scalar) -> Scalar:
     """Signed distances (`[..., 3] Scalar+[F]`) of each face pole inside its three central edge planes vary linearly with `weights`."""
     corners = topology.incidence[2, 0] * directions                            # [3] Point-[F]
     opposite_corners = topology.off[2, 0] * directions                         # [2, 3] Point-[F]
@@ -95,7 +95,7 @@ def pole_insides(topology: Topology, directions: Point, weights: Scalar) -> Scal
     return (walls & duals[..., None]) * corner_senses / corner_senses.antinorm()  # [..., 3] Scalar+[F]
 
 
-def dual_lengths(topology: Topology, points: Point) -> Scalar:
+def dual_lengths(topology: Simplicial, points: Point) -> Scalar:
     """Signed steps across interior edges (`Scalar+[E_interior]`) between adjacent face poles turn negative where dual edges cross."""
     interior = topology.reading(topology.interior[1], 1)                       # Scalar+[E_interior <- E]
     tails, heads = interior * (topology.incidence[1, 0] * points)              # Point-[E_interior], Point-[E_interior]
@@ -107,8 +107,8 @@ def dual_lengths(topology: Topology, points: Point) -> Scalar:
 
 
 def rescue_states(
-    topology: Topology, directions: Point, start_weights: Scalar, target_weights: Scalar, schedule: np.ndarray
-) -> Iterator[tuple[Topology, Point, Point]]:
+    topology: Simplicial, directions: Point, start_weights: Scalar, target_weights: Scalar, schedule: np.ndarray
+) -> Iterator[tuple[Simplicial, Point, Point]]:
     """Yields `(topology, points, duals)` as vertex weights (`Scalar+[V]`) interpolate linearly from `start_weights` to `target_weights`."""
     for progress in schedule:
         weights = start_weights + float(progress) * (target_weights - start_weights)  # Scalar+[V]

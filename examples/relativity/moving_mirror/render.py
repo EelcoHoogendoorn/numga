@@ -13,7 +13,7 @@ from numga import concatenate, stack
 from examples.relativity.moving_mirror import core
 from examples.util import charts
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import offset_panel, overlay
 
@@ -70,7 +70,7 @@ def ink(colour: str) -> np.ndarray:
 
 def worldsheet(
     events: core.Point,
-    topology: Topology,
+    topology: Simplicial,
     values: np.ndarray,
     limit: float,
     camera: Camera,
@@ -116,7 +116,7 @@ def light_cone_cross(origin: core.Point, arm_length: float, camera: Camera, opac
     """Draws dashed 45-degree null rays of `arm_length` through `origin`."""
     return simplices.strokes(
         null_rays(origin, arm_length, arm_length).reshape(-1),
-        Topology.chains([2, 2]),
+        Simplicial.chains([2, 2]),
         ink(cone_colour),
         charts.LINE_PX,
         camera,
@@ -131,7 +131,7 @@ def streamlines(
     gradients: core.Plane,
     directions: core.Point,
     seeds: core.Point,
-) -> tuple[core.Point, Topology]:
+) -> tuple[core.Point, Simplicial]:
     """Integrates midpoint streamlines from `seeds` along an affine direction field across `corners`."""
     distances = picture_length(corners[:, None] - corners[None, :]).reshape(-1)
     extent = distances.max()
@@ -159,7 +159,7 @@ def streamlines(
     lengths = (picture_length(path[1:] - path[:-1]) * steps_kept).sum(axis=0)  # [...] Scalar+
     long = lengths >= min_stream_length * extent
     curves = [path[:, seed][keep] for seed, keep in enumerate(kept.T) if long[seed]]
-    return concatenate(curves), Topology.chains([curve.shape[0] for curve in curves])
+    return concatenate(curves), Simplicial.chains([curve.shape[0] for curve in curves])
 
 
 @charts.style()
@@ -168,7 +168,7 @@ def light_cone_figure(
     points: core.Point,
     gradients: core.Plane,
     edge_forms: core.Plane,
-    topology: Topology,
+    topology: Simplicial,
     wake_vertices: core.Point,
     wake: core.Scalar,
     source_event: core.Point,
@@ -200,20 +200,20 @@ def light_cone_figure(
             contours.picture(corner_events, core.triangle, np.zeros(3), ink(paper_colour), camera),
             simplices.strokes(
                 level_ends.reshape(-1),
-                Topology.chains([2] * n_contours),
+                Simplicial.chains([2] * n_contours),
                 ink(primal_colour),
                 charts.LINE_PX,
                 camera,
                 opacity=0.55,
             ),
             simplices.strokes(corner_events, core.triangle, ink(wall_colour), charts.LINE_PX, camera),
-            simplices.strokes(corner_events[others], Topology.chains([2]), ink(wall_colour), bold_px, camera),
+            simplices.strokes(corner_events[others], Simplicial.chains([2]), ink(wall_colour), bold_px, camera),
             light_cone_cross(centroid, 0.38, camera, 0.82),
             simplices.markers(corner_events, ink(wall_colour), charts.MARKER_PX / 2, camera),
             *ringed_markers(corner_events[index][None], accent_colour, highlight_radius, camera),
             simplices.strokes(
                 stack((centroid.broadcast_to((2,)), tips), axis=-1).reshape(-1),
-                Topology.chains([2, 2]),
+                Simplicial.chains([2, 2]),
                 np.stack((ink(primal_colour), ink(accent_colour))),
                 bold_px,
                 camera,
@@ -242,7 +242,7 @@ def light_cone_figure(
             simplices.strokes(corner_events, core.triangle, ink(wall_colour), charts.LINE_PX, camera),
             simplices.strokes(curves, chains, ink(primal_colour), charts.LINE_PX, camera),
             light_cone_cross(corner_events[edge_index], 0.42, camera, 0.82),
-            simplices.strokes(stack((start, end)), Topology.chains([2]), ink(accent_colour), bold_px, camera),
+            simplices.strokes(stack((start, end)), Simplicial.chains([2]), ink(accent_colour), bold_px, camera),
             *ringed_markers(corner_events[edge_index][None], primal_colour, highlight_radius, camera),
         ],
     )
@@ -269,7 +269,7 @@ def light_cone_figure(
             worldsheet(wake_vertices.batch(), topology, wake_vals, wake_limit, camera),
             simplices.strokes(
                 rays,
-                Topology.chains([2, 2]),
+                Simplicial.chains([2, 2]),
                 ink(cone_colour),
                 charts.LINE_PX,
                 camera,
@@ -288,14 +288,14 @@ def strip_grid(vertices: core.Point, n_space: int, n_time: int) -> core.Point:
     return vertices.batch().reshape(n_time, n_space)                           # [n_time, n_space] Point-
 
 
-def coarse_grid(grid: core.Point, step_t: int, step_x: int) -> tuple[core.Point, Topology]:
+def coarse_grid(grid: core.Point, step_t: int, step_x: int) -> tuple[core.Point, Simplicial]:
     """Subsamples rows, columns, and diagonals of `grid` into line chains showing strip deformation."""
     n_times, n_space = grid.shape
     rows = grid[::step_t]                                                      # [..., n_space] Point-
     columns = grid[np.arange(n_times)[None, :], np.arange(0, n_space, step_x)[:, None]]  # [..., n_times] Point-
     diagonals = stack((grid[:-step_t:step_t, :-step_x:step_x], grid[step_t::step_t, step_x::step_x]), axis=-1)  # [..., 2] Point-
     lines = concatenate((rows.reshape(-1), columns.reshape(-1), diagonals.reshape(-1)))  # [...] Point-
-    return lines, Topology.chains(
+    return lines, Simplicial.chains(
         [n_space] * rows.shape[0]
         + [n_times] * columns.shape[0]
         + [2] * (diagonals.shape[0] * diagonals.shape[1])
@@ -308,14 +308,14 @@ def world_lines(grid: core.Point, opacity: float, camera: Camera) -> list[np.nda
     n_times = grid.shape[0]
     return [
         simplices.strokes(lines, chains, ink(wall_colour), charts.FRAME_PX, camera, opacity=opacity),
-        simplices.strokes(grid[:, 0], Topology.chains([n_times]), ink(wall_colour), charts.LINE_PX, camera),
-        simplices.strokes(grid[:, -1], Topology.chains([n_times]), ink(ink_colour), bold_px, camera),
+        simplices.strokes(grid[:, 0], Simplicial.chains([n_times]), ink(wall_colour), charts.LINE_PX, camera),
+        simplices.strokes(grid[:, -1], Simplicial.chains([n_times]), ink(ink_colour), bold_px, camera),
     ]
 
 
 @charts.style()
 def doppler_figure(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     n_space: int,
     n_time: int,
@@ -362,7 +362,7 @@ def doppler_figure(
         + [
             simplices.strokes(
                 grid[[before_row, after_row]].reshape(-1),
-                Topology.chains([n_space, n_space]),
+                Simplicial.chains([n_space, n_space]),
                 np.repeat([ink(primal_colour), ink(accent_colour)], n_space - 1, axis=0),
                 charts.LINE_PX,
                 camera,
@@ -419,7 +419,7 @@ def doppler_figure(
 
 
 def cavity_animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     n_space: int,
     n_time: int,
@@ -486,7 +486,7 @@ def cavity_animation(
                 drawing.composited(
                     [
                         sheet,
-                        simplices.strokes(grid[row], Topology.chains([n_space]), ink(accent_colour), charts.LINE_PX, camera),
+                        simplices.strokes(grid[row], Simplicial.chains([n_space]), ink(accent_colour), charts.LINE_PX, camera),
                         *ringed_markers(grid[row, -1:], accent_colour, charts.MARKER_PX / 2, camera),
                     ]
                 )

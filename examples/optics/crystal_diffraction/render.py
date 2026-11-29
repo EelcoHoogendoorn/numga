@@ -16,7 +16,7 @@ from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay, pinned
 from numga import Extensor, stack
 from numga.render import Camera, drawing, read, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 position_limit = 7.8
 brightness_floor = 1e-4
@@ -82,7 +82,7 @@ def atom_layer(positions: Extensor, radius: float, camera: Camera) -> np.ndarray
         [
             simplices.strokes(
                 ends,
-                Topology.chains([2, 2]),
+                Simplicial.chains([2, 2]),
                 cross_colour,
                 charts.FRAME_PX,
                 camera,
@@ -106,7 +106,7 @@ def reciprocal_rings(reciprocal: Extensor, scale: float, camera: Camera) -> np.n
     ring_points = (reciprocal[:, None] + circle).reshape(-1)                 # [n_reflections * n_ring_vertices] Vector+
     return simplices.strokes(
         ring_points,
-        Topology.loops([n_ring_vertices] * n_reflections),
+        Simplicial.loops([n_ring_vertices] * n_reflections),
         ring_colour,
         scale * ring_width,
         camera,

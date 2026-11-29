@@ -6,12 +6,12 @@ import numpy as np
 
 from numga.algebras import PGA3D
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 Scalar = PGA3D.gatype.scalar()                      # Scalar+
 
 
-def trials(topology: Topology) -> tuple[Sparse, Sparse]:
+def trials(topology: Simplicial) -> tuple[Sparse, Sparse]:
     """Triangles sharing a single corner with an edge move without degenerating when that edge collapses, paired via `Scalar+[n_trials <- E]` and `[3] Scalar+[n_trials <- F]`."""
     V, E, F = topology.n_elements
     edges, faces = topology.elements[1], topology.elements[2]                   # [E, 2], [F, 3]
@@ -26,7 +26,7 @@ def trials(topology: Topology) -> tuple[Sparse, Sparse]:
     return at_edges, at_corners
 
 
-def select_edges(topology: Topology, errors: Scalar, legal: np.ndarray, n_max_edges: int) -> np.ndarray:
+def select_edges(topology: Simplicial, errors: Scalar, legal: np.ndarray, n_max_edges: int) -> np.ndarray:
     """Greedy selection picks up to `n_max_edges` lowest-cost legal edges with disjoint vertex stars satisfying the link condition (`4` shared vertices across endpoints and itself)."""
     V, E, F = topology.n_elements
     # Compose edge-to-vertex incidence with its adjugate to gather each vertex's closed one-ring neighbourhood.
@@ -51,8 +51,8 @@ def select_edges(topology: Topology, errors: Scalar, legal: np.ndarray, n_max_ed
     return np.asarray(chosen_edges, dtype=int)
 
 
-def contract(topology: Topology, chosen_edges: np.ndarray) -> tuple[Topology, Sparse, Sparse]:
-    """Identifying the endpoints of `chosen_edges` drops their flanking triangles and returns the compacted `Topology` with vertex gather maps `Scalar+[V_coarser <- V]` and `Scalar+[V_coarser <- E]`."""
+def contract(topology: Simplicial, chosen_edges: np.ndarray) -> tuple[Simplicial, Sparse, Sparse]:
+    """Identifying the endpoints of `chosen_edges` drops their flanking triangles and returns the compacted `Simplicial` with vertex gather maps `Scalar+[V_coarser <- V]` and `Scalar+[V_coarser <- E]`."""
     V, E, F = topology.n_elements
     mapping = np.arange(V)                                                      # [V]
     first, second = topology.elements[1][chosen_edges].T
@@ -64,4 +64,4 @@ def contract(topology: Topology, chosen_edges: np.ndarray) -> tuple[Topology, Sp
     in_place = np.flatnonzero(~np.isin(kept_vertices, first))
     kept = Sparse.from_indices(np.ones(len(in_place)), in_place, kept_vertices[in_place], (V_coarser, V))
     merged = Sparse.from_indices(np.ones(len(chosen_edges)), np.searchsorted(kept_vertices, first), chosen_edges, (V_coarser, E))
-    return Topology(V_coarser, reindexed_faces.reshape(-1, 3)), kept, merged
+    return Simplicial(V_coarser, reindexed_faces.reshape(-1, 3)), kept, merged

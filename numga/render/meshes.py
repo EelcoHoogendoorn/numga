@@ -18,7 +18,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, samples_per_side
 
 from . import solids
@@ -139,7 +139,7 @@ def flat(points: Point, faces: np.ndarray) -> dict:
     return dict(a=joined, b=joined, c=joined)
 
 
-def smooth(points: Point, topology: Topology) -> dict:
+def smooth(points: Point, topology: Simplicial) -> dict:
     """Sum the joined tangent planes of incident triangles around each vertex of `topology` (so
     larger triangles carry proportionally greater weight) and gather the resulting smooth `Patch-`
     planes onto face corners `a`, `b`, and `c`."""

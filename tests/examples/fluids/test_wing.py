@@ -3,7 +3,7 @@
 import matplotlib.pyplot as plt
 
 from examples.fluids.wing import core, render, scenarios
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 
 def test_wing_flow_has_vanishing_derivative_and_kutta_joukowski_lift():
@@ -31,7 +31,7 @@ def test_wing_flow_has_vanishing_derivative_and_kutta_joukowski_lift():
     )
     assert ((wing_flux[0] - wing_flux[0, :1]).norm() < 1e-12).all()
 
-    ring = Topology.loops([n_test_angles])
+    ring = Simplicial.loops([n_test_angles])
     edge_average = ring.incidence[1, 0].mean(axis=0)
     surface_points = wing_points[0].field()
     edge_steps = ring.d[0] * surface_points

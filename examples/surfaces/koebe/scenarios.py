@@ -26,8 +26,8 @@ duration_ms = 40
 
 
 # --- plumbing -------------------------------------------------------------------------
-def sphere_triangulation() -> tuple[core.Topology, np.ndarray]:
-    """Jittered Fibonacci-spiral directions (`[V, 3]`) scaled by random radii define an irregular convex-hull `Topology`."""
+def sphere_triangulation() -> tuple[core.Simplicial, np.ndarray]:
+    """Jittered Fibonacci-spiral directions (`[V, 3]`) scaled by random radii define an irregular convex-hull `Simplicial`."""
     turns = np.arange(n_points) + 0.5                                       # [n_points]
     polar = np.arccos(1 - 2 * turns / n_points)                             # [n_points]
     azimuth = np.pi * (1 + 5**0.5) * turns                                  # [n_points]
@@ -43,7 +43,7 @@ def sphere_triangulation() -> tuple[core.Topology, np.ndarray]:
     return topology, direction_coords
 
 
-def centred_polyhedron() -> tuple[core.Topology, core.Plane]:
+def centred_polyhedron() -> tuple[core.Simplicial, core.Plane]:
     """Solves and centres the Koebe circle pattern (`Plane+[V]`) on `sphere_triangulation()`."""
     topology, direction_coords = sphere_triangulation()
     directions = (stack((core.mv.x, core.mv.y, core.mv.z)) * direction_coords).sum(axis=-1).dual().field()  # Point-[V]

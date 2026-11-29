@@ -13,7 +13,7 @@ from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay
 from numga import concatenate, stack
 from numga.render import contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 background_colour = "#fbfaf7"
 bond_colour, force_colour, anchor_colour, reference_colour, swept_colour, track_colour = (
@@ -42,9 +42,9 @@ def scene_axes(figure: plt.Figure, bounds: tuple[np.ndarray, np.ndarray], positi
     return ax
 
 
-def arrow_topology(n_arrows: int) -> Topology:
+def arrow_topology(n_arrows: int) -> Simplicial:
     """Paired tail and tip vertex indices define `n_arrows` directed line segments."""
-    return Topology(2 * n_arrows, np.stack([np.arange(n_arrows), n_arrows + np.arange(n_arrows)], axis=-1))
+    return Simplicial(2 * n_arrows, np.stack([np.arange(n_arrows), n_arrows + np.arange(n_arrows)], axis=-1))
 
 
 def bond_frames(
@@ -67,9 +67,9 @@ def bond_frames(
     swept_corners = concatenate([reference[None], positions])                # [n_steps + 1] Displacement-
     fan = np.stack([np.zeros(n_steps - 1, dtype=int), np.arange(1, n_steps), np.arange(2, n_steps + 1)], axis=-1)
     guides = [
-        simplices.strokes(concatenate([anchor[None], reference[None]]), Topology.chains([2]), reference_colour,
+        simplices.strokes(concatenate([anchor[None], reference[None]]), Simplicial.chains([2]), reference_colour,
                           1.5, camera, dashes=(5.0, 3.0), cap=simplices.Cap.BUTT),
-        simplices.strokes(path, Topology.chains([len(path)]), reference_colour, 1.0, camera),
+        simplices.strokes(path, Simplicial.chains([len(path)]), reference_colour, 1.0, camera),
         simplices.markers(anchor[None], anchor_colour, 3.0, camera),
         # Ring marker at the rest position formed by a background disc over a larger dark disc.
         simplices.markers(reference[None], anchor_colour, 2.5, camera),
@@ -81,12 +81,12 @@ def bond_frames(
         bond = concatenate([anchor[None], position[None]])                   # [2] Displacement-
         force_segment = concatenate([position[None], (position + arrow)[None]])  # [2] Displacement-
         image.set_data(drawing.composited([
-            contours.picture(swept_corners, Topology(n_steps + 1, fan[:step]), np.zeros(n_steps + 1), swept_colour,
+            contours.picture(swept_corners, Simplicial(n_steps + 1, fan[:step]), np.zeros(n_steps + 1), swept_colour,
                              camera),
             *guides,
-            simplices.strokes(positions[:step + 1], Topology.chains([step + 1]), bond_colour, 1.0, camera,
+            simplices.strokes(positions[:step + 1], Simplicial.chains([step + 1]), bond_colour, 1.0, camera,
                               opacity=0.55),
-            simplices.strokes(bond, Topology.chains([2]), bond_colour, 3.0, camera),
+            simplices.strokes(bond, Simplicial.chains([2]), bond_colour, 3.0, camera),
             simplices.markers(position[None], bond_colour, 3.0, camera),
             simplices.strokes(force_segment, arrow_topology(1), force_colour, 3.0, camera,
                               chevrons=np.ones(1), chevron=12.0),
@@ -96,7 +96,7 @@ def bond_frames(
 
 
 def patch_frames(
-    reference: core.Displacement, topology: Topology, force_scale: float,
+    reference: core.Displacement, topology: Simplicial, force_scale: float,
     states: Iterable[tuple[core.Displacement, core.Force, core.Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames of a deforming lattice patch and its boundary forces around a shear cycle."""
@@ -132,7 +132,7 @@ def patch_frames(
 
 
 def wave_frames(
-    reference: core.Displacement, topology: Topology, displacement_scale: float,
+    reference: core.Displacement, topology: Simplicial, displacement_scale: float,
     extension_scale: float, tracked_index: int, states: Iterable[tuple[core.Displacement, core.Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields RGB frames of lattice bonds coloured by extension, trailing one particle's trajectory."""
@@ -157,7 +157,7 @@ def wave_frames(
             rest,
             simplices.strokes(position, topology, strain_cmap(strain(extensions.batch().to_array()))[:, :3], 1.2, camera),
             simplices.markers(position, anchor_colour, 1.2, camera),
-            simplices.strokes(trajectory, Topology.chains([n_trail]), track_colour, 2.5, camera),
+            simplices.strokes(trajectory, Simplicial.chains([n_trail]), track_colour, 2.5, camera),
             simplices.markers(tracked_site, anchor_colour, 4.0, camera),
             simplices.markers(tracked_site, track_colour, 3.3, camera),
         ]))

@@ -12,7 +12,7 @@ import numpy as np
 
 from numga import concatenate
 from examples.surfaces.k_surfaces import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render.drawing import Draw, compose
 from numga.render import meshes, solids
 from examples.util.panels import image_figure
@@ -61,12 +61,12 @@ def grid_colour(front: np.ndarray, back: np.ndarray, width: float) -> meshes.Col
 
 
 # --- plumbing -------------------------------------------------------------------------
-def sheet_topology(n_rows: int, n_columns: int, spacing: int) -> tuple[Topology, np.ndarray]:
-    """Triangulating an `[n_rows, n_columns]` sheet produces its `Topology` and per-face edge ink (`[F, 3]`) without quad diagonals."""
+def sheet_topology(n_rows: int, n_columns: int, spacing: int) -> tuple[Simplicial, np.ndarray]:
+    """Triangulating an `[n_rows, n_columns]` sheet produces its `Simplicial` and per-face edge ink (`[F, 3]`) without quad diagonals."""
     indices = np.arange(n_rows * n_columns).reshape(n_rows, n_columns)
     quads = np.stack([indices[:-1, :-1], indices[1:, :-1],
                      indices[1:, 1:], indices[:-1, 1:]], axis=-1).reshape(-1, 4)
-    topology = Topology(n_rows * n_columns, quads[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3))
+    topology = Simplicial(n_rows * n_columns, quads[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3))
     # Mark edges opposite each triangle corner that lie on the sheet's outer border.
     boundary = np.isin(topology.boundary_indices[1], topology.exterior[1])      # [F, 3]
     # Mark quad edges along every `spacing`-th row and column while leaving every quad diagonal unmarked.
@@ -93,7 +93,7 @@ def viewport(points: core.Point, view_elevation: float, view_azimuth: float, n_p
     return view._replace(half=landscape_extents(view.half))
 
 
-def sheet_draw(points: core.Point, topology: Topology, ink: np.ndarray, colour: meshes.Colour,
+def sheet_draw(points: core.Point, topology: Simplicial, ink: np.ndarray, colour: meshes.Colour,
                view: solids.View) -> Draw:
     """Samples `points` (`[n_rows, n_columns] Point-`) over `topology` as a two-sided `Draw` pass."""
     V, E, F = topology.n_elements
@@ -103,13 +103,13 @@ def sheet_draw(points: core.Point, topology: Topology, ink: np.ndarray, colour: 
                           colour=colour, gloss=solids.gloss)
 
 
-def saddle_image(points: core.Point, topology: Topology, ink: np.ndarray, view: solids.View, scale: float) -> np.ndarray:
+def saddle_image(points: core.Point, topology: Simplicial, ink: np.ndarray, view: solids.View, scale: float) -> np.ndarray:
     """Renders a single gridded sheet to an RGB image with line pixel width scaled by `scale`."""
     return solids.draw([], view, background, inks=[], translucent=[],
                        meshes=[(sheet_draw(points, topology, ink, grid_colour(front_colour, back_colour, scale * edge_width), view), 1.0)])
 
 
-def backlund_image(transformed: core.Point, source: core.Point, topology: Topology, ink: np.ndarray, view: solids.View) -> np.ndarray:
+def backlund_image(transformed: core.Point, source: core.Point, topology: Simplicial, ink: np.ndarray, view: solids.View) -> np.ndarray:
     """Composites translucent `source` and `transformed` sheets with tangent connector rods and occluded ghost pass."""
     n_rows, n_columns = source.shape
     row_margin, column_margin = n_rows // 6, n_columns // 6

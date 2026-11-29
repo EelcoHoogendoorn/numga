@@ -19,7 +19,7 @@ from __future__ import annotations
 import numpy as np
 
 from numga import Algebra, NumpyContext
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = Algebra("s0v0")
 mv = NumpyContext(ga).multivector
@@ -54,7 +54,7 @@ def equilibrium_states(entropies: Scalar, temperatures: Scalar, capacity: float)
     return entropy * entropies + volume * (entropies - capacity * temperatures.log()).exp()
 
 
-def stroke_samples(fractions: Scalar, around: Topology, corner_entropy: Scalar, corner_temperature: Scalar,
+def stroke_samples(fractions: Scalar, around: Simplicial, corner_entropy: Scalar, corner_temperature: Scalar,
                    capacity: float, n_steps: int) -> tuple[State, State]:
     """States and stroke tangents at the given step fractions around the closed loop of corners."""
     V, E = around.n_elements

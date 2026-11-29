@@ -8,7 +8,7 @@ import numpy as np
 
 from numga import concatenate, stack
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.connections import core
 from examples.util import shapes
 
@@ -58,7 +58,7 @@ Pattern = tuple[core.Point, core.Point, core.Scalar]
 
 
 # --- math -----------------------------------------------------------------------------
-def holonomy_scene(levels: int, n_steps: int) -> tuple[Topology, core.Point, core.Patch, core.Point]:
+def holonomy_scene(levels: int, n_steps: int) -> tuple[Simplicial, core.Point, core.Patch, core.Point]:
     """Subdividing the unit icosahedron to `levels` builds the triangulated sphere (`Point-[V]`)
     alongside three closed latitude loops (`[n_steps + 1, 3] Patch-`) and their meridian start
     tangents (`[3] Point-`)."""
@@ -69,7 +69,7 @@ def holonomy_scene(levels: int, n_steps: int) -> tuple[Topology, core.Point, cor
 
 
 def torus_setup(n_major: int, n_minor: int
-                ) -> tuple[Topology, core.Point, core.Patch, core.Scalar, core.Scalar, core.Point, SparseExtensor, SparseExtensor]:
+                ) -> tuple[Simplicial, core.Point, core.Patch, core.Scalar, core.Scalar, core.Point, SparseExtensor, SparseExtensor]:
     """Building an `n_major` by `n_minor` triangulated torus gives its vertices, unit patches,
     lumped areas, cotangent weights, localized outer-equator tangent impulse, covariant derivative,
     and connection Laplacian."""
@@ -93,7 +93,7 @@ def torus_setup(n_major: int, n_minor: int
     return topology, vertices, patches, areas, weights, source, covariant, laplacian
 
 
-def field_design(topology: Topology, patches: core.Patch, areas: core.Scalar, weights: core.Scalar,
+def field_design(topology: Simplicial, patches: core.Patch, areas: core.Scalar, weights: core.Scalar,
                  index: np.ndarray, generators: list[np.ndarray]
                  ) -> tuple[core.Scalar, core.Point, core.Scalar, core.Scalar]:
     """Solving the trivial connection for triangle `index` (`[F]`) and handle `generators` returns
@@ -105,7 +105,7 @@ def field_design(topology: Topology, patches: core.Patch, areas: core.Scalar, we
 
 
 def sphere_field_scenes(levels: int
-                        ) -> tuple[Topology, core.Point, list[tuple[core.Point, np.ndarray, list[int]]], list[core.Scalar], list[core.Scalar]]:
+                        ) -> tuple[Simplicial, core.Point, list[tuple[core.Point, np.ndarray, list[int]]], list[core.Scalar], list[core.Scalar]]:
     """Three icosahedral singularity configurations on a `levels`-subdivided sphere determine
     trivial connections and their unit parallel tangent fields."""
     topology, coordinates = shapes.sphere(levels)
@@ -125,7 +125,7 @@ def sphere_field_scenes(levels: int
 
 
 def torus_field_scenes(n_major: int, n_minor: int
-                       ) -> tuple[Topology, core.Point, list[tuple[core.Point, np.ndarray, list[int]]], list[core.Scalar], list[core.Scalar]]:
+                       ) -> tuple[Simplicial, core.Point, list[tuple[core.Point, np.ndarray, list[int]]], list[core.Scalar], list[core.Scalar]]:
     """Singularity-free and opposite-index trivial connections on an `n_major` by `n_minor`
     triangulated torus determine two unit parallel tangent fields."""
     topology, coordinates = shapes.torus(major_radius, minor_radius, n_major, n_minor)
@@ -135,7 +135,7 @@ def torus_field_scenes(n_major: int, n_minor: int
     areas = core.vertex_areas(topology, vertices)                                         # Scalar+[V]
     weights = core.cotangent_weights(topology, vertices, mv.scalar(np.ones((F, 1))).field())  # Scalar+[E]
     generators = [np.arange(n_minor), np.arange(n_major) * n_minor]
-    singular_faces = [places[:, 0] * n_minor + places[:, 1] for places in field_torus_places]
+    singular_faces = [2 * (places[:, 0] * n_minor + places[:, 1]) + 1 for places in field_torus_places]
     designs = [field_design(topology, patches, areas, weights, face_indices(topology, faces, indices), generators)
                for faces, indices in zip(singular_faces, torus_indices)]
     scenes = [(field, faces, indices)
@@ -145,7 +145,7 @@ def torus_field_scenes(n_major: int, n_minor: int
             [energies for _, _, energies, _ in designs])
 
 
-def orthogonal_pattern(topology: Topology, vertices: core.Point, patches: core.Patch,
+def orthogonal_pattern(topology: Simplicial, vertices: core.Point, patches: core.Patch,
                        areas: core.Scalar, weights: core.Scalar, index: np.ndarray,
                        generators: list[np.ndarray], frequency: float) -> tuple[Pattern, core.Scalar]:
     """A trivial-connection parallel field and its tangent-plane quarter turn drive orthogonal
@@ -161,7 +161,7 @@ def orthogonal_pattern(topology: Topology, vertices: core.Point, patches: core.P
     return tuple(stack(family) for family in families), stack(energies)
 
 
-def sphere_stripe_scenes(levels: int) -> tuple[Topology, core.Point, list[Pattern], list[core.Scalar]]:
+def sphere_stripe_scenes(levels: int) -> tuple[Simplicial, core.Point, list[Pattern], list[core.Scalar]]:
     """Three icosahedral singularity configurations on a `levels`-subdivided sphere produce
     orthogonal stripe patterns and mode-energy pairs."""
     topology, coordinates = shapes.sphere(levels)
@@ -178,7 +178,7 @@ def sphere_stripe_scenes(levels: int) -> tuple[Topology, core.Point, list[Patter
 
 
 def torus_stripe_scenes(n_major: int, n_minor: int
-                        ) -> tuple[Topology, core.Point, list[Pattern], list[core.Scalar]]:
+                        ) -> tuple[Simplicial, core.Point, list[Pattern], list[core.Scalar]]:
     """Singularity-free and opposite-index trivial connections on an `n_major` by `n_minor` torus
     produce orthogonal stripe patterns and mode-energy pairs."""
     topology, coordinates = shapes.torus(major_radius, minor_radius, n_major, n_minor)
@@ -189,13 +189,13 @@ def torus_stripe_scenes(n_major: int, n_minor: int
     weights = core.cotangent_weights(topology, vertices, mv.scalar(np.ones((F, 1))).field())  # Scalar+[E]
     generators = [np.arange(n_minor), np.arange(n_major) * n_minor]
     scenes = [orthogonal_pattern(topology, vertices, patches, areas, weights,
-                                 face_indices(topology, places[:, 0] * n_minor + places[:, 1], indices),
+                                 face_indices(topology, 2 * (places[:, 0] * n_minor + places[:, 1]) + 1, indices),
                                  generators, torus_frequency)
               for places, indices in zip(stripe_torus_places, torus_indices)]
     return topology, vertices, *map(list, zip(*scenes))
 
 
-def cross_stripe_scenes(levels: int) -> tuple[Topology, core.Point, list[Pattern], list[core.Scalar]]:
+def cross_stripe_scenes(levels: int) -> tuple[Simplicial, core.Point, list[Pattern], list[core.Scalar]]:
     """Cube-corner (`+1/4`) and tetrahedron-corner (`+1/2`) cross fields on a `levels`-subdivided
     sphere produce coupled two-family stripe patterns."""
     topology, coordinates = shapes.sphere(levels)
@@ -217,7 +217,7 @@ def cross_stripe_scenes(levels: int) -> tuple[Topology, core.Point, list[Pattern
     return topology, vertices, patterns, angles
 
 
-def stripe_phase_mismatch(topology: Topology, vertices: core.Point, lines: core.Point,
+def stripe_phase_mismatch(topology: Simplicial, vertices: core.Point, lines: core.Point,
                           stripes: core.Point, advance: core.Scalar) -> core.Scalar:
     """Measuring each vertex's tangent-plane rotor angle from `stripes` to `lines` and wrapping the
     edge difference minus `advance` into `[0, pi]` gives the edge phase mismatch
@@ -230,7 +230,7 @@ def stripe_phase_mismatch(topology: Topology, vertices: core.Point, lines: core.
 
 
 # --- plumbing -------------------------------------------------------------------------
-def face_indices(topology: Topology, singular_faces: np.ndarray, indices: list[float] | float) -> np.ndarray:
+def face_indices(topology: Simplicial, singular_faces: np.ndarray, indices: list[float] | float) -> np.ndarray:
     """The triangles in `singular_faces` take topological `indices` while all remaining triangles
     take zero (`[F]`)."""
     V, E, F = topology.n_elements
@@ -239,7 +239,7 @@ def face_indices(topology: Topology, singular_faces: np.ndarray, indices: list[f
     return index
 
 
-def nearest_faces(topology: Topology, vertices: core.Point, planes: core.Plane) -> np.ndarray:
+def nearest_faces(topology: Simplicial, vertices: core.Point, planes: core.Plane) -> np.ndarray:
     """Each normal plane in `planes` picks the triangle index whose centroid pairs maximally with
     it."""
     centres = (topology.incidence[2, 0].mean(axis=0) * vertices).batch()                  # [F] Point-

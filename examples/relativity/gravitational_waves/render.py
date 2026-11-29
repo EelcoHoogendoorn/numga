@@ -11,7 +11,7 @@ import numpy as np
 from matplotlib.colors import hsv_to_rgb
 from numga import stack
 from numga.render import meshes, simplices, solids
-from numga.topology import Topology, lookup_simplices
+from numga.topology import Simplicial, lookup_simplices
 
 from examples.relativity.gravitational_waves import core, numerical
 from examples.util import charts
@@ -36,7 +36,7 @@ inside_types = dict(Point=core.Point, Plane=core.Plane, Rate=core.Rate, Step=cor
                     Strain=core.Strain, Turning=core.Turning, Rolling=core.Rolling, Moving=core.Moving,
                     Translating=core.Translating)
 
-tet_edges = ", ".join(f"vec2<u32>({tail}u, {head}u)" for tail, head in Topology(4, [[0, 1, 2, 3]]).corners[3, 1].T)
+tet_edges = ", ".join(f"vec2<u32>({tail}u, {head}u)" for tail, head in Simplicial(4, [[0, 1, 2, 3]]).corners[3, 1].T)
 visual_source = '''
 struct TetVisual {
     places: array<Point, 4>,
@@ -352,7 +352,7 @@ def hues(n_colours: int) -> np.ndarray:
                                 np.full(n_colours, 0.95)], axis=-1))
 
 
-def edge_styles(topology: Topology, vertices: core.Point, struts: np.ndarray, strut_inks: np.ndarray,
+def edge_styles(topology: Simplicial, vertices: core.Point, struts: np.ndarray, strut_inks: np.ndarray,
                 ghosts: float) -> np.ndarray:
     """Highlighted `struts` receive `strut_inks` and rail radius while remaining edges receive `ghosts` radius in `[E, 4]`."""
     mean_edge = mean_chord(topology, vertices)
@@ -363,13 +363,13 @@ def edge_styles(topology: Topology, vertices: core.Point, struts: np.ndarray, st
     return styles
 
 
-def mean_chord(topology: Topology, vertices: core.Point) -> float:
+def mean_chord(topology: Simplicial, vertices: core.Point) -> float:
     """Mean chord length across all edges of `topology` sets the strut and bead radius scale."""
     chords = topology.d[0] * vertices                                           # Point-[E]
     return float(chords.norm().to_array().mean())
 
 
-def bead_styles(topology: Topology, vertices: core.Point, beads: np.ndarray, bead_inks: np.ndarray) -> np.ndarray:
+def bead_styles(topology: Simplicial, vertices: core.Point, beads: np.ndarray, bead_inks: np.ndarray) -> np.ndarray:
     """Selected `beads` receive `bead_inks` and scaled bead radius while unmarked vertices have zero radius in `[V, 4]`."""
     V, E, F, T = topology.n_elements
     mean_edge = mean_chord(topology, vertices)
@@ -388,17 +388,17 @@ def polygon_beads(polygons: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def polygon_struts(polygons: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Closed vertex polygons `[n_polygons, n_sides]` expand to loop edge pairs `[n_polygons * n_sides, 2]` and hues."""
     n_polygons, n_sides = polygons.shape
-    loops = Topology.loops([n_sides] * n_polygons).elements[1]                  # [n_polygons * n_sides, 2]
+    loops = Simplicial.loops([n_sides] * n_polygons).elements[1]                  # [n_polygons * n_sides, 2]
     return polygons.reshape(-1)[loops], hues(n_polygons)[loops[:, 0] // n_sides]
 
 
-def round_values(topology: Topology, vertices: core.Point) -> dict:
+def round_values(topology: Simplicial, vertices: core.Point) -> dict:
     """Simplex gradients, origin, translating rate map, and leg reach assemble the unperturbed walk uniforms."""
     return dict(gradients=core.simplex_gradients(topology, vertices), origin=core.origin, moving=core.moving,
                 reach=core.round_reach)
 
 
-def wave_values(topology: Topology, waves: core.Waves) -> dict:
+def wave_values(topology: Simplicial, waves: core.Waves) -> dict:
     """Stored wave tables, simplex gradients, and step constants assemble the wave-perturbed walk bindings."""
     V, E, F, T = topology.n_elements
     return dict(gradients=waves.gradients, strains=waves.strains, strain_rates=waves.strain_rates,
@@ -407,7 +407,7 @@ def wave_values(topology: Topology, waves: core.Waves) -> dict:
                 turning=core.turning, step=core.wave_step, n_rolls=core.n_rolls)
 
 
-def inside(walk: str, walk_values: dict, topology: Topology, vertices: core.Point, cameras: core.Motor,
+def inside(walk: str, walk_values: dict, topology: Simplicial, vertices: core.Point, cameras: core.Motor,
            eye_times: np.ndarray, styles: np.ndarray, beads: np.ndarray,
            crystals: Iterable[dict]) -> Iterator[np.ndarray]:
     """Yields supersampled RGB frames ray-traced from `cameras` at `eye_times` through `topology` using `walk`."""
@@ -436,21 +436,21 @@ def inside(walk: str, walk_values: dict, topology: Topology, vertices: core.Poin
         yield np.round(np.clip(image, 0.0, 1.0) * 255).astype(np.uint8)
 
 
-def tet_table(topology: Topology, gradients: core.Plane) -> dict:
+def tet_table(topology: Simplicial, gradients: core.Plane) -> dict:
     """Corner indices, facet neighbours, entry facets, and simplex gradients `[4] Plane+[T]` pack into `Tet` buffers."""
     neighbours, entries = topology.neighbours
     return dict(corners=topology.incidence_indices[3, 0], neighbours=neighbours, entries=entries,
                 gradients=stack(tuple(gradients.batch()), axis=-1))
 
 
-def visual_table(topology: Topology, vertices: core.Point, styles: np.ndarray, beads: np.ndarray) -> dict:
+def visual_table(topology: Simplicial, vertices: core.Point, styles: np.ndarray, beads: np.ndarray) -> dict:
     """Corner positions, vertex bead styles `[V, 4]`, and edge strut styles `[E, 4]` pack into `TetVisual` buffers."""
     corners = topology.incidence[3, 0] * vertices                               # [4] Point-[T]
     return dict(places=stack(tuple(corners.batch()), axis=-1), beads=beads[topology.incidence_indices[3, 0]],
                 struts=styles[topology.incidence_indices[3, 1]])
 
 
-def plain_view(walk: str, walk_values: dict, topology: Topology, vertices: core.Point,
+def plain_view(walk: str, walk_values: dict, topology: Simplicial, vertices: core.Point,
                cameras: core.Motor) -> Iterator[np.ndarray]:
     """Yields interior frames along `cameras` with every edge drawn as a faint ghost strut."""
     return inside(walk, walk_values, topology, vertices, cameras, np.zeros(cameras.shape[0]),
@@ -458,7 +458,7 @@ def plain_view(walk: str, walk_values: dict, topology: Topology, vertices: core.
                   repeat(no_crystals))
 
 
-def polygon_view(walk: str, walk_values: dict, topology: Topology, vertices: core.Point, cameras: core.Motor,
+def polygon_view(walk: str, walk_values: dict, topology: Simplicial, vertices: core.Point, cameras: core.Motor,
                  polygons: np.ndarray) -> Iterator[np.ndarray]:
     """Yields interior frames along `cameras` colouring each closed polygon in `polygons` around the hue wheel."""
     return inside(walk, walk_values, topology, vertices, cameras, np.zeros(cameras.shape[0]),
@@ -466,7 +466,7 @@ def polygon_view(walk: str, walk_values: dict, topology: Topology, vertices: cor
                   bead_styles(topology, vertices, *no_beads), repeat(no_crystals))
 
 
-def helix_view(walk: str, walk_values: dict, topology: Topology, vertices: core.Point, cameras: core.Motor,
+def helix_view(walk: str, walk_values: dict, topology: Simplicial, vertices: core.Point, cameras: core.Motor,
                rails: np.ndarray) -> Iterator[np.ndarray]:
     """Yields interior frames colouring the Boerdijk–Coxeter helix `rails` and pale rungs against ghost background struts."""
     sides, side_inks = polygon_struts(rails)
@@ -480,8 +480,8 @@ def helix_view(walk: str, walk_values: dict, topology: Topology, vertices: core.
                   bead_styles(topology, vertices, *no_beads), repeat(no_crystals))
 
 
-def waves_view(walk: str, walk_values: dict, topology: Topology, vertices: core.Point, eye: core.Motor,
-               eye_times: np.ndarray, rails: np.ndarray, bonds: Topology, kept_times: np.ndarray,
+def waves_view(walk: str, walk_values: dict, topology: Simplicial, vertices: core.Point, eye: core.Motor,
+               eye_times: np.ndarray, rails: np.ndarray, bonds: Simplicial, kept_times: np.ndarray,
                states: Iterable[tuple[core.Point, core.Scalar]], ghosts: float = ghost_share) -> Iterator[np.ndarray]:
     """Yields interior frames from `eye` across `eye_times` showing retarded crystal `states` and guardrail `rails`."""
     return inside(walk, walk_values, topology, vertices, eye.broadcast_to(eye_times.shape), eye_times,
@@ -490,7 +490,7 @@ def waves_view(walk: str, walk_values: dict, topology: Topology, vertices: core.
                   crystal_frames(bonds, kept_times, states, eye_times))
 
 
-def crystal_frames(bonds: Topology, kept_times: np.ndarray, states: Iterable[tuple[core.Point, core.Scalar]],
+def crystal_frames(bonds: Simplicial, kept_times: np.ndarray, states: Iterable[tuple[core.Point, core.Scalar]],
                    eye_times: np.ndarray) -> Iterator[dict]:
     """Streams `states` on demand up to each `eye_time`, packing retarded atom history, bond colours, and bounding balls."""
     V, E, F, T = bonds.n_elements
@@ -510,7 +510,7 @@ def crystal_frames(bonds: Topology, kept_times: np.ndarray, states: Iterable[tup
                    n_bonds=E, n_crystals=T, balls=crystal_balls(bonds, kept.field()))
 
 
-def crystal_balls(bonds: Topology, kept: core.Point) -> dict:
+def crystal_balls(bonds: Simplicial, kept: core.Point) -> dict:
     """Bounding-ball centres and angular reaches enclose every stored moment of each tetrahedral crystal in `bonds`."""
     corners = bonds.incidence[3, 0][:, None] * kept                             # [4, ...] Point-[T]
     centres = corners.sum(axis=0).sum(axis=0).normalized()                      # Point-[T]
@@ -590,7 +590,7 @@ def inks(stretches: core.Scalar, reach: float) -> np.ndarray:
     return plt.get_cmap(strain_map)(0.5 + 0.5 * stretches.to_array().reshape(-1) / reach)
 
 
-def base_view(sphere_topology: Topology, sphere_points: core.Point, decagon_bases: core.Point, stretch_reach: float,
+def base_view(sphere_topology: Simplicial, sphere_points: core.Point, decagon_bases: core.Point, stretch_reach: float,
               stretches: core.Scalar, atoms: core.Point, arcs: core.Point, strains: core.Scalar,
               light: core.Point) -> np.ndarray:
     """Renders one exterior frame of the base sphere shaded by fibre `stretches` with triangle gauges and `light` paths."""
@@ -603,10 +603,10 @@ def base_view(sphere_topology: Topology, sphere_points: core.Point, decagon_base
                              meshes.plain, solids.gloss)
     n_bonds, n_arc_points = arcs.shape
     bond_inks = np.repeat(inks(strains, strain_reach)[:, :3], n_arc_points - 1, axis=0)   # [n_bonds (n_arc_points - 1), 3]
-    bonds = simplices.tubes(lying(arcs.reshape(-1), bond_width / 2), Topology.chains([n_arc_points] * n_bonds),
+    bonds = simplices.tubes(lying(arcs.reshape(-1), bond_width / 2), Simplicial.chains([n_arc_points] * n_bonds),
                             bond_inks, bond_width, outside, solids.gloss)
     n_rays, n_path_points = light.shape
-    rays = simplices.tubes(lying(light.reshape(-1), light_width / 2), Topology.chains([n_path_points] * n_rays),
+    rays = simplices.tubes(lying(light.reshape(-1), light_width / 2), Simplicial.chains([n_path_points] * n_rays),
                            light_ink, light_width, outside, solids.gloss)
     dot_inks = hues(decagon_bases.shape[0])
     parts = [(solids.ball(lying(decagon_bases, 0.0), dot_radius * pixel)[:, None], dot_inks),
@@ -616,7 +616,7 @@ def base_view(sphere_topology: Topology, sphere_points: core.Point, decagon_base
                        meshes=[(surface, 1.0), (bonds, 1.0), (rays, 1.0)])
 
 
-def base_views(sphere_topology: Topology, sphere_points: core.Point, decagon_bases: core.Point,
+def base_views(sphere_topology: Simplicial, sphere_points: core.Point, decagon_bases: core.Point,
                states: Iterable[tuple]) -> Iterator[np.ndarray]:
     """Yields exterior base-sphere frames across `states`, the fibre stretch coloured linearly with the run's largest
     stretch at either end of the colour map."""

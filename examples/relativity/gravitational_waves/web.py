@@ -31,7 +31,7 @@ import numpy as np
 from numga import stack
 
 from examples.relativity.gravitational_waves import core, gpu, numerical, render, scenarios
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader
 from numga.wgsl.dialect import template
 from numga.wgsl.page import encoded, packed, write_page
@@ -123,7 +123,7 @@ fn setup(@builtin(global_invocation_id) id: vec3<u32>) {
 '''
 
 
-def tables_source(topology: Topology, n_rails: int) -> str:
+def tables_source(topology: Simplicial, n_rails: int) -> str:
     """Opposite-facet corner indices of a tetrahedron and guardrail RGB hues format as constant WGSL `faces` and `rail_inks` arrays."""
     faces = ", ".join(f"vec3<u32>({first}u, {second}u, {third}u)" for first, second, third in topology.corners[3, 2].T)
     inks = ", ".join(f"vec3<f32>({float(red)!r}, {float(green)!r}, {float(blue)!r})"
@@ -132,7 +132,7 @@ def tables_source(topology: Topology, n_rails: int) -> str:
             f"const rail_inks = array<vec3<f32>, {n_rails}>({inks});\n")
 
 
-def setup_shader(topology: Topology, vertices: core.Point, n_rails: int, ghosts: float) -> Shader:
+def setup_shader(topology: Simplicial, vertices: core.Point, n_rails: int, ghosts: float) -> Shader:
     """One compute invocation per tetrahedron builds simplex gradients `Tet` and guardrail bead and strut styles `TetVisual` on the GPU."""
     mean_edge = render.mean_chord(topology, vertices)
     return Shader(core.tet_struct_source + render.visual_source + tables_source(topology, n_rails) + setup_source,
@@ -155,7 +155,7 @@ def crystal_velocities(frames: core.Motor, atoms: core.Point) -> core.Point:
     return velocities.cast(core.Step).reshape(-1)
 
 
-def crystals_start(bonds: Topology, atoms: core.Point, frames: core.Motor, frequency: float) -> dict:
+def crystals_start(bonds: Simplicial, atoms: core.Point, frames: core.Motor, frequency: float) -> dict:
     """Initial atom states, tuned spring constants, unstrained ring-buffer levels, and bounding balls pack the starting crystal buffers."""
     V, E, F, T = bonds.n_elements
     n_crystals = len(scenarios.tunings)

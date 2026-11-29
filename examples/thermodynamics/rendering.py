@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 from numga import Extensor, NumpyContext, concatenate, stack
 from numga.algebras import PGA2D
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, Cap, contours, drawing, read, simplices, solids
 from examples.util.panels import image_figure
 
@@ -169,7 +169,7 @@ def strokes(diagram: Diagram, lines: list[Extensor], width: float, colours: np.n
     lengths = [points.shape[0] for points in lines]
     # Broadcast each polyline's colour across its constituent edges.
     colours = np.repeat(np.broadcast_to(colours, (len(lines), 3)), np.subtract(lengths, 1), axis=0)
-    return [simplices.strokes(on_numpy(concatenate(lines)), Topology.chains(lengths), colours, width, diagram.camera,
+    return [simplices.strokes(on_numpy(concatenate(lines)), Simplicial.chains(lengths), colours, width, diagram.camera,
                               dashes=dashes, cap=cap, opacity=opacity)]
 
 
@@ -179,7 +179,7 @@ def axes(diagram: Diagram) -> list[np.ndarray]:
     x0, y0 = diagram.crossing
     corner = diagram.at(x0, y0)
     ends = diagram.at(np.array([diagram.across[1], x0]), np.array([y0, diagram.up[1]]))   # [2] Point-
-    return [simplices.strokes(on_numpy(stack((stack((corner, corner)), ends), axis=-1).reshape(-1)), Topology.chains([2, 2]),
+    return [simplices.strokes(on_numpy(stack((stack((corner, corner)), ends), axis=-1).reshape(-1)), Simplicial.chains([2, 2]),
                               ink, axis_width, diagram.camera, chevrons=np.ones(2), chevron=axis_chevron)]
 
 
@@ -225,11 +225,11 @@ def plotted(diagram: Diagram, picture: np.ndarray) -> np.ndarray:
     return np.concatenate((picture[..., :3], picture[..., 3:] * inside), axis=-1)
 
 
-def known(levels: Levels) -> tuple[Topology, np.ndarray]:
-    """Restricts `Topology.grid` over `levels.values` to triangles whose three corners all hold
+def known(levels: Levels) -> tuple[Simplicial, np.ndarray]:
+    """Restricts `Simplicial.grid` over `levels.values` to triangles whose three corners all hold
     finite values, replacing non-finite entries in the flattened value array with zero."""
     rows, columns = levels.values.shape
-    grid = Topology.grid(rows, columns)
+    grid = Simplicial.grid((rows, columns))
     values = levels.values.reshape(-1)
     triangles = grid.elements[2]
     return grid.subset(np.isfinite(values)[triangles].all(axis=-1), -1), np.nan_to_num(values)
@@ -303,7 +303,7 @@ def arrows(diagram: Diagram, starts: Extensor, toward: Extensor, length: float, 
     n_arrows = starts.shape[0]
     along = toward - starts                                                    # [n_arrows] Point-
     tips = starts + along / diagram.lengths(along) * length                    # [n_arrows] Point-
-    return [simplices.strokes(stack((starts, tips), axis=-1).reshape(-1), Topology.chains([2] * n_arrows), colour, width,
+    return [simplices.strokes(stack((starts, tips), axis=-1).reshape(-1), Simplicial.chains([2] * n_arrows), colour, width,
                               diagram.camera, chevrons=np.ones(n_arrows), chevron=chevron * width)]
 
 
@@ -314,7 +314,7 @@ def dashed(diagram: Diagram, points: Extensor, width: float, colour: np.ndarray,
     return strokes(diagram, [rows[row] for row in range(rows.shape[0])], width, colour, 1.0, dashes)
 
 
-def area(diagram: Diagram, points: Extensor, topology: Topology, colour: np.ndarray, opacity: float) -> np.ndarray:
+def area(diagram: Diagram, points: Extensor, topology: Simplicial, colour: np.ndarray, opacity: float) -> np.ndarray:
     """Fills the triangles of `topology` over `points` (`[V]`) in uniform `colour` and `opacity`."""
     return contours.picture(on_numpy(points), topology, np.zeros(points.shape[0]), colour, diagram.camera, opacity=opacity)
 
@@ -322,7 +322,7 @@ def area(diagram: Diagram, points: Extensor, topology: Topology, colour: np.ndar
 def between(diagram: Diagram, curve: Extensor, feet: Extensor, colour: np.ndarray, opacity: float) -> np.ndarray:
     """Shades the ribbon between `curve` (`[n_samples]`) and matching base points `feet`
     (`[n_samples]`) as a triangulated `2`-by-`n_samples` strip."""
-    return area(diagram, concatenate((curve, feet)), Topology.grid(2, curve.shape[0]), colour, opacity)
+    return area(diagram, concatenate((curve, feet)), Simplicial.grid((2, curve.shape[0])), colour, opacity)
 
 
 def dots(diagram: Diagram, points: Extensor, colour: np.ndarray) -> list[np.ndarray]:

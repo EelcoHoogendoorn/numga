@@ -36,9 +36,9 @@ def ribbon_grid(n_rows: int, n_columns: int, span_z: float, span_x: float) -> tu
     return z_coords.reshape(-1), x_coords.reshape(-1)
 
 
-def ribbon_setup() -> tuple[core.Topology, core.SubdividedTopology, np.ndarray, np.ndarray]:
-    """Coarse `Topology.grid`, corner-pinned Loop refinement, and `[V]` grid coordinates define the ribbon surface."""
-    control_topology = core.Topology.grid(n_along, n_across)
+def ribbon_setup() -> tuple[core.Simplicial, core.Subdivided, np.ndarray, np.ndarray]:
+    """Coarse `Simplicial.grid`, corner-pinned Loop refinement, and `[V]` grid coordinates define the ribbon surface."""
+    control_topology = core.Simplicial.grid((n_along, n_across))
     V, E, F = control_topology.n_elements
     pinned = np.isin(np.arange(V), corner_indices)                          # [V]
     refined_topology = control_topology.loop_subdivided(pinned, n_loop_steps)
@@ -46,7 +46,7 @@ def ribbon_setup() -> tuple[core.Topology, core.SubdividedTopology, np.ndarray, 
     return control_topology, refined_topology, z_coords, x_coords
 
 
-def turning_axes(topology: core.Topology) -> tuple[core.Line, np.ndarray]:
+def turning_axes(topology: core.Simplicial) -> tuple[core.Line, np.ndarray]:
     """Unit rotation lines through the origin (`[V] Line+`) and oscillation phases (`[V]`) assign each vertex its local turn."""
     V, E, F = topology.n_elements
     rng = np.random.default_rng(turn_seed)

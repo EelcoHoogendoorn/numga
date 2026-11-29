@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import VGA3D as ga
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
@@ -21,7 +21,7 @@ Even = ga.gatype.even()                             # Even+
 SpinorPair = tuple[Even, Even]
 
 
-def dirac_system(topology: Topology, vertices: Point) -> tuple[SparseExtensor, SparseExtensor, SparseExtensor]:
+def dirac_system(topology: Simplicial, vertices: Point) -> tuple[SparseExtensor, SparseExtensor, SparseExtensor]:
     """The triangulated surface (`Point-[V]`) defines the sparse Dirac map (`Point-[F <- V]`) alongside the diagonal triangle-area (`Scalar+[F <- F]`) and dual-area (`Scalar+[V <- V]`) maps."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                # [3] Point-[F]
     areas = sides[1].commutator(sides[0]).norm() / 2                            # Scalar+[F]

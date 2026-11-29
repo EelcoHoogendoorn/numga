@@ -26,7 +26,7 @@ planar_corners = planar.mv.point([[-0.9, -0.65], [0.9, -0.5], [-0.1, 0.95]])
 
 
 # --- plumbing -------------------------------------------------------------------------
-def triangle_grid(n_divisions: int) -> tuple[core.Topology, np.ndarray]:
+def triangle_grid(n_divisions: int) -> tuple[core.Simplicial, np.ndarray]:
     """The triangles of a lattice of samples on the reference triangle, and the barycentric weights of the samples per
     corner, independent of any geometric realization."""
     steps = np.arange(n_divisions + 1)
@@ -39,11 +39,11 @@ def triangle_grid(n_divisions: int) -> tuple[core.Topology, np.ndarray]:
     layers = first[:-1, :-1] + second[:-1, :-1]
     upward = np.stack((corner, along_first, along_second), axis=-1)[layers < n_divisions]
     downward = np.stack((along_first, opposite, along_second), axis=-1)[layers < n_divisions - 1]
-    return core.Topology(inside.sum(), np.concatenate((upward, downward))), barycentric
+    return core.Simplicial(inside.sum(), np.concatenate((upward, downward))), barycentric
 
 
 # --- math -----------------------------------------------------------------------------
-def spherical_frames(topology: core.Topology, vertices: core.Point, radii: Iterable[np.ndarray],
+def spherical_frames(topology: core.Simplicial, vertices: core.Point, radii: Iterable[np.ndarray],
                      quadrature: core.Scalar, display: np.ndarray
                      ) -> Iterator[tuple[core.Point, core.Point, core.Point, core.Scalar]]:
     """Yield the representatives, the face poles, the display points and their temperatures, as each frame's corner scales
@@ -84,7 +84,7 @@ def main() -> None:
     save_animation(render.animate_sphere(topology, display_grid, frames), "projective_sphere_weights", frame_duration_ms)
 
     # The same projective quotient uses the degenerate algebra's finite affine slice.
-    triangle = planar.Topology(3, [[0, 1, 2]])
+    triangle = planar.Simplicial(3, [[0, 1, 2]])
     points = (planar_corners[:, None] * display).sum(axis=0)               # [...] Point-
     representatives = (planar_corners * corner_scales).field()             # Point-[V]
     tails, heads = triangle.incidence[1, 0] * representatives              # Point-[E], Point-[E]

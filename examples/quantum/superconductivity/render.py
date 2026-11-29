@@ -13,7 +13,7 @@ from numga import stack
 from examples.util.animation import capture
 from examples.quantum.superconductivity import core
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render.drawing import Draw
 from numga.render import Scene, meshes, simplices, solids
 from examples.util.panels import fitted, labels, show
@@ -102,7 +102,7 @@ def chart_scene(energies: np.ndarray, axis: plt.Axes) -> tuple[solids.View, Draw
     view = fitted(solids.view([circles, energy_start, ends], 0.0, elevation, azimuth, margin, n_pixels), axis)
     starts = energy_start[None].broadcast_to(ends.shape)                                    # [3] Point-
     axes = simplices.tubes(
-        stack((starts, ends), axis=-1).reshape(-1), Topology.chains([2] * 3), axis_colour,
+        stack((starts, ends), axis=-1).reshape(-1), Simplicial.chains([2] * 3), axis_colour,
         axis_width, view, solids.gloss, chevrons=np.ones(3), chevron=chevron_length * axis_width,
     )
     return view, axes, circles
@@ -127,7 +127,7 @@ def quench_animation(
             view, axes, circles = chart_scene(sampled_energies, axis)
             rings = (
                 simplices.tubes(
-                    circles.reshape(-1), Topology.loops([circles.shape[1]] * len(circles)),
+                    circles.reshape(-1), Simplicial.loops([circles.shape[1]] * len(circles)),
                     circle_colour, circle_width, view, solids.gloss,
                 ),
                 circle_opacity,
@@ -138,12 +138,12 @@ def quench_animation(
                 """Draws each sampled level's coherence arrow from the energy axis and connects the tips into a curve."""
                 tips = origins + sm.y.dual() * coherence[:, 0] + sm.z.dual() * coherence[:, 1]  # [n_display_levels] Point-
                 stems = simplices.tubes(
-                    stack((origins, tips), axis=-1).reshape(-1), Topology.chains([2] * n_display_levels),
+                    stack((origins, tips), axis=-1).reshape(-1), Simplicial.chains([2] * n_display_levels),
                     colours, stem_width, view, solids.gloss, chevrons=np.ones(n_display_levels),
                     chevron=chevron_length * stem_width,
                 )
                 path = simplices.tubes(
-                    tips, Topology.chains([n_display_levels]), np.array(to_rgb(ink_colour)),
+                    tips, Simplicial.chains([n_display_levels]), np.array(to_rgb(ink_colour)),
                     path_width, view, solids.gloss,
                 )
                 return scene.draw([], inks=[], translucent=[], meshes=[(stems, 1.0), (path, path_opacity)])

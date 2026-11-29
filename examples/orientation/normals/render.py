@@ -12,7 +12,7 @@ from examples.util.panels import show
 from numga import stack
 from numga.render import simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 side_colour = np.array(to_rgb("#218c9d"))
 winding_colour = np.array(to_rgb("#ce713f"))
@@ -50,7 +50,7 @@ def chevron_arrows(
     n_arrows = tails.shape[0]
     return simplices.tubes(
         stack((tails, heads), axis=-1).reshape(-1),
-        Topology.chains([2] * n_arrows),
+        Simplicial.chains([2] * n_arrows),
         colour,
         thickness * width,
         view,
@@ -66,7 +66,7 @@ def polygons(
     """Each polygon in `corners` (`[n_polygons, n_corners] Point-`) forms a pixel-thick plate together
     with rod and ball rims scaled by `thickness`."""
     n_polygons, n_corners = corners.shape
-    outlines = Topology.loops([n_corners] * n_polygons)
+    outlines = Simplicial.loops([n_corners] * n_polygons)
     tails, heads = (outlines.incidence[1, 0] * corners.reshape(-1).field()).batch()  # [n_polygons * n_corners] Point-, Point-
     rims, joints = solids.edges(tails, heads, thickness * rim_width / 2 * view.pixel)
     return solids.plates(corners, view.pixel), rims, joints
@@ -123,7 +123,7 @@ def normals_figure(
     sheets = [(mirror_plates, mirror_colour, mirror_opacity), (triangles, face_colour, face_opacity)]
 
     # Edge arrows follow the ordered vertices so reflection visibly reverses the circulation.
-    edge_offsets = (Topology.loops([n_vertices]).d[0] * vertices.field()).batch()  # [n_scenes, n_vertices] Point-
+    edge_offsets = (Simplicial.loops([n_vertices]).d[0] * vertices.field()).batch()  # [n_scenes, n_vertices] Point-
     edge_arrows = chevron_arrows(
         (vertices + edge_offsets * 0.25).reshape(-1),
         (vertices + edge_offsets * 0.75).reshape(-1),

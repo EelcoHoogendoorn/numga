@@ -9,7 +9,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import SparseExtensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util import shapes
 from examples.electromagnetism.eddy_brake import core
 
@@ -64,8 +64,8 @@ inductive_magnet_field = core.mv.xy * inductive_field_strength               # [
 
 
 # --- math -----------------------------------------------------------------------------
-def disc_geometry(topology: Topology,
-                  coordinates: np.ndarray) -> tuple[Topology, core.Point, core.Point, core.Point, core.Point, core.Point, core.Scalar, core.Point, SparseExtensor]:
+def disc_geometry(topology: Simplicial,
+                  coordinates: np.ndarray) -> tuple[Simplicial, core.Point, core.Point, core.Point, core.Point, core.Point, core.Scalar, core.Point, SparseExtensor]:
     """Triangulated disc geometry builds vertex offsets `Point-[V]`, edge displacements and
     midpoints `Point-[E]`, triangle corners and opposite edges `[3] Point-[F]`, areas `Scalar+[F]`,
     centroids `Point-[F]`, and the Whitney field reconstruction `(Field+ <- Scalar+)[F <- E]`."""

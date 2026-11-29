@@ -14,7 +14,7 @@ import numpy as np
 from examples import instantiate
 from numga import concatenate
 from numga.algebras import PGA2D, PGA3D
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 core_module = "examples.estimation.odometry.core"
 # Step counts around the planar lap and the spatial test lap, and step length in metres.
@@ -85,11 +85,11 @@ def endpoint_gradients(steps, poses, seed: int):
 
 # --- plumbing -------------------------------------------------------------------------
 def lap_survey(core: ModuleType, steps, seed: int):
-    """Simulating noisy readings along `steps` produces the true and dead-reckoned poses, the pose-graph `Topology`, and all reading and prior covariances."""
+    """Simulating noisy readings along `steps` produces the true and dead-reckoned poses, the pose-graph `Simplicial`, and all reading and prior covariances."""
     rng = np.random.default_rng(seed)
     n_steps = len(steps)
     edges = np.stack([np.append(np.arange(n_steps), 0), np.append(np.arange(1, n_steps + 1), n_steps)], axis=-1)
-    topology = Topology(n_steps + 1, edges)
+    topology = Simplicial(n_steps + 1, edges)
     V, E = topology.n_elements
     tails, heads = topology.elements[1].T                                       # [E], [E]
     # Body-frame steps compose on the right; reversing the cumulative left product of reverses gives the cumulative right product.

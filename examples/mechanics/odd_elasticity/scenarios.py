@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 import numpy as np
 
 from examples.mechanics.odd_elasticity import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 Scalar, Displacement, Force, Shear = core.Scalar, core.Displacement, core.Force, core.Shear
@@ -43,7 +43,7 @@ time_step = 1 / 60
 
 
 # --- plumbing -------------------------------------------------------------------------
-def triangular_patch(n_columns: int, n_rows: int, grid_spacing: float) -> tuple[Topology, np.ndarray]:
+def triangular_patch(n_columns: int, n_rows: int, grid_spacing: float) -> tuple[Simplicial, np.ndarray]:
     """An `n_columns` by `n_rows` triangular grid defines the free-boundary lattice topology and `[V, 2]` vertex coordinates."""
     columns, rows = np.meshgrid(np.arange(n_columns), np.arange(n_rows))
     horizontal = grid_spacing * (columns + (rows % 2) / 2 - (n_columns - 1) / 2)
@@ -58,7 +58,7 @@ def triangular_patch(n_columns: int, n_rows: int, grid_spacing: float) -> tuple[
     even_row_triangles = np.stack((lower_left, lower_right, upper_left, lower_right, upper_right, upper_left), axis=-1)
     odd_row_mask = (np.arange(n_rows - 1) % 2 == 1)[:, None, None]
     triangles = np.where(odd_row_mask, odd_row_triangles, even_row_triangles).reshape(-1, 3)  # [F, 3]
-    return Topology(n_columns * n_rows, triangles), coordinates
+    return Simplicial(n_columns * n_rows, triangles), coordinates
 
 
 def streamed(states: Iterable, recorded: list) -> Iterator:
@@ -96,7 +96,7 @@ def bond_cycle(n_steps: int) -> tuple[Displacement, Displacement, Displacement, 
     return anchor, reference, reference + cycle, states
 
 
-def shear_cycle(n_steps: int) -> tuple[Displacement, Topology, Iterator[tuple[Displacement, Force, Scalar]]]:
+def shear_cycle(n_steps: int) -> tuple[Displacement, Simplicial, Iterator[tuple[Displacement, Force, Scalar]]]:
     """A circle of pure shears on a finite triangular patch defines the reference lattice and `(positions, forces, cell_work)` stream."""
     topology, coordinates = triangular_patch(n_patch_columns, n_patch_rows, spacing)
     reference = mv.vector(coordinates).dual().field()                        # Displacement-[V]
@@ -124,7 +124,7 @@ def shear_cycle(n_steps: int) -> tuple[Displacement, Topology, Iterator[tuple[Di
     return reference, topology, states
 
 
-def lattice_wave(n_frames: int, n_steps_per_frame: int, dt: float) -> tuple[Displacement, Topology, Iterator[tuple[Displacement, Scalar]]]:
+def lattice_wave(n_frames: int, n_steps_per_frame: int, dt: float) -> tuple[Displacement, Simplicial, Iterator[tuple[Displacement, Scalar]]]:
     """A Gaussian-modulated wavepacket on a free triangular lattice defines the reference lattice and `(positions, extensions)` stream."""
     topology, coordinates = triangular_patch(n_wave_columns, n_wave_rows, spacing)
     V, E, F = topology.n_elements

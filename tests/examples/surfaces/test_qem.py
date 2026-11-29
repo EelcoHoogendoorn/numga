@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from numga import stack
+from numga.topology import Simplicial
 from examples.surfaces.qem import core, render, scenarios
 from examples.surfaces.qem.core import Point, mv
 
@@ -84,7 +85,7 @@ def icosahedron():
         [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
         [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
     ])
-    return core.Topology(len(positions), faces), mv.point(positions).field()
+    return Simplicial(len(positions), faces), mv.point(positions).field()
 
 
 def test_repeated_collapses_preserve_closed_surface_and_initial_plane_error():
@@ -123,7 +124,7 @@ def test_repeated_collapses_preserve_closed_surface_and_initial_plane_error():
         surviving_mask = np.all(np.diff(np.sort(mapped_faces, axis=1), axis=1) > 0, axis=1)
         assert set(map(tuple, np.sort(mapped_faces[surviving_mask], axis=1))) == set(map(tuple, np.sort(new_faces, axis=1)))
         old_corners = old_topology.subset(surviving_mask, -1).incidence[2, 0] * old_vertices
-        new_corners = core.Topology(V_new, mapped_faces[surviving_mask]).incidence[2, 0] * new_vertices
+        new_corners = Simplicial(V_new, mapped_faces[surviving_mask]).incidence[2, 0] * new_vertices
         old_planes = old_corners[0] & old_corners[1] & old_corners[2]
         new_planes = new_corners[0] & new_corners[1] & new_corners[2]
         assert ((old_planes | new_planes) > 0).all()

@@ -11,7 +11,7 @@ import numpy as np
 from numga import concatenate, stack
 from examples.util import charts
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import overlay, panel
 from examples.mechanics.riccati import core
@@ -55,17 +55,17 @@ def _panel_axes(axes: plt.Axes, limits: np.ndarray) -> None:
     axes.set_axis_off()
 
 
-def _hull_topologies(n_hulls: int, n_corners: int) -> tuple[Topology, Topology]:
+def _hull_topologies(n_hulls: int, n_corners: int) -> tuple[Simplicial, Simplicial]:
     """Builds fan triangulations and boundary outlines for `n_hulls` convex polygons of `n_corners` vertices."""
     corners = np.arange(n_corners)                                         # [n_corners]
     fan = np.stack([np.zeros(n_corners - 2, dtype=int), corners[1:-1], corners[2:]], axis=-1)  # [n_corners - 2, 3]
-    surface = Topology(n_hulls * n_corners, (fan + n_corners * np.arange(n_hulls)[:, None, None]).reshape(-1, 3))
+    surface = Simplicial(n_hulls * n_corners, (fan + n_corners * np.arange(n_hulls)[:, None, None]).reshape(-1, 3))
     return surface, surface.border
 
 
-def _arrow_topology(n_arrows: int) -> Topology:
+def _arrow_topology(n_arrows: int) -> Simplicial:
     """Connects `n_arrows` tail vertices to the `n_arrows` tip vertices listed immediately after them."""
-    return Topology(2 * n_arrows, np.stack([np.arange(n_arrows), n_arrows + np.arange(n_arrows)], axis=-1))
+    return Simplicial(2 * n_arrows, np.stack([np.arange(n_arrows), n_arrows + np.arange(n_arrows)], axis=-1))
 
 
 def _target_outline(camera: Camera, hull: core.Point) -> np.ndarray:
@@ -124,7 +124,7 @@ def approaches_figure(hull: core.Point, poses: core.Motor) -> plt.Figure:
             contours.picture(posed_hulls[-1, case], hull_surface, np.zeros(n_vertices), to_rgb(body_colour), camera,
                              opacity=0.25),
             simplices.strokes(ghosts, ghost_outlines, to_rgb(body_colour), line_width, camera, opacity=0.35),
-            simplices.strokes(centers[:, case], Topology.chains([n_poses]), to_rgb(body_colour),
+            simplices.strokes(centers[:, case], Simplicial.chains([n_poses]), to_rgb(body_colour),
                               line_width, camera),
             simplices.markers(centers[0, case][None], to_rgb(body_colour), mark_radius, camera)])
     return figure
@@ -141,7 +141,7 @@ def costs_figure(values: core.StateCost) -> plt.Figure:
     sample_motors = (samples * -0.5).exp()                                 # [n_samples, n_samples] Motor+
     points = sample_motors >> origin                                       # [n_samples, n_samples] Point-
     coordinates = point_coordinates([points])                              # [2, ...] Scalar+
-    grid = Topology.grid(n_samples, n_samples)
+    grid = Simplicial.grid((n_samples, n_samples))
     colours = plt.get_cmap("viridis")(np.linspace(0.15, 0.8, n_horizons))  # [n_horizons, 4]
     limits = stack([coordinates.min(axis=-1), coordinates.max(axis=-1)]).to_array()  # [2, 2]
     figure, panels = charts.subplots(280 * n_cases, 260, ncols=n_cases, squeeze=False, layout="constrained")
@@ -199,7 +199,7 @@ def docking_frames(
         figure.set_layout_engine("none")
     cameras = [panel(axes, core.mv.x, core.mv.y, core.mv.w) for axes in panels[0]]
     guides = [[_target_outline(camera, hull),
-               simplices.strokes(trajectories[:, case], Topology.chains([n_poses]), to_rgb(body_colour),
+               simplices.strokes(trajectories[:, case], Simplicial.chains([n_poses]), to_rgb(body_colour),
                                  line_width, camera, opacity=0.3)]
               for case, camera in enumerate(cameras)]
     images = [overlay(axes, layers) for axes, layers in zip(panels[0], guides)]

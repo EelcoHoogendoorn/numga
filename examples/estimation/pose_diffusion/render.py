@@ -14,7 +14,7 @@ from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 from numga import stack
 from numga.render import Camera, Cap, drawing, quadrics, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ellipsoid_rgb = np.array(mcolors.to_rgb("#c0392b"))
 heading_fraction = 0.08
@@ -48,9 +48,9 @@ def cloud_layers(
     headings = (shown >> bow).normalized() - positions                          # [...] Point-
     arrows = stack((positions - headings / 2, positions + headings / 2), axis=-1)   # [..., 2] Point-
     return [
-        simplices.strokes(cross.reshape(-1), Topology.chains([2, 2]), cross_rgb, charts.FRAME_PX, camera, cap=Cap.BUTT),
+        simplices.strokes(cross.reshape(-1), Simplicial.chains([2, 2]), cross_rgb, charts.FRAME_PX, camera, cap=Cap.BUTT),
         quadrics.regions(steady_quadric[:, None], ellipsoid_rgb, camera, 0.14),
-        simplices.strokes(arrows.reshape(-1), Topology.chains([2] * len(shown)), arrow_rgb, arrow_width, camera,
+        simplices.strokes(arrows.reshape(-1), Simplicial.chains([2] * len(shown)), arrow_rgb, arrow_width, camera,
                           chevrons=np.ones(len(shown)), chevron=arrow_chevron),
         quadrics.curves(steady_quadric, 1.0 * point_px, ellipsoid_rgb, camera, 0.45),
         quadrics.curves(predicted_quadric, 1.4 * point_px, ellipsoid_rgb, camera),

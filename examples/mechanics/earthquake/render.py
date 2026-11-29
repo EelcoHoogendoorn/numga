@@ -13,7 +13,7 @@ from numga import concatenate, stack, where
 from examples.util.animation import capture
 from examples.mechanics.earthquake import core
 from numga.render.drawing import compose, composited
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, meshes, simplices, solids
 from examples.util.panels import fitted, offset_panel, overlay, show
 
@@ -48,13 +48,13 @@ def lambert_projection(directions: core.Point) -> core.Point:
     return (lower - core.down * depth) / (1 + depth).square_root()            # [...] Point-
 
 
-def ball_grid(directions: core.Point) -> tuple[core.Point, Topology]:
+def ball_grid(directions: core.Point) -> tuple[core.Point, Simplicial]:
     """Projecting a `[n_polar, n_azimuths]` hemisphere grid onto the drawing plane forms a flat vertex array and quad topology."""
     places = drawing_turn >> lambert_projection(directions).reshape(-1)       # [...] Point-
-    return places, Topology.grid(*directions.shape)
+    return places, Simplicial.grid(directions.shape)
 
 
-def shade_ball(places: core.Point, grid: Topology, push: core.Scalar, camera_view: Camera) -> np.ndarray:
+def shade_ball(places: core.Point, grid: Simplicial, push: core.Scalar, camera_view: Camera) -> np.ndarray:
     """Shading positive `push` regions and zero-crossing nodal contours over `grid` produces an RGBA beachball image."""
     values = push.to_array().reshape(-1)
     bound = 2 * np.abs(values).max()
@@ -71,20 +71,20 @@ def frame_ball(ax) -> None:
     ax.set_axis_off()
 
 
-def ball_pictures(places: core.Point, grid: Topology, push: core.Scalar, axes: core.Point,
+def ball_pictures(places: core.Point, grid: Simplicial, push: core.Scalar, axes: core.Point,
                   camera_view: Camera) -> list[np.ndarray]:
     """Layers the shaded beachball, outer horizon rim, and pressure and tension axis markers for `camera_view`."""
     # Horizontal directions lie on the equator of the projection and form its circular rim.
     level = (core.horizontal * (-np.linspace(0, 2 * np.pi, n_rim, endpoint=False) / 2)).exp() >> core.north   # [n_rim] Point-
     principal = drawing_turn >> lambert_projection(axes)[[0, 2]]              # [2] Point-
     return [shade_ball(places, grid, push, camera_view),
-            simplices.strokes(drawing_turn >> level, Topology.loops([n_rim]), np.array(to_rgb(nodal_colour)),
+            simplices.strokes(drawing_turn >> level, Simplicial.loops([n_rim]), np.array(to_rgb(nodal_colour)),
                               ball_rim_width, camera_view),
             simplices.markers(principal, np.ones(3), axis_radius + axis_rim, camera_view),
             simplices.markers(principal, np.array([to_rgb(pressure_colour), to_rgb(tension_colour)]), axis_radius, camera_view)]
 
 
-def pin_ball(ax, places: core.Point, grid: Topology, push: core.Scalar,
+def pin_ball(ax, places: core.Point, grid: Simplicial, push: core.Scalar,
              axes: core.Point) -> tuple[AxesImage, Camera]:
     """Pins a composited beachball into `ax` and returns its image artist and camera for animation updates."""
     camera_view = offset_panel(ax, core.mv.x, core.mv.y)
@@ -143,7 +143,7 @@ def draw_fault(directions: core.Point, push: core.Scalar, normal: core.Point, sl
     spanned = (corners[:, 0] & corners[:, 1] & corners[:, 2]).norm() > 0
     lobe_samples = meshes.samples(
         places, triangles[spanned], colours[spanned],
-        meshes.smooth(places, Topology(len(places), triangles[spanned])),
+        meshes.smooth(places, Simplicial(len(places), triangles[spanned])),
         fault_view, face_values=np.zeros(4), colour=meshes.plain, gloss=solids.gloss,
     )
     # Build a thin translucent cylinder for the fault patch with an inked circular rim.
@@ -156,7 +156,7 @@ def draw_fault(directions: core.Point, push: core.Scalar, normal: core.Point, sl
                                meshes=[(lobe_samples, 1.0)])
     starts, ends = (solids.origin + solids.context.include_from_algebra(points) for points in slip_arrows(normal, slip))
     n_sides = starts.shape[0]
-    arrows = simplices.tubes(stack((starts, ends), axis=-1).reshape(-1), Topology.chains([2] * n_sides),
+    arrows = simplices.tubes(stack((starts, ends), axis=-1).reshape(-1), Simplicial.chains([2] * n_sides),
                              np.array(to_rgb(slip_colour)), arrow_width, fault_view, gloss=solids.gloss,
                              chevrons=np.ones(n_sides), chevron=chevron_length)
     arrow_colour, arrow_depth = solids.layer([], fault_view, inks=[], translucent=[], meshes=[(arrows, 1.0)])

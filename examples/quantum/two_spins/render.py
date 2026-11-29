@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 from numga import Extensor, stack
 from numga.render import Scene, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.quantum.two_spins import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -111,7 +111,7 @@ def arrow(tip: solids.Point, colour: str, view: solids.View) -> Draw:
     width = arrow_width / view.pixel
     return simplices.tubes(
         stack((solids.origin, tip)),
-        Topology.chains([2]),
+        Simplicial.chains([2]),
         np.array(to_rgb(colour)),
         width,
         view,
@@ -252,7 +252,7 @@ def draw_qubit(
     view = ball(ax)
     tracks = simplices.tubes(
         paths.reshape(-1),
-        Topology.chains([n_times] * n_rates),
+        Simplicial.chains([n_times] * n_rates),
         np.repeat([to_rgb(colour) for colour in shades[:n_rates]], n_times - 1, axis=0),
         path_width / view.pixel,
         view,

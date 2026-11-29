@@ -11,7 +11,7 @@ from matplotlib.image import AxesImage
 
 from numga import stack
 from numga.render import simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.relativity.gravitational_lensing import core
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay, pinned, room
@@ -98,7 +98,7 @@ def lensing_layout(
     # Map the critical curve's sky segments forward through the lens to draw the caustic on the source panel.
     segment_ends = stack(critical_curve(directions, area), axis=-1).reshape(-1)   # [...] Point-
     n_segments = segment_ends.shape[0] // 2
-    chains = Topology.chains([2] * n_segments)
+    chains = Simplicial.chains([2] * n_segments)
     sky_camera = offset_panel(sky_ax, core.mv.x, core.mv.y)
     source_camera = offset_panel(source_ax, core.mv.x, core.mv.y)
     overlay(

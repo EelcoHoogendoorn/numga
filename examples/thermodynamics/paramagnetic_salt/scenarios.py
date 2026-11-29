@@ -14,7 +14,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import SparseExtensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.thermodynamics.paramagnetic_salt import core
 from examples.util import shapes
 
@@ -89,8 +89,8 @@ def equation_of_state() -> tuple[core.State, core.Potential]:
 
 
 # --- plumbing -------------------------------------------------------------------------
-def slab(n_along: int, n_across: int) -> tuple[Topology, np.ndarray]:
-    """A rectangular grid of `n_along` by `n_across` vertices triangulates the crystal slab into a `Topology` with
+def slab(n_along: int, n_across: int) -> tuple[Simplicial, np.ndarray]:
+    """A rectangular grid of `n_along` by `n_across` vertices triangulates the crystal slab into a `Simplicial` with
     vertex coordinates (`[V, 2]`)."""
     return shapes.box([np.linspace(0, length, n_along), np.linspace(0, 1, n_across)])
 
@@ -127,7 +127,7 @@ def spin_draws(n_vertices: int) -> np.ndarray:
 
 
 # --- scenes ---------------------------------------------------------------------------
-def crystal(n_along: int = n_along, n_across: int = n_across) -> tuple[Topology, core.Point, core.Scalar,
+def crystal(n_along: int = n_along, n_across: int = n_across) -> tuple[Simplicial, core.Point, core.Scalar,
                                                                       SparseExtensor, np.ndarray]:
     """Simplex gradients on the `n_along` by `n_across` slab define unit-weight `vertices` (`Point-[V]`), lumped
     `dual_areas` (`Scalar+[V]`), `lattice_conduction` (`(Antiscalar- <- Scalar+)[V <- V]`), and `coordinates`
@@ -153,11 +153,11 @@ def scene_frames(frames: Iterator[tuple[core.State, core.Potential, core.Magneti
 
 
 def refrigerator(n_along: int = n_along, n_across: int = n_across
-                 ) -> tuple[Topology, core.Point, np.ndarray,
+                 ) -> tuple[Simplicial, core.Point, np.ndarray,
                             Iterator[tuple[core.State, core.Potential, core.Magnetic, core.Scalar, core.Spin,
                                            core.State, core.Potential]]]:
     """An `n_along` by `n_across` crystal starting at `bath_temperature` in the initial corner field provides the
-    `Topology`, `vertices` (`Point-[V]`), interior spin indices (`[V_interior]`), and streaming cycle frames."""
+    `Simplicial`, `vertices` (`Point-[V]`), interior spin indices (`[V_interior]`), and streaming cycle frames."""
     topology, vertices, dual_areas, lattice_conduction, coordinates = crystal(n_along, n_across)
     V, E, F = topology.n_elements
     from_corners, to_corners, phase_progress, conductances, durations, steps_per_frame = timeline(coordinates)

@@ -17,7 +17,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA2D as ga
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                      # Scalar+
@@ -38,14 +38,14 @@ direct_shear = (Plane | Plane) * Point.dual_inverse()            # [] Plane+ <- 
 shear_traction = 2 * direct_shear - (Plane | (Plane ^ Point.dual_inverse()))  # [] Plane+ <- (Plane+, Plane+, Point-)
 
 
-def triangle_areas(topology: Topology, vertices: Point) -> Scalar:
+def triangle_areas(topology: Simplicial, vertices: Point) -> Scalar:
     """Oriented corner displacements join into each triangle's area (`Scalar+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)          # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                   # Patch-[F]
     return patches.antinorm()                                             # Scalar+[F]
 
 
-def simplex_gradients(topology: Topology, vertices: Point) -> Plane:
+def simplex_gradients(topology: Simplicial, vertices: Point) -> Plane:
     """Each triangle's opposite edge divided by twice its oriented patch gives its three simplex gradients (`[3] Plane+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)          # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                   # Patch-[F]
@@ -63,7 +63,7 @@ def viscous_form(viscosity: Scalar) -> Elastic:
     return (viscosity * (shear_traction - 2 * dilation_traction / 3)) & Point  # [...] Scalar+ <- (Plane+, Plane+, Point-, Point-)
 
 
-def assembled_stiffness(topology: Topology, gradients: Plane, areas: Scalar, material: Elastic) -> Stiffness:
+def assembled_stiffness(topology: Simplicial, gradients: Plane, areas: Scalar, material: Elastic) -> Stiffness:
     """Pullback of a triangle work form along corner incidences assembles the nodal operator (`(Force+ <- Point-)[V <- V]`)."""
     work = material(gradients[:, None], gradients[None, :], Point, Point)
     local = (Force & Point).solve(work) * areas                           # [3, 3] (Force+ <- Point-)[F]
@@ -71,19 +71,19 @@ def assembled_stiffness(topology: Topology, gradients: Plane, areas: Scalar, mat
     return (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)
 
 
-def vertex_masses(topology: Topology, areas: Scalar, density: Scalar) -> Scalar:
+def vertex_masses(topology: Simplicial, areas: Scalar, density: Scalar) -> Scalar:
     """Each triangle shares one third of its mass with each of its three corners (`Scalar+[V]`)."""
     corner_mean = topology.incidence[2, 0].mean(axis=0)                   # Scalar+[F <- V]
     return corner_mean.adjugate() * (density * areas)                     # Scalar+[V]
 
 
-def divergence_operator(topology: Topology, gradients: Plane) -> Divergence:
+def divergence_operator(topology: Simplicial, gradients: Plane) -> Divergence:
     """Pairing each corner's simplex gradient with its nodal vector sums to the triangle divergence (`(Scalar+ <- Point-)[F <- V]`)."""
     corners = topology.incidence[2, 0]                                    # [3] Scalar+[F <- V]
     return (spdiag(gradients & Point) * corners).sum(axis=0)              # (Scalar+ <- Point-)[F <- V]
 
 
-def rotation_operator(topology: Topology, gradients: Plane) -> Rotation:
+def rotation_operator(topology: Simplicial, gradients: Plane) -> Rotation:
     """Wedging each corner's simplex gradient with the dual inverse of its nodal vector gives the triangle rotation (`(Bivector+ <- Point-)[F <- V]`)."""
     corners = topology.incidence[2, 0]                                    # [3] Scalar+[F <- V]
     return (spdiag(gradients ^ Point.dual_inverse()) * corners).sum(axis=0)  # (Bivector+ <- Point-)[F <- V]

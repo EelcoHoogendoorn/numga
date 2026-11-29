@@ -20,7 +20,7 @@ from matplotlib.colors import Normalize, to_rgb
 from numga import concatenate, stack
 from examples.util.animation import capture
 from examples.mechanics.bending import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render.drawing import Draw
 from numga.render import Camera, contours, drawing, meshes, simplices, solids
 from examples.util.panels import fitted, overlay, panel, show
@@ -90,7 +90,7 @@ def wall_piece_stresses(end_stress: core.Scalar) -> np.ndarray:
 
 def wall_strokes(wall_ends: core.Point, colours: np.ndarray, scale: float, camera: Camera) -> np.ndarray:
     """Wall segments (`[E, 2] Point-`) rasterize as thick strokes in `colours`."""
-    return simplices.strokes(wall_ends.reshape(-1), Topology.chains([2] * wall_ends.shape[0]), colours,
+    return simplices.strokes(wall_ends.reshape(-1), Simplicial.chains([2] * wall_ends.shape[0]), colours,
                              wall_width * scale, camera)
 
 
@@ -102,7 +102,7 @@ def stress_strokes(wall_ends: core.Point, end_stress: core.Scalar, max_stress: f
     fractions = np.linspace(0, 1, n_wall_pieces + 1)                        # [n_wall_pieces + 1]
     subdivided = wall_ends[:, None, 0] * (1 - fractions) + wall_ends[:, None, 1] * fractions  # [n_walls, n_wall_pieces + 1] Point-
     colours = plt.get_cmap(stress_cmap)(Normalize(-max_stress, max_stress)(wall_piece_stresses(end_stress)))[:, :3]
-    return simplices.strokes(subdivided.reshape(-1), Topology.chains([n_wall_pieces + 1] * n_walls), colours,
+    return simplices.strokes(subdivided.reshape(-1), Simplicial.chains([n_wall_pieces + 1] * n_walls), colours,
                              wall_width * scale, camera)
 
 
@@ -110,7 +110,7 @@ def axis_stroke(line: core.Strain, centre: core.Point, half_length: float, colou
                 camera: Camera, dashes: tuple[float, float] = (1.0, 0.0)) -> np.ndarray:
     """One section axis `line` renders for `half_length` either side of the foot of `centre` at stroke
     `width`."""
-    return simplices.strokes(line_endpoints(line, centre, half_length), Topology.chains([2]),
+    return simplices.strokes(line_endpoints(line, centre, half_length), Simplicial.chains([2]),
                              np.array(to_rgb(colour)), width, camera, dashes=dashes, cap=simplices.Cap.BUTT)
 
 
@@ -133,7 +133,7 @@ def centre_markers(centre: core.Point, shear: core.Point, scale: float, camera: 
             simplices.markers(centre[None], ink, dot_side / 2 * scale, camera)]
 
 
-def section_row(sections: list[tuple[core.Topology, core.Point, core.Scalar]]
+def section_row(sections: list[tuple[core.Simplicial, core.Point, core.Scalar]]
                 ) -> tuple[plt.Figure, list, list[Camera], float]:
     """One row of section axes creates a shared figure, axis list, cameras, and pixels-per-point scale."""
     figure, axes = plt.subplots(1, len(sections), figsize=(4 * len(sections), 3.8), dpi=50)
@@ -144,7 +144,7 @@ def section_row(sections: list[tuple[core.Topology, core.Point, core.Scalar]]
     return figure, axes, [camera for camera, _ in panels], panels[0][1]
 
 
-def draw_sections(sections: list[tuple[core.Topology, core.Point, core.Scalar]]) -> plt.Figure:
+def draw_sections(sections: list[tuple[core.Simplicial, core.Point, core.Scalar]]) -> plt.Figure:
     """Midline strokes display the thin-walled cross-sections side by side."""
     figure, axes, cameras, scale = section_row(sections)
     for ax, camera, (topology, nodes, _) in zip(axes, cameras, sections):
@@ -153,7 +153,7 @@ def draw_sections(sections: list[tuple[core.Topology, core.Point, core.Scalar]])
     return figure
 
 
-def draw_walls(sections: list[tuple[core.Topology, core.Point, core.Scalar]], centres: list[core.Point],
+def draw_walls(sections: list[tuple[core.Simplicial, core.Point, core.Scalar]], centres: list[core.Point],
                shears: list[core.Point]) -> plt.Figure:
     """Midline strokes display each cross-section together with its centroid dot and shear-centre ring."""
     figure, axes, cameras, scale = section_row(sections)
@@ -185,7 +185,7 @@ def section_layers(wall_ends: core.Point, clamp_stress: core.Scalar, principal: 
     layers.append(axis_stroke(clamp_strain.cast(core.Strain), centre, 2 * limit, neutral_colour,
                               neutral_width * scale, camera))
     arrow_tip = offset_point(load_point, load_direction, section_arrow_length)  # [] Point-
-    layers.append(simplices.strokes(stack([load_point, arrow_tip]), Topology.chains([2]),
+    layers.append(simplices.strokes(stack([load_point, arrow_tip]), Simplicial.chains([2]),
                                     np.array(to_rgb(load_colour)), load_width * scale, camera,
                                     chevrons=np.ones(1), chevron=load_chevron * scale))
     return layers + centre_markers(centre, shear, scale, camera)
@@ -233,10 +233,10 @@ def clamp_and_load(load_point: core.Point, load_direction: core.Point, arrow_len
                    view: solids.View) -> tuple[list[tuple[solids.Quadric, np.ndarray]], Draw]:
     """Clamp frame rods and the 3D tip-load arrow assemble for compositing in `solids.draw`."""
     clamp_corners = drawing_turn >> core.section_point(unit_square)         # [4] Point-
-    tails, heads = (Topology.loops([4]).incidence[1, 0] * clamp_corners.field()).batch()  # [4] Point-, [4] Point-
+    tails, heads = (Simplicial.loops([4]).incidence[1, 0] * clamp_corners.field()).batch()  # [4] Point-, [4] Point-
     clamp_rods, clamp_joints = solids.edges(tails, heads, rod_radius * view.pixel)
     arrow_tip = drawing_turn >> offset_point(load_point, load_direction, arrow_length)  # [] Point-
-    arrow = simplices.tubes(stack([drawing_turn >> load_point, arrow_tip]), Topology.chains([2]),
+    arrow = simplices.tubes(stack([drawing_turn >> load_point, arrow_tip]), Simplicial.chains([2]),
                             np.array(to_rgb(load_colour)), tube_width, view, gloss=solids.gloss,
                             chevrons=np.ones(1), chevron=shaft_chevron)
     frame_colour = np.array(to_rgb(clamp_colour))
@@ -257,13 +257,13 @@ def draw_beam(bent_walls: core.Point, shear_line: core.Point, load_point: core.P
                        meshes=[(swept_walls(bent_walls, beam_colour, view), 1.0), (arrow, 1.0)])
 
 
-def wall_endpoints(topology: Topology, nodes: core.Point) -> core.Point:
+def wall_endpoints(topology: Simplicial, nodes: core.Point) -> core.Point:
     """Reading wall endpoints off `nodes` stacks each wall's two ends along the trailing axis (`[E, 2] Point-`)."""
     V, E = topology.n_elements
     return stack(tuple((topology.incidence[1, 0] * nodes).batch()), axis=-1)  # [E, 2] Point-
 
 
-def draw_beams(sections: list[tuple[core.Topology, core.Point, core.Scalar]], centres: list[core.Point],
+def draw_beams(sections: list[tuple[core.Simplicial, core.Point, core.Scalar]], centres: list[core.Point],
                shears: list[core.Point], load_direction: core.Point,
                beams: list[tuple[core.Twist, core.Motor, core.Strain, core.Scalar]]) -> plt.Figure:
     """Clamp stresses and tip cross-sections appear along the top row above the corresponding 3D bent
@@ -291,7 +291,7 @@ def draw_beams(sections: list[tuple[core.Topology, core.Point, core.Scalar]], ce
     return figure
 
 
-def animate_loads(section: tuple[core.Topology, core.Point, core.Scalar], centre: core.Point,
+def animate_loads(section: tuple[core.Simplicial, core.Point, core.Scalar], centre: core.Point,
                   shear: core.Point, states: Iterable[tuple[core.Point, core.Point, core.Twist,
                                                             core.Motor, core.Strain, core.Scalar]]
                   ) -> Iterator[np.ndarray]:
@@ -299,7 +299,7 @@ def animate_loads(section: tuple[core.Topology, core.Point, core.Scalar], centre
     return sized_loads(section, centre, shear, 50, states)
 
 
-def sized_loads(section: tuple[core.Topology, core.Point, core.Scalar], centre: core.Point,
+def sized_loads(section: tuple[core.Simplicial, core.Point, core.Scalar], centre: core.Point,
                 shear: core.Point, dpi: int,
                 states: Iterable[tuple[core.Point, core.Point, core.Twist, core.Motor,
                                        core.Strain, core.Scalar]]) -> Iterator[np.ndarray]:
@@ -345,7 +345,7 @@ def kern_polygon(polars: core.Strain, centre: core.Point) -> core.Point:
     signs = np.asarray(centroid_stretch > 0, dtype=int) - np.asarray(centroid_stretch < 0, dtype=int)
     for polar, sign in zip(polars, signs):
         n_edges = len(corners)
-        tails, heads = (Topology.loops([n_edges]).incidence[1, 0] * corners.field()).batch()  # [n_edges] Point-, [n_edges] Point-
+        tails, heads = (Simplicial.loops([n_edges]).incidence[1, 0] * corners.field()).batch()  # [n_edges] Point-, [n_edges] Point-
         tail_stretches = sign * (polar & (core.beam_direction & tails))     # [n_edges] Scalar+
         head_stretches = sign * (polar & (core.beam_direction & heads))     # [n_edges] Scalar+
         kept = []
@@ -365,14 +365,14 @@ def draw_push(ax, wall_ends: core.Point, push_point: core.Point, strain: core.St
     camera, scale = section_panel(ax, section_half_width)
     corners = kern_polygon(polars, centre)                                  # [...] Point-
     n_corners = len(corners)
-    fan = Topology(n_corners, np.stack([np.zeros(n_corners - 2, dtype=int), np.arange(1, n_corners - 1),
+    fan = Simplicial(n_corners, np.stack([np.zeros(n_corners - 2, dtype=int), np.arange(1, n_corners - 1),
                                         np.arange(2, n_corners)], axis=-1))
-    loop = Topology.loops([n_corners])
+    loop = Simplicial.loops([n_corners])
     fill_colour = np.array(to_rgb(kern_colour))
     arm_rotors = (mv.xy * (np.pi / 8 * np.array([1.0, -1.0]))).exp()        # [2] Motor+
     arm_offsets = (arm_rotors >> mv.x.dual()) * (push_side / 2 * scale * camera.pixel)  # [2] Point-
     cross_ends = concatenate([push_point - arm_offsets, push_point + arm_offsets])  # [4] Point-
-    cross_topology = Topology(4, np.array([[0, 2], [1, 3]]))
+    cross_topology = Simplicial(4, np.array([[0, 2], [1, 3]]))
     overlay(ax, [
         stress_strokes(wall_ends, end_stress, max_stress, scale, camera),
         contours.picture(corners, fan, np.zeros(n_corners), fill_colour, camera, opacity=kern_opacity),
@@ -383,7 +383,7 @@ def draw_push(ax, wall_ends: core.Point, push_point: core.Point, strain: core.St
         centre_markers(centre, centre, scale, camera)[-1]])
 
 
-def draw_pushes(sections: list[tuple[core.Topology, core.Point, core.Scalar]], centres: list[core.Point],
+def draw_pushes(sections: list[tuple[core.Simplicial, core.Point, core.Scalar]], centres: list[core.Point],
                 push_points: core.Point, pushes: list[tuple[core.Strain, core.Scalar, core.Strain]]) -> plt.Figure:
     """Rows of `push_points` and columns of `sections` compare axial compression inside and outside
     each section's kern."""

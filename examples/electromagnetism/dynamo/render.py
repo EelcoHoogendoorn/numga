@@ -13,7 +13,7 @@ from numga import Algebra, concatenate, stack
 from numga.extensor import Extensor
 from numga.render import flow, meshes, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.electromagnetism.dynamo import core
 from examples.util import charts, shapes
 from examples.util.panels import image_figure
@@ -88,7 +88,7 @@ def line_tubes(lines: core.Point, inside_mask: np.ndarray, colour: np.ndarray, f
                chevron: float) -> Draw:
     """Polylines (`[n_lines, n_line_points] Point-`) render as tubes on interior segments with periodic downstream chevrons."""
     n_lines, n_line_points = lines.shape
-    chains = Topology.chains([n_line_points] * n_lines)
+    chains = Simplicial.chains([n_line_points] * n_lines)
     V_chain, E_chain = chains.n_elements
     kept_edges = np.all(inside_mask[chains.elements[1]], axis=-1)               # [E_chain]
     chevron_flags = (chains.elements[1][:, 0] % n_line_points % n_chevron_steps == n_chevron_steps - 1).astype(float)  # [E_chain]
@@ -138,7 +138,7 @@ def field_lines(centres: core.Point, fields: core.Point, seeds: core.Point) -> c
     return concatenate((traced_points[0, :, :0:-1], traced_points[1]), axis=-1)
 
 
-def cut_disk(radius: float) -> tuple[Topology, core.Point]:
+def cut_disk(radius: float) -> tuple[Simplicial, core.Point]:
     """Polar disk topology and vertices rotated into the vertical cut plane span the cutaway cross-section."""
     disk, coordinates = shapes.disk(radius, n_rings, n_sectors)
     V_disk, E_disk, F_disk = disk.n_elements

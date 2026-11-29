@@ -8,7 +8,7 @@ from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 
 from numga import stack
 from numga.render import Camera, contours, flow, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util import charts, shapes
 from examples.util.panels import offset_panel, overlay
 from examples.surfaces.regge_calculus import core
@@ -60,7 +60,7 @@ def ringed_markers(points: core.Point, colour: str, radius: float, camera: Camer
             simplices.markers(points, ink(colour), radius, camera)]
 
 
-def rim_strokes(topology: core.Topology, points: core.Point, camera: Camera) -> np.ndarray:
+def rim_strokes(topology: core.Simplicial, points: core.Point, camera: Camera) -> np.ndarray:
     """Outer boundary edges of `topology` render as dark rim strokes at `points`."""
     return simplices.strokes(points, topology.border, ink(wall_colour), wall_width, camera)
 
@@ -111,7 +111,7 @@ def metric_basis_figure(corners: core.Point, sample_points: core.Point,
             contours.picture(sample_points, sample_topology, values, colours, camera,
                              lines=(nonzero_levels,), levels=(null_lines,)),
             simplices.strokes(corner_points, core.triangle, ink(wall_colour), thin_width, camera),
-            simplices.strokes(corner_points[[tails[index], heads[index]]], Topology.chains([2]),
+            simplices.strokes(corner_points[[tails[index], heads[index]]], Simplicial.chains([2]),
                               ink(accent_colour), highlight_width, camera),
             simplices.markers(corner_points, ink(wall_colour), small_dot, camera),
             *ringed_markers(corner_points[index][None], primal_colour, highlight_dot, camera)])
@@ -135,7 +135,7 @@ def metric_basis_figure(corners: core.Point, sample_points: core.Point,
     return figure
 
 
-def curvature_defects_figure(topology: core.Topology, vertices: core.Point, centres: core.Point,
+def curvature_defects_figure(topology: core.Simplicial, vertices: core.Point, centres: core.Point,
                              metrics: core.Metric, curvatures: core.Bivector) -> plt.Figure:
     """Three disk panels shade interior Gaussian curvature and overlay equal-length metric ellipses at sampled faces."""
     V, E, F = topology.n_elements
@@ -158,10 +158,10 @@ def curvature_defects_figure(topology: core.Topology, vertices: core.Point, cent
     reference_quadric = grid_offsets.norm_squared().to_array()                 # [n_ellipse_grid, n_ellipse_grid]
     sample_centres = (sample_reading * centres).batch()                        # [n_samples] Point-
     # Place a local sample grid at each chosen face centroid and combine all local grids into one triangulation.
-    grid = Topology.grid(n_ellipse_grid, n_ellipse_grid)
+    grid = Simplicial.grid((n_ellipse_grid, n_ellipse_grid))
     V_grid, E_grid, F_grid = grid.n_elements
     grid_points = (sample_centres[:, None, None] + grid_offsets).reshape(n_samples, -1)  # [n_samples, V_grid] Point-
-    grids = Topology(n_samples * V_grid,
+    grids = Simplicial(n_samples * V_grid,
                      (grid.elements[2] + V_grid * np.arange(n_samples)[:, None, None]).reshape(-1, 3))
     reference_circles = contours.Level(radius**2, np.append(to_rgb(wall_colour), 0.65), 0.75)
 
@@ -204,7 +204,7 @@ def curvature_defects_figure(topology: core.Topology, vertices: core.Point, cent
     return figure
 
 
-def intrinsic_flow_figure(topology: core.Topology, vertices: core.Point,
+def intrinsic_flow_figure(topology: core.Simplicial, vertices: core.Point,
                           potential: core.Scalar, current: core.Point) -> plt.Figure:
     """Three disk panels display potential contours and current streaks on one shared speed scale across the Regge metrics."""
     V, E, F = topology.n_elements

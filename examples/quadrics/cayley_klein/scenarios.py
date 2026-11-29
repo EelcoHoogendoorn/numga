@@ -17,7 +17,7 @@ from examples.quadrics.cayley_klein.core import (
     triangle_metrics,
 )
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 triangle_simplices = np.array([[0, 1, 2]])                                 # [1, 3]
 vertex_coordinates = [[0, 0], [0.65, 0], [0.2, 0.55]]
@@ -37,7 +37,7 @@ def hyperbolic_scene() -> tuple[
     coordinate_planes = stack([mv.x, mv.y, mv.w])                          # [3] Plane+
     absolute = (coordinate_planes * (coordinate_planes & Point) * absolute_signs).sum(axis=0)  # [] Plane+ <- Point-
 
-    topology = Topology(len(vertex_coordinates), triangle_simplices)
+    topology = Simplicial(len(vertex_coordinates), triangle_simplices)
     vertices = mv.point(vertex_coordinates).field()                        # Point-[V]
     sides, angles, _, area = triangle_metrics(topology, absolute, vertices)
 

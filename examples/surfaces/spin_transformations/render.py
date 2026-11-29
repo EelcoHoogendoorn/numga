@@ -13,7 +13,7 @@ import numpy as np
 from numga import stack
 from numga.render import meshes, solids
 
-from examples.surfaces.spin_transformations.core import Point, Scalar, Topology
+from examples.surfaces.spin_transformations.core import Point, Scalar, Simplicial
 from examples.util import charts
 from examples.util.panels import fitted, show
 
@@ -53,7 +53,7 @@ def square_view(vertices: Point, side: int) -> solids.View:
     return view.squared()
 
 
-def held(topology: Topology, vertices: Point) -> Point:
+def held(topology: Simplicial, vertices: Point) -> Point:
     """The surface at `vertices` (`Point-[V]`) moved so that its area-weighted centroid sits at the origin."""
     centroids = topology.incidence[2, 0].mean(axis=0) * vertices               # Point-[F]
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)               # [3] Point-[F]
@@ -73,7 +73,7 @@ def face_colours(values: Scalar, limit: float) -> np.ndarray:
     return plt.get_cmap("coolwarm")((values.to_array().ravel() / limit + 1) / 2)[:, :3]
 
 
-def coloured_image(topology: Topology, vertices: Point, values: Scalar, limit: float, view: solids.View) -> np.ndarray:
+def coloured_image(topology: Simplicial, vertices: Point, values: Scalar, limit: float, view: solids.View) -> np.ndarray:
     """Draws the triangulated surface at `vertices` (`Point-[V]`) with faces flat-shaded by `values` (`Scalar+[F]`)."""
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())  # [V] Point-
     triangles = topology.elements[2]
@@ -81,7 +81,7 @@ def coloured_image(topology: Topology, vertices: Point, values: Scalar, limit: f
                        face_values=face_colours(values, limit), colour=meshes.by_face, gloss=solids.gloss)
 
 
-def surface_image(topology: Topology, vertices: Point, reference: Point, view: solids.View) -> np.ndarray:
+def surface_image(topology: Simplicial, vertices: Point, reference: Point, view: solids.View) -> np.ndarray:
     """Draws the surface at `vertices` (`Point-[V]`) smoothly lit on both sides and textured with a 3D
     checkerboard sampled on `reference` (`Point-[V]`)."""
     mv = reference.context.multivector
@@ -96,7 +96,7 @@ def surface_image(topology: Topology, vertices: Point, reference: Point, view: s
                        face_values=np.zeros(4), colour=checkerboard, gloss=solids.gloss)
 
 
-def surface_figure(topology: Topology, vertices: Point, values: Scalar) -> plt.Figure:
+def surface_figure(topology: Simplicial, vertices: Point, values: Scalar) -> plt.Figure:
     """Draws the triangulated surface at `vertices` (`Point-[V]`) coloured symmetrically by `values` (`Scalar+[F]`)."""
     limit = float(values.batch().abs().max().to_array())
     figure, axis = plt.subplots(figsize=(5, 5))
@@ -106,7 +106,7 @@ def surface_figure(topology: Topology, vertices: Point, values: Scalar) -> plt.F
     return figure
 
 
-def dipole_figure(topology: Topology, vertices: Point, curvature: Scalar, transformed_vertices: Point) -> plt.Figure:
+def dipole_figure(topology: Simplicial, vertices: Point, curvature: Scalar, transformed_vertices: Point) -> plt.Figure:
     """Draws the reference sphere coloured by `curvature` (`Scalar+[F]`) beside the deformed surface
     at `transformed_vertices` (`Point-[V]`) carrying the sphere's checkerboard."""
     limit = float(curvature.batch().abs().max().to_array())
@@ -119,7 +119,7 @@ def dipole_figure(topology: Topology, vertices: Point, curvature: Scalar, transf
     return figure
 
 
-def textured_figure(topology: Topology, vertices: Point, reference: Point) -> plt.Figure:
+def textured_figure(topology: Simplicial, vertices: Point, reference: Point) -> plt.Figure:
     """Draws the surface at `vertices` (`Point-[V]`) textured with `reference`'s (`Point-[V]`) checkerboard."""
     figure, axis = plt.subplots(figsize=(3, 3))
     bare_layout(figure, np.array(axis))
@@ -129,7 +129,7 @@ def textured_figure(topology: Topology, vertices: Point, reference: Point) -> pl
 
 
 @charts.style()
-def dirac_figure(topology: Topology, gallery: dict[int, Point], reference: Point) -> plt.Figure:
+def dirac_figure(topology: Simplicial, gallery: dict[int, Point], reference: Point) -> plt.Figure:
     """Draws a gallery row of Dirac spheres (`[...] Point-[V]`) for each eigenvalue, textured with the
     checkerboard of `reference` (`Point-[V]`)."""
     rows, columns = len(gallery), max(len(spheres) for spheres in gallery.values())
@@ -145,7 +145,7 @@ def dirac_figure(topology: Topology, gallery: dict[int, Point], reference: Point
     return figure
 
 
-def rounding_animation(topology: Topology, frames: Iterable[Point]) -> Iterator[np.ndarray]:
+def rounding_animation(topology: Simplicial, frames: Iterable[Point]) -> Iterator[np.ndarray]:
     """Yields RGB frames along `frames` (`Point-[V]`), each held on its own area-weighted centroid in one view
     fitted to the first, textured with the initial surface's checkerboard."""
     iterator = iter(frames)

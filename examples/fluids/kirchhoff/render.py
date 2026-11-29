@@ -12,7 +12,7 @@ from numga import stack
 from examples.util import charts
 from examples.util.animation import capture
 from examples.util.shapes import delaunay
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import contours, drawing, simplices
 from examples.util.panels import overlay, panel
 from examples.fluids.kirchhoff import core
@@ -86,7 +86,7 @@ def animate_gliding(impulse: core.Forque, body_outline: core.Point, nose: core.P
     # Triangulate the reference ellipse once from its planar readout and form its closed boundary loop.
     body_triangles, _ = delaunay((stack((mv.x, mv.y)) & lane_outlines[0, 0].batch()[..., None]).to_array())
     V, E, F = body_triangles.n_elements
-    rim = Topology.loops([n_outline])
+    rim = Simplicial.loops([n_outline])
     height = lane * n_cases                                                   # [] Scalar+
     aspect = float((height / (extent[1] - extent[0])).to_array())
     figure = plt.figure(figsize=(4.0, 4.0 * aspect), dpi=100)
@@ -96,7 +96,7 @@ def animate_gliding(impulse: core.Forque, body_outline: core.Point, nose: core.P
     ax.set_aspect("equal")
     ax.set_axis_off()
     camera = panel(ax, mv.x, mv.y, mv.w)
-    impulses = simplices.strokes(impulse_segments, Topology.chains([2] * n_cases), rgb(impulse_colour), impulse_width,
+    impulses = simplices.strokes(impulse_segments, Simplicial.chains([2] * n_cases), rgb(impulse_colour), impulse_width,
                                  camera, dashes=impulse_dashes, cap=simplices.Cap.BUTT)
     image = overlay(ax, [impulses])
     for index in range(n_frames):
@@ -107,7 +107,7 @@ def animate_gliding(impulse: core.Forque, body_outline: core.Point, nose: core.P
             simplices.strokes(lane_outlines[index, case], rim, rgb(edge_colours[case]), outline_width, camera))]
         image.set_data(drawing.composited([
             impulses,
-            simplices.strokes(tracks[:, :index + 1].reshape(-1), Topology.chains([index + 1] * n_cases), path_ink,
+            simplices.strokes(tracks[:, :index + 1].reshape(-1), Simplicial.chains([index + 1] * n_cases), path_ink,
                               path_width, camera),
             *bodies,
             simplices.markers(tips[index], np.array([rgb(colour) for colour in edge_colours]), nose_radius, camera)]))

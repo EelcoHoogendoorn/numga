@@ -34,7 +34,7 @@ import numpy as np
 from numga import NumpyContext, concatenate, stack, where
 from numga.algebras import PGA3D as ga
 from numga.extensor import Extensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Resident, Shader, supersampled
 
 from .camera import Camera, preimage, read
@@ -618,7 +618,7 @@ def plates(corners: Extensor, thickness: float) -> Extensor:
     face = joined - mv.w * (joined & middle)
     # Span each perimeter plane from an edge step and the polygon's normal direction.
     square = (face - mv.w * (face & origin)).dual()                           # [...] Point
-    steps = (Topology.loops([corners.shape[-1]]).d[0] * corners.field()).batch()   # [..., corners] Point
+    steps = (Simplicial.loops([corners.shape[-1]]).d[0] * corners.field()).batch()   # [..., corners] Point
     sides = outward((corners & steps & square[..., None]) * flip, middle[..., None])   # [..., corners] Plane
     return concatenate([stack([face, -face], axis=-1) - mv.w * (thickness / 2), sides], axis=-1)
 

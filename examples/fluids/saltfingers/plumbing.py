@@ -5,13 +5,13 @@ from __future__ import annotations
 import numpy as np
 
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 
-def tank(n_along: int, n_across: int, period: float) -> tuple[Topology, Topology, Sparse, Sparse, np.ndarray]:
+def tank(n_along: int, n_across: int, period: float) -> tuple[Simplicial, Simplicial, Sparse, Sparse, np.ndarray]:
     """Closed periodic and seam-opened triangulations of a unit-depth tank, the vertex readings between them, and the opened vertex coordinates."""
-    closed = Topology.chains([n_across]).product(Topology.loops([n_along]))
-    opened = Topology.chains([n_across]).product(Topology.chains([n_along + 1]))
+    closed = Simplicial.loops([n_along]).product(Simplicial.chains([n_across]))
+    opened = Simplicial.chains([n_along + 1]).product(Simplicial.chains([n_across]))
     V, E, F = closed.n_elements
     V_opened, E_opened, F_opened = opened.n_elements
     places = np.stack(

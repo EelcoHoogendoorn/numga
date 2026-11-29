@@ -35,7 +35,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import Sparse, SparseExtensor, spdiag
 
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # The projective plane x+ y+ w0 joined with three degenerate directions for volume, mass and entropy.
 plane = Algebra("x+y+")
@@ -84,7 +84,7 @@ class Forms(NamedTuple):
     conduction: SparseExtensor                                                # Scalar+[V <- V]
 
 
-def forms(closed: Topology, opened: Topology, vertices: Point, density: float, viscosity: float) -> Forms:
+def forms(closed: Simplicial, opened: Simplicial, vertices: Point, density: float, viscosity: float) -> Forms:
     """Operators assembled once from the opened strip's triangle geometry onto the closed strip's vertices: corner
     flows, stream-function velocity, cell outflow, and the kinetic, viscous and conductive forms."""
     corners_open = opened.incidence[2, 0] * vertices                          # [3] Antivector-[F]

@@ -17,10 +17,10 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import VGA3D as ga
 from examples.mechanics.freeform.weights import kernels
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
-tetrahedron = Topology(4, [[0, 1, 2, 3]])
+tetrahedron = Simplicial(4, [[0, 1, 2, 3]])
 Scalar = ga.gatype.scalar()
 # Points and displacements are antivectors; gradients and forces are covectors, vectors.
 Antivector = ga.gatype.antivector()

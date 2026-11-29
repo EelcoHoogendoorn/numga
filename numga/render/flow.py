@@ -24,7 +24,7 @@ import numpy as np
 
 from numga.extensor import Extensor
 from numga.gatype import GAType
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, samples_per_side
 
 from . import meshes, solids
@@ -271,7 +271,7 @@ def trace_shader(line_field: bool) -> Shader:
     return Shader(settings + trace_source, solids.ga, {}, {})
 
 
-def texture(points: solids.Point, topology: Topology, field: solids.Point, view: solids.View,
+def texture(points: solids.Point, topology: Simplicial, field: solids.Point, view: solids.View,
             colours: np.ndarray, reference_speed: float, grain: str, grain_pixels: float,
             downstream_fraction: float, length: float, background: np.ndarray) -> dict:
     """Rasterize shaded surface colour, projected flow, and `grain` seeds for `topology`, then run
@@ -288,7 +288,7 @@ def texture(points: solids.Point, topology: Topology, field: solids.Point, view:
                           ink_opacity=ink_opacity)
 
 
-def draw(points: solids.Point, topology: Topology, field: solids.Point, view: solids.View,
+def draw(points: solids.Point, topology: Simplicial, field: solids.Point, view: solids.View,
          colours: np.ndarray, reference_speed: float, *, downstream_fraction: float = 0.9,
          length: float = length_pixels) -> np.ndarray:
     """Render a lit `PGA3D` triangulated surface (`points` `[V]`, `field` `[V]`, `colours`
@@ -299,7 +299,7 @@ def draw(points: solids.Point, topology: Topology, field: solids.Point, view: so
     return np.round(np.clip(result["image"][..., :3], 0, 1) * 255).astype(np.uint8)
 
 
-def layer(points: Extensor, topology: Topology, field: Extensor, camera: Camera,
+def layer(points: Extensor, topology: Simplicial, field: Extensor, camera: Camera,
           reference_speed: float, colour: np.ndarray, *, downstream_fraction: float = 0.9,
           length: float = length_pixels, grain_pixels: float = 6.0, speck_pixels: float = 0.96,
           ink_opacity: float = ink_opacity) -> np.ndarray:

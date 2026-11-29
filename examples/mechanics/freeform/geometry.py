@@ -10,7 +10,7 @@ from scipy.stats import qmc
 from numga import NumpyContext, stack
 from numga.algebras import VGA3D
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(VGA3D).multivector
 # Points are antivectors.
@@ -45,7 +45,7 @@ def interior_mask(points: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     return inside
 
 
-def volume_samples(topology: Topology, vertices: Antivector, n_samples: int) -> tuple[Antivector, np.ndarray]:
+def volume_samples(topology: Simplicial, vertices: Antivector, n_samples: int) -> tuple[Antivector, np.ndarray]:
     """Low-discrepancy Sobol sampling inside the closed surface `topology` draws `n_samples` equal-volume quadrature points (`[n_samples] Antivector-`)."""
     V, E, F = topology.n_elements
     corners = topology.incidence[2, 0] * vertices                # [3] Antivector-[F]
@@ -80,7 +80,7 @@ def center_indices(points: np.ndarray, n_centers: int) -> np.ndarray:
 
 
 def load_solid(path: Path, height: float, n_quadrature: int,
-               n_centers: int) -> tuple[Topology, Antivector, Antivector, np.ndarray, Antivector]:
+               n_centers: int) -> tuple[Simplicial, Antivector, Antivector, np.ndarray, Antivector]:
     """Loading `path` scales and rotates the closed triangulated surface upright to `height` on `z = 0` alongside `n_quadrature` volume samples and `n_centers` kernel centers."""
     topology, vertex_coordinates = shapes.surface(path, height)
     V, E, F = topology.n_elements

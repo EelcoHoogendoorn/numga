@@ -12,7 +12,7 @@ from collections.abc import Iterator, Sequence
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.thermodynamics.thermocouple import core
 from examples.util import shapes
 
@@ -32,8 +32,8 @@ resolution = 150
 
 
 # --- scenes ---------------------------------------------------------------------------
-def hairpin(spacing: float) -> tuple[Topology, core.Point, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Delaunay triangulation of the slotted grid at step `spacing` gives the hairpin `Topology`, unit-weight `vertices` (`Point-[V]`), triangle `metals` (`[F]`), both foot vertex arrays, and the top junction vertex indices."""
+def hairpin(spacing: float) -> tuple[Simplicial, core.Point, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Delaunay triangulation of the slotted grid at step `spacing` gives the hairpin `Simplicial`, unit-weight `vertices` (`Point-[V]`), triangle `metals` (`[F]`), both foot vertex arrays, and the top junction vertex indices."""
     columns = np.round(np.arange(-0.5, 0.5 + spacing / 2, spacing), 9)
     rows = np.round(np.arange(0, height + spacing / 2, spacing), 9)
     grid = np.stack(np.meshgrid(columns, rows, indexing="ij"), axis=-1).reshape(-1, 2)
@@ -52,7 +52,7 @@ def hairpin(spacing: float) -> tuple[Topology, core.Point, np.ndarray, np.ndarra
 
 
 def operators(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     metals: np.ndarray,
     clamped_vertices: np.ndarray,
@@ -68,7 +68,7 @@ def operators(
 
 
 def states(
-    topology: Topology,
+    topology: Simplicial,
     loss_map: core.SparseExtensor,
     storage_map: core.SparseExtensor,
     first_foot: np.ndarray,
@@ -91,7 +91,7 @@ def states(
 
 
 def readings(
-    topology: Topology,
+    topology: Simplicial,
     second_foot: np.ndarray,
     junction_vertices: np.ndarray,
     states: Sequence[tuple[core.Potential, core.Potential]],

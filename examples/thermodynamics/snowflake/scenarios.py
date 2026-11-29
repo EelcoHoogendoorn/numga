@@ -12,7 +12,7 @@ from numga import stack
 
 from examples.thermodynamics.snowflake import core
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 
@@ -32,7 +32,7 @@ n_snowflake_frames, n_isotropic_frames = 75, 111
 frame_duration_ms = 40
 
 
-def dish(n_divisions: int) -> tuple[Topology, core.Point]:
+def dish(n_divisions: int) -> tuple[Simplicial, core.Point]:
     """The triangulated disc of staggered rings and its unit-weight vertex places."""
     topology, coordinates = shapes.concentric_disk(np.array([dish_radius]), n_divisions)
     vertices = (mv(core.Upright, coordinates) + mv.w).dual().field()          # Point-[V]
@@ -51,7 +51,7 @@ def seeded(vertices: core.Point) -> tuple[core.Point, core.Scalar]:
     return core.volume + core.ice * core.ice_content(phase) + 0 * core.heat, phase
 
 
-def frozen(topology: Topology, vertices: core.Point, parcels: core.Point, phase: core.Scalar, anisotropy: float,
+def frozen(topology: Simplicial, vertices: core.Point, parcels: core.Point, phase: core.Scalar, anisotropy: float,
            n_frames: int, stride: int) -> Iterator[tuple[core.Point, core.Scalar]]:
     """Yield parcel and phase fields across frames on the triangulated dish for a given six-fold anisotropy."""
     areas, gradients, dual_areas = core.triangles(topology, vertices)
@@ -60,7 +60,7 @@ def frozen(topology: Topology, vertices: core.Point, parcels: core.Point, phase:
                        absolute_zero, dt, n_frames, stride)
 
 
-def entropies(topology: Topology, vertices: core.Point,
+def entropies(topology: Simplicial, vertices: core.Point,
               states: list[tuple[core.Point, core.Scalar]]) -> core.Antiscalar:
     """Total entropy across a sequence of recorded parcel and phase states."""
     areas, gradients, dual_areas = core.triangles(topology, vertices)

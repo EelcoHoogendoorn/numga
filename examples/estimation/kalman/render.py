@@ -13,7 +13,7 @@ from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 from numga import concatenate, stack
 from numga.render import Cap, contours, drawing, quadrics, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 true_colour, dead_colour, filter_colour, reading_colour = "#1f2329", "#d0482b", "#2c6fb4", "#3a9a5b"
 filter_rgb = np.array(mcolors.to_rgb(filter_colour))
@@ -70,7 +70,7 @@ def tracking_animation(
     camera = panel(ax, mv.x, mv.y, mv.w)
     image = overlay(ax, [np.zeros(camera.shape + (4,))])
     outline = mv.point(outline_coordinates)                                     # [3] Point-
-    vehicle = Topology(3, [[0, 1, 2]])
+    vehicle = Simplicial(3, [[0, 1, 2]])
 
     true_points: list[Point] = []
     dead_points: list[Point] = []
@@ -89,7 +89,7 @@ def tracking_animation(
         last_reading_point = reading_point
 
         ellipsoid = ellipsoid_of(estimate, sigma, position)[None]               # [1] Plane+ <- Point-
-        trail = Topology.chains([len(true_points)])
+        trail = Simplicial.chains([len(true_points)])
         true_trail = stack(true_points)
         dead_trail = stack(dead_points)
         filtered_trail = stack(filtered_points)

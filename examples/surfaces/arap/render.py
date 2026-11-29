@@ -22,7 +22,7 @@ background = np.ones(3)
 
 
 # --- plumbing -------------------------------------------------------------------------
-def checker_colours(topology: core.Topology, rest_vertices: core.Point, tile_size: np.ndarray) -> np.ndarray:
+def checker_colours(topology: core.Simplicial, rest_vertices: core.Point, tile_size: np.ndarray) -> np.ndarray:
     """Parity of the rest-space grid tile containing each triangle centroid assigns per-face checkerboard colours (`[F, 3]`)."""
     mv = core.mv
     centroids = topology.incidence[2, 0].mean(axis=0) * rest_vertices                # Point-[F]
@@ -44,7 +44,7 @@ def bar_frame(vertices: core.Point, faces: np.ndarray, colours: np.ndarray, view
                        colour=meshes.by_face, gloss=solids.gloss)
 
 
-def bar_figure(topology: core.Topology, rest_vertices: core.Point, shapes: list[core.Point],
+def bar_figure(topology: core.Simplicial, rest_vertices: core.Point, shapes: list[core.Point],
                tile_size: np.ndarray) -> plt.Figure:
     """Renders each vertex field in `shapes` side by side with rest-pose checkerboard colouring."""
     colours = checker_colours(topology, rest_vertices, tile_size)
@@ -52,7 +52,7 @@ def bar_figure(topology: core.Topology, rest_vertices: core.Point, shapes: list[
     return image_figure(np.concatenate([bar_frame(shape, topology.elements[2], colours, view) for shape in shapes], axis=1))
 
 
-def bar_animation(topology: core.Topology, rest_vertices: core.Point, tile_size: np.ndarray,
+def bar_animation(topology: core.Simplicial, rest_vertices: core.Point, tile_size: np.ndarray,
                   states: Iterable) -> Iterator[np.ndarray]:
     """Yields one RGB frame per state (either `Point-[V]` or `(rigid_vertices, ...)` tuple) with rest-pose checkerboard colouring."""
     colours = checker_colours(topology, rest_vertices, tile_size)

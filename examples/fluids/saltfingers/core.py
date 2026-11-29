@@ -14,7 +14,7 @@ from typing import NamedTuple
 
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # The projective plane for spatial placement, joined with degenerate directions for volume, mass, entropy and salt.
 plane = Algebra("x+y+")
@@ -67,8 +67,8 @@ class TankOperators(NamedTuple):
 
 
 def tank_operators(
-    closed: Topology,
-    opened: Topology,
+    closed: Simplicial,
+    opened: Simplicial,
     vertices: Point,
     density: float,
     viscosity: float,

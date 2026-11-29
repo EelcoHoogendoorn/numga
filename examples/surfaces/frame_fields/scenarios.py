@@ -7,7 +7,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.algebras import VGA3D as ga
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Rotor = ga.gatype.rotor()                                                    # Rotor+
@@ -40,7 +40,7 @@ def triangle_samples(corners: Point, n_subdivisions: int) -> Point:
     return (corners * weights).sum(axis=-1)                                  # [...] Point-
 
 
-def single_triangle(n_subdivisions: int, n_levels: int) -> tuple[Point, Point, Topology, Point, Rotor]:
+def single_triangle(n_subdivisions: int, n_levels: int) -> tuple[Point, Point, Simplicial, Point, Rotor]:
     """Tilted 3D triangle corners (`[3] Point-`), interior sample lattice (`[...] Point-`), subdivided surface topology and vertices (`Point-[V_fine]`), and three corner rotors (`[3] Rotor+`)."""
     corner_coordinates = np.array([[0.0, 0.0, 0.05], [1.15, 0.14, -0.12], [0.36, 0.98, 0.24]])  # [3, 3]
     corners = mv.vector(corner_coordinates).dual()                           # [3] Point-
@@ -49,14 +49,14 @@ def single_triangle(n_subdivisions: int, n_levels: int) -> tuple[Point, Point, T
         (mv.yz * (-1.25 / 2) + mv.zx * (0.55 / 2)).exp(),
         (mv.zx * (-1.35 / 2) - mv.xy * (0.65 / 2)).exp(),
     ))                                                                       # [3] Rotor+
-    fine_topology, fine_coordinates = shapes.midpoint_split(Topology(3, [[0, 1, 2]]), corner_coordinates, n_levels)
+    fine_topology, fine_coordinates = shapes.midpoint_split(Simplicial(3, [[0, 1, 2]]), corner_coordinates, n_levels)
     fine_vertices = mv.vector(fine_coordinates).dual().field()               # Point-[V_fine]
     return corners, triangle_samples(corners, n_subdivisions), fine_topology, fine_vertices, corner_rotors
 
 
 def saddle_surface(
     radius: float, n_divisions: int, arch_height: float,
-) -> tuple[Topology, Point, np.ndarray, Rotor, Rotor]:
+) -> tuple[Simplicial, Point, np.ndarray, Rotor, Rotor]:
     """Curved 3D saddle topology and vertices (`Point-[V]`), boundary vertex indices, three boundary rotor prescriptions (`[n_cases] Rotor+[V]`), and a twisted initial rotor field (`Rotor+[V]`)."""
     topology, flat_coordinates = shapes.triangular_disk(radius, n_divisions)
     flat_vertices = mv(Upright, flat_coordinates).dual().field()             # Point-[V]

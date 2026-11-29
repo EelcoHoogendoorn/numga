@@ -12,7 +12,7 @@ from examples.util.panels import overlay, panel
 from numga import stack
 from numga.render import Camera, quadrics, read, simplices
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 view_box = (-1.2, 1.9, -1.2, 1.6)
 # Convert point sizes at 120 dpi to screen pixels for marker areas and stroke widths.
@@ -57,7 +57,7 @@ def square_marks(points: Point, colour: str, area: float, turn_angle: float, cam
     n_points = len(flat_points)
     places = (flat_points / (mv.w & flat_points))[:, None] + corner_offsets         # [n_points, 4] Point-
     return simplices.strokes(
-        places.reshape(-1), Topology.loops([4] * n_points), rgb_colour(colour), frame_width * pixels_per_point, camera,
+        places.reshape(-1), Simplicial.loops([4] * n_points), rgb_colour(colour), frame_width * pixels_per_point, camera,
     )
 
 

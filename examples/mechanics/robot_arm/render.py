@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 
 from numga import stack
 from numga.render import simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics.robot_arm.core import Point
 
 link_colours = np.array([to_rgb(colour) for colour in ("tab:blue", "tab:cyan", "tab:purple")])
@@ -37,7 +37,7 @@ def tracking_frames(states: Iterable[tuple[Point, Point, Point]]) -> Iterator[np
         tip_history.append(tip)
         trail = simplices.tubes(
             stack(tip_history),
-            Topology.chains([len(tip_history)]),
+            Simplicial.chains([len(tip_history)]),
             target_colour,
             trail_width,
             view,

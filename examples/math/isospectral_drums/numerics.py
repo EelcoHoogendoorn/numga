@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.math.isospectral_drums.core import Point, Scalar, mv
 
 
@@ -31,17 +31,17 @@ def _samples(n_subdivisions: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, n
     return column, row, np.concatenate((lower_faces, upper_faces)), right_corners
 
 
-def triangle(n_subdivisions: int) -> tuple[Point, Topology]:
+def triangle(n_subdivisions: int) -> tuple[Point, Simplicial]:
     """Subdivided reference right triangle pairs sample vertices (`Point-[V]`) in restriction order with their triangulation."""
     column, row, faces = _samples(n_subdivisions)[:3]
     vertices = (mv.x.dual() * (column / n_subdivisions)
                 + mv.y.dual() * (row / n_subdivisions)).field()         # Point-[V]
-    return vertices, Topology(len(column), faces)
+    return vertices, Simplicial(len(column), faces)
 
 
 def drum(
     tile_vertices: np.ndarray, n_lattice: int, n_subdivisions: int,
-) -> tuple[Point, Topology, SparseExtensor, SparseExtensor, SparseExtensor, SparseExtensor]:
+) -> tuple[Point, Simplicial, SparseExtensor, SparseExtensor, SparseExtensor, SparseExtensor]:
     """Welded triangles on the `n_lattice` by `n_lattice` grid define a drum's vertices (`Point-[V]`), topology, interior neighbour sum, tile restriction, seam assembly, and zero-boundary extension."""
     corners = np.stack((tile_vertices % n_lattice, tile_vertices // n_lattice), axis=-1)
     n_tiles = len(corners)
@@ -64,7 +64,7 @@ def drum(
     # Reversing triangle winding swaps the last two corners and moves the right-angle corner index with them.
     right_corners = np.where(winding[:, None] > 0, local_right_corners, np.array([0, 2, 1])[local_right_corners]).reshape(-1)
 
-    topology = Topology(len(nodes), faces)
+    topology = Simplicial(len(nodes), faces)
     V, E, F = topology.n_elements
     interior = topology.interior[0]
     interior_reading = topology.reading(interior, 0)                    # Scalar+[V_interior <- V]

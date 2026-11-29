@@ -5,7 +5,7 @@ from collections.abc import Iterator
 import numpy as np
 from numga import stack, where
 from examples.electromagnetism.induced_charge import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 n_across, n_frames = 129, 100
@@ -25,9 +25,9 @@ frame_duration_ms = 40
 n_gallery_pixels, n_gallery_colours = 256, 24
 
 
-def conductor_scene(n_across: int, n_frames: int) -> tuple[Topology, core.Point, core.Scalar, core.Scalar, core.Scalar]:
+def conductor_scene(n_across: int, n_frames: int) -> tuple[Simplicial, core.Point, core.Scalar, core.Scalar, core.Scalar]:
     """Two isolated conductors with smoothed boundary transitions sit inside an outer boundary whose applied field turns across `n_frames` frames."""
-    topology = Topology.grid(n_across, n_across)
+    topology = Simplicial.grid((n_across, n_across))
     stations = np.linspace(-half_width, half_width, n_across)       # [n_across]
     vertices = (core.origin + stations[None, :] * mv.x.dual()
                 + stations[:, None] * mv.y.dual()).reshape(-1).field()  # Point-[V]

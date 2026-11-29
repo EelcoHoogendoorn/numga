@@ -43,8 +43,8 @@ frame_duration_ms = round(time_step * n_steps_per_frame * 1000)
 
 
 # --- math -----------------------------------------------------------------------------
-def bunny_motion() -> tuple[Iterator[Antivector], geometry.Topology]:
-    """Yields the triangulated surface vertices across frame steps from rest alongside the surface `Topology`."""
+def bunny_motion() -> tuple[Iterator[Antivector], geometry.Simplicial]:
+    """Yields the triangulated surface vertices across frame steps from rest alongside the surface `Simplicial`."""
     topology, vertices, samples, sample_volumes, centers = geometry.load_solid(
         surface_path, height, n_quadrature, n_centers
     )

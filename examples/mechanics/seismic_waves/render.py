@@ -10,7 +10,7 @@ import numpy as np
 
 from numga import stack
 from examples.mechanics.seismic_waves import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render.drawing import Draw
 from numga.render import meshes, simplices, solids
 from examples.util.panels import image_figure
@@ -69,7 +69,7 @@ def panel_image(images: list[np.ndarray]) -> np.ndarray:
 class DiskDrawing:
     """Fixed topology, boundary outline, and camera framing for an extruded planetary cross-section."""
 
-    def __init__(self, topology: Topology, vertices: core.Point, regions: np.ndarray):
+    def __init__(self, topology: Simplicial, vertices: core.Point, regions: np.ndarray):
         V, E, F = topology.n_elements
         self.topology = topology
         self.regions = regions
@@ -107,7 +107,7 @@ class DiskDrawing:
         wall_faces = (np.array([[0, 2, 1], [1, 2, 3]])[None]
                       + 4 * np.arange(E_outline)[:, None, None]).reshape(-1, 3)
         wall = meshes.samples(wall_points, wall_faces, wall_colour,
-                              meshes.smooth(wall_points, Topology(len(wall_points), wall_faces)), self.view,
+                              meshes.smooth(wall_points, Simplicial(len(wall_points), wall_faces)), self.view,
                               face_values=np.zeros(1), colour=meshes.plain, gloss=0.06)
         rim = simplices.tubes(points, self.outline, outline_colour, 1.0, self.view, gloss=solids.gloss)
         tops = [meshes.samples(points, self.topology.elements[2], values[self.topology.elements[2]], self.top_normals,
@@ -122,7 +122,7 @@ class DiskDrawing:
         return ((self.corner_mean.adjugate() * readings) / self.vertex_shares).batch().to_array()[:, None]
 
 
-def materials_figure(topology: Topology, vertices: core.Point, regions: np.ndarray) -> plt.Figure:
+def materials_figure(topology: Simplicial, vertices: core.Point, regions: np.ndarray) -> plt.Figure:
     """Renders the triangulated planetary cross-section with its liquid core and solid shell at rest."""
     V, E, F = topology.n_elements
     drawing = DiskDrawing(topology, vertices, regions)
@@ -130,7 +130,7 @@ def materials_figure(topology: Topology, vertices: core.Point, regions: np.ndarr
     return image_figure(image)
 
 
-def waves_animation(topology: Topology, vertices: core.Point, regions: np.ndarray,
+def waves_animation(topology: Simplicial, vertices: core.Point, regions: np.ndarray,
                     moon: core.Point, moon_radius: float, displacement_scale: float,
                     dilation_scale: float, vorticity_scale: float,
                     frames: Iterable[tuple[core.Point, core.Scalar, core.Scalar]]) -> Iterator[np.ndarray]:
@@ -145,7 +145,7 @@ def waves_animation(topology: Topology, vertices: core.Point, regions: np.ndarra
         trajectory = top_middle + vertical * 0.009 + trail_places             # [n_markers, n_history] Point-
         motions = []
         if n_history > 1:
-            tail_chains = Topology.chains([n_history] * n_markers)
+            tail_chains = Simplicial.chains([n_history] * n_markers)
             age = np.tile(np.linspace(0.72, 0.12, n_history - 1), n_markers)  # [n_markers * (n_history - 1)]
             tails = simplices.tubes(trajectory.reshape(-1), tail_chains, np.repeat(age[:, None], 3, axis=-1), 1.0,
                                     drawing.view, gloss=solids.gloss)
@@ -157,7 +157,7 @@ def waves_animation(topology: Topology, vertices: core.Point, regions: np.ndarra
         yield panel_image(drawing.draw(places, panels, motions, [(beads, outline_colour), (moon_ball, moon_colour)]))
 
 
-def modes_animation(topology: Topology, vertices: core.Point, regions: np.ndarray,
+def modes_animation(topology: Simplicial, vertices: core.Point, regions: np.ndarray,
                     displacement_scale: float,
                     frames: Iterable[tuple[core.Point, core.Scalar, core.Scalar]]) -> Iterator[np.ndarray]:
     """Yields dual-panel RGB frames of travelling normal modes normalized to each frame's peak reading."""

@@ -8,7 +8,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics.articulated import core
 from examples.mechanics.articulated.core import (
     Hinge,
@@ -162,8 +162,8 @@ origin = mv.w.dual()                                                           #
 
 
 # --- math -----------------------------------------------------------------------------
-def humanoid() -> tuple[Topology, np.ndarray, np.ndarray, int]:
-    """Directed link `Topology`, body-carrier link indices, home-pose body origins, and tree generation count assemble from the humanoid's body and hinge tables."""
+def humanoid() -> tuple[Simplicial, np.ndarray, np.ndarray, int]:
+    """Directed link `Simplicial`, body-carrier link indices, home-pose body origins, and tree generation count assemble from the humanoid's body and hinge tables."""
     n_bodies = len(body_parents)
     origins, carriers, depths, edges = np.zeros((n_bodies, 3)), np.zeros(n_bodies, dtype=int), [0], []
     for body_index, parent_index in enumerate(body_parents[1:], start=1):
@@ -174,7 +174,7 @@ def humanoid() -> tuple[Topology, np.ndarray, np.ndarray, int]:
             depths.append(depths[link] + 1)
             link = len(depths) - 1
         carriers[body_index] = link
-    return Topology(len(depths), np.array(edges)), carriers, origins, max(depths)
+    return Simplicial(len(depths), np.array(edges)), carriers, origins, max(depths)
 
 
 def principal_samples(reaches: np.ndarray) -> np.ndarray:

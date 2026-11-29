@@ -14,7 +14,7 @@ from examples.util.panels import overlay, panel
 from numga import concatenate, stack
 from numga.algebras import PGA2D
 from numga.render import Camera, Cap, drawing, quadrics, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Drawings render the planar lap in PGA2D.
 core = instantiate("examples.estimation.odometry.core", PGA2D)
@@ -57,7 +57,7 @@ def path_layer(
 ) -> np.ndarray:
     """Draws an open polyline through `points` (`[...] Point-`) at `width` points across."""
     return simplices.strokes(
-        points, Topology.chains([len(points)]), colour, width * point_px, camera, dashes=dashes, cap=cap,
+        points, Simplicial.chains([len(points)]), colour, width * point_px, camera, dashes=dashes, cap=cap,
     )
 
 

@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext
 from numga.algebras import VGA3D as ga
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
@@ -25,7 +25,7 @@ Patch = ga.gatype.antibivector()                                             # A
 EvenMap = ga.gatype((Even, Point))
 RateMap = ga.gatype((Bivector, Point))
 StretchMap = ga.gatype((Scalar, Point))
-triangle = Topology(3, [[0, 1, 2]])
+triangle = Simplicial(3, [[0, 1, 2]])
 
 
 def triangle_darboux(
@@ -57,7 +57,7 @@ def triangle_darboux(
 
 
 def skyrmion_winding(
-    topology: Topology, vertices: Point, twist_angle: float,
+    topology: Simplicial, vertices: Point, twist_angle: float,
 ) -> tuple[Rotor, Point, Scalar, Scalar, Scalar, Scalar]:
     """A radial rotor texture (`Rotor+[V]`) wraps the director sphere across a triangulated disk while its face Darboux rates give the frame Dirichlet energy density (`Scalar+[F]`) and swept solid angles (`Scalar+[F]`)."""
     vertical = mv.z.dual()                                                   # [] Point-
@@ -92,7 +92,7 @@ def skyrmion_winding(
 
 
 def rotor_laplacian_operators(
-    topology: Topology, vertices: Point,
+    topology: Simplicial, vertices: Point,
 ) -> tuple[SparseExtensor, SparseExtensor, Scalar, Scalar, Point]:
     """Mixed-grade rotor coboundary (`(Even+ <- Even+)[E <- V]`), cotangent Laplacian (`(Even+ <- Even+)[V <- V]`), edge cotangent weights (`Scalar+[E]`), triangle areas (`Scalar+[F]`), and oriented triangle sides (`[3] Point-[F]`) follow from the surface geometry."""
     edges = topology.d[0] * vertices                                         # Point-[E]
@@ -109,7 +109,7 @@ def rotor_laplacian_operators(
 
 
 def harmonic_rotor_frames(
-    topology: Topology, vertices: Point, boundary_indices: np.ndarray, prescribed_rotors: Rotor,
+    topology: Simplicial, vertices: Point, boundary_indices: np.ndarray, prescribed_rotors: Rotor,
 ) -> tuple[Even, Rotor]:
     """Boundary rotors (`[...] Rotor+[V]`) on `boundary_indices` extend across interior vertices into a harmonic chord field (`[...] Even+[V]`) and its unit-normalized rotor field (`[...] Rotor+[V]`)."""
     _, rotor_laplacian, _, _, _ = rotor_laplacian_operators(topology, vertices)
@@ -128,7 +128,7 @@ def harmonic_rotor_frames(
 
 
 def rotor_relaxation(
-    topology: Topology, vertices: Point, initial_rotors: Rotor,
+    topology: Simplicial, vertices: Point, initial_rotors: Rotor,
     step_size: float, n_steps: int,
 ) -> Iterator[Rotor]:
     """Yields the unit rotor field (`Rotor+[V]`) over `n_steps + 1` projected cotangent smoothing steps with fixed boundary frames."""

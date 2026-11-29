@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from examples.mechanics.freeform.geometry import Antivector, Topology
+from examples.mechanics.freeform.geometry import Antivector, Simplicial
 from numga.render import meshes, solids
 from examples.util.panels import image_figure
 
@@ -24,13 +24,13 @@ def viewport(points: solids.Point) -> solids.View:
     return solids.view([points], 0.0, elevation, azimuth, margin, n_pixels).squared()
 
 
-def picture(points: solids.Point, topology: Topology, view: solids.View) -> np.ndarray:
+def picture(points: solids.Point, topology: Simplicial, view: solids.View) -> np.ndarray:
     """Smooth-shaded RGB rasterization of `topology` at `points` from `view`."""
     return meshes.draw(points, topology.elements[2], surface_colour, meshes.smooth(points, topology),
                        view, background, face_values=np.zeros(4), colour=meshes.plain, gloss=solids.gloss)
 
 
-def surface_frames(topology: Topology, states: Iterable[Antivector]) -> Iterator[np.ndarray]:
+def surface_frames(topology: Simplicial, states: Iterable[Antivector]) -> Iterator[np.ndarray]:
     """Yields RGB frames of the triangulated surface `topology` across `states` with the camera fixed by the initial state."""
     iterator = iter(states)
     first_state = next(iterator, None)
@@ -45,7 +45,7 @@ def surface_frames(topology: Topology, states: Iterable[Antivector]) -> Iterator
         yield picture(points, topology, view)
 
 
-def surface_figure(vertices: Antivector, topology: Topology) -> plt.Figure:
+def surface_figure(vertices: Antivector, topology: Simplicial) -> plt.Figure:
     """Renders a single borderless view of the triangulated surface `topology` at `vertices`."""
     # Projective embedding maps spatial direction offsets onto points around the renderer's origin.
     points = solids.origin + solids.context.include_from_algebra(vertices)           # [...] Point-

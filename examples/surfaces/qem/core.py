@@ -11,7 +11,7 @@ import numpy as np
 
 from numga import NumpyContext
 from numga.algebras import PGA3D, VGA3D
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.qem import plumbing
 
 ga = PGA3D
@@ -35,7 +35,7 @@ def collapse_position(quadric: Quadric, midpoint: Point) -> Point:
     return midpoint + correction                                                # [...] Point-
 
 
-def simplify(topology: Topology, vertices: Point, targets: np.ndarray) -> Iterator[tuple[Topology, Point]]:
+def simplify(topology: Simplicial, vertices: Point, targets: np.ndarray) -> Iterator[tuple[Simplicial, Point]]:
     """Yields a closed triangulated surface and its quadric-optimal contractions at descending triangle-count `targets`.
 
     Merged vertices accumulate the quadrics of their initial predecessors so errors remain measured against the initial face planes, while each pass contracts disjoint neighbourhoods that preserve orientation and manifold connectivity.

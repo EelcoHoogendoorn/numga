@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 
 from numga import Extensor, concatenate, stack
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import meshes, simplices, solids
 from examples.util.panels import overlay, panel
 
@@ -58,9 +58,9 @@ def wheel_steps(contacts: Extensor, forward: Extensor) -> Extensor:
     return (forward - contacts) * (wheel_radius / (contacts & forward).norm())  # [3] Point-
 
 
-def segment_pairs(n_pairs: int) -> Topology:
-    """Index pairs `[k, n_pairs + k]` form a 1D `Topology` of `n_pairs` disjoint segments across `2 * n_pairs` concatenated endpoints."""
-    return Topology(2 * n_pairs, np.stack([np.arange(n_pairs), n_pairs + np.arange(n_pairs)], axis=-1))
+def segment_pairs(n_pairs: int) -> Simplicial:
+    """Index pairs `[k, n_pairs + k]` form a 1D `Simplicial` of `n_pairs` disjoint segments across `2 * n_pairs` concatenated endpoints."""
+    return Simplicial(2 * n_pairs, np.stack([np.arange(n_pairs), n_pairs + np.arange(n_pairs)], axis=-1))
 
 
 def plane(contacts: Extensor, forward: Extensor, centre: Extensor, middle: Extensor) -> np.ndarray:
@@ -76,10 +76,10 @@ def plane(contacts: Extensor, forward: Extensor, centre: Extensor, middle: Exten
     figure.tight_layout()
     camera = panel(ax, mv.x, mv.y, mv.w)
     origins = axle_origins(contacts, centre)                                    # [2] Point-
-    spokes = Topology(len(origins) + 1, np.stack([np.arange(len(origins)), np.full(len(origins), len(origins))], -1))
+    spokes = Simplicial(len(origins) + 1, np.stack([np.arange(len(origins)), np.full(len(origins), len(origins))], -1))
     starts, ends = frame_bars(contacts)                                         # [2] Point-, [2] Point-
     overlay(ax, [
-        simplices.strokes(middle, Topology.chains([len(middle)]), to_rgb(trail_colour), plane_trail_width, camera),
+        simplices.strokes(middle, Simplicial.chains([len(middle)]), to_rgb(trail_colour), plane_trail_width, camera),
         simplices.strokes(concatenate([origins, centre[None]]), spokes, to_rgb(axle_colour), axle_width, camera,
                           dashes=axle_dashes, cap=simplices.Cap.BUTT),
         simplices.markers(centre[None], to_rgb(centre_colour), centre_radius, camera),
@@ -115,9 +115,9 @@ def space(contacts: solids.Point, forward: solids.Point, centre: solids.Line, mi
     steps = wheel_steps(contacts, forward)                                      # [3] Point-
     sideways = steps.commutator(mv.xy)                                          # [3] Point-
     rims = meshes.circles(hubs + steps, (hubs & sideways) * solids.flip, n_rim)  # [3, n_rim] Point-
-    tyres = simplices.tubes(rims.reshape(-1), Topology.loops([rims.shape[1]] * rims.shape[0]), to_rgb(wheel_colour),
+    tyres = simplices.tubes(rims.reshape(-1), Simplicial.loops([rims.shape[1]] * rims.shape[0]), to_rgb(wheel_colour),
                             rim_width, view, gloss=solids.gloss)
-    trail = simplices.tubes(middle, Topology.chains([len(middle)]), to_rgb(trail_colour), trail_width, view,
+    trail = simplices.tubes(middle, Simplicial.chains([len(middle)]), to_rgb(trail_colour), trail_width, view,
                             gloss=solids.gloss)
     return solids.draw(parts, view, background, inks=[], translucent=[], meshes=[(tyres, 1.0), (trail, 1.0)])
 

@@ -23,7 +23,7 @@ import numpy as np
 from numga import Algebra
 from numga.backend.jax import JaxContext
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = Algebra("x+y+")
 mv = JaxContext(ga).multivector
@@ -70,7 +70,7 @@ def disordered_alignment(vertices: Point, wavevectors: Plane, phases: np.ndarray
     return order / (strength_squared + softness ** 2).square_root()
 
 
-def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
+def triangles(topology: Simplicial, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
     """Triangle geometry on `vertices` (`Point-[V]`) gives the triangle areas (`Scalar+[F]`),
     simplex gradients (`[3] Plane+[F]`), and lumped dual-cell areas (`Scalar+[V]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)  # [3] Point-[F]
@@ -81,7 +81,7 @@ def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane, Scala
     return areas, gradients, dual_areas
 
 
-def elasticity(topology: Topology, areas: Scalar, gradients: Plane) -> SparseExtensor:
+def elasticity(topology: Simplicial, areas: Scalar, gradients: Plane) -> SparseExtensor:
     """Triangle areas and simplex gradients assemble into the symmetric Dirichlet stiffness
     (`Scalar+[V <- V]`) on vertex fields."""
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]
@@ -116,7 +116,7 @@ def turn_slope(order: Order, molecular: Order) -> Slope:
     return -molecular(tangent).batch().trace(0, 1).field()
 
 
-def windings(topology: Topology, order: Order, reference: Point) -> Turn:
+def windings(topology: Simplicial, order: Order, reference: Point) -> Turn:
     """Edge rotor turns of `order(reference)` sum around each triangle into its director winding
     (`[...] Turn+[F]`) in whole turns."""
     # A traceless alignment acting on a fixed direction turns through twice the molecular angle. Its edge
@@ -127,7 +127,7 @@ def windings(topology: Topology, order: Order, reference: Point) -> Turn:
     return (topology.d[1] * turns) / (4 * np.pi)
 
 
-def defects(topology: Topology, vertices: Point, order: Order, reference: Point) -> tuple[Point, Scalar]:
+def defects(topology: Simplicial, vertices: Point, order: Order, reference: Point) -> tuple[Point, Scalar]:
     """Linear interpolation across each winding triangle locates the alignment zeros (`[...] Point-`)
     and reads their charges (`[...] Scalar+`) in whole turns."""
     charges = windings(topology, order, reference) & mv.xy.dual()  # Scalar+[F]
@@ -141,7 +141,7 @@ def defects(topology: Topology, vertices: Point, order: Order, reference: Point)
     return (corners * corner_weights).sum(axis=0), charges.batch()[winding_faces]
 
 
-def with_defects(topology: Topology, vertices: Point, states: Iterable[Order],
+def with_defects(topology: Simplicial, vertices: Point, states: Iterable[Order],
                  reference: Point) -> Iterator[tuple[Order, list[tuple[Point, Scalar]]]]:
     """Yields each batched alignment state (`[...] (Point- <- Point-)[V]`) paired with the defect
     positions and charges of every film in the batch."""
@@ -149,7 +149,7 @@ def with_defects(topology: Topology, vertices: Point, states: Iterable[Order],
         yield order, [defects(topology, vertices, film, reference) for film in order]
 
 
-def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: Scalar, elastic: float, bulk: float,
+def turn_relaxation(topology: Simplicial, stiffness: SparseExtensor, dual_areas: Scalar, elastic: float, bulk: float,
                     initial: Order, time_step: float, n_frames: int, n_substeps: int) -> Iterator[Order]:
     """Yields `n_frames` alignment states (`[...] (Point- <- Point-)[V]`) as rotational friction relaxes
     the molecular orientation at fixed order strength."""
@@ -176,7 +176,7 @@ def turn_relaxation(topology: Topology, stiffness: SparseExtensor, dual_areas: S
         yield order
 
 
-def active_velocity(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar,
+def active_velocity(topology: Simplicial, areas: Scalar, gradients: Plane, dual_areas: Scalar,
                     activity: np.ndarray, order: Order) -> Point:
     """Active stress divergence balanced against unit substrate drag drives the interior film velocity
     (`[...] Point-[V]`)."""
@@ -189,7 +189,7 @@ def active_velocity(topology: Topology, areas: Scalar, gradients: Plane, dual_ar
     return velocity - boundary.adjugate() * (boundary * velocity)
 
 
-def rate(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar, stiffness: SparseExtensor,
+def rate(topology: Simplicial, areas: Scalar, gradients: Plane, dual_areas: Scalar, stiffness: SparseExtensor,
          elastic: float, bulk: float, activity: np.ndarray, order: Order) -> Order:
     """Molecular relaxation, active advection, and vorticity corotation sum into the interior alignment
     rate (`[...] (Point- <- Point-)[V]`)."""
@@ -211,7 +211,7 @@ def rate(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar
     return total_rate - boundary.adjugate() * (boundary * total_rate)
 
 
-def evolution(topology: Topology, areas: Scalar, gradients: Plane, dual_areas: Scalar, stiffness: SparseExtensor,
+def evolution(topology: Simplicial, areas: Scalar, gradients: Plane, dual_areas: Scalar, stiffness: SparseExtensor,
               elastic: float, bulk: float, activity: np.ndarray, initial: Order, time_step: float,
               n_frames: int, n_substeps: int) -> Iterator[Order]:
     """Yields `n_frames` alignment states (`[...] (Point- <- Point-)[V]`) advanced by explicit midpoint

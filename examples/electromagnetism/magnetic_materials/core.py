@@ -9,7 +9,7 @@ from collections.abc import Iterator
 import numpy as np
 from numga import Algebra, Extensor, NumpyContext, stack
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = Algebra("x+y+z+t-w0")
 mv = NumpyContext(ga).multivector
@@ -28,14 +28,14 @@ magnetic_response = (magnetic_planes * (Field & magnetic_planes)).sum(axis=0)  #
 conduction = axis * (Field & sweep)                           # Current- <- Field+
 
 
-def triangle_areas(topology: Topology, vertices: Point) -> Extensor:
+def triangle_areas(topology: Simplicial, vertices: Point) -> Extensor:
     """Signed corner joins with `sweep` measure each triangle's cross-sectional area (`Scalar+[F]`)."""
     triangle_vertices = topology.incidence[2, 0] * vertices       # [3] Point-[F]
     double_areas = triangle_vertices[0] & triangle_vertices[1] & triangle_vertices[2] & sweep  # Antiscalar-[F]
     return double_areas.norm() / 2                                # Scalar+[F]
 
 
-def simplex_gradients(topology: Topology, vertices: Point) -> Extensor:
+def simplex_gradients(topology: Simplicial, vertices: Point) -> Extensor:
     """Opposite edge joins determine the three corner simplex gradients on each triangle (`[3] Upright+[F]`)."""
     triangle_vertices = topology.incidence[2, 0] * vertices       # [3] Point-[F]
     facing = topology.off[2, 0] * vertices                        # [3, 2] Point-[F]
@@ -44,7 +44,7 @@ def simplex_gradients(topology: Topology, vertices: Point) -> Extensor:
     return slopes.cast(Upright)                                   # [3] Upright+[F]
 
 
-def magnetic_stiffness(topology: Topology, areas: Scalar, gradients: Upright,
+def magnetic_stiffness(topology: Simplicial, areas: Scalar, gradients: Upright,
                        permeability: Scalar) -> SparseExtensor:
     """Permeability weights the magnetic storage coupling across triangle corners (`Scalar+[V <- V]`)."""
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]
@@ -55,7 +55,7 @@ def magnetic_stiffness(topology: Topology, areas: Scalar, gradients: Upright,
     return (corners[:, None].adjugate() * spdiag(local_stiffness) * corners[None, :]).sum(axis=0).sum(axis=0)  # Scalar+[V <- V]
 
 
-def remanent_source(topology: Topology, areas: Scalar, gradients: Upright,
+def remanent_source(topology: Simplicial, areas: Scalar, gradients: Upright,
                     remanence: Excitation) -> Extensor:
     """Permanent magnetization supplies an integrated bound-current load at each vertex (`Scalar+[V]`)."""
     corners = topology.incidence[2, 0]                            # [3] Scalar+[F <- V]

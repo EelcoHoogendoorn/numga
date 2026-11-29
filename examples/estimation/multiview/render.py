@@ -15,7 +15,7 @@ import numpy as np
 from numga import concatenate, stack
 from numga.algebras import PGA2D
 from numga.render import Camera, Cap, contours, drawing, quadrics, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples import instantiate
 from examples.util.animation import capture
@@ -72,7 +72,7 @@ def polylines(
     """Open polyline strokes of pixel `width` connect each chain of points in `points` (`[n_chains, n_points] Point-`)."""
     n_chains, n_points = points.shape
     return simplices.strokes(
-        points.reshape(-1), Topology.chains([n_points] * n_chains), colour, width, camera,
+        points.reshape(-1), Simplicial.chains([n_points] * n_chains), colour, width, camera,
         dashes=dashes, cap=cap, opacity=opacity,
     )
 
@@ -117,9 +117,9 @@ def camera_layers(motors: Motor, camera: Camera) -> list[np.ndarray]:
     n_cameras = motors.shape[0]
     marks = camera_marks(motors)                                                 # [n_cameras, 4] Point-
     colours = camera_colours[:n_cameras]
-    wedge = Topology(3, [[0, 1, 2]])
+    wedge = Simplicial(3, [[0, 1, 2]])
     wedges = [[contours.picture(marks[index, :3], wedge, np.zeros(3), colour, camera, opacity=0.18),
-               simplices.strokes(marks[index, :3], Topology.loops([3]), colour, edge_width, camera, opacity=0.18),
+               simplices.strokes(marks[index, :3], Simplicial.loops([3]), colour, edge_width, camera, opacity=0.18),
                polylines(marks[index][np.array([[0, 1], [0, 2]])], ray_width, colour, 0.6, camera)]
               for index, colour in enumerate(colours)]
     sensors = [[polylines(marks[index:index + 1, [1, 2]], sensor_width, colour, 1.0, camera),
@@ -148,7 +148,7 @@ def covariance_layers(motors: Motor, ellipsoids: Quadric, spreads: Scalar, camer
         pinhole = motors[index] >> mv.point([0, 0])                              # [] Point-
         spokes = stack((pinhole.broadcast_to((2,)), fan[[0, -1]]), axis=1)       # [2, 2] Point-
         pictures += [quadrics.regions(ellipsoids[index:index + 1, None], colour, camera, 0.28),
-                     simplices.strokes(outlines[:, index], Topology.loops([n_curve_segments]), colour, outline_width,
+                     simplices.strokes(outlines[:, index], Simplicial.loops([n_curve_segments]), colour, outline_width,
                                        camera, dashes=outline_width * dash_pattern, cap=Cap.BUTT, opacity=0.28),
                      polylines(fan[None], arc_width, colour, 1.0, camera, arc_width * dot_pattern, Cap.BUTT),
                      polylines(spokes, spoke_width, colour, 1.0, camera, spoke_width * dot_pattern, Cap.BUTT)]

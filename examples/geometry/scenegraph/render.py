@@ -14,7 +14,7 @@ import numpy as np
 
 from numga import concatenate, stack
 from numga.render import Scene, drawing, meshes, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.geometry.scenegraph.core import Motor, Plane, Point, ga, mv, unit_box_topology
 from examples.util.animation import capture
@@ -81,7 +81,7 @@ def camera_and_floor(camera_pose: Motor, view: solids.View, thickness: float) ->
     grid = solids.rods(grid_lines[:, 0], grid_lines[:, 1], thickness * floor_width / 2 * view.pixel)
     rim_colours = np.repeat([mcolors.to_rgb(front_lens_color), mcolors.to_rgb(rear_lens_color)], n_rim, axis=0)
     lenses = simplices.tubes(
-        rims.reshape(-1), Topology.loops([n_rim] * 2), rim_colours, thickness * rim_width, view, gloss=solids.gloss,
+        rims.reshape(-1), Simplicial.loops([n_rim] * 2), rim_colours, thickness * rim_width, view, gloss=solids.gloss,
     )
     parts = [
         (grid, np.array(mcolors.to_rgb(floor_color))),
@@ -180,7 +180,7 @@ def framed_photograph(
     width_px, height_px = sensor_pixels
     corners = mv.point([[0, 0, 0], [width_px, 0, 0], [width_px, -height_px, 0], [0, -height_px, 0]])  # [4] Point-
     border = simplices.strokes(
-        corners, Topology.loops([4]), np.array(mcolors.to_rgb(border_colour)), width, simplices.view_camera(view),
+        corners, Simplicial.loops([4]), np.array(mcolors.to_rgb(border_colour)), width, simplices.view_camera(view),
     )
     return drawing.composited([np.concatenate([photograph, np.ones(photograph.shape[:2] + (1,))], axis=-1), border])
 

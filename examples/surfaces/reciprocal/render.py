@@ -11,7 +11,7 @@ import numpy as np
 
 from numga import stack
 from numga.render import drawing, meshes, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.reciprocal import core
 from examples.util.animation import capture
 from examples.util.panels import fitted, offset_panel, overlay, show
@@ -48,7 +48,7 @@ def terrain_view(points: core.Point, heights: core.Scalar) -> solids.View:
 
 
 def terrain_image(
-    topology: Topology,
+    topology: Simplicial,
     points: core.Point,
     heights: core.Scalar,
     shades: np.ndarray,
@@ -84,7 +84,7 @@ def terrain_image(
 
 
 def dual_panels(
-    topology: Topology,
+    topology: Simplicial,
     points: core.Point,
     framing: solids.View,
 ) -> tuple[plt.Figure, Callable[[core.Scalar, core.Scalar, core.Plane], None]]:
@@ -95,7 +95,7 @@ def dual_panels(
     n_interior = len(topology.interior[1])
     # Each interior bar's dual edge connects the reciprocal vertices of the two triangles sharing that bar.
     dual_ends = topology.dual.reading(topology.interior[1], 1) * topology.dual.incidence[1, 0]  # [2] Scalar+[E_interior <- F]
-    joins = Topology.chains([2] * n_interior)
+    joins = Simplicial.chains([2] * n_interior)
     figure = plt.figure(figsize=(6.0, 3.0))
     terrain_axes = figure.add_axes((0.0, 0.0, 0.5, 1.0))
     framing = fitted(framing, terrain_axes)
@@ -125,7 +125,7 @@ def dual_panels(
 
 
 def reciprocal_figure(
-    topology: Topology,
+    topology: Simplicial,
     points: core.Point,
     heights: core.Scalar,
     stresses: core.Scalar,
@@ -138,7 +138,7 @@ def reciprocal_figure(
 
 
 def breath_animation(
-    topology: Topology,
+    topology: Simplicial,
     points: core.Point,
     states: Iterable[tuple[core.Scalar, core.Scalar, core.Plane]],
 ) -> Iterator[np.ndarray]:

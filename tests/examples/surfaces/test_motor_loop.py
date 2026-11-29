@@ -3,11 +3,12 @@
 import numpy as np
 
 from numga import stack
+from numga.topology import Simplicial
 from examples.surfaces.motor_loop import core, render, scenarios
 
 
 def test_only_relative_turns_between_frames_bend_the_motor_surface():
-    control_topology = core.Topology.grid(3, 2)
+    control_topology = Simplicial.grid((3, 2))
     V, E, F = control_topology.n_elements
     pinned = np.isin(np.arange(V), [0, 1, 4, 5])                            # [V]
     refined_topology = control_topology.loop_subdivided(pinned, 1)

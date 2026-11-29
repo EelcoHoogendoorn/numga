@@ -9,7 +9,7 @@ from itertools import product
 
 import numpy as np
 from numga import where
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.fluids.floating import core
 
@@ -60,7 +60,7 @@ def grid_triangles(grid: np.ndarray) -> np.ndarray:
     ])
 
 
-def box_surface(sizes: np.ndarray) -> tuple[Topology, core.Point]:
+def box_surface(sizes: np.ndarray) -> tuple[Simplicial, core.Point]:
     """A closed triangulated box of the given edge lengths along `x`, `y` and `z`, centred on the origin."""
     # Each corner chooses 0 or 1 along x, y and z, indexed by the three bits read in binary.
     sides = np.array(list(product([0, 1], repeat=3)))                   # [8, 3]
@@ -74,11 +74,11 @@ def box_surface(sizes: np.ndarray) -> tuple[Topology, core.Point]:
             grid[..., axis] = side
             grid[..., first_axis], grid[..., second_axis] = (u, v) if side else (v, u)
             faces.append(grid_triangles(grid @ np.array([4, 2, 1])))
-    return Topology(len(sides), np.concatenate(faces)), mv.point((sides - 0.5) * sizes).field()
+    return Simplicial(len(sides), np.concatenate(faces)), mv.point((sides - 0.5) * sizes).field()
 
 
 def wigley_hull(length: float, beam: float, draft: float, freeboard: float,
-                n_divisions: int) -> tuple[Topology, core.Point]:
+                n_divisions: int) -> tuple[Simplicial, core.Point]:
     """A closed triangulated Wigley hull with parabolic underwater sections, vertical topsides and a flat deck."""
     x_stations = np.linspace(-length / 2, length / 2, 2 * n_divisions + 1)
     z_levels = np.concatenate([np.linspace(-draft, 0, n_divisions + 1), np.linspace(0, freeboard, n_divisions // 2 + 1)[1:]])
@@ -111,7 +111,7 @@ def wigley_hull(length: float, beam: float, draft: float, freeboard: float,
     deck[own_deck] = counts[2] + np.arange(own_deck.sum())
     faces = np.concatenate([grid_triangles(starboard.T), grid_triangles(port), grid_triangles(deck)])
     nondegenerate = (faces >= 0).all(axis=-1) & (faces != np.roll(faces, 1, axis=-1)).all(axis=-1)
-    return Topology(len(places), faces[nondegenerate]), mv.point(places).field()
+    return Simplicial(len(places), faces[nondegenerate]), mv.point(places).field()
 
 
 # --- math -----------------------------------------------------------------------------
@@ -120,7 +120,7 @@ def heel_motors(angles: np.ndarray | core.Scalar) -> core.Motor:
     return (core.heel_axis * (-angles * (np.pi / 180) / 2)).exp()
 
 
-def ship_scene(n_hull_divisions: int) -> tuple[Topology, core.Point, core.Scalar, core.Point]:
+def ship_scene(n_hull_divisions: int) -> tuple[Simplicial, core.Point, core.Scalar, core.Point]:
     """The triangulated Wigley hull, its upright displaced weight, and its centres of gravity across loads."""
     topology, vertices = wigley_hull(length, beam, draft, freeboard, n_hull_divisions)  # Point-[V]
     hull = topology.incidence[2, 0] * vertices                          # [3] Point-[F]
@@ -146,7 +146,7 @@ def righting_curves(hull: core.Point, weight: core.Scalar, centres: core.Point) 
     return push + weighing, core.tilt_stiffness(hull, 0 * weight, weight, centres, fluid_weight)
 
 
-def cube_stability_map() -> tuple[Topology, core.Point, core.Scalar, core.Forque]:
+def cube_stability_map() -> tuple[Simplicial, core.Point, core.Scalar, core.Forque]:
     """The unit cube surface, its weights across densities, and its righting couples over density and heel."""
     topology, vertices = box_surface(np.ones(3))                        # Point-[V]
     cube = topology.incidence[2, 0] * vertices                          # [3] Point-[F]

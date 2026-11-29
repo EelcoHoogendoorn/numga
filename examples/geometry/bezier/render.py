@@ -9,7 +9,7 @@ from matplotlib.colors import to_rgb
 
 from numga import concatenate, stack, where
 from examples.geometry.bezier import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import meshes, simplices, solids
 
 sm = solids.mv
@@ -60,7 +60,7 @@ def draw_rays(controls: core.Point, curve: core.Point, complement: core.Point, s
     on_sphere_places = [solids.origin + solids.context.include_from_algebra(arc.normalized()) for arc in arcs]  # [...] Point- each
     # Both curves, chains of edges one after the other, each edge in its curve's colour.
     lengths = [len(arc) for arc in arcs]
-    chains = Topology.chains(lengths)
+    chains = Simplicial.chains(lengths)
     V, E = chains.n_elements
     edge_colours = np.repeat(colours, np.array(lengths) - 1, axis=0)          # [E, 3]
     arc_strokes = simplices.tubes(concatenate(places), chains, edge_colours, line_width, view, gloss=solids.gloss)

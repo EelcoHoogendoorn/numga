@@ -6,7 +6,7 @@ import numpy as np
 
 from examples import MODEL_DIR
 from examples.util import shapes
-from examples.surfaces.qem.core import Point, Topology, collapse_position, mv, simplify
+from examples.surfaces.qem.core import Point, Simplicial, collapse_position, mv, simplify
 
 # A triangulated patch with a sharp ridge from corner `a` to gentler end `b`, listing `a` and `b` first and the two flanking triangles first.
 ridge_vertices = [
@@ -36,7 +36,7 @@ surface_size, frame_duration_ms = 2, 600
 # --- math -----------------------------------------------------------------------------
 def qem():
     """The ridge edge `(a, b)` of a six-triangle patch contracts to its quadric-optimal vertex."""
-    ridge = Topology(len(ridge_vertices), ridge_faces)
+    ridge = Simplicial(len(ridge_vertices), ridge_faces)
     vertices = mv.point(ridge_vertices).field()                                 # Point-[V]
     # Join each triangle's three corners into its unit supporting plane.
     corners = ridge.incidence[2, 0] * vertices                                  # [3] Point-[F]
@@ -54,7 +54,7 @@ def qem():
 
 
 # --- plumbing -------------------------------------------------------------------------
-def bunny() -> tuple[Topology, Point]:
+def bunny() -> tuple[Simplicial, Point]:
     """The bundled Stanford bunny triangulated surface stands centred and upright (`Point-[V]`)."""
     topology, coordinates = shapes.surface(MODEL_DIR / "bunny.obj", surface_size)
     upright = (mv.yz * (-np.pi / 4)).exp()                                      # [] Rotor+

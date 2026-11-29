@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 
 from numga.extensor import stack
 from numga.render import drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.math.e8.core import Vector
 from examples.util.animation import capture
@@ -57,7 +57,7 @@ def draw_roots(roots: Vector, horizontal: Vector, vertical: Vector) -> plt.Figur
     figure.subplots_adjust(0, 0, 1, 1)
     # Pairing each root vector against the duals of the two frame vectors reads its orthogonal plane coordinates.
     camera = offset_panel(ax, horizontal.dual(), vertical.dual())
-    neighbours = Topology(n_roots, np.stack([first_indices, second_indices], axis=-1))
+    neighbours = Simplicial(n_roots, np.stack([first_indices, second_indices], axis=-1))
     overlay(ax, [
         simplices.strokes(flat_roots, neighbours, edge_colours, edge_width, camera, opacity=edge_opacity),
         simplices.markers(flat_roots, colours, root_radius, camera),
@@ -84,8 +84,8 @@ def planes_animation(
     background_colour = np.array(to_rgb(background))
     palette = orbit_colours[:n_orbits]
     trail_colours = (background_colour + fade * (palette[:, None] - background_colour)).reshape(-1, 3)
-    trail_chains = Topology.chains([n_trail + 1] * n_orbits)
-    orbit_loops = Topology.loops([n_circle_points] * n_orbits)
+    trail_chains = Simplicial.chains([n_trail + 1] * n_orbits)
+    orbit_loops = Simplicial.loops([n_circle_points] * n_orbits)
     seeds = roots[0]                                                          # [n_orbits] Vector+
     half_angles = np.linspace(0.0, -np.pi, n_circle_points, endpoint=False)   # [n_circle_points]
 

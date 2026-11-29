@@ -10,7 +10,7 @@ import numpy as np
 from numga import concatenate, stack
 from numga.sparse import SparseExtensor, spdiag
 from examples.surfaces.frame_fields import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render.drawing import Draw
 from numga.render import meshes, simplices, solids
 from examples.util.panels import image_figure
@@ -48,11 +48,11 @@ def square_view(view_degrees: np.ndarray, vertices: core.Point, spare: float) ->
 def lit_sheet(points: solids.Point, faces: np.ndarray, colours: np.ndarray,
               view: solids.View) -> Draw:
     """Draws a smooth-shaded triangulated sheet at the view's pixel resolution."""
-    return meshes.samples(points, faces, colours, meshes.smooth(points, Topology(len(points), faces)), view,
+    return meshes.samples(points, faces, colours, meshes.smooth(points, Simplicial(len(points), faces)), view,
                           face_values=np.zeros(4), colour=meshes.plain, gloss=solids.gloss)
 
 
-def boundary_lines(topology: Topology, points: solids.Point, view: solids.View) -> Draw:
+def boundary_lines(topology: Simplicial, points: solids.Point, view: solids.View) -> Draw:
     """Draws thin tubes along the boundary edges of `topology`."""
     rim = topology.border
     return simplices.tubes(points, rim, ink, 1.1, view, solids.gloss)
@@ -80,13 +80,13 @@ def frame_patches(starts: core.Point, rotors: core.Rotor, size: float,
     colours = np.broadcast_to(np.stack((coral, gold, teal, blue))[None, :, None, :], (n_patches, 4, 3, 3)).reshape(-1, 3, 3)
     patches = lit_sheet(embedded.reshape(-1), faces, colours, view)
     perimeters = embedded[:, :4]                                              # [n_patches, 4] Point-
-    seams = simplices.tubes(perimeters.reshape(-1), Topology.loops([4] * n_patches), ink, 1.0, view, solids.gloss)
+    seams = simplices.tubes(perimeters.reshape(-1), Simplicial.loops([4] * n_patches), ink, 1.0, view, solids.gloss)
     return patches, seams
 
 
 def darboux_figure(
     corners: core.Point, points: core.Point,
-    topology: Topology, fine_vertices: core.Point, fine_norms_squared: core.Scalar,
+    topology: Simplicial, fine_vertices: core.Point, fine_norms_squared: core.Scalar,
     corner_rotors: core.Rotor, unit_rotors: core.Rotor,
     whitney_rates: core.RateMap,
 ) -> plt.Figure:
@@ -117,13 +117,13 @@ def darboux_figure(
     progression = phases[:-1, None] * gold + (1 - phases[:-1, None]) * coral
     arc_colours = np.broadcast_to(progression, (n_selected, n_curve_samples - 1, 3))
     arc_places = solids.origin + solids.context.include_from_algebra(arc_points)  # [n_selected, n_curve_samples] Point-
-    arcs = simplices.tubes(arc_places.reshape(-1), Topology.chains([n_curve_samples] * n_selected),
+    arcs = simplices.tubes(arc_places.reshape(-1), Simplicial.chains([n_curve_samples] * n_selected),
                            arc_colours.reshape(-1, 3), 3.0, view, solids.gloss)
     probe_starts = points[selected_indices] + lift * 0.025 - probe * 0.08    # [n_selected] Point-
     probe_ends = probe_starts + probe * 0.18                                 # [n_selected] Point-
     probe_tips = solids.origin + solids.context.include_from_algebra(probe_ends)  # [n_selected] Point-
     probe_segments = stack((solids.origin + solids.context.include_from_algebra(probe_starts), probe_tips), axis=-1)  # [n_selected, 2] Point-
-    probes = simplices.tubes(probe_segments.reshape(-1), Topology.chains([2] * n_selected), blue, 2.0, view,
+    probes = simplices.tubes(probe_segments.reshape(-1), Simplicial.chains([2] * n_selected), blue, 2.0, view,
                              solids.gloss)
     probe_ends_mark = solids.ball(probe_tips, 0.018)[:, None]
     arc_ends = solids.ball(arc_places[:, -1], 0.018)[:, None]
@@ -156,7 +156,7 @@ def concentric_paths(vertices: core.Point) -> core.Point:
     return turns >> (mv.x.dual() * ring_radii[:, None])                       # [n_ribbons, n_curve_samples] Point-
 
 
-def surface_sampler(topology: Topology, vertices: core.Point, sample_points: core.Point) -> SparseExtensor:
+def surface_sampler(topology: Simplicial, vertices: core.Point, sample_points: core.Point) -> SparseExtensor:
     """Linear simplex-gradient interpolation map from surface vertices `V` to planar `sample_points` (`[...] Point-`)."""
     n_samples = sample_points.shape[0]
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
@@ -171,7 +171,7 @@ def surface_sampler(topology: Topology, vertices: core.Point, sample_points: cor
     return (spdiag(weights) * (topology.reading(containing_faces, 2) * corners)).sum(axis=0)  # Scalar+[n_samples <- V]
 
 
-def skyrmion_figure(topology: Topology, vertices: core.Point, directors: core.Point) -> plt.Figure:
+def skyrmion_figure(topology: Simplicial, vertices: core.Point, directors: core.Point) -> plt.Figure:
     """Renders matched radial and circular curves on the planar disk and on the sphere of directors."""
     mv = core.mv
     disk_frame = square_view(disk_view, vertices, 0.04)
@@ -191,7 +191,7 @@ def skyrmion_figure(topology: Topology, vertices: core.Point, directors: core.Po
     domain_paths = solids.origin + solids.context.include_from_algebra(domain_points)  # [n_paths, n_curve_samples] Point-
     sphere_paths = solids.origin + solids.context.include_from_algebra(sphere_points)  # [n_paths, n_curve_samples] Point-
     colours = np.concatenate((np.broadcast_to([0.56, 0.64, 0.72], (n_ribbons, 3)), path_colours))
-    chains = Topology.chains([n_curve_samples] * n_paths)
+    chains = Simplicial.chains([n_curve_samples] * n_paths)
     chain_colours = np.repeat(colours, n_curve_samples - 1, axis=0)
 
     disk = lit_sheet(solids.origin + solids.context.include_from_algebra(vertices.batch()), topology.elements[2], surface_colour,
@@ -207,7 +207,7 @@ def skyrmion_figure(topology: Topology, vertices: core.Point, directors: core.Po
     return joined_panels([domain_image, sphere_image])
 
 
-def ribbon_panel(topology: Topology, vertices: core.Point, rotors: core.Rotor, rings: core.Point,
+def ribbon_panel(topology: Simplicial, vertices: core.Point, rotors: core.Rotor, rings: core.Point,
                  along_rings: SparseExtensor, view: solids.View) -> np.ndarray:
     """Renders twisted ribbons along `rings` carried by the interpolated rotor field over `vertices`."""
     centres = (along_rings * vertices).batch().reshape(rings.shape) + vertical * 0.09  # [n_ribbons, n_curve_samples] Point-
@@ -230,13 +230,13 @@ def ribbon_panel(topology: Topology, vertices: core.Point, rotors: core.Rotor, r
     for ribbon_index in range(n_ribbons):
         layers.append((lit_sheet(ribbon_places[ribbon_index].reshape(-1), faces, colours[faces], view), 1.0))
         edges = ribbon_places[ribbon_index][:, [0, -1]]                       # [n_curve_samples, 2] Point-
-        seam = simplices.tubes(concatenate((edges[:, 0], edges[:, 1])), Topology.chains([n_curve_samples] * 2),
+        seam = simplices.tubes(concatenate((edges[:, 0], edges[:, 1])), Simplicial.chains([n_curve_samples] * 2),
                                np.repeat(np.stack((gold, teal)), n_curve_samples - 1, axis=0), 1.3, view, solids.gloss)
         layers.append((seam, 1.0))
     return solids.draw([], view, background, inks=[], translucent=[], meshes=layers)
 
 
-def rotor_frames_figure(topology: Topology, vertices: core.Point, harmonic_rotors: core.Rotor) -> plt.Figure:
+def rotor_frames_figure(topology: Simplicial, vertices: core.Point, harmonic_rotors: core.Rotor) -> plt.Figure:
     """Renders side-by-side ribbon panels comparing harmonic rotor fields under distinct boundary prescriptions."""
     view = square_view(saddle_view, vertices, 0.20)
     rings = concentric_paths(vertices)                                        # [n_ribbons, n_curve_samples] Point-
@@ -245,7 +245,7 @@ def rotor_frames_figure(topology: Topology, vertices: core.Point, harmonic_rotor
                           for rotors in harmonic_rotors.batch()])
 
 
-def relaxation_animation(topology: Topology, vertices: core.Point,
+def relaxation_animation(topology: Simplicial, vertices: core.Point,
                          states: Iterable[core.Rotor]) -> Iterator[np.ndarray]:
     """Yields rendered ribbon panels as the unit rotor field smooths across the saddle surface."""
     view = square_view(saddle_view, vertices, 0.20)

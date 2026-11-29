@@ -9,7 +9,7 @@ import numpy as np
 
 from examples.thermodynamics.rubber_band import core
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 
@@ -60,7 +60,7 @@ def lattice(n_across: int, n_rows: int) -> np.ndarray:
 
 
 # --- scenes ---------------------------------------------------------------------------
-def hanging_band() -> tuple[Topology, core.Point, np.ndarray, core.Band]:
+def hanging_band() -> tuple[Simplicial, core.Point, np.ndarray, core.Band]:
     """Triangulated strip, unloaded rest positions, boolean face mask for the hanging weight, and assembled band."""
     coordinates = lattice(n_across, n_band_rows + n_weight_rows)              # [V, 2]
     topology, coordinates = shapes.delaunay(coordinates)
@@ -83,21 +83,21 @@ def settled(band: core.Band, rest: core.Point, n_steps: int) -> core.Point:
     return points
 
 
-def engine() -> tuple[Topology, np.ndarray, Iterator[tuple[core.Point, core.Scalar, float]]]:
+def engine() -> tuple[Simplicial, np.ndarray, Iterator[tuple[core.Point, core.Scalar, float]]]:
     """Triangulation, weight mask, and state stream for the lamp-driven heat engine starting from the settled band."""
     topology, rest, in_weight, band = hanging_band()
     return topology, in_weight, core.run(band, settled(band, rest, n_settling), lamp, lamp_heat, reach, exposure,
                                          np.zeros_like(exposure), dt, n_stride)
 
 
-def pull() -> tuple[Topology, np.ndarray, Iterator[tuple[core.Point, core.Scalar, float]]]:
+def pull() -> tuple[Simplicial, np.ndarray, Iterator[tuple[core.Point, core.Scalar, float]]]:
     """Triangulation, weight mask, and state stream for the hand-pulled band with the lamp switched off."""
     topology, rest, in_weight, band = hanging_band()
     return topology, in_weight, core.run(band, settled(band, rest, n_settling), lamp, lamp_heat, reach,
                                          np.zeros_like(pulling), pulling, dt, n_stride)
 
 
-def engine_and_pull(n_steps: int) -> tuple[Topology, np.ndarray,
+def engine_and_pull(n_steps: int) -> tuple[Simplicial, np.ndarray,
                                            Iterator[tuple[tuple[core.Point, core.Scalar, float],
                                                           tuple[core.Point, core.Scalar, float]]]]:
     """Triangulation, weight mask, and paired state stream of the lamp-driven band and the hand-pulled band on a shared

@@ -15,7 +15,7 @@ from examples.util.panels import fitted, show
 from numga import concatenate, stack
 from numga.render import Scene, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Clip projected fibres where they run off toward infinity near the projection pole -1.
 limit = 2.6
@@ -100,11 +100,11 @@ def spin_dots(points: core.Antivector, colours: np.ndarray, radius: float,
     return solids.ball(centers, radius * view.pixel)[:, None], colours
 
 
-def polyline_chains(runs: list[tuple[solids.Point, np.ndarray]]) -> tuple[solids.Point, Topology, np.ndarray]:
-    """Coloured polyline `runs` concatenate into one `Point-` batch, a chain `Topology`, and an edge colour array."""
+def polyline_chains(runs: list[tuple[solids.Point, np.ndarray]]) -> tuple[solids.Point, Simplicial, np.ndarray]:
+    """Coloured polyline `runs` concatenate into one `Point-` batch, a chain `Simplicial`, and an edge colour array."""
     empty_points = solids.mv.point(np.zeros((0, 3)))                           # [0] Point-
     return (concatenate([empty_points] + [run for run, _ in runs]),
-            Topology.chains([0] + [len(run) for run, _ in runs]),
+            Simplicial.chains([0] + [len(run) for run, _ in runs]),
             np.concatenate([np.zeros((0, 3))] + [np.broadcast_to(rgb, (len(run) - 1, 3)) for run, rgb in runs]))
 
 

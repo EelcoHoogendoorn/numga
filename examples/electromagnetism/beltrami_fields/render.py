@@ -9,7 +9,7 @@ import numpy as np
 
 from numga import concatenate, stack
 from numga.render import meshes, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.electromagnetism.beltrami_fields import core
 from examples.util import charts
 from examples.util.panels import show_pixels
@@ -126,7 +126,7 @@ def segment_colours(climb_rates: np.ndarray, shells: np.ndarray) -> np.ndarray:
 
 
 def torus_field_image(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     lines: core.Point,
     shells: np.ndarray,
@@ -147,7 +147,7 @@ def torus_field_image(
     climb_rates = (core.mv.z & steps) / steps.antinorm()                        # [n_curves, n_steps - 1] Scalar+
     colours = segment_colours(climb_rates.to_array(), shells)                   # [n_curves, n_steps - 1, 3]
     scene_lines = solids.origin + solids.context.include_from_algebra(space_slice(lines).batch())
-    chains = Topology.chains([n_steps] * n_curves)
+    chains = Simplicial.chains([n_steps] * n_curves)
     # Each open line's tube thins to a point over the last `taper_share` of its length at either end, along a quarter
     # circle of the share of its length reached at each point.
     reached = np.cumsum(steps.antinorm().to_array(), axis=1)                    # [n_curves, n_steps - 1]
@@ -162,7 +162,7 @@ def torus_field_image(
 
 @charts.style()
 def eigenmodes_figure(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     centres: core.Point,
     volumes: core.Volume,
@@ -218,7 +218,7 @@ def eigenmodes_figure(
 
 
 def relaxation_animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     centres: core.Point,
     volumes: core.Volume,

@@ -18,7 +18,7 @@ from numga import stack
 from examples.util import charts
 from examples.util.animation import capture
 from examples.mechanics.stress import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, drawing, Scene, simplices, solids
 from examples.util.panels import fitted, offset_panel, overlay, show
 from numga.render.drawing import Draw
@@ -73,7 +73,7 @@ def traction_arrows(starts: core.Point, offsets: core.Point, colour: np.ndarray,
     tails = solids.origin + solids.context.include_from_algebra(starts[visible])   # [...] Point-
     tips = tails + solids.context.include_from_algebra(offsets[visible])       # [...] Point-
     n_visible = tails.shape[0]
-    return simplices.tubes(stack((tails, tips), axis=-1).reshape(-1), Topology.chains([2] * n_visible), colour,
+    return simplices.tubes(stack((tails, tips), axis=-1).reshape(-1), Simplicial.chains([2] * n_visible), colour,
                            thickness * arrow_width, view, gloss=solids.gloss, chevrons=np.ones(n_visible),
                            chevron=thickness * chevron_length)
 
@@ -155,10 +155,10 @@ def mohr_backdrop(ax, stresses: core.Scalar, camera: Camera) -> list[np.ndarray]
     rims = x.dual() * ((lows + highs) / 2)[:, None] + (turns >> radii)         # [3, n_samples] Point-
     (left, right), (bottom, top) = ax.get_xlim(), ax.get_ylim()
     cross = mohr_place(np.array([left, right, 0, 0]), np.array([0, 0, bottom, top]))   # [4] Point-
-    return [simplices.strokes(rims[0], Topology.loops([n_samples]), outer_colour, charts.LINE_PX, camera),
-            simplices.strokes(rims[1:].reshape(-1), Topology.loops([n_samples] * 2), inner_colour,
+    return [simplices.strokes(rims[0], Simplicial.loops([n_samples]), outer_colour, charts.LINE_PX, camera),
+            simplices.strokes(rims[1:].reshape(-1), Simplicial.loops([n_samples] * 2), inner_colour,
                               charts.FRAME_PX, camera, dashes=circle_dots, cap=simplices.Cap.BUTT),
-            simplices.strokes(cross, Topology.chains([2, 2]), inner_colour, charts.FRAME_PX, camera,
+            simplices.strokes(cross, Simplicial.chains([2, 2]), inner_colour, charts.FRAME_PX, camera,
                               cap=simplices.Cap.BUTT),
             simplices.markers(x.dual() * ordered, outer_colour, charts.MARKER_PX / 2, camera)]
 
@@ -176,7 +176,7 @@ def diameter_layers(ends: core.Point, colour: str, camera: Camera) -> list[np.nd
     for the `+x` face and an open ring for the `+y` face."""
     ink = np.array(to_rgb(colour))
     rim = charts.LINE_PX / 2
-    return [simplices.strokes(ends, Topology.chains([2]), ink, charts.LINE_PX, camera),
+    return [simplices.strokes(ends, Simplicial.chains([2]), ink, charts.LINE_PX, camera),
             simplices.markers(ends[:1], ink, charts.MARKER_PX / 2, camera),
             simplices.markers(ends[1:], ink, charts.MARKER_PX / 2 + rim, camera),
             simplices.markers(ends[1:], np.ones(3), charts.MARKER_PX / 2 - rim, camera)]

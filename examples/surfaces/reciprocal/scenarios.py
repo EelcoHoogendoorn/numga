@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.reciprocal import core
 from examples.util import shapes
 
@@ -21,7 +21,7 @@ frame_duration_ms = 40
 
 
 # --- math -----------------------------------------------------------------------------
-def paraboloid_grid() -> tuple[Topology, core.Point, core.Scalar]:
+def paraboloid_grid() -> tuple[Simplicial, core.Point, core.Scalar]:
     """A jittered Delaunay triangulation over `[-1, 1]^2` pairs its planar vertices (`Point-[V]`) with paraboloid heights (`Scalar+[V]`) equal to half the squared radius."""
     grid_axis = np.linspace(-1, 1, n_side)                                      # [n_side]
     coordinates = np.stack(np.meshgrid(grid_axis, grid_axis, indexing="ij"), axis=-1).reshape(-1, 2)  # [n_side * n_side, 2]
@@ -33,7 +33,7 @@ def paraboloid_grid() -> tuple[Topology, core.Point, core.Scalar]:
     return topology, points, points.scalar_norm_squared() / 2                   # Scalar+[V]
 
 
-def vertex_phases(topology: Topology) -> np.ndarray:
+def vertex_phases(topology: Simplicial) -> np.ndarray:
     """Deterministic uniform phases (`[V]`) give each vertex of `topology` an independent oscillation offset."""
     V, E, F = topology.n_elements
     return np.random.default_rng(phase_seed).uniform(0, 2 * np.pi, V)           # [V]

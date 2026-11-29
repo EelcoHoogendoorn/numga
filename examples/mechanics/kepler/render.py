@@ -14,7 +14,7 @@ from numga import stack
 
 from examples.util import charts
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, drawing, simplices
 from examples.util.panels import offset_panel, overlay, room
 from examples.mechanics.kepler import core
@@ -94,7 +94,7 @@ def origin_cross(box: tuple[float, float, float, float], camera: Camera) -> np.n
         np.array([left_edge, right_edge, 0.0, 0.0]),
         np.array([0.0, 0.0, bottom_edge, top_edge]),
     )                                                                         # [4] Point-
-    return simplices.strokes(endpoints, Topology.chains([2, 2]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
+    return simplices.strokes(endpoints, Simplicial.chains([2, 2]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
                              camera, cap=simplices.Cap.BUTT)
 
 
@@ -105,13 +105,13 @@ def box_frame(box: tuple[float, float, float, float], camera: Camera) -> np.ndar
         np.array([left_edge, right_edge, right_edge, left_edge]),
         np.array([bottom_edge, bottom_edge, top_edge, top_edge]),
     )                                                                         # [4] Point-
-    return simplices.strokes(corners, Topology.loops([4]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
+    return simplices.strokes(corners, Simplicial.loops([4]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
                              camera)
 
 
 def path_stroke(path: core.Point, colour: str, width: float, opacity: float, camera: Camera) -> np.ndarray:
     """A connected polyline stroke renders `path` (`[...] Point-`) in `camera`."""
-    return simplices.strokes(path, Topology.chains([len(path)]), np.array(to_rgb(colour)), width, camera,
+    return simplices.strokes(path, Simplicial.chains([len(path)]), np.array(to_rgb(colour)), width, camera,
                              opacity=opacity)
 
 

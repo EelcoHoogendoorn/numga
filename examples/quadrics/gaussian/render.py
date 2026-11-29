@@ -12,7 +12,7 @@ from examples.quadrics.gaussian.core import Point, Polarity, Scalar, mv
 from examples.util import charts
 from examples.util.panels import overlay, panel, room
 from numga.render import Camera, contours, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 view_bounds = np.array([[-5.0, -5.0], [6.0, 4.0]])
 figure_width_px = 300
@@ -41,7 +41,7 @@ def gaussian_figure(points: Point, density: Callable[[Point], Scalar], ellipsoid
     flat_points = grid_points.reshape(-1)                                      # [(n_rows + 1) * (n_columns + 1)] Point-
     flat_values = quadric_values.reshape(-1).to_array()
     flat_shades = shades.reshape(-1, 3)
-    pixel_grid = Topology.grid(n_rows + 1, n_columns + 1)
+    pixel_grid = Simplicial.grid((n_rows + 1, n_columns + 1))
     camera = panel(ax, mv.x, mv.y, mv.w)
     density_layer = contours.picture(flat_points, pixel_grid, flat_values, flat_shades, camera)
     cloud_layer = simplices.markers(points, sample_ink, sample_side_px / 2, camera, opacity=sample_opacity)
@@ -66,4 +66,4 @@ def origin_cross(ax: plt.Axes, camera: Camera, horizontal_label: str, vertical_l
         textcoords="offset points", ha="left", va="top", color="0.4",
     )
     ax.set_axis_off()
-    return simplices.strokes(axis_ends, Topology.chains([2, 2]), cross_ink, charts.FRAME_PX, camera, cap=simplices.Cap.BUTT)
+    return simplices.strokes(axis_ends, Simplicial.chains([2, 2]), cross_ink, charts.FRAME_PX, camera, cap=simplices.Cap.BUTT)

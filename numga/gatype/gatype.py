@@ -607,11 +607,11 @@ class GAType:
     def __ror__(self, other: object) -> Extensor | NotImplementedType:
         return numga.expression.inner(other, self) if numga.expression.is_expression_operand(other) else NotImplemented
 
-    def __rshift__(self, other: GAType | Extensor) -> Extensor:
-        return self.transform(other)
+    def __rshift__(self, other: object) -> Extensor | NotImplementedType:
+        return self.transform(other) if numga.expression.is_expression_operand(other) else NotImplemented
 
-    def __lshift__(self, other: GAType | Extensor) -> Extensor:
-        return numga.expression.reverse_transform(self, other)
+    def __lshift__(self, other: object) -> Extensor | NotImplementedType:
+        return numga.expression.reverse_transform(self, other) if numga.expression.is_expression_operand(other) else NotImplemented
 
     def __reduce__(self) -> tuple:
         return type(self), (self.subspaces, self.orientations, self.traits, self.fields)

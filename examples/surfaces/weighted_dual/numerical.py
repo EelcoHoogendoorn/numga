@@ -8,14 +8,14 @@ from scipy.optimize import LinearConstraint, linprog, minimize
 from examples.util import shapes
 from numga import stack
 from numga.algebras import VGA3D as ga
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 Scalar = ga.gatype.scalar()                         # Scalar+
 Point = ga.gatype.antivector()                      # Antivector-
 
 
-def convex_hull(points: Point) -> Topology:
-    """SciPy builds the outward-oriented triangle `Topology` of the convex hull of `points` (`Point-[V]`)."""
+def convex_hull(points: Point) -> Simplicial:
+    """SciPy builds the outward-oriented triangle `Simplicial` of the convex hull of `points` (`Point-[V]`)."""
     mv = points.context.multivector
     points_batch = points.batch()                                              # [V] Point-
     n_vertices = points_batch.shape[0]

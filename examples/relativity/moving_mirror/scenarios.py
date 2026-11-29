@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.relativity.moving_mirror.core import (
     Plane,
     Point,
@@ -87,8 +87,8 @@ def spacetime_strip(
     n_time: int,
     wall_positions: np.ndarray,
     duration: float,
-) -> tuple[Topology, Point, float]:
-    """Triangulated spacetime strip `Topology`, event field (`Point-[V]`), and time step `dt` between `0` and `wall_positions`."""
+) -> tuple[Simplicial, Point, float]:
+    """Triangulated spacetime strip `Simplicial`, event field (`Point-[V]`), and time step `dt` between `0` and `wall_positions`."""
     reference_x = np.linspace(0, 1, n_space)
     times = np.linspace(0, duration, n_time)
     dt = float(times[1] - times[0])
@@ -108,7 +108,7 @@ def spacetime_strip(
             np.stack([v00, v11, v01], axis=-1).reshape(-1, 3),
         ]
     )
-    return Topology(n_vertices, faces), vertices, dt
+    return Simplicial(n_vertices, faces), vertices, dt
 
 
 def main() -> None:

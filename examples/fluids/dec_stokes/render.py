@@ -46,16 +46,16 @@ def rgb(colour: str) -> np.ndarray:
     return np.array(to_rgb(colour))
 
 
-def unshared_corners(topology: core.Topology, vertices: core.Point) -> tuple[core.Point, core.Topology]:
+def unshared_corners(topology: core.Simplicial, vertices: core.Point) -> tuple[core.Point, core.Simplicial]:
     """Each face with its own three corners, for a field shaded per face: the corners, first corners of all faces,
     then second, then third, and the faces among them."""
     V, E, F = topology.n_elements
     corners = (topology.incidence[2, 0] * vertices).batch().reshape(-1)      # [3 * F] Point-
-    corner_topology = core.Topology(3 * F, np.arange(3 * F).reshape(3, F).T)
+    corner_topology = core.Simplicial(3 * F, np.arange(3 * F).reshape(3, F).T)
     return corners, corner_topology
 
 
-def channel_panels(topology: core.Topology, vertices: core.Point, n_rows: int) -> tuple[plt.Figure, list[plt.Axes]]:
+def channel_panels(topology: core.Simplicial, vertices: core.Point, n_rows: int) -> tuple[plt.Figure, list[plt.Axes]]:
     """Equal-aspect channel panels framing the channel."""
     readings = axes[:, None] & vertices.batch()                               # [2, V] Scalar+
     low, high = readings.min(axis=-1), readings.max(axis=-1)                  # [2] Scalar+, [2] Scalar+
@@ -70,12 +70,12 @@ def channel_panels(topology: core.Topology, vertices: core.Point, n_rows: int) -
     return figure, list(panels[:, 0])
 
 
-def walls(topology: core.Topology, vertices: core.Point, camera: Camera) -> np.ndarray:
+def walls(topology: core.Simplicial, vertices: core.Point, camera: Camera) -> np.ndarray:
     """The channel's walls, the boundary edges of the triangulation, as strokes."""
     return simplices.strokes(vertices.batch(), topology.border, rgb(wall_colour), wall_width, camera)
 
 
-def draw_triangulation(topology: core.Topology, vertices: core.Point) -> plt.Figure:
+def draw_triangulation(topology: core.Simplicial, vertices: core.Point) -> plt.Figure:
     """The channel and its obstacle, with the triangles resolving their boundaries."""
     figure, panels = channel_panels(topology, vertices, 1)
     camera = offset_panel(panels[0], mv.x, mv.y)
@@ -84,7 +84,7 @@ def draw_triangulation(topology: core.Topology, vertices: core.Point) -> plt.Fig
     return figure
 
 
-def draw_complex(topology: core.Topology, vertices: core.Point, circumcentres: core.Point,
+def draw_complex(topology: core.Simplicial, vertices: core.Point, circumcentres: core.Point,
                  dual_edges: core.Point) -> plt.Figure:
     """An interior vertex and its dual cell, with a crossing primal and dual edge."""
     readings = axes[:, None] & vertices.batch()                               # [2, V] Scalar+
@@ -129,7 +129,7 @@ def draw_complex(topology: core.Topology, vertices: core.Point, circumcentres: c
     camera = offset_panel(ax, mv.x, mv.y)
     n_visible = visible_edges.shape[0]
     # The visible primal and dual edges, each a chain of two points, its tail and its head.
-    pairs = core.Topology.chains([2] * n_visible)
+    pairs = core.Simplicial.chains([2] * n_visible)
     primal_tails, primal_heads = (visible_edges * (topology.incidence[1, 0] * vertices)).batch()  # [n_visible] Point-, [n_visible] Point-
     primal_ends = stack((primal_tails, primal_heads), axis=-1).reshape(-1)              # [n_visible * 2] Point-
     dual_segment_ends = stack(((visible_edges * dual_starts).batch(), (visible_edges * dual_ends).batch()), axis=-1).reshape(-1)  # [n_visible * 2] Point-
@@ -159,7 +159,7 @@ def draw_complex(topology: core.Topology, vertices: core.Point, circumcentres: c
     half_arrows = reach.batch() * directions / directions.norm()                                          # [2] Point-
     tips = middles + half_arrows                                                                          # [2] Point-
     arrow_colours = np.stack((rgb(primal_colour), rgb(dual_colour)))
-    arrows = simplices.strokes(stack((middles - half_arrows, tips), axis=-1).reshape(-1), core.Topology.chains([2, 2]),
+    arrows = simplices.strokes(stack((middles - half_arrows, tips), axis=-1).reshape(-1), core.Simplicial.chains([2, 2]),
                                arrow_colours, arrow_width, camera, chevrons=np.ones(2), chevron=arrow_chevron)
     # The dual cell filled by the triangles of its dual vertices, read across and up.
     dual_cell_triangles, _ = shapes.delaunay((stack((mv.x, mv.y)) & star_centres.batch()[..., None]).to_array())
@@ -167,10 +167,10 @@ def draw_complex(topology: core.Topology, vertices: core.Point, circumcentres: c
         simplices.strokes(primal_ends, pairs, rgb(primal_colour), primal_width, camera, opacity=0.6),
         simplices.strokes(dual_segment_ends, pairs, rgb(dual_colour), dual_width, camera, opacity=0.75),
         contours.picture(star_centres, dual_cell_triangles, np.zeros(len(star)), rgb(dual_colour), camera, opacity=0.17),
-        simplices.strokes(dual_cell, core.Topology.loops([len(dual_cell)]), rgb(dual_colour), cell_width, camera, opacity=0.17),
-        contours.picture(triangle_corners, core.Topology(3, np.array([[0, 1, 2]])), np.zeros(3), rgb(primal_colour), camera,
+        simplices.strokes(dual_cell, core.Simplicial.loops([len(dual_cell)]), rgb(dual_colour), cell_width, camera, opacity=0.17),
+        contours.picture(triangle_corners, core.Simplicial(3, np.array([[0, 1, 2]])), np.zeros(3), rgb(primal_colour), camera,
                          opacity=0.13),
-        simplices.strokes(triangle_corners, core.Topology(3, np.array([[0, 1, 2]])).border, rgb(primal_colour), cell_width,
+        simplices.strokes(triangle_corners, core.Simplicial(3, np.array([[0, 1, 2]])).border, rgb(primal_colour), cell_width,
                           camera, opacity=0.13),
         simplices.markers(vertices.batch()[visible], rgb(primal_colour), vertex_radius, camera),
         simplices.markers(centres[(centres - centre).norm() < 1.5 * radius], rgb(dual_colour), vertex_radius, camera),
@@ -181,7 +181,7 @@ def draw_complex(topology: core.Topology, vertices: core.Point, circumcentres: c
     return figure
 
 
-def draw_fields(topology: core.Topology, vertices: core.Point, pressure: core.Scalar, vorticity: core.Bivector,
+def draw_fields(topology: core.Simplicial, vertices: core.Point, pressure: core.Scalar, vorticity: core.Bivector,
                 streamfunction: core.Scalar) -> plt.Figure:
     """Pressure above and signed vorticity below, with the same flow paths on both."""
     figure, panels = channel_panels(topology, vertices, 2)
@@ -209,7 +209,7 @@ def draw_fields(topology: core.Topology, vertices: core.Point, pressure: core.Sc
     return figure
 
 
-def draw_flow(topology: core.Topology, vertices: core.Point, pressure: core.Scalar, velocity: core.Point) -> plt.Figure:
+def draw_flow(topology: core.Simplicial, vertices: core.Point, pressure: core.Scalar, velocity: core.Point) -> plt.Figure:
     """The steady flow as streaks along its velocity, constant on each face, over the pressure."""
     figure, panels = channel_panels(topology, vertices, 1)
     camera = offset_panel(panels[0], mv.x, mv.y)

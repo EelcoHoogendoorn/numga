@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import VGA3D
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = VGA3D
 mv = NumpyContext(ga).multivector
@@ -22,7 +22,7 @@ Rotor = ga.gatype.rotor()                           # Rotor+
 
 
 # --- math -----------------------------------------------------------------------------
-def cotangent_weights(topology: Topology, rest_edges: Point) -> Scalar:
+def cotangent_weights(topology: Simplicial, rest_edges: Point) -> Scalar:
     """Half the cotangents of the two corners opposite each edge form the edge cotangent weights (`Scalar+[E]`)."""
     triangle_edges = topology.boundary[2, 1] * rest_edges                           # [3] Point-[F]
     tails, heads = topology.corners[2, 1]
@@ -31,7 +31,7 @@ def cotangent_weights(topology: Topology, rest_edges: Point) -> Scalar:
     return (topology.incidence[2, 1].adjugate() * (cotangents / 2)).sum(axis=0)     # Scalar+[E]
 
 
-def corner_cosines(topology: Topology, vertices: Point) -> Scalar:
+def corner_cosines(topology: Simplicial, vertices: Point) -> Scalar:
     """Normalized inner products of the two directed triangle sides meeting at each corner give the corner angle cosines (`[3] Scalar+[F]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                    # [3] Point-[F]
     tails, heads = topology.corners[2, 1]
@@ -54,7 +54,7 @@ def global_vertices(edge_diffs, edge_means, edge_weights, handle_penalty, handle
 
 
 def deformation_states(
-    topology: Topology,
+    topology: Simplicial,
     rest_vertices: Point,
     handles: np.ndarray,
     poses: Iterable[Point],

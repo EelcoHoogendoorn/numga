@@ -7,7 +7,7 @@ from collections.abc import Callable
 import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import SparseExtensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.util import shapes
 
@@ -19,7 +19,7 @@ Point = ga.gatype.antivector()                                                 #
 Motor = ga.gatype.rotor()                                                      # Rotor+
 
 
-def picking(topology: Topology, vertices: Point) -> Callable[[Point], np.ndarray]:
+def picking(topology: Simplicial, vertices: Point) -> Callable[[Point], np.ndarray]:
     """A k-d tree locator maps each sphere point `[...] Point-` to the index `[...]` of the tetrahedron holding it."""
     from scipy.spatial import cKDTree
 
@@ -64,8 +64,8 @@ def vertex_orbits(vertices: Point, turns: Motor, n_sides: int) -> np.ndarray:
     return np.stack(steps, axis=1)
 
 
-def base_hull(steps: Point) -> Topology:
-    """The convex hull of unit origin steps `[...] Point-` forms a closed triangular base `Topology`."""
+def base_hull(steps: Point) -> Simplicial:
+    """The convex hull of unit origin steps `[...] Point-` forms a closed triangular base `Simplicial`."""
     coordinates = (stack((mv.x, mv.y, mv.z)) & steps[:, None]).to_array()     # [..., 3]
     topology, _ = shapes.convex_boundary(coordinates)
     return topology

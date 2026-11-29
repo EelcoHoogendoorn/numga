@@ -35,7 +35,7 @@ from numga import Algebra, NumpyContext, stack
 from numga.extensor import Extensor
 from numga.sparse import Sparse, SparseExtensor, spdiag
 
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # The plane `x+ y+` joined with one degenerate quantity direction `s0` for entropy.
 space = Algebra("x+y+")
@@ -64,7 +64,7 @@ shear_traction = 2 * direct_shear - (Plane | (Plane ^ Point.dual_inverse()))  # 
 
 
 # --- math -----------------------------------------------------------------------------
-def triangles(topology: Topology, places: Point) -> tuple[Scalar, Plane]:
+def triangles(topology: Simplicial, places: Point) -> tuple[Scalar, Plane]:
     """Triangle areas and corner simplex gradients for the unloaded vertices; each corner gradient reads one from the
     facing side to its corner and zero along entropy."""
     sides = topology.boundary[2, 1] * (topology.d[0] * places)                # [3] Point-[F]
@@ -99,7 +99,7 @@ class Band(NamedTuple):
     hand: Plane                                                               # Plane+[V]
 
 
-def band(topology: Topology, rest: Point, held: np.ndarray, material: Elastic, stiffening: Scalar, densities: Scalar,
+def band(topology: Simplicial, rest: Point, held: np.ndarray, material: Elastic, stiffening: Scalar, densities: Scalar,
          weighting: Scalar, heat_capacity: float, conductivity: float, cooling: float, room_temperature: float,
          gravity: float, drag: float, hand_pull: float) -> Band:
     """Assembled stiffness, conduction and vertex properties of the hanging band and its weight on the unloaded rest

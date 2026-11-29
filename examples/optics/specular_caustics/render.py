@@ -11,7 +11,7 @@ from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from scipy.ndimage import gaussian_filter
 
 from numga import concatenate, stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import contours, simplices
 from examples.util.panels import offset_panel, overlay
 from examples.optics.specular_caustics import core
@@ -99,7 +99,7 @@ def folds_figure(
     determinants = np.asarray(jacobian_determinant.to_array())
     source_curves = contour_generator(z=determinants).lines(0)
     receiver_curves = concatenate([interpolated_landings(chart_landings, curve[:, ::-1]) for curve in source_curves])
-    chains = Topology.chains([len(curve) for curve in source_curves])
+    chains = Simplicial.chains([len(curve) for curve in source_curves])
     overlay(axes, [simplices.strokes(receiver_curves, chains, to_rgb(fold_colour), fold_width,
                                      offset_panel(axes, core.mv.x, core.mv.y))])
     return figure
@@ -141,14 +141,14 @@ def paths_figure(
     water_strip = stack((receiver_feet, surface_profile)).reshape(-1)             # [2 * n_section] Direction-
     n_fan_rays, n_paths, n_stages = fan_paths.shape[0], solved_paths.shape[0], fan_paths.shape[1]
     overlay(axes, [
-        contours.picture(water_strip, Topology.grid(2, len(surface_profile)), np.zeros(len(water_strip)),
+        contours.picture(water_strip, Simplicial.grid((2, len(surface_profile))), np.zeros(len(water_strip)),
                          to_rgb(water_colour), camera),
-        simplices.strokes(fan_paths.reshape(-1), Topology.chains([n_stages] * n_fan_rays), to_rgb(fan_colour),
+        simplices.strokes(fan_paths.reshape(-1), Simplicial.chains([n_stages] * n_fan_rays), to_rgb(fan_colour),
                           fan_width, camera, opacity=0.35),
-        simplices.strokes(surface_profile, Topology.chains([len(surface_profile)]), to_rgb(surface_colour),
+        simplices.strokes(surface_profile, Simplicial.chains([len(surface_profile)]), to_rgb(surface_colour),
                           surface_width, camera),
-        simplices.strokes(solved_paths.reshape(-1), Topology.chains([n_stages] * n_paths), to_rgb(solved_colour),
+        simplices.strokes(solved_paths.reshape(-1), Simplicial.chains([n_stages] * n_paths), to_rgb(solved_colour),
                           solved_width, camera),
-        simplices.strokes(receiver_feet[[0, -1]], Topology.chains([2]), to_rgb(receiver_colour), surface_width, camera),
+        simplices.strokes(receiver_feet[[0, -1]], Simplicial.chains([2]), to_rgb(receiver_colour), surface_width, camera),
         simplices.markers(target_point[None], to_rgb(target_colour), target_radius, camera)])
     return figure

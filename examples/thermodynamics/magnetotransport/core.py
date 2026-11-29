@@ -13,7 +13,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Planar projective spacetime with degenerate weight w, joined with a null direction s for entropy.
 ga = Algebra("x+y+t-w0") * Algebra("s0")
@@ -44,7 +44,7 @@ spin_plane = mv.xy                                                            # 
 
 
 # --- math -----------------------------------------------------------------------------
-def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Upright]:
+def triangles(topology: Simplicial, vertices: Point) -> tuple[Scalar, Upright]:
     """Joining opposite corners of each triangle gives its area (`Scalar+[F]`) and its three corner simplex gradients (`[3] Upright+[F]`)."""
     corners = topology.incidence[2, 0] * vertices                             # [3] Point-[F]
     facing = topology.off[2, 0] * vertices                                    # [2, 3] Point-[F]
@@ -86,7 +86,7 @@ def interior(response: Response) -> tuple[Drive, Drive]:
     return conditions.solve(mv.xt), conditions.solve(mv.xs)
 
 
-def outflow(topology: Topology, areas: Scalar, gradients: Upright, response: Response) -> SparseExtensor:
+def outflow(topology: Simplicial, areas: Scalar, gradients: Upright, response: Response) -> SparseExtensor:
     """Wedging triangle simplex gradients with the driven flux assembles the dual-cell charge and entropy outflow operator (`(Parcel- <- Potential+)[V <- V]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     corner_drives = -(gradients ^ Potential)                                  # [3] (Drive+ <- Potential+)[F]
@@ -94,7 +94,7 @@ def outflow(topology: Topology, areas: Scalar, gradients: Upright, response: Res
     return (corners[:, None].adjugate() * spdiag(triangle_outflow) * corners[None, :]).sum(axis=0).sum(axis=0)
 
 
-def steady_potentials(topology: Topology, areas: Scalar, gradients: Upright, response: Response,
+def steady_potentials(topology: Simplicial, areas: Scalar, gradients: Upright, response: Response,
                       high_contacts: np.ndarray, low_contacts: np.ndarray, current: float,
                       temperature_difference: float) -> tuple[Potential, Potential]:
     """Zero net charge and entropy outflow on free dual cells determines the isothermal current-driven and open-circuit heat-driven vertex potentials (`Potential+[V]`)."""
@@ -116,7 +116,7 @@ def steady_potentials(topology: Topology, areas: Scalar, gradients: Upright, res
             (unit_thermal - unit_electric * (thermal_current / electric_current)) * temperature_difference)
 
 
-def steady_states(topology: Topology, areas: Scalar, gradients: Upright, high_contacts: np.ndarray,
+def steady_states(topology: Simplicial, areas: Scalar, gradients: Upright, high_contacts: np.ndarray,
                   low_contacts: np.ndarray, current: float, temperature_difference: float, magnetic: Magnetic,
                   valences: np.ndarray, entropies_per_charge: np.ndarray, mobilities: np.ndarray, skews: np.ndarray,
                   densities: np.ndarray, conductivity: float

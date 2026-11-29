@@ -12,7 +12,7 @@ import numpy as np
 from numga import Algebra, NumpyContext
 from numga.algebras import STA as ga
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ctx = NumpyContext(ga)
 mv = ctx.multivector
@@ -32,13 +32,13 @@ Form = ga.gatype((Antiscalar, Scalar))                      # Antiscalar- <- Sca
 time = -mv.t.dual()                                         # [] Point-
 
 
-def simplex_volumes(topology: Topology, vertices: Point) -> Volume:
+def simplex_volumes(topology: Simplicial, vertices: Point) -> Volume:
     """The three edges from each tetrahedron's first corner span six times its signed volume (`Volume-[T]`)."""
     edges = topology.oriented[3, 1] * (topology.d[0] * vertices)                # [6] Point-[T]
     return (edges[0] & edges[1] & edges[2]) / 6                                 # Volume-[T]
 
 
-def simplex_gradients(topology: Topology, vertices: Point, volumes: Volume) -> SpatialPlane:
+def simplex_gradients(topology: Simplicial, vertices: Point, volumes: Volume) -> SpatialPlane:
     """Sweeping each outward face patch along `time` gives the four corner simplex gradients (`[4] Plane+[T]`)."""
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                # [3] Point-[F]
     face_patches = topology.boundary[3, 2] * ((sides[0] & sides[1]) / 2)        # [4] Patch-[T]
@@ -46,7 +46,7 @@ def simplex_gradients(topology: Topology, vertices: Point, volumes: Volume) -> S
     return (face_patches & time) / (3 * prisms)                                 # [4] Plane+[T]
 
 
-def whitney_1form(topology: Topology, gradients: SpatialPlane) -> OneForm:
+def whitney_1form(topology: Simplicial, gradients: SpatialPlane) -> OneForm:
     """Each edge's Whitney 1-form evaluates to one quarter of its endpoint gradient difference at centroids (`(Plane+ <- Scalar+)[T <- E]`)."""
     # At each tetrahedron centroid the four corner weights equal 1/4, reducing the edge 1-form
     # to one quarter of the difference of its endpoints' simplex gradients.
@@ -55,7 +55,7 @@ def whitney_1form(topology: Topology, gradients: SpatialPlane) -> OneForm:
     return (spdiag(centroid_1forms * Scalar) * topology.oriented[3, 1]).sum(axis=0)  # (Plane+ <- Scalar+)[T <- E]
 
 
-def whitney_curl(topology: Topology, gradients: SpatialPlane) -> Curl:
+def whitney_curl(topology: Simplicial, gradients: SpatialPlane) -> Curl:
     """The exterior derivative of the edge Whitney 1-forms gives the magnetic field map (`(Field+ <- Scalar+)[T <- E]`)."""
     # Each edge's Whitney curl is twice the wedge of its endpoints' simplex gradients, assembled
     # with the relative edge orientations `topology.oriented[3, 1]`.

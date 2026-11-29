@@ -13,7 +13,7 @@ from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 from numga import concatenate, stack
 from numga.render import Camera, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Colours for ray segments before, between, and after lenses, plus lead-in and run-out distances.
 leg_colours = ("tab:orange", "tab:green", "tab:blue")
@@ -27,11 +27,11 @@ plane_colour = to_rgb("gray")
 
 
 # --- plumbing -------------------------------------------------------------------------
-def segment_topology(starts: Point, stops: Point) -> tuple[Point, Topology]:
-    """Pairs `starts` and `stops` (`[...] Point-`) into concatenated endpoints and a 1-simplex segment `Topology`."""
+def segment_topology(starts: Point, stops: Point) -> tuple[Point, Simplicial]:
+    """Pairs `starts` and `stops` (`[...] Point-`) into concatenated endpoints and a 1-simplex segment `Simplicial`."""
     n_segments = len(starts)
     edges = np.stack([np.arange(n_segments), n_segments + np.arange(n_segments)], axis=-1)
-    return concatenate([starts, stops]), Topology(2 * n_segments, edges)
+    return concatenate([starts, stops]), Simplicial(2 * n_segments, edges)
 
 
 def plane_endpoints(planes: Plane, half_height: float) -> tuple[Point, Point]:

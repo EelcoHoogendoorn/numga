@@ -15,7 +15,7 @@ from numga import stack
 from examples.util import charts
 from examples.util.animation import capture
 from examples.mechanics.area_transport import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices, solids
 from examples.util.panels import fitted, show
 
@@ -64,7 +64,7 @@ def picture(vertices: core.Point, centres: core.Point, patches: core.Patch, came
     colours = np.array([to_rgb(colour) for colour in axis_colours * 2])         # [6, 3]
     starts = solids.origin + solids.context.include_from_algebra(centres[visible])  # [n_visible] Point-
     ends = starts + solids.context.include_from_algebra(offsets[visible])       # [n_visible] Point-
-    arrows = simplices.tubes(stack((starts, ends), axis=-1).reshape(-1), Topology.chains([2] * n_visible),
+    arrows = simplices.tubes(stack((starts, ends), axis=-1).reshape(-1), Simplicial.chains([2] * n_visible),
                              colours[visible], arrow_width, camera_view, gloss=solids.gloss,
                              chevrons=np.ones(n_visible), chevron=chevron_length)
     rods, joints = solids.edges(places[edge_pairs[:, 0]], places[edge_pairs[:, 1]], edge_radius * camera_view.pixel)

@@ -760,11 +760,11 @@ class Extensor:
         `self` has unit norm."""
         return numga.expression.reverse_transform(self, passenger)
 
-    def __rshift__(self, other: Extensor | GAType) -> Extensor:
-        return self.transform(other)
+    def __rshift__(self, other: Extensor | GAType) -> Extensor | NotImplementedType:
+        return self.transform(other) if numga.expression.is_expression_operand(other) else NotImplemented
 
-    def __lshift__(self, other: Extensor | GAType) -> Extensor:
-        return self.reverse_transform(other)
+    def __lshift__(self, other: Extensor | GAType) -> Extensor | NotImplementedType:
+        return self.reverse_transform(other) if numga.expression.is_expression_operand(other) else NotImplemented
 
     # Return NotImplemented for unknown operand types such as Sparse so their reflected operators run.
     def __xor__(self, other: Extensor | GAType) -> Extensor | NotImplementedType:

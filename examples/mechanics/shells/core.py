@@ -26,7 +26,7 @@ from examples.util import shapes
 from numga import NumpyContext, stack
 from numga.algebras import PGA3D as ga
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                      # Scalar+
@@ -43,7 +43,7 @@ Curvature = ga.gatype((Scalar, Line, Line))                                     
 
 # --- math -----------------------------------------------------------------------------
 def rest_geometry(
-    topology: Topology, points: Point, curvature: Curvature, top: Plane, thickness: float,
+    topology: Simplicial, points: Point, curvature: Curvature, top: Plane, thickness: float,
 ) -> tuple[Sparse, Sparse, Chiral, Scalar, Scalar]:
     """From a rest configuration (`Point-[V]`) of uniform `thickness`, unit modulus, and unit
     density, `curvature` toward `top` determines the interior-hinge endpoint and opposite-corner
@@ -72,7 +72,7 @@ def rest_geometry(
 
 
 def shell_energy(
-    topology: Topology,
+    topology: Simplicial,
     hinge_ends: Sparse,
     hinge_corners: Sparse,
     lengths: Scalar,
@@ -100,7 +100,7 @@ def shell_energy(
 
 
 def shell_forces(
-    topology: Topology,
+    topology: Simplicial,
     hinge_ends: Sparse,
     hinge_corners: Sparse,
     lengths: Scalar,
@@ -136,7 +136,7 @@ def shell_forces(
 
 
 def relax(
-    topology: Topology,
+    topology: Simplicial,
     hinge_ends: Sparse,
     hinge_corners: Sparse,
     lengths: Scalar,
@@ -174,7 +174,7 @@ def relax(
 
 
 # --- plumbing -------------------------------------------------------------------------
-def flat_triangulation(coordinates: np.ndarray, spacing: float) -> tuple[Topology, Point]:
+def flat_triangulation(coordinates: np.ndarray, spacing: float) -> tuple[Simplicial, Point]:
     """Delaunay triangulation of planar `coordinates` (`[V, 2]`) drops degenerate boundary slivers
     smaller than `spacing` squared and embeds the vertices in the `z == 0` plane (`Point-[V]`)."""
     points = mv.point(np.concatenate([coordinates, np.zeros((len(coordinates), 1))], axis=-1)).field()   # Point-[V]

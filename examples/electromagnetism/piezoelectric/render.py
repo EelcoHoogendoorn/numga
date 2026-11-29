@@ -11,7 +11,7 @@ from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 
 from numga import concatenate, stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.electromagnetism.piezoelectric import core
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay
@@ -54,7 +54,7 @@ def scalars(values: core.Scalar) -> np.ndarray:
 
 def chain(points: core.Point, colour: str, width: float, camera: Camera, **style) -> np.ndarray:
     """Renders an ordered polyline stroke through `points` (`[...] Point-`)."""
-    return simplices.strokes(points, Topology.chains([len(points)]), rgb(colour), width, camera, **style)
+    return simplices.strokes(points, Simplicial.chains([len(points)]), rgb(colour), width, camera, **style)
 
 
 def clamp(low: core.Point, high: core.Point, depth: core.Point, camera: Camera) -> list[np.ndarray]:
@@ -65,10 +65,10 @@ def clamp(low: core.Point, high: core.Point, depth: core.Point, camera: Camera) 
     rise = float((depth.antinorm() / span.antinorm()).to_array())
     starts = np.linspace(0, 1 - rise, n_hatches)
     hatches = stack((low - depth + span * starts, low + span * (starts + rise)), axis=-1).reshape(-1)  # [n_hatches * 2] Point-
-    block = Topology(4, np.array([[0, 1, 2], [0, 2, 3]]))
+    block = Simplicial(4, np.array([[0, 1, 2], [0, 2, 3]]))
     return [
         contours.picture(corners, block, np.zeros(4), rgb(clamp_face), camera),
-        simplices.strokes(hatches, Topology.chains([2] * n_hatches), rgb(clamp_edge), clamp_width, camera,
+        simplices.strokes(hatches, Simplicial.chains([2] * n_hatches), rgb(clamp_edge), clamp_width, camera,
                           cap=simplices.Cap.BUTT),
         simplices.strokes(corners, block.border, rgb(clamp_edge), clamp_width, camera),
     ]
@@ -92,8 +92,8 @@ class DeviceView:
         middle = (low[1] + high[1]) / 2                                           # Scalar+
 
         self.pole_indices = np.linspace(0, len(topology.top_nodes) - 1, n_poles + 2, dtype=int)[1:-1]
-        self.arrows = Topology.chains([2] * (2 * n_poles))
-        self.electrodes = Topology.chains([len(topology.top_nodes), len(topology.bottom_nodes)])
+        self.arrows = Simplicial.chains([2] * (2 * n_poles))
+        self.electrodes = Simplicial.chains([len(topology.top_nodes), len(topology.bottom_nodes)])
         self.electrode_edges = np.array([len(topology.top_nodes) - 1, len(topology.bottom_nodes) - 1])
 
         self.figure, ax = plt.subplots(figsize=(5.25, 1.4), dpi=100)

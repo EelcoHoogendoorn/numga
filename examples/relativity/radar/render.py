@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from numga import concatenate, stack, where
 from numga.multivector.factory import MultivectorFactory
 from examples.relativity.radar.core import Event, Plane, Scalar, mv
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 
 blue_colour, orange_colour, grey_colour, ink_colour, green_colour = (
@@ -53,7 +53,7 @@ def polyline_strokes(events: Event, width: float, colour: np.ndarray, opacity: f
     """Renders polylines through event chains (`[n_chains, n_events] Event-`) at `width` pixels across."""
     n_chains, n_events = events.shape
     colours = np.repeat(np.broadcast_to(colour, (n_chains, 3)), n_events - 1, axis=0)
-    return simplices.strokes(events.reshape(-1), Topology.chains([n_events] * n_chains), colours, width, camera,
+    return simplices.strokes(events.reshape(-1), Simplicial.chains([n_events] * n_chains), colours, width, camera,
                              dashes=dashes, opacity=opacity)
 
 
@@ -134,7 +134,7 @@ def reconstruction_image(worldlines: Event, emitted: Event, reflected: Event, re
     triangle = stack((emitted[index], reflected[index], received[index]))     # [3] Event-
     outgoing_legs = stack((emitted, reflected), axis=1)                        # [n_pulses, 2] Event-
     incoming_legs = stack((reflected, received), axis=1)                       # [n_pulses, 2] Event-
-    layers = [contours.picture(triangle, Topology(3, np.array([[0, 1, 2]])), np.zeros(3), blue_colour, camera,
+    layers = [contours.picture(triangle, Simplicial(3, np.array([[0, 1, 2]])), np.zeros(3), blue_colour, camera,
                                opacity=0.045),
               polyline_strokes(worldlines, 2, np.stack((ink_colour, grey_colour)), 1, solid_dash, camera),
               polyline_strokes(outgoing_legs, 1, orange_colour, 0.2, solid_dash, camera),

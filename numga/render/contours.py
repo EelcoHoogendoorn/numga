@@ -17,7 +17,7 @@ import numpy as np
 
 from numga.extensor import Extensor
 from numga.gatype import GAType
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, level_lines, samples_per_side
 
 from .camera import Camera, placing, reading
@@ -117,7 +117,7 @@ def shader(Point: GAType, Plane: GAType) -> Shader:
     return Shader(level_lines() + placing(Plane) + source, Point.algebra, dict(Point=Point, Plane=Plane), {})
 
 
-def picture(points: Extensor, topology: Topology, values: np.ndarray, colours: np.ndarray, camera: Camera,
+def picture(points: Extensor, topology: Simplicial, values: np.ndarray, colours: np.ndarray, camera: Camera,
             lines: tuple[Lines, ...] = (), levels: tuple[Level, ...] = (), bands: tuple[Bands, ...] = (),
             opacity: float = 1.0) -> Draw | np.ndarray:
     """Vertex `values` (`[V]`) and `colours` (`[V, 3]`) over `topology`'s triangles produce a `Draw` pass (or a

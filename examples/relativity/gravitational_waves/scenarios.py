@@ -7,7 +7,7 @@ from itertools import product
 
 import numpy as np
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples import instantiate
 from examples.relativity.gravitational_waves import core, numerical
@@ -67,7 +67,7 @@ n_light_steps = int(np.pi / 2 / light_step)
 
 
 # --- math -----------------------------------------------------------------------------
-def six_hundred_cell() -> tuple[Topology, core.Point]:
+def six_hundred_cell() -> tuple[Simplicial, core.Point]:
     """Centres the 600-cell's first vertex at the origin and places the triangulation by `cell_placement`."""
     topology, coordinates = shapes.cell_600()
     vertices = mv.vector(coordinates).dual()                                    # [V] Point-
@@ -90,7 +90,7 @@ def guardrails(vertices: core.Point, n_sides: int) -> np.ndarray:
     return polygons[:, firsts].T
 
 
-def great_circles(topology: Topology, vertices: core.Point) -> np.ndarray:
+def great_circles(topology: Simplicial, vertices: core.Point) -> np.ndarray:
     """Traces the seventy-two great decagons of vertex indices running along the 600-cell's edges."""
     tails, heads = topology.incidence[1, 0] * vertices                          # Point-[E], Point-[E]
     turns = (core.frame(heads) * core.frame(tails).inverse()).batch()           # [E] Motor+
@@ -109,7 +109,7 @@ def crystal_places() -> core.Motor:
     return eye * forward * side_shifts
 
 
-def crystals(frames: core.Motor) -> tuple[Topology, core.Point]:
+def crystals(frames: core.Motor) -> tuple[Simplicial, core.Point]:
     """Places a tetrahedral crystal of four bonded atoms `Point-[V]` around each motor in `frames`."""
     axis_rates = core.moving(stack((mv.x, mv.y, mv.z)).dual())                  # [3] Rate+
     cube = np.array(list(product([-1, 1], repeat=3)))                           # [8, 3]
@@ -117,10 +117,10 @@ def crystals(frames: core.Motor) -> tuple[Topology, core.Point]:
     corner_moves = ((axis_rates * corners).sum(axis=-1) * (-crystal_half_size / 2)).exp()   # [4] Motor+
     atoms = ((frames[:, None] * corner_moves[None]) >> core.origin).reshape(-1)   # [V] Point-
     n_atoms = len(corners) * frames.shape[0]
-    return Topology(n_atoms, np.arange(n_atoms).reshape(-1, len(corners))), atoms.field()
+    return Simplicial(n_atoms, np.arange(n_atoms).reshape(-1, len(corners))), atoms.field()
 
 
-def squash(cell_topology: Topology, cell_vertices: core.Point, stretched: core.Plane,
+def squash(cell_topology: Simplicial, cell_vertices: core.Point, stretched: core.Plane,
            squeezed: core.Plane) -> core.Scalar:
     """Quadrupole stretching along `stretched` and squeezing along `squeezed` sets initial squared edge-length perturbations `[...] Scalar+[E]`."""
     steps = core.round_steps(cell_topology, cell_vertices)                      # Point-[E]
@@ -129,7 +129,7 @@ def squash(cell_topology: Topology, cell_vertices: core.Point, stretched: core.P
     return 2 * chords.scalar_norm_squared() * shares
 
 
-def stepped_history(cell_topology: Topology, cell_vertices: core.Point, patterns: core.Scalar, lags: np.ndarray,
+def stepped_history(cell_topology: Simplicial, cell_vertices: core.Point, patterns: core.Scalar, lags: np.ndarray,
                     swing: float, reach: float) -> tuple[core.Waves, float]:
     """Integrates Regge gravitational waves from `patterns` over a full settling and ray-lookback span."""
     stiffness, masses, onto_waves = core.gravitational_waves(cell_topology, cell_vertices)
@@ -151,7 +151,7 @@ def stepped_history(cell_topology: Topology, cell_vertices: core.Point, patterns
                       [change_rates for _, change_rates in levels], first, step), frequency
 
 
-def crystal_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: float, bonds: Topology,
+def crystal_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: float, bonds: Simplicial,
                    atoms: core.Point, times: np.ndarray) -> Iterator[tuple[core.Point, core.Scalar]]:
     """Steps soft, tuned, and stiff tetrahedral crystals through `waves` across `times` after `n_settling_swings`."""
     V, E, F, T = bonds.n_elements
@@ -167,7 +167,7 @@ def crystal_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, 
     return core.massive(pick, waves, bonds, rest, stiffness, damping, atoms, at_rest, start, crystal_step, times)
 
 
-def irregular_three_sphere() -> tuple[Topology, core.Point]:
+def irregular_three_sphere() -> tuple[Simplicial, core.Point]:
     """Relaxes random binary-icosahedral vertex orbits around the 600-cell into an irregular three-sphere triangulation."""
     turns = sphere_mesher.binary_icosahedral_turns()                            # [...] Motor+
     seeds = mv.vector(np.random.default_rng(orbit_seed).normal(size=(n_seed_orbits, 4))).dual().normalized()   # [n_seed_orbits] Point-
@@ -218,13 +218,13 @@ def pan(axis_point: core.Point, axis_direction: core.Point, side_direction: core
     return (axis_rate * (-angles / 2)).exp() * start
 
 
-def base_sphere() -> tuple[Topology, core.Point]:
+def base_sphere() -> tuple[Simplicial, core.Point]:
     """Subdividing an icosahedron forms the base-sphere triangulation and its unit origin steps `Point-[V]`."""
     topology, coordinates = shapes.sphere(n_icosphere_levels)
     return topology, mv(core.Through, coordinates).dual().field()
 
 
-def triangle_gauges(bases: core.Point, circling: core.Rate) -> tuple[Topology, core.Point]:
+def triangle_gauges(bases: core.Point, circling: core.Rate) -> tuple[Simplicial, core.Point]:
     """Lifts one horizontal triangle of bonded gauge atoms `Point-[V]` over each of the `gauge_faces` of the icosahedral
     `bases` hull."""
     hull = numerical.base_hull(bases)
@@ -237,10 +237,10 @@ def triangle_gauges(bases: core.Point, circling: core.Rate) -> tuple[Topology, c
     moves = (core.moving(core.crossing(middles, directions)) * (-cosines.arccos() / 4)).exp()   # [3, 3] Motor+
     face_atoms = (core.frame(core.lifts(middles, circling)) * moves) >> core.origin   # [3, 3] Point-
     atoms = stack(tuple(face_atoms), axis=-1).reshape(-1)                       # [...] Point-
-    return Topology.loops([3] * len(gauge_faces)), atoms.field()
+    return Simplicial.loops([3] * len(gauge_faces)), atoms.field()
 
 
-def bond_arcs(bonds: Topology, positions: core.Point, circling: core.Rate) -> core.Point:
+def bond_arcs(bonds: Simplicial, positions: core.Point, circling: core.Rate) -> core.Point:
     """Projects `n_arc_points` samples along each bond's great-circle arc onto the base sphere `[E, n_arc_points] Point-`."""
     tails, heads = bonds.incidence[1, 0] * positions                            # Point-[E], Point-[E]
     shares = np.linspace(0, 1, n_arc_points)                                    # [n_arc_points]
@@ -266,7 +266,7 @@ def light_paths(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, cir
 
 
 def gauge_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, frequency: float, circling: core.Rate,
-                 bonds: Topology, atoms: core.Point, start: float,
+                 bonds: Simplicial, atoms: core.Point, start: float,
                  times: np.ndarray) -> Iterator[tuple[core.Point, core.Scalar]]:
     """Steps the soft, tuned, and stiff triangle gauges from rest at `start` through `waves` across `times`, moving
     across the Hopf circles of `circling`, with the crystals' `tunings` of the stiffness that puts their shear mode
@@ -285,7 +285,7 @@ def gauge_states(pick: Callable[[core.Point], np.ndarray], waves: core.Waves, fr
                                    crystal_step, times)
 
 
-def quadrupole_history(cell_topology: Topology, cell_vertices: core.Point, reach: float) -> tuple[core.Waves, float]:
+def quadrupole_history(cell_topology: Simplicial, cell_vertices: core.Point, reach: float) -> tuple[core.Waves, float]:
     """Steps a circularly polarized travelling quadrupole wave on the 600-cell from two orthogonal squash patterns, from
     its settling to `reach` past one period."""
     patterns = squash(cell_topology, cell_vertices, stack((mv.x, eighth >> mv.x)),

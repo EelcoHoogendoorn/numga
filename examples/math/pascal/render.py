@@ -15,7 +15,7 @@ from examples.math.pascal import core
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 from numga.render import Camera, drawing, quadrics, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 # Viewport bounds in x and y, and vertical resolution in pixels.
@@ -29,7 +29,7 @@ quadric_width, side_width, outline_width, pascal_width = 1.6, 1.1, 1.6, 2.0
 corner_area, sixth_area, crossing_area, outline = 28.0, 60.0, 55.0, 1.5
 corner_radius, sixth_radius = (np.sqrt(np.array([corner_area, sixth_area])) / 2 + outline / 2) * point
 ring = np.sqrt(crossing_area) / 2 * point
-hexagon_edges = Topology.loops([6])
+hexagon_edges = Simplicial.loops([6])
 
 
 def rgb(colours) -> np.ndarray:

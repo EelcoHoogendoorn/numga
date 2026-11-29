@@ -16,7 +16,7 @@ from matplotlib.colors import to_rgb
 from numga import stack
 from examples.mechanics.symmetry.core import Conductivity, Direction, Field, Gyration, Rotor, ga, mv
 from numga.wgsl import Shader, supersampled
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import meshes, simplices, solids
 from examples.util.panels import fitted, show
 
@@ -111,7 +111,7 @@ def conduction_figure(conductivities: Conductivity, driving: Field, fluxes: Dire
             (
                 simplices.tubes(
                     stack([solids.origin, tip]),
-                    Topology.chains([2]),
+                    Simplicial.chains([2]),
                     colour,
                     width,
                     view,
@@ -187,7 +187,7 @@ def crystal_figure(
             points,
             faces,
             stiffness_colour,
-            meshes.smooth(points, Topology(len(points), faces)),
+            meshes.smooth(points, Simplicial(len(points), faces)),
             stiffness_view,
             background,
             face_values=np.zeros(4),

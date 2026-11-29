@@ -10,7 +10,7 @@ from matplotlib.colors import to_rgb
 from numga import Extensor, concatenate, stack
 from numga.algebras import PGA2D as ga
 from numga.render import Camera, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util import charts
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
@@ -40,11 +40,11 @@ def rgb_colours(names) -> np.ndarray:
     return np.array([to_rgb(colour) for colour in np.ravel(names)]).reshape(np.shape(names) + (3,))
 
 
-def bodies_topology(n_bodies: int, n_vertices: int, edges: np.ndarray) -> Topology:
+def bodies_topology(n_bodies: int, n_vertices: int, edges: np.ndarray) -> Simplicial:
     """Shifting `edges` by `n_vertices` per girder combines `n_bodies` identical girders into one
     bar complex."""
     offsets = n_vertices * np.arange(n_bodies)                             # [n_bodies]
-    return Topology(n_bodies * n_vertices, (edges[None] + offsets[:, None, None]).reshape(-1, 2))
+    return Simplicial(n_bodies * n_vertices, (edges[None] + offsets[:, None, None]).reshape(-1, 2))
 
 
 def mode_shapes(rest: Point, deformed: Point, edges: np.ndarray) -> plt.Figure:
@@ -66,7 +66,7 @@ def mode_shapes(rest: Point, deformed: Point, edges: np.ndarray) -> plt.Figure:
         )
         axes.set_axis_off()
         panels.append(axes)
-    girder = Topology(rest.batch().shape[0], edges)
+    girder = Simplicial(rest.batch().shape[0], edges)
     mv = rest.context.multivector
     for i, (axes, shape) in enumerate(zip(panels, shapes)):
         camera = panel(axes, mv.x, mv.y, mv.w)

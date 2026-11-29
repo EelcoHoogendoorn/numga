@@ -15,7 +15,7 @@ from numga import stack
 
 from examples.fluids.vortices import core
 from numga.wgsl import Shader, supersampled
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, drawing, simplices, solids
 from examples.util.panels import fitted, pinned, show
 
@@ -146,7 +146,7 @@ def braids(worldlines: list[core.Point], height: float) -> plt.Figure:
         strand_points = solids.origin + plane_offsets + solids.mv.z.dual() * times                      # [n_times, n_vortices] Point-
         view = fitted(solids.view([strand_points], 0.0, elevation, azimuth, margin, 1), ax)
         indices = np.arange(n_times * n_vortices).reshape(n_times, n_vortices)
-        strand_topology = Topology(indices.size, np.stack([indices[:-1], indices[1:]], axis=-1).reshape(-1, 2))
+        strand_topology = Simplicial(indices.size, np.stack([indices[:-1], indices[1:]], axis=-1).reshape(-1, 2))
         tubes = simplices.tubes(
             strand_points.reshape(-1),
             strand_topology,
@@ -284,7 +284,7 @@ def window(
         trails = drawing.composited([
             simplices.strokes(
                 paths.reshape(-1),
-                Topology.chains([n_points] * n_vortices),
+                Simplicial.chains([n_points] * n_vortices),
                 trail_colour,
                 trail_width,
                 camera,

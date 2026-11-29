@@ -17,7 +17,7 @@ import numpy as np
 from numga import Algebra, NumpyContext
 from numga.algebras import STA2D as ga
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.electromagnetism.piezoelectric.numerical import solve_coupled
 
 # Planar spacetime x+y+t-: two positive spatial axes and one negative time axis.
@@ -38,7 +38,7 @@ axis = mv.x.dual()                                                              
 pole = mv.y.dual()                                                                # Point-
 
 
-def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane]:
+def triangles(topology: Simplicial, vertices: Point) -> tuple[Scalar, Plane]:
     """Opposite edge vectors joined against time give each triangle's area (`Scalar+[F]`) and corner simplex gradients (`[3] Plane+[F]`)."""
     # Each corner's opposite edge vector, oriented along the triangle's boundary cycle.
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                  # [3] Point-[F]
@@ -48,7 +48,7 @@ def triangles(topology: Topology, vertices: Point) -> tuple[Scalar, Plane]:
     return double_areas.norm() / 2, gradients
 
 
-def strain(topology: Topology, displacement: Point, gradients: Plane) -> Strain:
+def strain(topology: Simplicial, displacement: Point, gradients: Plane) -> Strain:
     """Corner displacements paired with the simplex gradients form the symmetric strain map (`[F] Plane+ <- Point-`) on each triangle."""
     # Evaluate on the batch of triangles so the adjugate acts on each triangle's local map.
     corner_displacements = (topology.incidence[2, 0] * displacement).batch()      # [..., 3, F] Point-
@@ -95,7 +95,7 @@ def enthalpy(local_strain: Strain, electric_field: Field, elastic: Elastic, pola
     return elastic_density - (electric_field & piezo_excitation) - (electric_field & dielectric_excitation) / 2
 
 
-def assemble(topology: Topology, areas: Scalar, gradients: Plane, elastic: Elastic, polarization: Polarization,
+def assemble(topology: Simplicial, areas: Scalar, gradients: Plane, elastic: Elastic, polarization: Polarization,
              permittivity: Permittivity, poling: Scalar, width: float
              ) -> tuple[SparseExtensor, SparseExtensor, SparseExtensor]:
     """Pullback through the corner incidences sums the triangle enthalpy blocks into vertex maps (`[V, V]`)."""

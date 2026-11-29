@@ -9,7 +9,7 @@ from numga import NumpyContext, stack
 
 from numga.algebras import VGA2D, VGA3D
 from examples.util import shapes
-from numga.topology import Topology, reverse_orientation
+from numga.topology import Simplicial, reverse_orientation
 
 mv = NumpyContext(VGA3D).multivector
 # The planes that read a shape's coordinates: of x and of y for a disk, all three for a surface in space.
@@ -27,7 +27,7 @@ def placed(shape, planes):
     return topology, mv(planes, coordinates).dual().field()
 
 
-def corner_angles(topology: Topology, vertices) -> np.ndarray:
+def corner_angles(topology: Simplicial, vertices) -> np.ndarray:
     """Each corner's angle in degrees `[3, F]`: one edge's slice read along the other, over both lengths."""
     edges = topology.boundary[2, 1] * (topology.d[0] * vertices)
     tails, heads = topology.corners[2, 1]
@@ -113,8 +113,8 @@ def test_concentric_disk_follows_material_interfaces_without_thin_cells(division
 
 def test_boundaries_of_boundaries_vanish_in_every_dimension():
     # A cube of six tetrahedra around its diagonal, and a path of edges, oriented each its own way.
-    solid = Topology(8, np.array([[0, 1, 3, 7], [0, 1, 5, 7], [0, 2, 3, 7], [0, 2, 6, 7], [0, 4, 5, 7], [0, 4, 6, 7]]))
-    path = Topology(4, np.array([[0, 1], [2, 1], [3, 2]]))
+    solid = Simplicial(8, np.array([[0, 1, 3, 7], [0, 1, 5, 7], [0, 2, 3, 7], [0, 2, 6, 7], [0, 4, 5, 7], [0, 4, 6, 7]]))
+    path = Simplicial(4, np.array([[0, 1], [2, 1], [3, 2]]))
 
     np.testing.assert_allclose((solid.d[1] * solid.d[0]).cells, 0.0, atol=0.0)
     np.testing.assert_allclose((solid.d[2] * solid.d[1]).cells, 0.0, atol=0.0)
@@ -150,13 +150,13 @@ def test_closed_mesh_is_wound_outward_whatever_the_given_winding(built):
 
 
 def test_corners_operator_indexing_and_shapes():
-    triangle = Topology(3, [[0, 1, 2]])
+    triangle = Simplicial(3, [[0, 1, 2]])
     assert triangle.corners[2, 1].shape == (2, 3)
     tails, heads = triangle.corners[2, 1]
     np.testing.assert_array_equal(tails, [1, 0, 0])
     np.testing.assert_array_equal(heads, [2, 2, 1])
 
-    tet = Topology(4, [[0, 1, 2, 3]])
+    tet = Simplicial(4, [[0, 1, 2, 3]])
     assert tet.corners[3, 1].shape == (2, 6)
     assert tet.corners[3, 2].shape == (3, 4)
     first, second, third = tet.corners[3, 2]
@@ -192,7 +192,7 @@ def test_a_disk_is_bordered_by_a_closed_loop():
 def test_a_solids_border_is_its_closed_surface_facing_out():
     # Each tetrahedron wound to positive volume, its edges from its first corner a right-handed frame.
     edges = cube_corners[cube_tets[:, 1:]] - cube_corners[cube_tets[:, :1]]     # [tets, 3, 3]
-    solid = Topology(8, np.where((np.linalg.det(edges) > 0)[:, None], cube_tets, reverse_orientation(cube_tets)))
+    solid = Simplicial(8, np.where((np.linalg.det(edges) > 0)[:, None], cube_tets, reverse_orientation(cube_tets)))
     surface = solid.border
     assert solid.euler_characteristic == 1 and not solid.is_closed and solid.is_manifold
     assert surface.n_dim == 2 and surface.n_elements[2] == 12
@@ -206,14 +206,14 @@ def test_a_solids_border_is_its_closed_surface_facing_out():
 
 def test_pinched_and_folded_topologies_are_told_apart():
     # Two triangles touching only at a vertex: a pinched star, and two pieces.
-    pinched = Topology(5, np.array([[0, 1, 2], [0, 3, 4]]))
+    pinched = Simplicial(5, np.array([[0, 1, 2], [0, 3, 4]]))
     assert not pinched.is_manifold and pinched.n_components == 2
     # Three triangles on one edge: a facet where three meet.
-    fin = Topology(5, np.array([[0, 1, 2], [1, 0, 3], [0, 1, 4]]))
+    fin = Simplicial(5, np.array([[0, 1, 2], [1, 0, 3], [0, 1, 4]]))
     assert not fin.is_manifold
     # Two triangles running their shared edge the same way: not oriented, until one is turned.
-    folded = Topology(4, np.array([[0, 1, 2], [0, 1, 3]]))
-    assert not folded.is_oriented and Topology(4, np.array([[0, 1, 2], [1, 0, 3]])).is_oriented
+    folded = Simplicial(4, np.array([[0, 1, 2], [0, 1, 3]]))
+    assert not folded.is_oriented and Simplicial(4, np.array([[0, 1, 2], [1, 0, 3]])).is_oriented
 
 
 @pytest.mark.parametrize("name, n_vertices, euler", (
@@ -270,7 +270,7 @@ def test_the_dual_runs_the_transposed_derivatives_and_its_edges_end_on_both_side
 
 
 def test_loops_close_their_runs_and_a_subset_keeps_its_vertices():
-    loops = Topology.loops([3, 5])
+    loops = Simplicial.loops([3, 5])
     assert loops.is_closed and loops.n_components == 2 and loops.euler_characteristic == 0
     np.testing.assert_array_equal(loops.elements[1][[2, 7]], [[2, 0], [7, 3]])
     topology, coordinates = shapes.disk(1.0, 3, 12)
@@ -283,8 +283,8 @@ def test_loops_close_their_runs_and_a_subset_keeps_its_vertices():
 
 
 @pytest.mark.parametrize("base, path, euler", (
-    (Topology.loops([12]), Topology.chains([4]), 0), (Topology.loops([12]), Topology.loops([5]), 0),
-    (shapes.triangular_disk(1.0, 4)[0], Topology.loops([10]), 0), (shapes.sphere(1)[0], Topology.chains([3]), 2)),
+    (Simplicial.loops([12]), Simplicial.chains([4]), 0), (Simplicial.loops([12]), Simplicial.loops([5]), 0),
+    (shapes.triangular_disk(1.0, 4)[0], Simplicial.loops([10]), 0), (shapes.sphere(1)[0], Simplicial.chains([3]), 2)),
     ids=("cylinder", "torus", "solid torus", "shell"))
 def test_a_product_is_wound_coherently(base, path, euler):
     product = base.product(path)

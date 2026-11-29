@@ -51,7 +51,7 @@ from numga import Algebra, stack
 from numga.backend.context import Context
 from numga.gatype import GAType
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Supplied by examples.instantiate: projective spacetime joined with null quantity directions for electrons, holes,
 # heat, and light, together with the compute context.
@@ -79,7 +79,7 @@ unread = time & counts[0] & counts[1] & heat & light                          # 
 
 
 # --- math -----------------------------------------------------------------------------
-def simplex_maps(topology: Topology, vertices: Point, Space: GAType) -> tuple[Scalar, SparseExtensor]:
+def simplex_maps(topology: Simplicial, vertices: Point, Space: GAType) -> tuple[Scalar, SparseExtensor]:
     """Corner joins on `topology` determine the simplex measures (`Scalar+[N[-1]]`) and the simplex gradient operator
     (`Plane+[N[-1] <- N[0]]`) over unit-weight `vertices` (`Point-[N[0]]`) projected onto `Space`."""
     n_dim = topology.n_dim
@@ -113,7 +113,7 @@ def band_energies(potentials: Potentials, gap: float) -> Scalar:
     return stack((energies & electron, -(energies & hole), potentials & electron, -(potentials & hole)))
 
 
-def conductances(topology: Topology, gradient: SparseExtensor, semiconductor: Scalar, potentials: Potentials,
+def conductances(topology: Simplicial, gradient: SparseExtensor, semiconductor: Scalar, potentials: Potentials,
                  intrinsic: float, mobilities: np.ndarray) -> SparseExtensor:
     """Corner-mean carrier densities and `mobilities` (`[2]`) weight the isotropic drift-diffusion conductance map
     (`(Flux- <- Drive+)[N[-1]]`) on each simplex where `semiconductor` (`Scalar+[N[-1]]`) is nonzero."""
@@ -124,7 +124,7 @@ def conductances(topology: Topology, gradient: SparseExtensor, semiconductor: Sc
     return (semiconductor * densities * mobilities * Drive.commutator(carriers).regressive(carriers)).sum(axis=0)
 
 
-def carrier_flows(topology: Topology, gradient: SparseExtensor, semiconductor: Scalar, potentials: Potentials,
+def carrier_flows(topology: Simplicial, gradient: SparseExtensor, semiconductor: Scalar, potentials: Potentials,
                   intrinsic: float, mobilities: np.ndarray) -> Point:
     """The combined drive `-(gradient ^ potentials)` sweeps electrons and holes along each semiconductor simplex into
     their flow vectors (`[2] Point-[N[-1]]`)."""
@@ -134,7 +134,7 @@ def carrier_flows(topology: Topology, gradient: SparseExtensor, semiconductor: S
     return semiconductor * densities * mobilities * (-(gradient ^ potentials)).commutator(carriers)
 
 
-def potential_frames(topology: Topology, volumes: Scalar, gradient: SparseExtensor, permittivities: Scalar,
+def potential_frames(topology: Simplicial, volumes: Scalar, gradient: SparseExtensor, permittivities: Scalar,
                      semiconductor: Scalar, dopants: Point, potentials: Potentials, held_reading: Sparse,
                      free_reading: Sparse, contacts: Potentials, generations: Scalar, intrinsic: float,
                      mobilities: np.ndarray, rate_constant: float, dt: float, limit: float,
@@ -192,7 +192,7 @@ def potential_frames(topology: Topology, volumes: Scalar, gradient: SparseExtens
         yield potentials
 
 
-def terminal_readings(topology: Topology, volumes: Scalar, gradient: SparseExtensor, semiconductor: Scalar,
+def terminal_readings(topology: Simplicial, volumes: Scalar, gradient: SparseExtensor, semiconductor: Scalar,
                       high_contact: np.ndarray, low_contact: np.ndarray, potentials: Potentials, intrinsic: float,
                       mobilities: np.ndarray) -> tuple[Scalar, Scalar]:
     """Quasi-Fermi levels and dual-cell outflows determine the voltage drop (`[] Scalar+`) from `high_contact` to
@@ -208,7 +208,7 @@ def terminal_readings(topology: Topology, volumes: Scalar, gradient: SparseExten
     return voltage, -(low_reading * (mv.t & net_outflow)).sites.sum()
 
 
-def entropy_production(topology: Topology, volumes: Scalar, gradient: SparseExtensor, semiconductor: Scalar,
+def entropy_production(topology: Simplicial, volumes: Scalar, gradient: SparseExtensor, semiconductor: Scalar,
                        potentials: Potentials, generation: Scalar, intrinsic: float, mobilities: np.ndarray,
                        rate_constant: float, gap: float, sun: float) -> tuple[Scalar, Scalar, Scalar]:
     """Pairing transport drives with fluxes and pairing the thermodynamic entropy slope with reaction transitions gives

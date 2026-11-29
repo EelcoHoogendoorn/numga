@@ -31,7 +31,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.relativity.gravitational_waves import numerical
 
@@ -79,7 +79,7 @@ settling = 1e-10
 
 
 # --- math -----------------------------------------------------------------------------
-def simplex_gradients(topology: Topology, vertices: Point) -> Plane:
+def simplex_gradients(topology: Simplicial, vertices: Point) -> Plane:
     """Simplex gradients `[4] Plane+[T]` pair to one at each tetrahedron corner and vanish on the opposite facet."""
     corners = topology.incidence[3, 0] * vertices                               # [4] Point-[T]
     facing = topology.off[3, 0] * vertices                                      # [3, 4] Point-[T]
@@ -91,7 +91,7 @@ class Space:
     """Tetrahedral geometry of a triangulated three-sphere maps squared edge lengths to spherical cone metrics for
     Regge dihedral angles and flat simplex metrics for kinetic masses."""
 
-    def __init__(self, topology: Topology, vertices: Point) -> None:
+    def __init__(self, topology: Simplicial, vertices: Point) -> None:
         corners = topology.incidence[3, 0] * vertices                           # [4] Point-[T]
         gradients = simplex_gradients(topology, vertices)                       # [4] Plane+[T]
         # Subtracting a quarter of the chart hyperplane centres the simplex gradients on the centroid while preserving
@@ -177,7 +177,7 @@ class Space:
         return metrics, metrics.batch().inverse().field()
 
 
-def gravitational_waves(topology: Topology, vertices: Point) -> tuple[SparseExtensor, SparseExtensor, WaveProjection]:
+def gravitational_waves(topology: Simplicial, vertices: Point) -> tuple[SparseExtensor, SparseExtensor, WaveProjection]:
     """Linearized Regge stiffness and kinetic mass maps `(Amount- <- Scalar+)[E <- E]` on the rest chord lengths of a
     triangulated three-sphere pair with the mass-orthogonal `WaveProjection` removing tangent and radial vertex motions."""
     space = Space(topology, vertices)
@@ -222,13 +222,13 @@ def frame(places: Point) -> Motor:
     return ((1 + pseudoscalar) * (places.normalized() / origin) + (1 - pseudoscalar)) / 2
 
 
-def round_steps(graph: Topology, places: Point) -> Point:
+def round_steps(graph: Simplicial, places: Point) -> Point:
     """Pulling each edge's head back into its tail's frame gives the edge's tangent step `Point-[E]` at the origin."""
     tails, heads = graph.incidence[1, 0] * places                               # Point-[E], Point-[E]
     return (frame(tails).inverse() >> heads).cast(Step)
 
 
-def strain_field(topology: Topology, space: Space, gradients: Plane, frames: Motor,
+def strain_field(topology: Simplicial, space: Space, gradients: Plane, frames: Motor,
                  changes: Scalar) -> tuple[Strain, Turning]:
     """Pulling each tetrahedron's cone-metric perturbation into its midpoint frame and averaging to vertices gives the
     vertex strain `(Plane+ <- Point-)[V]` and the tetrahedral curl turn `(Rate+ <- Point-)[T]`."""
@@ -249,7 +249,7 @@ class Waves:
     """Stored wave history interpolates vertex strains, strain rates, traces, and tetrahedral curl turns across space
     and time in the left-isoclinic frames."""
 
-    def __init__(self, topology: Topology, vertices: Point, changes: list, change_rates: list, first_time: float,
+    def __init__(self, topology: Simplicial, vertices: Point, changes: list, change_rates: list, first_time: float,
                  level_step: float) -> None:
         V, E, F, T = topology.n_elements
         n_levels = len(changes)
@@ -293,14 +293,14 @@ class Waves:
         return connection_rate, stretch, translating(strain_rate) / 2
 
 
-def proper_separations(connection_rate: Rolling, bonds: Topology, positions: Point) -> Point:
+def proper_separations(connection_rate: Rolling, bonds: Simplicial, positions: Point) -> Point:
     """Applying each tail particle's connection `(Rate+ <- Point-)[V]` to its bond's round step gives the bond's proper
     separation `Point-[E]`."""
     tails = bonds.incidence[1, 0][0]                                            # Scalar+[E <- V]
     return origin.commutator((tails * connection_rate)(round_steps(bonds, positions))).cast(Step)
 
 
-def massive(pick: Callable[[Point], np.ndarray], waves: Waves, bonds: Topology, rest: Scalar, stiffness: Scalar,
+def massive(pick: Callable[[Point], np.ndarray], waves: Waves, bonds: Simplicial, rest: Scalar, stiffness: Scalar,
             damping: Scalar, starts: Point, velocities: Point, start: float, step: float,
             times: np.ndarray) -> Iterator[tuple[Point, Scalar]]:
     """Yields particle positions `Point-[V]` and bond proper strains `Scalar+[E]` at `times` as spring-bound unit-mass
@@ -326,7 +326,7 @@ def massive(pick: Callable[[Point], np.ndarray], waves: Waves, bonds: Topology, 
         yield positions.field(), lengths / rest - 1
 
 
-def circle_gaps(bonds: Topology, places: Point, circling: Rate) -> tuple[Point, Point]:
+def circle_gaps(bonds: Simplicial, places: Point, circling: Rate) -> tuple[Point, Point]:
     """Each bond's step `Point-[E]` in its tail's frame from the tail to the nearest point of the head's Hopf circle
     under `circling`, and the direction `Point-[E]` of the tail's own circle in that frame."""
     tails, heads = bonds.incidence[1, 0] * places                               # Point-[E], Point-[E]
@@ -337,7 +337,7 @@ def circle_gaps(bonds: Topology, places: Point, circling: Rate) -> tuple[Point, 
     return (frame(tails).inverse() >> nearest).cast(Step), tail_fibres
 
 
-def horizontal_massive(pick: Callable[[Point], np.ndarray], waves: Waves, circling: Rate, bonds: Topology, rest: Scalar,
+def horizontal_massive(pick: Callable[[Point], np.ndarray], waves: Waves, circling: Rate, bonds: Simplicial, rest: Scalar,
                        stiffness: Scalar, damping: Scalar, starts: Point, velocities: Point, start: float, step: float,
                        times: np.ndarray) -> Iterator[tuple[Point, Scalar]]:
     """Yields particle positions `Point-[V]` and bond strains `Scalar+[E]` at `times` as spring-bound unit-mass

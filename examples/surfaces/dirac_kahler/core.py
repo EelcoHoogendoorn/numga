@@ -18,7 +18,7 @@ from numga import NumpyContext
 from numga.algebras import VGA2D as ga
 from numga.extensor import Extensor
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                  # Scalar+
@@ -30,7 +30,7 @@ Point = ga.gatype.antivector()                                               # A
 
 
 # --- math -----------------------------------------------------------------------------
-def simplex_geometry(topology: Topology, vertices: Point) -> tuple[Extensor, Extensor, Scalar, Plane]:
+def simplex_geometry(topology: Simplicial, vertices: Point) -> tuple[Extensor, Extensor, Scalar, Plane]:
     """Opposite triangle edges and signed patches determine the face areas and corner simplex gradients (`[3] Plane+[F]`)."""
     edges = topology.d[0] * vertices                                         # Point-[E]
     sides = topology.boundary[2, 1] * edges                                  # [3] Point-[F]
@@ -42,7 +42,7 @@ def simplex_geometry(topology: Topology, vertices: Point) -> tuple[Extensor, Ext
 
 
 def whitney_maps(
-    topology: Topology, patches: Extensor, gradients: Plane,
+    topology: Simplicial, patches: Extensor, gradients: Plane,
 ) -> tuple[Extensor, Extensor, Extensor, Extensor]:
     """Corner means and simplex-gradient differences embed 0-, 1-, and 2-cochains into face fields alongside the exterior coboundary."""
     exterior_curl = topology.d[1] * Scalar                                   # (Scalar+ <- Scalar+)[F <- E]
@@ -56,7 +56,7 @@ def whitney_maps(
     return exterior_curl, whitney0, whitney1, whitney2
 
 
-def dirac_derivatives(topology: Topology, gradients: Plane) -> tuple[Extensor, Extensor, Extensor]:
+def dirac_derivatives(topology: Simplicial, gradients: Plane) -> tuple[Extensor, Extensor, Extensor]:
     """Summing the simplex gradients over each triangle's corners yields the scalar gradient, the mixed-grade Dirac–Kähler derivative, and its `Even` restriction."""
     corners = topology.incidence[2, 0]                                       # [3] Scalar+[F <- V]
     gradient = (spdiag(gradients) * corners).sum(axis=0) * Scalar            # (Plane+ <- Scalar+)[F <- V]
@@ -67,7 +67,7 @@ def dirac_derivatives(topology: Topology, gradients: Plane) -> tuple[Extensor, E
 
 
 def medium_operators(
-    topology: Topology, patches: Extensor, areas: Scalar, gradient: Extensor, even_gradient: Extensor,
+    topology: Simplicial, patches: Extensor, areas: Scalar, gradient: Extensor, even_gradient: Extensor,
 ) -> tuple[Extensor, Extensor, Extensor, Extensor, Extensor, Extensor, Extensor]:
     """The isotropic metric medium and metric-free patch wedge build the potential, stream, and `Even` velocity maps and their Laplacians."""
     # An isotropic medium carries each face's slope through the metric to the area-weighted velocity it drives; its inverse reads back the driving slope.
@@ -86,7 +86,7 @@ def medium_operators(
 
 
 def harmonic_circulation(
-    topology: Topology, stream_velocity: Extensor, stream_laplacian: Extensor,
+    topology: Simplicial, stream_velocity: Extensor, stream_laplacian: Extensor,
     inner_ring: np.ndarray, interior: np.ndarray,
 ) -> tuple[Scalar, Point]:
     """Pinning the stream function to one on the inner rim and zero on the outer rim yields the harmonic circulation velocity (`Point-[F]`)."""
@@ -100,7 +100,7 @@ def harmonic_circulation(
 
 
 def hodge_decomposition(
-    topology: Topology, even_gradient: Extensor, even_velocity: Extensor, even_laplacian: Extensor,
+    topology: Simplicial, even_gradient: Extensor, even_velocity: Extensor, even_laplacian: Extensor,
     total_flow: Point, interior: np.ndarray,
 ) -> tuple[Scalar, Scalar, Point, Point, Point]:
     """One interior `Even` Poisson solve recovers the scalar potential and stream function that split `total_flow` into potential, stream, and harmonic flows (`Point-[F]`)."""
@@ -118,7 +118,7 @@ def hodge_decomposition(
 
 
 def wave_divergence(
-    topology: Topology, areas: Scalar, even_gradient: Extensor, isotropic_medium: Extensor,
+    topology: Simplicial, areas: Scalar, even_gradient: Extensor, isotropic_medium: Extensor,
 ) -> tuple[Scalar, Extensor]:
     """Dual-cell vertex areas and the negative adjugate of `even_gradient` through `isotropic_medium` form the skew-adjoint `Even` divergence."""
     dual_areas = topology.incidence[2, 0].mean(axis=0).adjugate() * areas    # Scalar+[V]

@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgb
 
 from numga import stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.relativity.thomas_precession import core
 from examples.util import charts
@@ -80,7 +80,7 @@ def arrow_layer(tails: core.Antivector, steps: core.Antivector, colours: np.ndar
     ends = stack((tails, tips), axis=-1).reshape(-1)                               # [n_arrows * 2] Antivector-
     return simplices.strokes(
         ends,
-        Topology.chains([2] * n_arrows),
+        Simplicial.chains([2] * n_arrows),
         colours,
         arrow_width,
         camera,
@@ -97,7 +97,7 @@ def dot_layer(points: core.Antivector, radius: float, camera: Camera) -> np.ndar
 
 def loop_layer(points: core.Antivector, colour: str, width: float, camera: Camera) -> np.ndarray:
     """Renders a closed polyline through `points` (`[...] Antivector-`) in `colour`."""
-    return simplices.strokes(points, Topology.loops([points.shape[0]]), rgb_colour(colour), width, camera)
+    return simplices.strokes(points, Simplicial.loops([points.shape[0]]), rgb_colour(colour), width, camera)
 
 
 def planar_canvas(centre: tuple[float, float], half_width: float) -> tuple[plt.Figure, plt.Axes, Camera]:
@@ -132,7 +132,7 @@ def two_boosts_animation(
         n_samples = loop.shape[0]
         outline_points = disk_points(loop)                                         # [n_samples] Antivector-
         tails = disk_points(corners)                                               # [3] Antivector-
-        fan = Topology(
+        fan = Simplicial(
             n_samples,
             np.stack(
                 (
@@ -171,7 +171,7 @@ def orbits_animation(
         disk_rim(camera),
         simplices.strokes(
             by_orbit,
-            Topology.chains([n_samples] * n_orbits),
+            Simplicial.chains([n_samples] * n_orbits),
             np.repeat(colours, n_samples - 1, axis=0),
             thin_width,
             camera,
@@ -203,7 +203,7 @@ def box_animation(
     """Yields RGB frames of a particle bouncing between `wall_midpoints` (`[4] Antivector-`) inside a square box with its precessing spin."""
     quarter_turns = (core.mv.xy * (-np.arange(4) * np.pi / 4)).exp()               # [4] Rotor+
     corners = quarter_turns >> (half_width * (core.mv.x.dual() + core.mv.y.dual()))   # [4] Antivector-
-    square = Topology.loops([4])
+    square = Simplicial.loops([4])
     figure, ax, camera = planar_canvas((0, 0), 1.15 * half_width)
     beneath = [
         simplices.strokes(wall_midpoints, square, rgb_colour(faint_colour), thin_width, camera),

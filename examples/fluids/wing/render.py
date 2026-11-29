@@ -12,7 +12,7 @@ from numga import stack
 
 from examples.util import shapes
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, simplices
 from examples.util.panels import offset_panel, overlay
 from examples.fluids.wing import core
@@ -69,7 +69,7 @@ def draw(ax, points: core.Point, velocity: core.Point, stream: core.Bivector, li
     ax.set(xlim=window[:2], ylim=window[2:], xticks=[], yticks=[])
     ax.set_aspect("equal")
     n_rings, n_angles = points.shape
-    topology = Topology.loops([n_angles]).product(Topology.chains([n_rings]))
+    topology = Simplicial.chains([n_rings]).product(Simplicial.loops([n_angles]))
     places = points.reshape(-1)                                              # [V] Point-
     streamlines = contours.Lines(stream_spacing, 0.0, stream_ink, stream_width)
     camera = offset_panel(ax, core.mv.x, core.mv.y)
@@ -84,7 +84,7 @@ def draw(ax, points: core.Point, velocity: core.Point, stream: core.Bivector, li
         contours.picture(places, topology, pressure.reshape(-1), colours.reshape(-1, 3), camera, bands=bands),
         contours.picture(places, topology, stream_values.reshape(-1), np.ones(3), camera, lines=(streamlines,),
                          opacity=0.0),
-        simplices.strokes(stack((0 * push, push)), Topology.chains([2]), rgb(lift_colour), lift_width, forces,
+        simplices.strokes(stack((0 * push, push)), Simplicial.chains([2]), rgb(lift_colour), lift_width, forces,
                           chevrons=np.ones(1), chevron=lift_chevron),
         *[picture for spots, colour in marks
           for picture in rimmed_markers(spots, colour, mark_radius, mark_rim, camera)]])
@@ -143,9 +143,9 @@ def bipolar(grid: core.Point, grid_images: core.Point, circle: core.Point, circl
         camera = offset_panel(ax, core.mv.x, core.mv.y)
         n_curves, n_samples = curves.shape
         overlay(ax, [
-            simplices.strokes(curves.reshape(-1), Topology.loops([n_samples] * n_curves), rgb("#94a3b8"), grid_width,
+            simplices.strokes(curves.reshape(-1), Simplicial.loops([n_samples] * n_curves), rgb("#94a3b8"), grid_width,
                               camera),
-            simplices.strokes(outline, Topology.loops([len(outline)]), rgb(wing_colour), outline_width, camera),
+            simplices.strokes(outline, Simplicial.loops([len(outline)]), rgb(wing_colour), outline_width, camera),
             *rimmed_markers(stack([marks, -marks]), mark_colour, map_mark_radius, map_mark_rim, camera)])
         ax.set_axis_on()
     return result

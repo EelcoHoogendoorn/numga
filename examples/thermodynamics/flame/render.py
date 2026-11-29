@@ -19,7 +19,7 @@ from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 
 from numga.extensor import Extensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing
 from examples.util.panels import image_figure
 from examples.thermodynamics.flame import core
@@ -54,7 +54,7 @@ def disc_camera(radius: float) -> Camera:
     return Camera(mv.x, mv.y, 0 * mv.x, mv.w, 0.0, np.zeros(2), np.full(2, radius * (1 + margin)), n_pixels)
 
 
-def burning_paper(points: Extensor, topology: Topology, camera: Camera, heat: np.ndarray,
+def burning_paper(points: Extensor, topology: Simplicial, camera: Camera, heat: np.ndarray,
                   reaction_rate: np.ndarray) -> np.ndarray:
     """RGB image of the disc shaded as burning paper from sensible heat and overlaid with reaction-rate glow."""
     charred = np.clip(heat, 0, 1)[:, None]
@@ -67,13 +67,13 @@ def burning_paper(points: Extensor, topology: Topology, camera: Camera, heat: np
 
 
 # --- drawing --------------------------------------------------------------------------
-def energy_picture(points: Extensor, topology: Topology, camera: Camera, enthalpy_excess: np.ndarray) -> np.ndarray:
+def energy_picture(points: Extensor, topology: Simplicial, camera: Camera, enthalpy_excess: np.ndarray) -> np.ndarray:
     """RGB image of the enthalpy departure from the unburnt mixture, coloured red where positive and blue where negative."""
     colours = energy_map(np.clip(0.5 + span / 2 * enthalpy_excess / energy_span, 0, 1))[:, :3]
     return on_white(drawing.composited([contours.picture(points, topology, enthalpy_excess, colours, camera)]))
 
 
-def draw_start(topology: Topology, vertices: Extensor, radius: float, energy: Extensor, parcels: Extensor) -> Figure:
+def draw_start(topology: Simplicial, vertices: Extensor, radius: float, energy: Extensor, parcels: Extensor) -> Figure:
     """Side-by-side view of the initial charred sparks and uniform enthalpy field before ignition advances."""
     camera = disc_camera(radius)
     points = vertices.batch()
@@ -83,7 +83,7 @@ def draw_start(topology: Topology, vertices: Extensor, radius: float, energy: Ex
                                      energy_picture(points, topology, camera, enthalpy_excess)))
 
 
-def animate(topology: Topology, vertices: Extensor, radius: float, energy: Extensor,
+def animate(topology: Simplicial, vertices: Extensor, radius: float, energy: Extensor,
             frames: Iterable[tuple[Extensor, Extensor]]) -> Iterator[np.ndarray]:
     """Yield side-by-side RGB frames of the burning-paper view and the enthalpy departure across the simulation."""
     camera = disc_camera(radius)

@@ -15,7 +15,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Planar projective spacetime joined with a metric-free direction for entropy.
 ga = Algebra("x+y+t-w0") * Algebra("s0")
@@ -38,7 +38,7 @@ entropy = mv.s.dual()                                                         # 
 
 
 # --- math -----------------------------------------------------------------------------
-def simplex_gradients(topology: Topology, vertices: Point) -> tuple[Scalar, Force]:
+def simplex_gradients(topology: Simplicial, vertices: Point) -> tuple[Scalar, Force]:
     """Opposite-edge joins on `topology` determine the triangle areas (`Scalar+[F]`) and corner simplex gradients (`[3] Force+[F]`) from unit-weight `vertices` (`Point-[V]`)."""
     corners = topology.incidence[2, 0] * vertices                             # [3] Point-[F]
     facing = topology.off[2, 0] * vertices                                    # [2, 3] Point-[F]
@@ -59,7 +59,7 @@ def response(charges: np.ndarray, entropies: np.ndarray, mobilities: np.ndarray)
     return advection(mobility(advection.adjugate())).sum(axis=-1)
 
 
-def conductance(topology: Topology, areas: Scalar, gradients: Force, responses: Response) -> SparseExtensor:
+def conductance(topology: Simplicial, areas: Scalar, gradients: Force, responses: Response) -> SparseExtensor:
     """Triangle simplex gradients pull the area-weighted material responses (`(Flux- <- Drive+)[F]`) back to the symmetric vertex conductance (`(Parcel- <- Potential+)[V <- V]`)."""
     corners = topology.incidence[2, 0]                                        # [3] Scalar+[F <- V]
     # Wedging each corner's simplex gradient with the vertex potential forms the negated drive on every triangle.
@@ -67,7 +67,7 @@ def conductance(topology: Topology, areas: Scalar, gradients: Force, responses: 
     return gradient.adjugate()((areas * responses)(gradient))
 
 
-def storage(topology: Topology, areas: Scalar, capacities: np.ndarray) -> SparseExtensor:
+def storage(topology: Simplicial, areas: Scalar, capacities: np.ndarray) -> SparseExtensor:
     """Lumped dual-cell areas and scalar `capacities` (`[V]`) form the diagonal vertex entropy-storage operator (`(Parcel- <- Potential+)[V <- V]`)."""
     dual_areas = (topology.incidence[2, 0].adjugate() * (areas / 3)).sum(axis=0)   # Scalar+[V]
     # Pairing a potential with unit entropy reads the temperature rise and stores proportional entropy without charge.
@@ -76,7 +76,7 @@ def storage(topology: Topology, areas: Scalar, capacities: np.ndarray) -> Sparse
 
 
 def settling_potentials(
-    topology: Topology,
+    topology: Simplicial,
     loss_map: SparseExtensor,
     storage_map: SparseExtensor,
     held_vertices: np.ndarray,

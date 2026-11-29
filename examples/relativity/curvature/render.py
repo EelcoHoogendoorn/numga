@@ -17,7 +17,7 @@ from numga import NumpyContext, concatenate, stack
 from numga.algebras import VGA2D
 from numga.render import drawing, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.relativity.curvature.core import Antivector, Curvature, Scalar, mv
 from examples.util import charts
@@ -84,7 +84,7 @@ def diagram_arrows(ends: solids.Point, colour: np.ndarray, width: float, view: s
     """Chevron-tipped 3D tubes connect the origin to `ends` in `colour` at `width` pixels (`[n_arrows]`)."""
     n_arrows = ends.shape[0]
     shafts = stack((solids.origin.broadcast_to(ends.shape), ends), axis=-1).reshape(-1)   # [n_arrows * 2] Point-
-    return (simplices.tubes(shafts, Topology.chains([2] * n_arrows), colour, width, view, gloss=solids.gloss,
+    return (simplices.tubes(shafts, Simplicial.chains([2] * n_arrows), colour, width, view, gloss=solids.gloss,
                             chevrons=np.ones(n_arrows), chevron=chevron_scale * width), 1.0)
 
 
@@ -97,7 +97,7 @@ def spacetime_panel(
 ) -> None:
     """One 3D spacetime diagram renders the coordinate axes, a translucent four-corner patch, and direction arrows."""
     places = diagram_points(corners)                                                 # [4] Point-
-    outline = (simplices.tubes(places, Topology.loops([4]), patch_rgb, outline_width, view, gloss=solids.gloss), 1.0)
+    outline = (simplices.tubes(places, Simplicial.loops([4]), patch_rgb, outline_width, view, gloss=solids.gloss), 1.0)
     axis_tips = solids.origin + solids.axes.dual() * (extent * axis_length)          # [3] Point-
     drawn_tubes = ([outline, diagram_arrows(axis_tips, light_rgb, axis_width, view)]
                    + [diagram_arrows(diagram_points(tips), colour, width, view) for tips, colour, width in arrow_groups])
@@ -135,7 +135,7 @@ def curvature_map_figure(
     connector_axes.set_axis_off()
     ends = (page.x.dual() * (width * np.array([panel_width - 0.01, 1 - panel_width + 0.01]))
             + page.y.dual() * (height / 2))                                          # [2] Antivector-
-    overlay(connector_axes, [simplices.strokes(ends, Topology.chains([2]), np.array(to_rgb(ink_colour)),
+    overlay(connector_axes, [simplices.strokes(ends, Simplicial.chains([2]), np.array(to_rgb(ink_colour)),
                                                map_arrow_width, offset_panel(connector_axes, page.x, page.y),
                                                chevrons=np.ones(1), chevron=chevron_scale * map_arrow_width,
                                                cap=simplices.Cap.BUTT)])
@@ -230,14 +230,14 @@ def ring_updater(
     turns = (mv.xy * (-np.linspace(0, 2 * np.pi, n_rest_samples, endpoint=False) / 2)).exp()   # [n_rest_samples] Rotor+
     rest = turns >> mv.x.dual()                                                      # [n_rest_samples] Antivector-
     beneath = [
-        simplices.strokes(cross_ends, Topology.chains([2, 2]), cross_rgb, charts.FRAME_PX, camera,
+        simplices.strokes(cross_ends, Simplicial.chains([2, 2]), cross_rgb, charts.FRAME_PX, camera,
                           cap=simplices.Cap.BUTT),
-        simplices.strokes(rest, Topology.loops([n_rest_samples]), light_rgb, charts.LINE_PX, camera,
+        simplices.strokes(rest, Simplicial.loops([n_rest_samples]), light_rgb, charts.LINE_PX, camera,
                           dashes=rest_dots)]
     if show_full_trails and n_times > 1:
         tracks = positions[:, polarization, selected].reshape(-1)                    # [n_times * n_tracked] Antivector-
         beneath.append(simplices.strokes(
-            tracks, Topology(len(tracks), np.stack((np.arange(len(tracks) - n_tracked),
+            tracks, Simplicial(len(tracks), np.stack((np.arange(len(tracks) - n_tracked),
                                                     np.arange(n_tracked, len(tracks))), axis=-1)),
             np.tile(trail_colours, (n_times - 1, 1)), charts.FRAME_PX, camera, opacity=0.22))
     centre = 0 * mv.x.dual()                                                         # [] Antivector-
@@ -252,17 +252,17 @@ def ring_updater(
         trails = positions[np.arange(first, frame + 1)[None, :], polarization, selected[:, None]]   # [n_tracked, n_window] Antivector-
         arrow_segments = stack((frame_positions[arrows_at], tips[frame, polarization, arrows_at]), axis=-1)   # [n_arrows, 2] Antivector-
         layers = [
-            simplices.strokes(frame_positions, Topology.loops([n_beads]), blue_rgb, charts.LINE_PX, camera,
+            simplices.strokes(frame_positions, Simplicial.loops([n_beads]), blue_rgb, charts.LINE_PX, camera,
                               opacity=0.42),
         ]
         if n_window > 1:
             layers.append(simplices.strokes(
-                trails.reshape(-1), Topology.chains([n_window] * n_tracked),
+                trails.reshape(-1), Simplicial.chains([n_window] * n_tracked),
                 np.repeat(trail_colours, n_window - 1, axis=0), charts.LINE_PX, camera, opacity=0.60))
         layers.extend([
             simplices.markers(frame_positions, np.ones(3), charts.MARKER_PX / 2 + charts.FRAME_PX, camera),
             simplices.markers(frame_positions, blue_rgb, charts.MARKER_PX / 2, camera),
-            simplices.strokes(arrow_segments.reshape(-1), Topology.chains([2] * n_arrows), blue_rgb,
+            simplices.strokes(arrow_segments.reshape(-1), Simplicial.chains([2] * n_arrows), blue_rgb,
                               arrow_width, camera, chevrons=np.ones(n_arrows), chevron=chevron_scale * arrow_width,
                               opacity=0.85, cap=simplices.Cap.BUTT),
             simplices.markers(frame_positions[selected], np.ones(3), tracked_scale * charts.MARKER_PX / 2 + charts.FRAME_PX,

@@ -16,7 +16,7 @@ from examples.util.animation import capture
 from numga.render import Camera, contours, drawing, flow, simplices
 from examples.util.panels import offset_panel, overlay
 
-Topology = core.Topology
+Simplicial = core.Simplicial
 
 primal_colour = "#286580"
 accent_colour = "#d77542"
@@ -67,14 +67,14 @@ def quantity_axes(ax: plt.Axes) -> None:
     ax.tick_params(color="0.78")
 
 
-def vertex_averages(topology: core.Topology, areas: core.Scalar, face_field: core.Scalar) -> np.ndarray:
+def vertex_averages(topology: core.Simplicial, areas: core.Scalar, face_field: core.Scalar) -> np.ndarray:
     """Area-weighted face averages (`[..., V]`) interpolate `face_field` onto vertices of `topology` for smooth shading."""
     corner_mean = topology.incidence[2, 0].mean(axis=0)
     vertex_field = (corner_mean.adjugate() * (areas * face_field)) / (corner_mean.adjugate() * areas)
     return np.asarray(vertex_field.batch().to_array())
 
 
-def disk_lines(topology: core.Topology, points: core.Point, camera: Camera) -> list[np.ndarray]:
+def disk_lines(topology: core.Simplicial, points: core.Point, camera: Camera) -> list[np.ndarray]:
     """Faint interior triangulation edges and the boundary rim overlay `topology` at `points` through `camera`."""
     return [simplices.strokes(points, topology, rgb_colour(triangulation_colour), charts.FRAME_PX,
                               camera, opacity=triangulation_alpha),
@@ -96,8 +96,8 @@ def cartan_ribbon_figure(corners: core.Point, corner_potentials: core.Plane,
     edges = (core.triangle.boundary[2, 1] * (core.triangle.d[0] * corners)).batch()[:, 0]  # [3] Point-
     edge_arrows = stack((middles - 0.16 * edges, middles + 0.16 * edges), axis=-1).reshape(-1)  # [6] Point-
     velocity_arrows = stack((corner_points, displaced_corners), axis=-1).reshape(-1)  # [6] Point-
-    arrows = Topology.chains([2, 2, 2])
-    ribbon = Topology(4, np.array([[0, 1, 2], [0, 2, 3]]))
+    arrows = Simplicial.chains([2, 2, 2])
+    ribbon = Simplicial(4, np.array([[0, 1, 2], [0, 2, 3]]))
     endpoint_vals = np.asarray(endpoint_differences.batch()[:, 0].to_array())
     swept_vals = np.asarray(swept_fluxes.batch()[:, 0].to_array())
     total_vals = endpoint_vals + swept_vals
@@ -159,7 +159,7 @@ def flux_levels(flux_limit: float) -> tuple[contours.Level, ...]:
 
 
 @charts.style()
-def advection_comparison_figure(topology: core.Topology, vertices: core.Point,
+def advection_comparison_figure(topology: core.Simplicial, vertices: core.Point,
                                 flux_density: core.Scalar, times: np.ndarray,
                                 energies: core.Scalar, total_fluxes: core.Scalar) -> plt.Figure:
     """Final ideal and resistive magnetic flux densities stand beside relative energy and flux histories."""
@@ -198,7 +198,7 @@ def advection_comparison_figure(topology: core.Topology, vertices: core.Point,
     return figure
 
 
-def advection_frames(topology: core.Topology, vertices: core.Point,
+def advection_frames(topology: core.Simplicial, vertices: core.Point,
                      flux_density: core.ScalarMap,
                      cochains: Iterable[core.Scalar]) -> Iterator[np.ndarray]:
     """Yields side-by-side ideal and resistive magnetic flux density frames at a fixed colour scale."""

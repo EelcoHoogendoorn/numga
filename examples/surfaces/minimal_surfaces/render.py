@@ -10,7 +10,7 @@ import numpy as np
 from numga import concatenate, stack
 from numga.sparse import SparseExtensor, spdiag
 from examples.surfaces.minimal_surfaces import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render.drawing import Draw
 from numga.render import meshes, simplices, solids
 from examples.util.panels import image_figure
@@ -48,13 +48,13 @@ def square_view(view_degrees: np.ndarray, surfaces: list[core.Point], spare: flo
     return solids.view(places, spare, elevation, azimuth, 0.06, n_pixels).squared()
 
 
-def sheet(topology: core.Topology, points: solids.Point, corner_colours: np.ndarray, view: solids.View) -> Draw:
+def sheet(topology: core.Simplicial, points: solids.Point, corner_colours: np.ndarray, view: solids.View) -> Draw:
     """Smooth vertex normals light a triangulated surface with corner colours (`[F, 3, 3]`)."""
     return meshes.samples(points, topology.elements[2], corner_colours, meshes.smooth(points, topology), view,
                           face_values=np.zeros(4), colour=meshes.plain, gloss=solids.gloss)
 
 
-def boundary_lines(topology: core.Topology, points: solids.Point, width: float, view: solids.View) -> Draw:
+def boundary_lines(topology: core.Simplicial, points: solids.Point, width: float, view: solids.View) -> Draw:
     """Crisp outlines mark the boundary wire of a surface."""
     return simplices.tubes(points, topology.border, ink, width, view, solids.gloss)
 
@@ -75,7 +75,7 @@ def disk_paths(rim: core.Point) -> core.Point:
     return concatenate((rings, spokes))
 
 
-def path_sampler(topology: core.Topology, flat_vertices: core.Point, paths: core.Point) -> SparseExtensor:
+def path_sampler(topology: core.Simplicial, flat_vertices: core.Point, paths: core.Point) -> SparseExtensor:
     """Piecewise-linear interpolation lifts planar domain paths (`[n_curves, n_samples] Point-`) onto any surface over `topology`."""
     n_curves, n_samples = paths.shape
     corners = topology.incidence[2, 0]                                       # [3] Scalar+[F <- V]
@@ -93,16 +93,16 @@ def path_sampler(topology: core.Topology, flat_vertices: core.Point, paths: core
 
 
 def surface_with_curves(
-    topology: core.Topology, sampler: SparseExtensor, surface: core.Point, corner_colours: np.ndarray, view: solids.View,
+    topology: core.Simplicial, sampler: SparseExtensor, surface: core.Point, corner_colours: np.ndarray, view: solids.View,
 ) -> np.ndarray:
     """A lit surface sheet displays its boundary wire and lifted domain curves."""
     curves = solids.origin + solids.context.include_from_algebra((sampler * surface).batch())  # [..., n_curve_samples] Point-
     n_curves, n_samples = curves.shape
     # Draw each ring as a closed teal loop and each radial spoke in its own meridian colour.
-    ring_strokes = simplices.tubes(curves[:n_rings].reshape(-1), Topology.loops([n_samples] * n_rings),
+    ring_strokes = simplices.tubes(curves[:n_rings].reshape(-1), Simplicial.loops([n_samples] * n_rings),
                                    teal, 2.0, view, solids.gloss)
     spoke_strokes = simplices.tubes(curves[n_rings:].reshape(-1),
-                                    Topology.chains([n_samples] * (n_curves - n_rings)),
+                                    Simplicial.chains([n_samples] * (n_curves - n_rings)),
                                     np.repeat(meridian_colours, n_samples - 1, axis=0), 2.0, view, solids.gloss)
     points = solids.origin + solids.context.include_from_algebra(surface.batch())  # [V] Point-
     base = sheet(topology, points, corner_colours, view)
@@ -112,7 +112,7 @@ def surface_with_curves(
 
 
 def plateau_animation(
-    topology: core.Topology, flat_vertices: core.Point,
+    topology: core.Simplicial, flat_vertices: core.Point,
     states: Iterable[tuple[core.Point, core.Scalar, core.Curvature]],
 ) -> Iterator[np.ndarray]:
     """Yields frames as the domed surface relaxes onto the four-arch minimal soap film while its mean-curvature tint fades."""
@@ -133,7 +133,7 @@ def plateau_animation(
 
 
 def conjugate_pair(
-    topology: core.Topology, flat_vertices: core.Point, vertices: core.Point, conjugate: core.Point,
+    topology: core.Simplicial, flat_vertices: core.Point, vertices: core.Point, conjugate: core.Point,
 ) -> np.ndarray:
     """Side-by-side panels pair a minimal surface with its harmonic conjugate and matched domain curves."""
     surfaces = [vertices - vertices.sites.mean(), conjugate - conjugate.sites.mean()]
@@ -144,9 +144,9 @@ def conjugate_pair(
 
 
 def conjugates_figure(
-    plateau_topology: core.Topology, plateau_flat: core.Point,
+    plateau_topology: core.Simplicial, plateau_flat: core.Point,
     plateau_vertices: core.Point, plateau_conjugate: core.Point,
-    enneper_topology: core.Topology, enneper_flat: core.Point,
+    enneper_topology: core.Simplicial, enneper_flat: core.Point,
     enneper_vertices: core.Point, enneper_conjugate: core.Point,
 ) -> plt.Figure:
     """Two rows compare the relaxed four-arch film and Enneper's surface with their recovered harmonic conjugates."""
@@ -157,7 +157,7 @@ def conjugates_figure(
 
 
 def bonnet_animation(
-    topology: core.Topology, rings: np.ndarray, meridians: np.ndarray,
+    topology: core.Simplicial, rings: np.ndarray, meridians: np.ndarray,
     surfaces: Iterable[tuple[core.Point, core.Patch]],
 ) -> Iterator[np.ndarray]:
     """Yields frames as the slit catenoid uncurls isometrically into the helicoid with fixed Gauss normal pins along its rings (`[n_heights, n_azimuths]`) and meridians (`[n_azimuths, n_heights]`)."""
@@ -179,7 +179,7 @@ def bonnet_animation(
         colours = np.repeat(np.stack((teal, coral)),
                             [len(ring_curves) * (n_azimuths - 1), len(meridian_curves) * (n_heights - 1)], axis=0)
         curve_strokes = simplices.tubes(concatenate((ring_curves.reshape(-1), meridian_curves.reshape(-1))),
-                                        Topology.chains(lengths), colours, 2.0, view, solids.gloss)
+                                        Simplicial.chains(lengths), colours, 2.0, view, solids.gloss)
         points = solids.origin + solids.context.include_from_algebra(surface.batch())  # [V] Point-
         base = sheet(topology, points, surface_colour, view)
         rim = boundary_lines(topology, points, 1.8, view)
@@ -189,7 +189,7 @@ def bonnet_animation(
         normal_directions = (pin_reading * normals * unit_volume).dual()     # Point-[12]
         roots = solids.origin + solids.context.include_from_algebra((pin_points - pin_depth * normal_directions).batch())  # [12] Point-
         tips = solids.origin + solids.context.include_from_algebra((pin_points + pin_reach * normal_directions).batch())   # [12] Point-
-        stems = simplices.tubes(stack((roots, tips), axis=-1).reshape(-1), Topology.chains([2] * len(roots)),
+        stems = simplices.tubes(stack((roots, tips), axis=-1).reshape(-1), Simplicial.chains([2] * len(roots)),
                                 gold, 2.2, view, solids.gloss)
         heads = solids.ball(tips, pin_head_radius)[:, None]
         yield solids.draw([(heads, gold)], view, background, inks=[], translucent=[],

@@ -21,8 +21,8 @@ n_dashes = 4
 net_width, axis_width, tip_radius = 2.4, 3.0, 4.0
 
 
-def surface_panel(frames: core.Point, surface: core.Point, control_topology: core.Topology,
-                  refined_topology: core.Topology, view: solids.View) -> np.ndarray:
+def surface_panel(frames: core.Point, surface: core.Point, control_topology: core.Simplicial,
+                  refined_topology: core.Simplicial, view: solids.View) -> np.ndarray:
     """Renders a smooth-shaded surface (`Point-[V_refined]`) over its dashed control net and `[4] Point-[V]` frame arrows."""
     V, E, F = control_topology.n_elements
     pixel = view.pixel
@@ -47,7 +47,7 @@ def ribbon_view(bounds: core.Point) -> solids.View:
     return solids.view([bounds.batch()], 0.0, elevation, azimuth, margin, n_pixels)
 
 
-def surface_animation(control_topology: core.Topology, refined_topology: core.Topology, view: solids.View,
+def surface_animation(control_topology: core.Simplicial, refined_topology: core.Simplicial, view: solids.View,
                       states: Iterable[tuple[core.Point, core.Point]]) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB panels comparing point-subdivided and motor-subdivided surfaces for each `(frames, surfaces)` state."""
     for frames, surfaces in states:

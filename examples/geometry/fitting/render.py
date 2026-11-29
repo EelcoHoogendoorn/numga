@@ -7,7 +7,7 @@ import numpy as np
 
 from numga import stack
 from numga.render import solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.geometry.fitting.core import Point, mv
 from examples.util.panels import image_figure
 
@@ -22,7 +22,7 @@ pixels = 520
 margin = 0.08
 # Radii of a sample, of a fitted or true point, and of a line or edge drawn.
 sample_radius, point_radius, line_radius = 0.035, 0.09, 0.022
-quad_topology = Topology.loops([4])
+quad_topology = Simplicial.loops([4])
 
 
 def euclidean_coordinates(points: Point) -> np.ndarray:

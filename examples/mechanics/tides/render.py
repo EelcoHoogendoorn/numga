@@ -11,7 +11,7 @@ from matplotlib.colors import LogNorm, to_rgb, to_rgba
 
 from numga import stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics.tides import core
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay, pinned
@@ -38,7 +38,7 @@ def density_picture(ax: Axes, points: core.Point, mass_density: core.Scalar) -> 
     places = points.reshape(-1)                                              # [...] Point-
     return contours.picture(
         places,
-        Topology.grid(*values.shape),
+        Simplicial.grid(values.shape),
         values.reshape(-1),
         colours.reshape(-1, 3),
         offset_panel(ax, core.mv.x, core.mv.y),
@@ -49,7 +49,7 @@ def rim_picture(
     centre: core.Point,
     predicted_spread: core.Spread,
     half_size: core.Scalar,
-    grid: Topology,
+    grid: Simplicial,
     view: Camera,
 ) -> np.ndarray:
     """Implicit contouring draws the unit level curve `predicted_spread.solve(offsets) & offsets == 1` around `centre`."""
@@ -90,7 +90,7 @@ def flyby_frames(
     whole_axes.set_axis_on()
     rim_overlay = pinned(near_axes, np.zeros(offset_panel(near_axes, core.mv.x, core.mv.y).shape + (4,)), (-1, 1, -1, 1))
     near_axes.set_axis_on()
-    rim_grid = Topology.grid(n_rim_pixels, n_rim_pixels)
+    rim_grid = Simplicial.grid((n_rim_pixels, n_rim_pixels))
     planes = stack((core.mv.x, core.mv.y))                                   # [2] Plane+
     for positions, centre, predicted_spread in states:
         star_overlay.set_data(

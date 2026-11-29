@@ -11,7 +11,7 @@ from matplotlib.projections.geo import MollweideAxes
 
 from numga import stack
 from numga.render import Camera, contours, planar, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.relativity.ligo import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -58,7 +58,7 @@ def mollweide_places(longitudes_latitudes: np.ndarray) -> np.ndarray:
     return mollweide.transform(longitudes_latitudes.reshape(-1, 2)).reshape(shape)
 
 
-def map_graticule() -> tuple[planar.Point, Topology]:
+def map_graticule() -> tuple[planar.Point, Simplicial]:
     """Meridian and parallel sample points on the Mollweide plane pair with their chain topology."""
     cap = parallel_angles[-1]
     latitudes = np.linspace(-cap, cap, n_meridian_samples)
@@ -71,7 +71,7 @@ def map_graticule() -> tuple[planar.Point, Topology]:
         axis=-1,
     )                                                                                   # [n_parallels, 2, 2]
     places = np.concatenate([meridians.reshape(-1, 2), parallels.reshape(-1, 2)])
-    chains = Topology.chains([n_meridian_samples] * n_meridians + [2] * n_parallels)
+    chains = Simplicial.chains([n_meridian_samples] * n_meridians + [2] * n_parallels)
     return planar.mv.point(mollweide_places(places)), chains
 
 
@@ -119,11 +119,11 @@ def sky_map(
     overlay(
         ax,
         [
-            contours.picture(sky, Topology.grid(n_latitudes, n_longitudes), flat_values, colours, camera, bands=bands),
+            contours.picture(sky, Simplicial.grid((n_latitudes, n_longitudes)), flat_values, colours, camera, bands=bands),
             simplices.strokes(lines, chains, np.ones(3), charts.FRAME_PX, camera, opacity=graticule_opacity),
             simplices.strokes(
                 map_outline(),
-                Topology.loops([2 * n_outline_samples]),
+                Simplicial.loops([2 * n_outline_samples]),
                 np.zeros(3),
                 charts.FRAME_PX,
                 camera,
@@ -211,9 +211,9 @@ def overhead_ring_panel(ax: plt.Axes, site: core.Rotor, arms: core.Point, ring: 
     overlay(
         ax,
         [
-            simplices.strokes(rest, Topology.loops([n_rest_samples]), rgb_ink(rest_colour), charts.LINE_PX, camera),
-            simplices.strokes(reaches, Topology.chains([2] * n_arms), rgb_ink(arm_colour), arm_width, camera),
-            simplices.strokes(ring, Topology.loops([n_masses]), rgb_ink(ring_colour), charts.LINE_PX, camera, opacity=0.6),
+            simplices.strokes(rest, Simplicial.loops([n_rest_samples]), rgb_ink(rest_colour), charts.LINE_PX, camera),
+            simplices.strokes(reaches, Simplicial.chains([2] * n_arms), rgb_ink(arm_colour), arm_width, camera),
+            simplices.strokes(ring, Simplicial.loops([n_masses]), rgb_ink(ring_colour), charts.LINE_PX, camera, opacity=0.6),
             simplices.markers(ring, rgb_ink(ring_colour), charts.MARKER_PX / 2, camera),
         ],
     )

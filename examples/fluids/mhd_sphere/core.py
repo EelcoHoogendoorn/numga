@@ -13,7 +13,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.algebras import STA as ga
 from numga.sparse import SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                   # Scalar+
@@ -28,7 +28,7 @@ Patch = ga.gatype.antibivector()                              # Antibivector-
 
 class Surface(NamedTuple):
     """Precomputed geometric and elliptic operators (`Patch-[F]` and sparse maps between `V` and `F`) act on vertex functions over a triangulated surface."""
-    topology: Topology
+    topology: Simplicial
     patches: Patch                                            # Patch-[F]
     gradient: SparseExtensor                                  # (Plane+ <- Scalar+)[F <- V]
     velocity: SparseExtensor                                  # (Point- <- Scalar+)[F <- V]
@@ -39,7 +39,7 @@ class Surface(NamedTuple):
 
 
 # --- math -----------------------------------------------------------------------------
-def surface(topology: Topology, vertices: Point) -> Surface:
+def surface(topology: Simplicial, vertices: Point) -> Surface:
     """Triangle patches, simplex gradients, tangent velocity maps, dual-cell projections, and Dirichlet stiffness operators assemble a `Surface` from `vertices` (`Point-[V]`)."""
     V, E, F = topology.n_elements
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)                     # [3] Point-[F]

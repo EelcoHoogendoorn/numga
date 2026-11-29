@@ -13,7 +13,7 @@ from matplotlib.colors import to_rgb
 from numga import stack
 from numga.gatype import Orientation
 from numga.render import drawing, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.quantum.magnetic_resonance import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -69,7 +69,7 @@ def nutation_figure(states: Iterable[core.State], steady_states: core.State) -> 
     path_colours = np.array([to_rgb(colour) for colour in colours[:n_paths]])
     view = solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, reach), n_pixels)
     # Each spin trajectory forms an open tube chain coloured by its detuning.
-    tracks = simplices.tubes(paths.reshape(-1), Topology.chains([n_times] * n_paths),
+    tracks = simplices.tubes(paths.reshape(-1), Simplicial.chains([n_times] * n_paths),
                              np.repeat(path_colours, n_times - 1, axis=0), path_width, view, gloss=solids.gloss)
     axis_tips = solids.origin + solids.axes.dual() * axis_length         # [3] Point-
     shafts = solids.rods(solids.origin, axis_tips, arrow_width / 2 * view.pixel)
@@ -182,7 +182,7 @@ def echo_frames(detunings: np.ndarray, dt: float, delay: float, t2: float, frame
         trace.spines[["top", "right"]].set_visible(False)
         figure.tight_layout()
         camera = offset_panel(top, across, up)
-        rim = simplices.strokes(equator, Topology.loops([n_rim_samples]), equator_colour, charts.LINE_PX,
+        rim = simplices.strokes(equator, Simplicial.loops([n_rim_samples]), equator_colour, charts.LINE_PX,
                                 camera)
         spins = overlay(top, [rim])
         times, strength = [], []

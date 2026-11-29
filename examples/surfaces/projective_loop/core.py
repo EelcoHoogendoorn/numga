@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from numga import NumpyContext
 from numga.algebras import PGA3D as ga
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ctx = NumpyContext(ga)
 mv = ctx.multivector

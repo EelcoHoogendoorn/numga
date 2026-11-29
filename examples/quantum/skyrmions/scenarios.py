@@ -9,7 +9,7 @@ import numpy as np
 from examples.quantum.skyrmions import core
 from examples.util import shapes
 from numga import Algebra, stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 Upright = core.ga.gatype.vector().derive.within(Algebra("x+y+"))              # Vector+
@@ -42,7 +42,7 @@ drive_speeds = np.concatenate([np.zeros(n_still_frames), np.full(n_driven_frames
 
 
 # --- plumbing -------------------------------------------------------------------------
-def smoothed_noise(topology: Topology, n_rounds: int, noise_seed: int) -> core.Spin:
+def smoothed_noise(topology: Simplicial, n_rounds: int, noise_seed: int) -> core.Spin:
     """Gaussian random spins (`Spin-[V]`) seeded by `noise_seed` relax across bonds for `n_rounds` Laplacian averaging steps before normalization."""
     V, E, F = topology.n_elements
     rng = np.random.default_rng(noise_seed)
@@ -53,7 +53,7 @@ def smoothed_noise(topology: Topology, n_rounds: int, noise_seed: int) -> core.S
 
 
 # --- math -----------------------------------------------------------------------------
-def torus_lattice(n_axis_sites: int) -> tuple[Topology, core.Point, core.Point, core.Point, core.Rotor]:
+def torus_lattice(n_axis_sites: int) -> tuple[Simplicial, core.Point, core.Point, core.Point, core.Rotor]:
     """A flat-torus triangular lattice of `n_axis_sites` sites per period carries site positions (`Point-[V]`), bond steps (`Point-[E]`), periods (`[2] Point-`), and chiral bond rotors (`Rotor+[E]`)."""
     topology, coordinates, steps, spans = shapes.flat_torus(n_axis_sites, n_axis_sites)
     vertices = mv(Upright, coordinates).dual().field()                        # Point-[V]
@@ -66,7 +66,7 @@ def torus_lattice(n_axis_sites: int) -> tuple[Topology, core.Point, core.Point, 
 
 
 def trajectory(
-    topology: Topology,
+    topology: Simplicial,
     bonds: core.Point,
     carriers: core.Rotor,
     spins: core.Spin,
@@ -91,7 +91,7 @@ def trajectory(
     )
 
 
-def crystallization(topology: Topology, bonds: core.Point, carriers: core.Rotor) -> Iterator[core.Spin]:
+def crystallization(topology: Simplicial, bonds: core.Point, carriers: core.Rotor) -> Iterator[core.Spin]:
     """Yields lattice spins (`Spin-[V]`) as smoothed random noise relaxes into a hexagonal skyrmion crystal."""
     return trajectory(
         topology,
@@ -105,7 +105,7 @@ def crystallization(topology: Topology, bonds: core.Point, carriers: core.Rotor)
     )
 
 
-def regime_comparison(topology: Topology, bonds: core.Point, carriers: core.Rotor) -> Iterator[tuple[core.Spin, ...]]:
+def regime_comparison(topology: Simplicial, bonds: core.Point, carriers: core.Rotor) -> Iterator[tuple[core.Spin, ...]]:
     """Yields synchronized spin triples (`Spin-[V]`) relaxing from identical noise at zero, crystal, and high fields."""
     initial_spins = smoothed_noise(topology, n_smoothing, seed)               # Spin-[V]
     return zip(*(
@@ -123,7 +123,7 @@ def regime_comparison(topology: Topology, bonds: core.Point, carriers: core.Roto
     ))
 
 
-def field_sweep(topology: Topology, bonds: core.Point, carriers: core.Rotor, crystal: core.Spin) -> Iterator[core.Spin]:
+def field_sweep(topology: Simplicial, bonds: core.Point, carriers: core.Rotor, crystal: core.Spin) -> Iterator[core.Spin]:
     """Yields lattice spins (`Spin-[V]`) starting from `crystal` as the perpendicular field swells, collapses, and warms the texture into stripes."""
     return trajectory(
         topology,
@@ -137,7 +137,7 @@ def field_sweep(topology: Topology, bonds: core.Point, carriers: core.Rotor, cry
     )
 
 
-def current_drive(topology: Topology, bonds: core.Point, carriers: core.Rotor, crystal: core.Spin) -> Iterator[core.Spin]:
+def current_drive(topology: Simplicial, bonds: core.Point, carriers: core.Rotor, crystal: core.Spin) -> Iterator[core.Spin]:
     """Yields lattice spins (`Spin-[V]`) as a spin-polarized current sets `crystal` drifting at the skyrmion Hall angle."""
     return trajectory(
         topology,

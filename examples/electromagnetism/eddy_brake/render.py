@@ -14,7 +14,7 @@ from numga import Algebra, NumpyContext, concatenate
 from numga.algebras import STA2D
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay
 
@@ -74,9 +74,9 @@ def magnet(centre: Point, width: float, field: Bivector, camera: Camera) -> list
     arc_turns = (mv.xy * (-arc_angles / 2)).exp()                       # [n_field_arc] Rotor+
     arc_offsets = arc_turns >> (mv.x.dual() * (field_arc_reach * width))  # [n_field_arc] Point-
     arc = centre + arc_offsets                                               # [n_field_arc] Point-
-    return [simplices.strokes(outline, Topology.loops([n_magnet_rim]), magnet_colour, magnet_width, camera,
+    return [simplices.strokes(outline, Simplicial.loops([n_magnet_rim]), magnet_colour, magnet_width, camera,
                               dashes=magnet_dashes, cap=simplices.Cap.BUTT),
-            simplices.strokes(arc, Topology.chains([n_field_arc]), magnet_colour, magnet_width, camera,
+            simplices.strokes(arc, Simplicial.chains([n_field_arc]), magnet_colour, magnet_width, camera,
                               chevrons=np.arange(n_field_arc - 1) == n_field_arc - 2, chevron=magnet_chevron)]
 
 
@@ -119,7 +119,7 @@ def rotation_marker(mark: Point, camera: Camera) -> list[np.ndarray]:
             simplices.markers(mark, knob_colour, knob_radius, camera)]
 
 
-def vertex_average(topology: Topology, areas: Scalar, face_field: Extensor) -> Extensor:
+def vertex_average(topology: Simplicial, areas: Scalar, face_field: Extensor) -> Extensor:
     """Area-weighted corner averaging maps a triangle field `[...] Scalar+[F]` or `[...] Current-[F]`
     to vertices (`[V]`)."""
     third = topology.incidence[2, 0].mean(axis=0)                            # Scalar+[F <- V]
@@ -130,7 +130,7 @@ def fibre_strokes(threads: Point, shown: np.ndarray, camera: Camera) -> np.ndarr
     """Polyline strokes trace the selected guide curves in `threads` (`[..., n_samples] Point-`)."""
     visible = threads[np.flatnonzero(shown)]                                 # [..., n_samples] Point-
     n_shown, n_samples = visible.shape
-    return simplices.strokes(visible.reshape(-1), Topology.chains([n_samples] * n_shown), fibre_colour, fibre_width,
+    return simplices.strokes(visible.reshape(-1), Simplicial.chains([n_samples] * n_shown), fibre_colour, fibre_width,
                              camera, opacity=fibre_opacity)
 
 
@@ -142,7 +142,7 @@ def disc_panel(figure: plt.Figure, index: int, n_panels: int, extent: float) -> 
     return ax
 
 
-def steady_figure(topology: Topology, points: Point, areas: Scalar,
+def steady_figure(topology: Simplicial, points: Point, areas: Scalar,
                   current: Current, streamfunction: Scalar,
                   centre: Point, width: float, field: Bivector) -> plt.Figure:
     """Steady sheet currents (`[...] Current-[F]`) and streamfunction contours (`[...] Scalar+[V]`)
@@ -170,7 +170,7 @@ def steady_figure(topology: Topology, points: Point, areas: Scalar,
     return figure
 
 
-def modes_figure(topology: Topology, points: Point, streamfunctions: Scalar) -> plt.Figure:
+def modes_figure(topology: Simplicial, points: Point, streamfunctions: Scalar) -> plt.Figure:
     """Streamfunction contours (`[..., n_shown_modes] Scalar+[V]`) arrange one row per material
     with opposite circulation senses around warm and cool peaks."""
     values = scalars(streamfunctions)                                        # [..., V]
@@ -193,7 +193,7 @@ def modes_figure(topology: Topology, points: Point, streamfunctions: Scalar) -> 
     return figure
 
 
-def animate_currents(topology: Topology, points: Point, areas: Scalar,
+def animate_currents(topology: Simplicial, points: Point, areas: Scalar,
                      centre: Point, width: float, field: Bivector,
                      fibres: tuple[Point, ...], shown: np.ndarray,
                      states: Iterable[tuple]) -> Iterator[np.ndarray]:
@@ -208,7 +208,7 @@ def animate_currents(topology: Topology, points: Point, areas: Scalar,
                               field, fibres, shown, peak, stream_top)
 
 
-def animate_induction(topology: Topology, points: Point, areas: Scalar,
+def animate_induction(topology: Simplicial, points: Point, areas: Scalar,
                       centre: Point, width: float, field: Bivector,
                       fibres: tuple[Point, ...], shown: np.ndarray,
                       states: Iterable[tuple]) -> Iterator[np.ndarray]:
@@ -218,7 +218,7 @@ def animate_induction(topology: Topology, points: Point, areas: Scalar,
                               induction_current_peak, np.zeros(len(shown)))
 
 
-def current_frames(topology: Topology, points: Point, areas: Scalar,
+def current_frames(topology: Simplicial, points: Point, areas: Scalar,
                    states: Iterable[tuple], centre: Point, width: float,
                    field: Bivector, fibres: tuple[Point, ...], shown: np.ndarray,
                    peak: float, stream_top: np.ndarray) -> Iterator[np.ndarray]:
@@ -263,7 +263,7 @@ def current_frames(topology: Topology, points: Point, areas: Scalar,
     plt.close(figure)
 
 
-def heat_frames(topology: Topology, points: Point, areas: Scalar,
+def heat_frames(topology: Simplicial, points: Point, areas: Scalar,
                 centre: Point, width: float, field: Bivector,
                 fibres: tuple[Point, ...], shown: np.ndarray,
                 peak: float, states: Iterable[tuple]) -> Iterator[np.ndarray]:
@@ -299,7 +299,7 @@ def heat_frames(topology: Topology, points: Point, areas: Scalar,
     plt.close(figure)
 
 
-def animate_heat(topology: Topology, points: Point, areas: Scalar,
+def animate_heat(topology: Simplicial, points: Point, areas: Scalar,
                  centre: Point, width: float, field: Bivector,
                  fibres: tuple[Point, ...], shown: np.ndarray,
                  states: Iterable[tuple]) -> Iterator[np.ndarray]:
@@ -309,7 +309,7 @@ def animate_heat(topology: Topology, points: Point, areas: Scalar,
                            braking_heat_peak, states)
 
 
-def animate_induction_heat(topology: Topology, points: Point, areas: Scalar,
+def animate_induction_heat(topology: Simplicial, points: Point, areas: Scalar,
                            centre: Point, width: float, field: Bivector,
                            fibres: tuple[Point, ...], shown: np.ndarray,
                            states: Iterable[tuple]) -> Iterator[np.ndarray]:

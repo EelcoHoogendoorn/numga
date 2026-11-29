@@ -9,7 +9,7 @@ import numpy as np
 
 from numga import concatenate
 from examples.estimation.epipolar.core import Motor, Point, mv
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import solids
 
 # Camera 1 in blue, camera 2's true pose in grey and estimated pose in green, and the reference house and landmarks in grey.
@@ -39,7 +39,7 @@ def camera_edges(pose: Motor) -> tuple[Point, Point]:
     posed_vertices = pose >> local_vertices                                   # [5] Point-
     vertices = display_turn >> posed_vertices                                 # [5] Point-
     eye, ring = vertices[:1], vertices[1:]                                    # [1] Point-, [4] Point-
-    tails, heads = (Topology.loops([4]).incidence[1, 0] * ring.field()).batch()  # [4] Point-, [4] Point-
+    tails, heads = (Simplicial.loops([4]).incidence[1, 0] * ring.field()).batch()  # [4] Point-, [4] Point-
     return concatenate([eye.broadcast_to(ring.shape), tails]), concatenate([ring, heads])
 
 

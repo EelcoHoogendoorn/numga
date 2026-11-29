@@ -11,7 +11,7 @@ from numga import Extensor, stack
 from examples import instantiate
 from examples.util import charts
 from numga.algebras import VGA3D
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import contours, flow, meshes, simplices, solids
 from examples.util.panels import image_figure, overlay, panel
 
@@ -37,7 +37,7 @@ fn colour(values: vec4<f32>, face_values: vec4<f32>, corner: vec3<f32>, front: b
 
 
 # --- plumbing -------------------------------------------------------------------------
-def draw_triangulation(topology: core.Topology, vertices: core.Point) -> plt.Figure:
+def draw_triangulation(topology: core.Simplicial, vertices: core.Point) -> plt.Figure:
     """The triangulated physical sphere, before any choice of vertex representatives."""
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())             # [V] Point-
     frame = solids.View(solids.aim(solids.origin, elevation, azimuth), np.full(2, 1.15), n_pixels)
@@ -50,7 +50,7 @@ def draw_triangulation(topology: core.Topology, vertices: core.Point) -> plt.Fig
                                     meshes=[(surface, 1.0), (lines, 1.0)]))
 
 
-def animate_sphere(topology: core.Topology, display: core.Topology,
+def animate_sphere(topology: core.Simplicial, display: core.Simplicial,
                    frames: Iterable[tuple[core.Point, core.Point, core.Point, core.Scalar]]) -> Iterator[np.ndarray]:
     """The moving representatives and their dual beside the temperature on the fixed unit sphere."""
     V, E, F = topology.n_elements
@@ -64,7 +64,7 @@ def animate_sphere(topology: core.Topology, display: core.Topology,
         faces = (F * display.elements[2][None] + np.arange(F)[:, None, None]).reshape(-1, 3)  # [F * F_display, 3]
         points = solids.origin + solids.context.include_from_algebra(samples.batch().reshape(-1))   # [V_display * F] Point-
         field = values.to_array().reshape(-1)                                   # [V_display * F]
-        normals = meshes.smooth(points, Topology(V_display * F, faces))
+        normals = meshes.smooth(points, Simplicial(V_display * F, faces))
         surface = meshes.samples(points, faces, field[faces, None], normals, sphere_view,
                                  face_values=np.zeros(4), colour=field_shader, gloss=solids.gloss)
         sphere = solids.draw([], sphere_view, background, inks=[], translucent=[], meshes=[(surface, 1.0)])
@@ -76,12 +76,12 @@ def animate_sphere(topology: core.Topology, display: core.Topology,
         dual_tails, dual_heads = (topology.dual.incidence[1, 0] * duals).batch()  # [E] Point-, [E] Point-
         arcs = (dual_tails[:, None] * (1 - fractions) + dual_heads[:, None] * fractions).normalized()   # [E, n_arc_segments + 1] Point-
         arc_places = solids.origin + solids.context.include_from_algebra(arcs)               # [E, n_arc_segments + 1] Point-
-        dual_lines = simplices.tubes(arc_places.reshape(-1), Topology.chains([n_arc_segments + 1] * E),
+        dual_lines = simplices.tubes(arc_places.reshape(-1), Simplicial.chains([n_arc_segments + 1] * E),
                                      orange, 1.1, space_view, gloss=solids.gloss)
         on_sphere = solids.origin + solids.context.include_from_algebra(representatives.normalized().batch())  # [V] Point-
         # Each ray an edge from its vertex's place on the sphere out to the vertex.
         rays = simplices.tubes(stack([on_sphere, vertices], axis=-1).reshape(-1),
-                               Topology.chains([2] * V), np.full(3, 0.45), 1.0, space_view,
+                               Simplicial.chains([2] * V), np.full(3, 0.45), 1.0, space_view,
                                gloss=solids.gloss)
         shell = solids.ball(solids.origin, 1.0)[None, None]
         markers = solids.ball(vertices, 2.0 * space_view.pixel)[:, None]
@@ -91,7 +91,7 @@ def animate_sphere(topology: core.Topology, display: core.Topology,
         yield np.concatenate((space, sphere), axis=1)
 
 
-def draw_planar(points: Extensor, display: core.Topology, potential: Extensor, current: Extensor) -> plt.Figure:
+def draw_planar(points: Extensor, display: core.Simplicial, potential: Extensor, current: Extensor) -> plt.Figure:
     """Finite points and spatial current in x,y,w, with no readout of the null coordinate as distance: the potential
     in its colours, the current as white streaks running downstream."""
     mv = points.context.multivector

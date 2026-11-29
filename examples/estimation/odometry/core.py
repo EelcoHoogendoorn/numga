@@ -13,7 +13,7 @@ import numpy as np
 
 from numga import Algebra, concatenate
 from numga.backend.context import Context
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Supplied by examples.instantiate.
 ga: Algebra
@@ -47,7 +47,7 @@ def pose_forques(
     reading_twists: Twist,
     anchor_twists: Twist,
     weights: Information,
-    topology: Topology,
+    topology: Simplicial,
     anchor_weights: Information,
 ) -> Forque:
     """Weighing `reading_twists` (`[..., E] Twist+`) and `anchor_twists` (`[..., V] Twist+`) across the pose graph `topology` sums the net forques (`[..., V] Forque-`) on every pose."""
@@ -64,7 +64,7 @@ def objective_gradient(
     poses: Motor,
     readings: Motor,
     weights: Information,
-    topology: Topology,
+    topology: Simplicial,
     anchors: Motor,
     anchor_weights: Information,
 ) -> Forque:
@@ -80,7 +80,7 @@ def information_product(
     poses: Motor,
     twists: Twist,
     weights: Information,
-    topology: Topology,
+    topology: Simplicial,
     anchor_weights: Information,
 ) -> Forque:
     """Applying the Gauss-Newton information operator at `poses` (`[V] Motor+`) maps pose perturbations `twists` (`[..., V] Twist+`) to the resulting forques (`[..., V] Forque-`)."""
@@ -94,7 +94,7 @@ def information_product(
 def diagonal_information(
     poses: Motor,
     weights: Information,
-    topology: Topology,
+    topology: Simplicial,
     anchor_weights: Information,
 ) -> Information:
     """Summing each pose's own incident reading and anchor weights gives the per-pose block-diagonal preconditioner (`[V] Forque- <- Twist+`)."""
@@ -110,7 +110,7 @@ def conjugate_gradient_solves(
     poses: Motor,
     forques: Forque,
     weights: Information,
-    topology: Topology,
+    topology: Simplicial,
     anchor_weights: Information,
 ) -> Iterator[Twist]:
     """Yields preconditioned conjugate-gradient twist corrections (`[..., V] Twist+`) converging on the Gauss-Newton normal-equation solution."""
@@ -137,7 +137,7 @@ def gauss_newton_iterates(
     poses: Motor,
     readings: Motor,
     weights: Information,
-    topology: Topology,
+    topology: Simplicial,
     anchors: Motor,
     anchor_weights: Information,
     damping: float,
@@ -155,7 +155,7 @@ def gauss_newton_iterates(
 def marginal_covariances(
     poses: Motor,
     noises: Covariance,
-    topology: Topology,
+    topology: Simplicial,
     priors: Covariance,
     weights: Information,
     anchor_weights: Information,
@@ -178,7 +178,7 @@ def relaxation_states(
     uncertainty: Covariance,
     damping: float,
     noises: Covariance,
-    topology: Topology,
+    topology: Simplicial,
     priors: Covariance,
     weights: Information,
     anchor_weights: Information,

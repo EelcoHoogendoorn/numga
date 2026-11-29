@@ -5,7 +5,7 @@ import numpy as np
 
 from examples.relativity.twistors import core, render, scenarios
 from numga import Algebra
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 
 tolerance = 1e-18
@@ -61,7 +61,7 @@ def test_flow_and_field_lines_follow_robinson_and_hopfion_directions():
 
 def test_two_fibres_link_once():
     curves = core.hopf_fibres(polar_angles, n_circles, n_fibre_samples)
-    loop = Topology.loops([n_fibre_samples])
+    loop = Simplicial.loops([n_fibre_samples])
     fibres = curves[0, :2].field()
     first_steps, second_steps = (loop.d[0] * fibres).batch()
     first_midpoints, second_midpoints = (loop.incidence[1, 0].mean(axis=0) * fibres).batch()

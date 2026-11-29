@@ -29,7 +29,7 @@ from scipy.spatial import cKDTree
 from numga import Algebra, concatenate, stack
 from numga.backend.context import Context
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Supplied by `examples.instantiate`: the 3D or 4D Euclidean ambient algebra around the unit sphere.
 ga: Algebra
@@ -89,7 +89,7 @@ def orbit_points(turns: Rotor, anchors: Point, seeds: Point) -> Point:
     return concatenate([anchors, copies.reshape(-1)]).field()
 
 
-def gradients(topology: Topology, points: Point) -> Plane:
+def gradients(topology: Simplicial, points: Point) -> Plane:
     """Joining the opposite facet corners of each top simplex and dividing by their join with the
     remaining corner gives the simplex gradients (`[n_dim + 1] Plane+[N[-1]]`) that pair to `1` on
     their own corner and `0` on the opposite facet."""
@@ -100,7 +100,7 @@ def gradients(topology: Topology, points: Point) -> Plane:
     return facets / (facets & corners)
 
 
-def optimal_delaunay_step(topology: Topology, points: Point, turns: Rotor, anchors: Point, seeds: Point,
+def optimal_delaunay_step(topology: Simplicial, points: Point, turns: Rotor, anchors: Point, seeds: Point,
                           pull: float) -> Point:
     """Cone-volume-weighted circumcentres (`poles`) of incident top simplices pull each seed in
     `seeds` (`[n_seeds] Point-`) by fraction `pull` before renormalizing back onto the unit
@@ -119,7 +119,7 @@ def optimal_delaunay_step(topology: Topology, points: Point, turns: Rotor, ancho
     return (seeds + pull * (seed_averages - seeds)).normalized()
 
 
-def relaxed(turns: Rotor, anchors: Point, seeds: Point, n_steps: int, pull: float) -> Iterator[tuple[Topology, Point]]:
+def relaxed(turns: Rotor, anchors: Point, seeds: Point, n_steps: int, pull: float) -> Iterator[tuple[Simplicial, Point]]:
     """Yields `(topology, points)` across `n_steps` rounds of convex-hull construction and optimal
     Delaunay seed relaxation."""
     for _ in range(n_steps):
@@ -129,7 +129,7 @@ def relaxed(turns: Rotor, anchors: Point, seeds: Point, n_steps: int, pull: floa
         seeds = optimal_delaunay_step(topology, points, turns, anchors, seeds, pull)
 
 
-def facet_cosines(topology: Topology, points: Point) -> Scalar:
+def facet_cosines(topology: Simplicial, points: Point) -> Scalar:
     """Projecting each corner's simplex gradient orthogonal to its simplex plane gives inward facet
     normals whose negated pairwise inner products equal the interior corner or dihedral cosines
     (`[n_pairs] Scalar+[N[-1]]`)."""
@@ -142,7 +142,7 @@ def facet_cosines(topology: Topology, points: Point) -> Scalar:
     return -(rises[tails] | rises[heads])
 
 
-def valences(topology: Topology) -> Scalar:
+def valences(topology: Simplicial) -> Scalar:
     """Adjugate vertex-simplex incidence sums unit top-simplex weights into the incident-simplex
     count `Scalar+[N[0]]` at each vertex."""
     N = topology.n_elements
@@ -161,8 +161,8 @@ def coordinates_of(values) -> np.ndarray:
     return (mv.vector(np.eye(ga.n_dimensions)) & values[..., None]).to_array()
 
 
-def hull(points: Point) -> Topology:
-    """Outward-wound convex-hull boundary `Topology` of `points` around the origin, computed via
+def hull(points: Point) -> Simplicial:
+    """Outward-wound convex-hull boundary `Simplicial` of `points` around the origin, computed via
     `shapes.convex_boundary` on their ambient coordinates."""
     coordinates = coordinates_of(points.batch())
     topology, _ = shapes.convex_boundary(coordinates)

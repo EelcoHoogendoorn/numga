@@ -13,7 +13,7 @@ from examples.util import charts
 from examples.util.panels import overlay, panel
 from numga import stack
 from numga.render import drawing, planar, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 up_colour, down_colour, level_colour = "#c0392b", "#2e86c1", "#7d3c98"
 rim_colour, site_colour = np.full(3, 0.85), np.full(3, 0.3)
@@ -60,7 +60,7 @@ def ring_frames(ratios: np.ndarray, occupations: Iterable[core.Scalar]) -> Itera
                                   ring_pixels / (ring_pixels + label_pixels)))
             ax.set(xlim=(-1.3, 1.3), ylim=(-1.3, 1.3), aspect="equal")
             camera = panel(ax, planar.mv.x, planar.mv.y, planar.mv.w)
-            outline = simplices.strokes(rim, Topology.loops([n_rim_samples]), rim_colour, charts.FRAME_PX, camera)
+            outline = simplices.strokes(rim, Simplicial.loops([n_rim_samples]), rim_colour, charts.FRAME_PX, camera)
             sites = simplices.markers(site_points, site_colour, charts.MARKER_PX / 2, camera)
             rings.append((camera, outline, sites, overlay(ax, [outline, sites])))
             ax.set_axis_on()
@@ -74,7 +74,7 @@ def ring_frames(ratios: np.ndarray, occupations: Iterable[core.Scalar]) -> Itera
                 tips = site_points[:, None] + mv.y.dual() * counts * (spin_height * np.array([1, -1]))   # [n_cases, 4, 2] Point-
                 bars = stack((site_points[:, None].broadcast_to(tips.shape), tips), axis=-1)          # [n_cases, 4, 2, 2] Point-
                 for (camera, outline, sites, shown), case_bars in zip(rings, bars):
-                    spins = simplices.strokes(case_bars.reshape(-1), Topology.chains([2] * n_bars), bar_colours,
+                    spins = simplices.strokes(case_bars.reshape(-1), Simplicial.chains([2] * n_bars), bar_colours,
                                               spin_pixels, camera, cap=simplices.Cap.BUTT)
                     shown.set_data(drawing.composited([outline, spins, sites]))
                 figure.canvas.draw()

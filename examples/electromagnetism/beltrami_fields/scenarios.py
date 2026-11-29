@@ -8,7 +8,7 @@ import numpy as np
 
 from numga import stack
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.electromagnetism.beltrami_fields.core import (
     Field,
     Point,
@@ -42,7 +42,7 @@ n_gallery_colours = 64
 
 
 # --- plumbing -------------------------------------------------------------------------
-def torus_cavity() -> tuple[Topology, Point, Sparse]:
+def torus_cavity() -> tuple[Simplicial, Point, Sparse]:
     """The cavity parameters define a tetrahedral torus (`Point-[V]`) and its flux-preserving edge subspace (`Scalar+[E <- E_free]`)."""
     topology, vertices = solid_torus(major_radius, minor_radius, n_major, n_minor)
     return topology, vertices, flux_preserving(topology, n_minor)

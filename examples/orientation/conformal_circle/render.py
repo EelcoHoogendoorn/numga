@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 from examples.util.animation import capture
 from numga import concatenate, stack
 from examples.orientation.conformal_circle.core import Point, Sphere, mv
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices, solids
 from examples.util.panels import overlay, panel as panel_camera, show
 from numga.render.drawing import Draw
@@ -67,7 +67,7 @@ def surface_arrows(starts: Point, ends: Point, colour: np.ndarray, width: float,
     """Tube arrows between `starts` and `ends` (`[n_arrows] Point-`) ending in chevrons for `solids.draw`."""
     n_arrows = starts.shape[0]
     return simplices.tubes(gpu_points(stack((starts, ends), axis=-1).reshape(-1)),
-                           Topology.chains([2] * n_arrows), colour, width, view, gloss=solids.gloss,
+                           Simplicial.chains([2] * n_arrows), colour, width, view, gloss=solids.gloss,
                            chevrons=np.ones(n_arrows), chevron=chevron)
 
 
@@ -94,7 +94,7 @@ def side_panel(vertices: Point, circle: Point, globe: Point, plane: Sphere, sphe
     n_curve = len(circle)
     chevrons = np.zeros(n_curve)
     chevrons[np.arange(3) * n_curve // 3 + n_curve // 12 + n_curve // 18 - 1] = 1
-    curve = simplices.tubes(gpu_points(circle), Topology.loops([n_curve]), curve_colour, circle_width, view,
+    curve = simplices.tubes(gpu_points(circle), Simplicial.loops([n_curve]), curve_colour, circle_width, view,
                             gloss=solids.gloss, chevrons=chevrons, chevron=chevron_length)
 
     plane_arrow = surface_arrows(origin[None], downhill_point(plane, origin, plane_arrow_length)[None], plane_colour,
@@ -134,10 +134,10 @@ def circle_motions_animation(fixed_points: Point, states: Iterable[Point]) -> It
     spoke_indices = np.linspace(0, n_angles, 12, endpoint=False, dtype=int)
     n_spokes = len(spoke_indices)
     colours = plt.get_cmap("twilight_shifted")(np.linspace(0, 1, n_spokes, endpoint=False))[:, :3]
-    topology = Topology.loops([n_angles]).product(Topology.chains([n_radii]))
-    rim_loop = Topology.loops([n_angles])
-    ring_loops = Topology.loops([n_angles] * len(ring_indices))
-    spoke_chains = Topology.chains([n_radii] * n_spokes)
+    topology = Simplicial.chains([n_radii]).product(Simplicial.loops([n_angles]))
+    rim_loop = Simplicial.loops([n_angles])
+    ring_loops = Simplicial.loops([n_angles] * len(ring_indices))
+    spoke_chains = Simplicial.chains([n_radii] * n_spokes)
 
     figure, axes = plt.subplots(1, 2, figsize=(2 * motion_pixels / motion_dpi, motion_pixels / motion_dpi),
                                 dpi=motion_dpi)

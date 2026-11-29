@@ -9,6 +9,7 @@ import numpy as np
 
 from examples.thermodynamics.flame import core
 from examples.util import shapes
+from numga.topology import Simplicial
 
 mv = core.mv
 
@@ -31,7 +32,7 @@ dt, n_frames, n_stride, n_unshown = 0.001, 101, 83, 2
 frame_duration_ms = 40
 
 
-def disc(n_rings: int) -> tuple[core.Topology, np.ndarray]:
+def disc(n_rings: int) -> tuple[Simplicial, np.ndarray]:
     """Triangulated disc of staggered rings and its planar vertex coordinates."""
     return shapes.concentric_disk(np.array([radius]), n_rings)
 
@@ -46,7 +47,7 @@ def hot_spot(coordinates: np.ndarray) -> core.Scalar:
 
 
 def flame_states(n_rings: int, n_frames: int,
-                 n_stride: int) -> tuple[core.Topology, core.Point, Iterator[tuple[core.Point, core.Scalar]]]:
+                 n_stride: int) -> tuple[Simplicial, core.Point, Iterator[tuple[core.Point, core.Scalar]]]:
     """The triangulated disc, its vertex places, and the parcel and reaction-rate fields across the rendered frames
     after the initial spark-edge noise smooths out."""
     topology, coordinates = disc(n_rings)

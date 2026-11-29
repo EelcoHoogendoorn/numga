@@ -8,7 +8,7 @@ from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 
 from numga import stack
 from numga.render import Camera, contours, flow, meshes, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.whitney_forms import core
 from examples.util import charts
 from examples.util.panels import image_figure, offset_panel, overlay
@@ -54,7 +54,7 @@ unit_volume = (-core.space_mv.xyzw).dual()                                    # 
 
 
 # --- plumbing -------------------------------------------------------------------------
-def outward_wall(topology: Topology) -> tuple[np.ndarray, np.ndarray]:
+def outward_wall(topology: Simplicial) -> tuple[np.ndarray, np.ndarray]:
     """Boundary coboundary signs select the exterior faces of a tetrahedral complex and orient each face outward."""
     V, E, F, T = topology.n_elements
     wall = topology.exterior[2]
@@ -92,16 +92,16 @@ def ringed_markers(points: core.Point, colour: str, radius: float, camera: Camer
 def arrows(tails: core.Point, tips: core.Point, width: float, camera: Camera) -> np.ndarray:
     """Chevron-tipped strokes of `width` pixels connect `tails` to `tips` in the accent colour."""
     n_arrows = tails.shape[0]
-    return simplices.strokes(stack((tails, tips), axis=-1).reshape(-1), Topology.chains([2] * n_arrows),
+    return simplices.strokes(stack((tails, tips), axis=-1).reshape(-1), Simplicial.chains([2] * n_arrows),
                              accent_rgb, width, camera, chevrons=np.ones(n_arrows), chevron=chevron_length * width,
                              cap=simplices.Cap.BUTT)
 
 
 def vertex_forms_figure(
-    triangle: Topology,
+    triangle: Simplicial,
     triangle_vertices: core.Point,
     gradients: core.Plane,
-    star_topology: Topology,
+    star_topology: Simplicial,
     star_vertices: core.Point,
     vertex_form: core.Scalar,
 ) -> plt.Figure:
@@ -127,7 +127,7 @@ def vertex_forms_figure(
         overlay(ax, [
             contours.picture(corners, triangle, values, form_colours(values)[:, :3], camera, levels=levels),
             simplices.strokes(corners, triangle, ink(wall_colour), outline_width, camera),
-            simplices.strokes(corners[[tails[index], heads[index]]], Topology.chains([2]),
+            simplices.strokes(corners[[tails[index], heads[index]]], Simplicial.chains([2]),
                               ink(wall_colour), edge_width, camera),
             simplices.markers(corners, ink(wall_colour), small_dot, camera),
             *ringed_markers(corners[index][None], accent_colour, highlight_dot, camera),
@@ -145,10 +145,10 @@ def vertex_forms_figure(
 
 
 def edge_forms_figure(
-    triangle: Topology,
+    triangle: Simplicial,
     triangle_vertices: core.Point,
     corner_forms: core.Plane,
-    diamond: Topology,
+    diamond: Simplicial,
     diamond_vertices: core.Point,
     shared_corner_forms: core.Plane,
 ) -> plt.Figure:
@@ -181,7 +181,7 @@ def edge_forms_figure(
     diamond_corners = (diamond.incidence[2, 0] * diamond_vertices).batch()    # [3, F_diamond] Point-
     positions = diamond_corners.reshape(-1)
     seam_directions = shared_corner_forms.dual().batch().reshape(-1)
-    split_topology = Topology(3 * F_diamond, np.arange(3 * F_diamond).reshape(3, F_diamond).T)
+    split_topology = Simplicial(3 * F_diamond, np.arange(3 * F_diamond).reshape(3, F_diamond).T)
     seam_speed = float(np.percentile(shared_corner_forms.batch().norm().to_array(), 95))
     shared_reading = diamond.reading(diamond.interior[1][:1], 1)              # Scalar+[1 <- E_diamond]
     tail, head = (shared_reading * (diamond.incidence[1, 0] * diamond_vertices)).batch()[:, 0]  # [] Point-, Point-
@@ -196,7 +196,7 @@ def edge_forms_figure(
 
 
 def tetrahedron_forms_figure(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.SpacePoint,
     pages: core.SpacePoint,
     field_lines: core.SpacePoint,
@@ -223,9 +223,9 @@ def tetrahedron_forms_figure(
                            face_values=np.zeros(len(wall)), colour=meshes.plain, gloss=solids.gloss)
     wire = simplices.tubes(places, topology, light_slate, 1.5, view, solids.gloss)
     active_width, opp_width = 2 * 0.024 / view.pixel, 2 * 0.020 / view.pixel
-    active_arrow = simplices.tubes(tet_places[first_edge], Topology.chains([2]), accent_rgb, active_width, view,
+    active_arrow = simplices.tubes(tet_places[first_edge], Simplicial.chains([2]), accent_rgb, active_width, view,
                                    solids.gloss, chevrons=np.ones(1), chevron=edge_chevron * active_width)
-    opp_arrow = simplices.tubes(tet_places[opposite_edge], Topology.chains([2]), primal_rgb, opp_width, view,
+    opp_arrow = simplices.tubes(tet_places[opposite_edge], Simplicial.chains([2]), primal_rgb, opp_width, view,
                                 solids.gloss, chevrons=np.ones(1), chevron=edge_chevron * opp_width)
     opp_rod, opp_balls = solids.edges(tet_places[opposite_edge[:1]], tet_places[opposite_edge[1:]], 0.020)
 
@@ -236,7 +236,7 @@ def tetrahedron_forms_figure(
                                   meshes.flat(page_places, triangles), view, face_values=np.zeros(len(triangles)),
                                   colour=meshes.plain, gloss=solids.gloss), page_opacity) for triangles in page_triangles]
     page_sides = np.stack((page_triangles[..., :2], page_triangles[..., 1:]), axis=-2).reshape(-1, 2)
-    page_rims = simplices.tubes(page_places, Topology(len(page_places), page_sides), accent_rgb, page_width,
+    page_rims = simplices.tubes(page_places, Simplicial(len(page_places), page_sides), accent_rgb, page_width,
                                 view, solids.gloss)
     panel_edge = solids.draw(
         [(opp_rod, primal_rgb), (opp_balls, primal_rgb)],
@@ -247,7 +247,7 @@ def tetrahedron_forms_figure(
     first_lines = (field_lines[0] - centroid).batch()                         # [n_lines, 2, T] Point-
     line_places = solids.origin + solids.context.include_from_algebra(first_lines.reshape(-1))  # [n_lines * 2 * T] Point-
     line_ends = np.arange(len(line_places)).reshape(first_lines.shape).swapaxes(1, 2).reshape(-1, 2)  # [n_lines * T, 2]
-    flux_lines = simplices.tubes(line_places, Topology(len(line_places), line_ends), primal_rgb, flux_width,
+    flux_lines = simplices.tubes(line_places, Simplicial(len(line_places), line_ends), primal_rgb, flux_width,
                                  face_view, solids.gloss)
     flux_tips = solids.ball(line_places[line_ends[:, 1]], flux_tip)[:, None]
     face_colours = np.broadcast_to(cream, wall_faces.shape + (3,)).copy()
@@ -255,7 +255,7 @@ def tetrahedron_forms_figure(
     face_surface = meshes.samples(places, wall_faces, face_colours, meshes.flat(places, wall_faces), face_view,
                                   face_values=np.zeros(len(wall)), colour=meshes.plain, gloss=solids.gloss)
     apex_ball = solids.ball(tet_places[[apex]], 0.046)[:, None]
-    face_rim = simplices.tubes(tet_places[face], Topology.loops([3]), accent_rgb, 2.8, face_view, solids.gloss)
+    face_rim = simplices.tubes(tet_places[face], Simplicial.loops([3]), accent_rgb, 2.8, face_view, solids.gloss)
     face_wire = simplices.tubes(places, topology, light_slate, 1.5, face_view, solids.gloss)
     panel_face = solids.draw(
         [(flux_tips, primal_rgb), (apex_ball, accent_rgb)],
@@ -275,7 +275,7 @@ def tetrahedron_forms_figure(
     radial_circle = ring_turns >> radial                                      # [n_ring_samples] Point-
     ring_points = ring_centre + ring_radii[:, None] * radial_circle           # [n_rings, n_ring_samples] Point-
     ring_places = solids.origin + solids.context.include_from_algebra(ring_points - centroid)  # [n_rings, n_ring_samples] Point-
-    rings = simplices.tubes(ring_places.reshape(-1), Topology.loops([n_ring_samples] * n_rings),
+    rings = simplices.tubes(ring_places.reshape(-1), Simplicial.loops([n_ring_samples] * n_rings),
                             np.repeat(np.stack(ring_colours), n_ring_samples, axis=0), 3.2, view, solids.gloss)
     panel_link = solids.draw(
         [], view, background, inks=[], translucent=[],
@@ -287,7 +287,7 @@ def tetrahedron_forms_figure(
 
 
 def conduction_figure(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     potential: core.Scalar,
     current: core.Point,
@@ -322,7 +322,7 @@ def conduction_figure(
     for index, ax in enumerate(axes):
         camera = panel_camera(ax, vertices, 0.08)
         colours = potential_colours(Normalize(-1.0, 1.0)(potentials[index]))[:, :3]
-        fibres = [simplices.strokes(chord_ends.reshape(-1), Topology.chains([2] * n_chords),
+        fibres = [simplices.strokes(chord_ends.reshape(-1), Simplicial.chains([2] * n_chords),
                                     ink(fibre_colour), chord_width, camera, dashes=chord_dots, opacity=0.55)
                   ] if index == 1 else []
         overlay(ax, [

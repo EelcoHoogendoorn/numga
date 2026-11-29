@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 
 from numga import concatenate, stack
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, drawing, flow as ink, simplices
 from examples.util.panels import overlay, panel
 from examples.util.animation import capture
@@ -78,7 +78,7 @@ def _swimmer(beads: core.Point, colour: str, camera: Camera, pixels: float) -> l
     """The three-link body and its nine hydrodynamic beads: the chain, the beads in white rims and the hinges,
     white in coloured rims, at `pixels` a point."""
     chain, hinges = _links(beads)
-    return [simplices.strokes(chain, Topology.chains([len(chain)]), rgb(colour), chain_width * pixels, camera),
+    return [simplices.strokes(chain, Simplicial.chains([len(chain)]), rgb(colour), chain_width * pixels, camera),
             simplices.markers(beads, np.ones(3), (bead_radius + bead_rim / 2) * pixels, camera),
             simplices.markers(beads, rgb(colour), (bead_radius - bead_rim / 2) * pixels, camera),
             simplices.markers(hinges, rgb(colour), (hinge_radius + hinge_rim / 2) * pixels, camera),
@@ -87,7 +87,7 @@ def _swimmer(beads: core.Point, colour: str, camera: Camera, pixels: float) -> l
 
 def _trail(track: core.Point, width: float, camera: Camera) -> np.ndarray:
     """The trail of a swimmer's centre through its places, `width` pixels wide."""
-    return simplices.strokes(track, Topology.chains([len(track)]), rgb(trail_colour), width, camera)
+    return simplices.strokes(track, Simplicial.chains([len(track)]), rgb(trail_colour), width, camera)
 
 
 @charts.style()
@@ -126,7 +126,7 @@ def draw_summary(
     _cross(ax_hinge, "left hinge", "right hinge")
 
     figure.tight_layout()
-    topology = Topology.grid(*grid.shape)
+    topology = Simplicial.grid(grid.shape)
     points, directions = grid.reshape(-1), flow[0].reshape(-1)
     reference_speed = float(directions.dual().norm().max().to_array())
     camera = panel(ax_flow, core.mv.x, core.mv.y, core.mv.w)
@@ -149,7 +149,7 @@ def animate_swimmers(
     beads = world_sites.batch()[::every]                                        # [..., 2, 9] Point-
     # Each swimmer's centre's places, swimmer by swimmer.
     paths = stack([positions[:, swimmer] for swimmer in range(positions.shape[1])])   # [2, ...] Point-
-    topology = Topology.grid(*grid.shape)
+    topology = Simplicial.grid(grid.shape)
     points = grid.reshape(-1)                                                  # [...] Point-
     flows = iter(flows)
     first_flow = next(flows)

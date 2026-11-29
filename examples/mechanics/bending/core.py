@@ -37,7 +37,7 @@ import numpy as np
 from numga import Algebra, NumpyContext, concatenate
 from numga.algebras import PGA3D as ga
 from examples.mechanics.simplex import barycentric_samples, simplex_inertia_weights
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()
@@ -100,7 +100,7 @@ def bending_stiffness(walls: Point, thickness: Scalar, modulus: float) -> Bendin
     return tensions.sites.sum().sum(axis=0)                                 # [] Resultant- <- Strain+
 
 
-def warping(topology: Topology, nodes: Point, thickness: Scalar, pole: Point) -> Warped:
+def warping(topology: Simplicial, nodes: Point, thickness: Scalar, pole: Point) -> Warped:
     """Integrating fibres weighted by the signed area swept from `pole` along the walls (`[E]`) gives
     the warping resultant (`[] Warped+`)."""
     walls = topology.incidence[1, 0] * nodes                                # [2] Point-[E]
@@ -116,7 +116,7 @@ def warping(topology: Topology, nodes: Point, thickness: Scalar, pole: Point) ->
     return (sample_warpings * (beam_direction & wall_samples(walls, thickness))).sites.sum().sum(axis=0)  # [] Warped+
 
 
-def shear_centre(topology: Topology, nodes: Point, thickness: Scalar) -> Point:
+def shear_centre(topology: Simplicial, nodes: Point, thickness: Scalar) -> Point:
     """Shifting the pole from the centroid cancels the centroid's warping couples across the beam to
     locate the shear centre (`[] Point-`)."""
     centre = centroid(topology.incidence[1, 0] * nodes, thickness)          # [] Point-
@@ -133,7 +133,7 @@ def torsional_stiffness(walls: Point, thickness: Scalar, shear_modulus: float) -
     return shear_modulus * (wall_lengths * thickness**3 / 3).sites.sum()    # [] Scalar+
 
 
-def section_stiffness(topology: Topology, nodes: Point, thickness: Scalar, modulus: float,
+def section_stiffness(topology: Simplicial, nodes: Point, thickness: Scalar, modulus: float,
                       shear_modulus: float) -> Stiffness:
     """Fibre tension, Saint-Venant torsion, and wall shear through the shear centre sum as line dyads
     into the full section stiffness (`[] Forque- <- Twist+`)."""
@@ -186,7 +186,7 @@ def tip_points(points: Point, length: float) -> Point:
     return shift >> points                                                  # [...] Point-
 
 
-def cantilever(topology: Topology, nodes: Point, thickness: Scalar, loads: Forque, length: float,
+def cantilever(topology: Simplicial, nodes: Point, thickness: Scalar, loads: Forque, length: float,
                modulus: float, shear_modulus: float, n_pieces: int) -> tuple[Twist, Motor, Strain, Scalar]:
     """Solving the section stiffness along `n_pieces` stations of a cantilever of `length` under tip
     `loads` gives the piece strains (`[..., n_pieces] Twist+`), section frames (`[..., n_pieces + 1] Motor+`),
@@ -206,7 +206,7 @@ def cantilever(topology: Topology, nodes: Point, thickness: Scalar, loads: Forqu
     return strains, frames, axes[:2], clamp_stresses
 
 
-def axial_pushes(topology: Topology, nodes: Point, thickness: Scalar, points: Point,
+def axial_pushes(topology: Simplicial, nodes: Point, thickness: Scalar, points: Point,
                  modulus: float, push: float) -> tuple[Strain, Scalar, Strain]:
     """Compressive axial `push` loads through `points` produce bending strains (`[...] Strain+`), wall-end
     stresses (`[..., 2] Scalar+[E]`), and the node polar lines (`[V] Strain+`) whose envelope bounds the kern."""
@@ -217,7 +217,7 @@ def axial_pushes(topology: Topology, nodes: Point, thickness: Scalar, points: Po
     return strains, stresses, polar_strains(rigidity, nodes.batch())
 
 
-def turning_states(topology: Topology, nodes: Point, thickness: Scalar, centre: Point,
+def turning_states(topology: Simplicial, nodes: Point, thickness: Scalar, centre: Point,
                    down_load: Point, length: float, modulus: float, shear_modulus: float,
                    n_pieces: int, n_frames: int
                    ) -> Iterator[tuple[Point, Point, Twist, Motor, Strain, Scalar]]:
@@ -234,7 +234,7 @@ def turning_states(topology: Topology, nodes: Point, thickness: Scalar, centre: 
         yield centre, load_direction, strains, frames, axes, stresses
 
 
-def crossing_states(topology: Topology, nodes: Point, thickness: Scalar, start: Point, end: Point,
+def crossing_states(topology: Simplicial, nodes: Point, thickness: Scalar, start: Point, end: Point,
                     down_load: Point, length: float, modulus: float, shear_modulus: float,
                     n_pieces: int, n_frames: int
                     ) -> Iterator[tuple[Point, Point, Twist, Motor, Strain, Scalar]]:

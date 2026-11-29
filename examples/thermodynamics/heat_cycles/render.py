@@ -17,6 +17,7 @@ import numpy as np
 from examples.thermodynamics import rendering as art
 from examples.thermodynamics.heat_cycles import core
 from numga.render import simplices, solids
+from numga.topology import Simplicial
 
 mv = core.mv
 StateFunction = Callable[[core.State], core.Scalar]
@@ -63,14 +64,14 @@ class Charts:
                                                      "pressure", art.thin))
         self.cycle = art.gas_points(temperature_of, pressure_of, cycle_batch)             # [4 * n_steps] Point-, Point-
         # Closed loop of edges connecting each cycle state to the next.
-        self.around = art.Topology.loops([cycle_batch.shape[0]])
+        self.around = Simplicial.loops([cycle_batch.shape[0]])
         # Sample the interior region by interpolating along each adiabat from the hot stroke to the cold stroke.
         heated = cycle_batch[:n_steps + 1]                                                # [n_steps + 1] State-
         cooled = cycle_batch[2 * n_steps:3 * n_steps + 1][::-1]                           # [n_steps + 1] State-
         shares = np.linspace(0, 1, n_fill)[:, None]
         enclosed = (heated * (1 - shares) + cooled * shares).reshape(-1)                  # [n_fill * (n_steps + 1)] State-
         self.enclosed = art.gas_points(temperature_of, pressure_of, enclosed)             # [n_fill * (n_steps + 1)] Point-, Point-
-        self.grid = art.Topology.grid(n_fill, n_steps + 1)
+        self.grid = Simplicial.grid((n_fill, n_steps + 1))
 
     def picture(self, diagram: art.Diagram, cycle: art.Point, enclosed: art.Point, lines: list, travelled: int,
                 labels: list, names: list) -> np.ndarray:

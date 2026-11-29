@@ -15,7 +15,7 @@ import numpy as np
 from numga import stack, where
 from numga.algebras import VGA3D as ga
 from numga.backend.jax import JaxContext
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 jax.config.update("jax_enable_x64", True)
 
@@ -31,14 +31,14 @@ film = mv.xy                                                                  # 
 exchange = Spin.dual()                                                        # [] Field+ <- Spin-
 
 
-def energy(topology: Topology, carriers: Rotor, applied_field: Field, spins: Spin) -> Scalar:
+def energy(topology: Simplicial, carriers: Rotor, applied_field: Field, spins: Spin) -> Scalar:
     """Chiral bond exchange across `carriers` (`Rotor+[E]`) and Zeeman pairing with `applied_field` (`[] Field+`) sum to the total energy (`[] Scalar+`) of `spins` (`Spin-[V]`)."""
     tail_spins, head_spins = topology.incidence[1, 0] * spins                 # Spin-[E], Spin-[E]
     exchange_fields = exchange(carriers >> tail_spins)                        # Field+[E]
     return -(exchange_fields & head_spins).sites.sum() - (applied_field & spins).sites.sum()
 
 
-def holonomies(topology: Topology, rotors: Rotor) -> Rotor:
+def holonomies(topology: Simplicial, rotors: Rotor) -> Rotor:
     """Parallel transport around each triangle composes the oriented edge `rotors` (`Rotor+[E]`) into a face holonomy (`Rotor+[F]`)."""
     side_rotors = topology.incidence[2, 1] * rotors                           # [3] Rotor+[F]
     edge_signs = topology.boundary[2, 1] * rotors.norm()                      # [3] Scalar+[F]
@@ -47,7 +47,7 @@ def holonomies(topology: Topology, rotors: Rotor) -> Rotor:
     return oriented_sides.cumprod(axis=0)[-1]
 
 
-def effective_field(topology: Topology, carriers: Rotor, applied_field: Field, spins: Spin) -> Field:
+def effective_field(topology: Simplicial, carriers: Rotor, applied_field: Field, spins: Spin) -> Field:
     """Parallel transport of neighbour `spins` (`Spin-[V]`) across `carriers` (`Rotor+[E]`) combines with `applied_field` (`[] Field+`) into the site effective field (`Field+[V]`)."""
     tail_spins, head_spins = topology.incidence[1, 0] * spins                 # Spin-[E], Spin-[E]
     # Reversing the rotor sandwich transports a head spin back across its bond to the tail site.
@@ -57,7 +57,7 @@ def effective_field(topology: Topology, carriers: Rotor, applied_field: Field, s
 
 
 def dynamics(
-    topology: Topology,
+    topology: Simplicial,
     bonds: Point,
     carriers: Rotor,
     spins: Spin,
@@ -110,7 +110,7 @@ def dynamics(
         spins = frame_step(spins, frame_keys[frame], applied_fields[frame], drifts[frame], time_steps[frame])
 
 
-def charges(topology: Topology, spins: Spin) -> Scalar:
+def charges(topology: Simplicial, spins: Spin) -> Scalar:
     """Spherical solid angles enclosed by each triangle's three `spins` (`Spin-[V]`) give the topological charge per face (`Scalar+[F]`)."""
     first, second, third = topology.incidence[2, 0] * spins                   # Spin-[F], Spin-[F], Spin-[F]
     # Half the turn of a spin product transports one corner's spin along the shortest arc to the next corner's,

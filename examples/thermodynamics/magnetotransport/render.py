@@ -16,7 +16,7 @@ from matplotlib.ticker import MultipleLocator
 from numga import concatenate, stack
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, flow, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.thermodynamics.magnetotransport import core
 from examples.util import charts
 from examples.util.panels import image_figure, offset_panel, overlay
@@ -107,7 +107,7 @@ def patch_camera(height: int, resolution: float) -> Camera:
     return Camera(mv.x, mv.y, 0 * mv.x, mv.w, 0.0, np.zeros(2), np.array([pixels, height]) / (2 * resolution), pixels)
 
 
-def conductor_outline(topology: Topology, vertices: core.Point, contacts: tuple[np.ndarray, np.ndarray],
+def conductor_outline(topology: Simplicial, vertices: core.Point, contacts: tuple[np.ndarray, np.ndarray],
                       camera: Camera) -> list:
     """Builds border strokes and gold contact strokes for a triangulated conductor."""
     points = vertices.batch()
@@ -126,15 +126,15 @@ def field_patch(centre: core.Point, magnetic: core.Magnetic, reference: core.Mag
     arc_points = centre + arc_reach * size * (turns >> core.x_direction)      # [n_arc] Point-
     tip_mask = np.arange(n_arc - 1) == n_arc - 2                              # [n_arc - 1]
     return [simplices.markers(stack([centre]), magnetic_colour, size / camera.pixel, camera, opacity=patch_opacity),
-            simplices.strokes(arc_points, Topology.chains([n_arc]), magnetic_colour, arc_width, camera,
+            simplices.strokes(arc_points, Simplicial.chains([n_arc]), magnetic_colour, arc_width, camera,
                               chevrons=tip_mask, chevron=arc_chevron)]
 
 
-def face_corners(topology: Topology, vertices: core.Point) -> tuple[core.Point, Topology]:
+def face_corners(topology: Simplicial, vertices: core.Point) -> tuple[core.Point, Simplicial]:
     """Splits `topology` into disconnected triangles (`[3 * F] Point-`) so piecewise-constant triangle velocities render cleanly."""
     V, E, F = topology.n_elements
     corners = (topology.incidence[2, 0] * vertices).batch().reshape(-1)       # [3 * F] Point-
-    return corners, Topology(3 * F, np.arange(3 * F).reshape(3, F).T)
+    return corners, Simplicial(3 * F, np.arange(3 * F).reshape(3, F).T)
 
 
 def carrier_speeds(velocities: core.Spatial) -> np.ndarray:
@@ -161,7 +161,7 @@ def picture_row(pictures: list[np.ndarray]) -> np.ndarray:
     return np.concatenate(levelled_panels, axis=1)
 
 
-def conductor_layers(topology: Topology, vertices: core.Point, contacts: tuple[np.ndarray, np.ndarray],
+def conductor_layers(topology: Simplicial, vertices: core.Point, contacts: tuple[np.ndarray, np.ndarray],
                      potentials: core.Potential, velocities: core.Spatial, shares: np.ndarray, reach: float,
                      spacing: float, reference_speed: float, streak_length: float, camera: Camera) -> list:
     """Assembles temperature tint, electrochemical equipotential contours, two-species velocity streaks, and gold contacts for one conductor."""
@@ -179,8 +179,8 @@ def conductor_layers(topology: Topology, vertices: core.Point, contacts: tuple[n
             *conductor_outline(topology, vertices, contacts, camera)]
 
 
-def side_by_side_frames(bar_topology: Topology, bar_vertices: core.Point, bar_contacts: tuple[np.ndarray, np.ndarray],
-                        ring_topology: Topology, ring_vertices: core.Point, ring_contacts: tuple[np.ndarray, np.ndarray],
+def side_by_side_frames(bar_topology: Simplicial, bar_vertices: core.Point, bar_contacts: tuple[np.ndarray, np.ndarray],
+                        ring_topology: Simplicial, ring_vertices: core.Point, ring_contacts: tuple[np.ndarray, np.ndarray],
                         bar_resolution: float, ring_resolution: float, reference: core.Magnetic,
                         scales: list[tuple[float, float, float]],
                         frames: Iterable[tuple[core.Magnetic, DrivenState, DrivenState]]) -> Iterator[np.ndarray]:
@@ -207,8 +207,8 @@ def side_by_side_frames(bar_topology: Topology, bar_vertices: core.Point, bar_co
 
 
 # --- drawing --------------------------------------------------------------------------
-def conductors_figure(bar_topology: Topology, bar_vertices: core.Point, bar_contacts: tuple[np.ndarray, np.ndarray],
-                      ring_topology: Topology, ring_vertices: core.Point, ring_contacts: tuple[np.ndarray, np.ndarray],
+def conductors_figure(bar_topology: Simplicial, bar_vertices: core.Point, bar_contacts: tuple[np.ndarray, np.ndarray],
+                      ring_topology: Simplicial, ring_vertices: core.Point, ring_contacts: tuple[np.ndarray, np.ndarray],
                       bar_resolution: float, ring_resolution: float) -> Figure:
     """Renders the Hall bar and Corbino ring side by side with pale interiors and gold contacts."""
     pictures = []
@@ -222,8 +222,8 @@ def conductors_figure(bar_topology: Topology, bar_vertices: core.Point, bar_cont
     return image_figure(picture_row([bar_picture, np.full((1, gap, 3), 255, dtype=np.uint8), ring_picture]))
 
 
-def current_driven_animation(bar_topology: Topology, bar_vertices: core.Point,
-                             bar_contacts: tuple[np.ndarray, np.ndarray], ring_topology: Topology,
+def current_driven_animation(bar_topology: Simplicial, bar_vertices: core.Point,
+                             bar_contacts: tuple[np.ndarray, np.ndarray], ring_topology: Simplicial,
                              ring_vertices: core.Point, ring_contacts: tuple[np.ndarray, np.ndarray],
                              bar_resolution: float, ring_resolution: float, reference: Frame, frames: Iterable[Frame]
                              ) -> Iterator[np.ndarray]:
@@ -237,8 +237,8 @@ def current_driven_animation(bar_topology: Topology, bar_vertices: core.Point,
                                bar_resolution, ring_resolution, field, scales, driven_states)
 
 
-def heat_driven_animation(bar_topology: Topology, bar_vertices: core.Point,
-                          bar_contacts: tuple[np.ndarray, np.ndarray], ring_topology: Topology,
+def heat_driven_animation(bar_topology: Simplicial, bar_vertices: core.Point,
+                          bar_contacts: tuple[np.ndarray, np.ndarray], ring_topology: Simplicial,
                           ring_vertices: core.Point, ring_contacts: tuple[np.ndarray, np.ndarray],
                           bar_resolution: float, ring_resolution: float, reference: Frame, frames: Iterable[Frame]
                           ) -> Iterator[np.ndarray]:
@@ -272,13 +272,13 @@ def turns_figure(drive: core.Drive, fluxes: core.Flux) -> Figure:
         field_view = offset_panel(ax, x_dir & time_dir, y_dir & time_dir)
         flux_view = offset_panel(ax, *planes)
         overlay(ax, [
-            simplices.strokes(stack((0 * drive, drive)), Topology.chains([2]), electric_colour, arrow_width,
+            simplices.strokes(stack((0 * drive, drive)), Simplicial.chains([2]), electric_colour, arrow_width,
                               field_view, chevrons=np.ones(1), chevron=arrow_chevron),
-            simplices.strokes(fluxes, Topology.chains([2]), np.zeros(3), charts.LINE_PX, flux_view, dashes=sweep_dots,
+            simplices.strokes(fluxes, Simplicial.chains([2]), np.zeros(3), charts.LINE_PX, flux_view, dashes=sweep_dots,
                               cap=simplices.Cap.ROUND, opacity=0.5),
-            simplices.strokes(arrows, Topology.chains([2, 2]), np.stack([electron_arrow_colour, streak_colours[1]]),
+            simplices.strokes(arrows, Simplicial.chains([2, 2]), np.stack([electron_arrow_colour, streak_colours[1]]),
                               arrow_width, flux_view, chevrons=np.ones(2), chevron=arrow_chevron),
-            simplices.strokes(stack((0 * compensated_flux, compensated_flux)), Topology.chains([2]), total_colour,
+            simplices.strokes(stack((0 * compensated_flux, compensated_flux)), Simplicial.chains([2]), total_colour,
                               total_width, flux_view, chevrons=np.ones(1), chevron=arrow_chevron)])
     return figure
 

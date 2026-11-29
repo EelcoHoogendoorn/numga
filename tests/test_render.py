@@ -7,7 +7,7 @@ import pytest
 
 from examples.util import shapes
 from numga.render import drawing, meshes, Scene, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 pytest.importorskip("wgpu")
 
@@ -49,7 +49,7 @@ def test_tube_narrows_with_its_points_widths():
     pts = mv.point(heights[:, None] * np.array([0.0, 0.0, 1.0]))
     widths = np.linspace(16.0, 4.0, 5)
     cam_view = solids.View(solids.aim(solids.origin, elevation=0.0, azimuth=0.0), np.array([1.0, 1.0]), pixels=64)
-    tube = simplices.tubes(pts, Topology.chains([5]), np.array([0.2, 0.3, 0.8]), widths, cam_view)
+    tube = simplices.tubes(pts, Simplicial.chains([5]), np.array([0.2, 0.3, 0.8]), widths, cam_view)
     scene = Scene(cam_view, np.ones(3), parts=[], meshes=[(tube, 1.0)], inks=[], translucent=[])
     img = scene.draw([], [], [], [])
     drawn = (img < 200).any(axis=-1).sum(axis=1)                                 # [rows] pixels across

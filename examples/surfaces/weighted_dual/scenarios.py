@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.surfaces.weighted_dual import core, numerical
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 n_points = 32
 jitter = 0.03
@@ -37,14 +37,14 @@ def closing_schedule(n_steps: int) -> np.ndarray:
     )
 
 
-def breath() -> Iterator[tuple[Topology, core.Point, core.Point]]:
+def breath() -> Iterator[tuple[Simplicial, core.Point, core.Point]]:
     """Yields `(topology, points, duals)` frames as vertices oscillate radially on the fixed unit-sphere convex hull."""
     topology = numerical.convex_hull(directions)
     phases = np.random.default_rng(phase_seed).uniform(0, 2 * np.pi, n_points)  # [n_points]
     yield from core.breath_states(topology, directions, amplitude, phases, n_frames)
 
 
-def rescue() -> Iterator[tuple[Topology, core.Point, core.Point]]:
+def rescue() -> Iterator[tuple[Simplicial, core.Point, core.Point]]:
     """Yields `(topology, points, duals)` frames along the weight line from a tangled unit-sphere complex to its nearest positive-dual rescue."""
     random_radii = core.mv.scalar(
         np.exp(radius_spread * np.random.default_rng(radius_seed).normal(size=(n_points, 1)))

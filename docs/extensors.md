@@ -14,7 +14,7 @@ Geometric relationships are first-class objects alongside the objects they relat
 * [Multiple lenses](../articles/multiple_lenses.md): the three perspectives developed in detail, from maps built from expressions to their geometric meaning and multilinear structure.
 * [Extensor syntax and methods](extensor_syntax.md): syntax and extension methods as a reference sheet.
 * [Internals](internals.md): what the library builds from an expression, and what runs when values are supplied.
-* [Documentation index](README.md): orientation, fields, simplicial topologies, WebGPU rendering and conventions.
+* [Documentation index](README.md): orientation, fields, topologies, WebGPU rendering and conventions.
 * [Complete index of over 200 worked examples](../examples/README.md).
 
 ---

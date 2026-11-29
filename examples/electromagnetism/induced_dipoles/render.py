@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices
 from examples.util.panels import offset_panel, overlay
 
@@ -35,7 +35,7 @@ def clusters(positions, dipoles, reference_dipole) -> plt.Figure:
     arrows = dipoles.batch() * scale                                            # [n_cases, n_atoms] Dipole-
     reference_arrow = reference_dipole * scale                                  # [] Dipole-
     # Each arrow is a chain of two points, its tail and its tip, about its atom, with a chevron at its tip.
-    shafts = Topology.chains([2] * n_atoms)
+    shafts = Simplicial.chains([2] * n_atoms)
     half_width = float(((stack((mv.x, mv.y)) & positions[..., None]).abs().max() + margin).to_array())
     figure, axes = plt.subplots(1, n_cases, figsize=(panel_size * n_cases, panel_size), dpi=figure_dpi)
     figure.subplots_adjust(0, 0, 1, 1, wspace=0.02)

@@ -7,7 +7,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext
 from numga.algebras import PGA3D as ga
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()
@@ -41,16 +41,16 @@ def slotted_tube(radius: float, opening: float, n_segments: int) -> tuple[Point,
     return nodes, np.stack([np.arange(n_segments), np.arange(1, n_segments + 1)], axis=-1)
 
 
-def section_complex(nodes: Point, wall_ends: np.ndarray, thickness: float) -> tuple[Topology, Point, Scalar]:
-    """Node points (`[V] Point-`) and `wall_ends` (`[E, 2]`) assemble into a one-dimensional `Topology`
+def section_complex(nodes: Point, wall_ends: np.ndarray, thickness: float) -> tuple[Simplicial, Point, Scalar]:
+    """Node points (`[V] Point-`) and `wall_ends` (`[E, 2]`) assemble into a one-dimensional `Simplicial`
     together with vertex positions (`Point-[V]`) and wall thicknesses (`Scalar+[E]`)."""
-    return (Topology(nodes.shape[0], wall_ends), nodes.field(),
+    return (Simplicial(nodes.shape[0], wall_ends), nodes.field(),
             mv.scalar(np.full((len(wall_ends), 1), thickness)).field())
 
 
-def section_walls() -> list[tuple[Topology, Point, Scalar]]:
+def section_walls() -> list[tuple[Simplicial, Point, Scalar]]:
     """Four thin-walled cross-sections (I-section, turned I-section, Z-section, and slotted tube)
-    provide their `Topology`, node field (`Point-[V]`), and wall-thickness field (`Scalar+[E]`)."""
+    provide their `Simplicial`, node field (`Point-[V]`), and wall-thickness field (`Scalar+[E]`)."""
     rise, half_flange = web_height / 2, flange_width / 2
     # An I-section connects the web between flange midpoints and extends each flange to both sides.
     i_nodes = [[-half_flange, -rise], [0.0, -rise], [half_flange, -rise],

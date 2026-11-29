@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.electromagnetism.josephson import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 
@@ -29,11 +29,11 @@ line_dt, n_line_steps, line_stride = 0.1, 360, 2
 frame_duration_ms = 40
 
 
-def junction_grid(n_columns: int, n_rows: int, width: float, height: float) -> tuple[Topology, np.ndarray]:
+def junction_grid(n_columns: int, n_rows: int, width: float, height: float) -> tuple[Simplicial, np.ndarray]:
     """Uniformly spaced planar coordinates (`[V, 2]`) pair with a triangulated grid of `n_columns` by `n_rows` vertices centred at the origin."""
     x_grid, y_grid = np.meshgrid(np.linspace(-width / 2, width / 2, n_columns),
                                  np.linspace(-height / 2, height / 2, n_rows))
-    return Topology.grid(n_rows, n_columns), np.stack([x_grid.ravel(), y_grid.ravel()], axis=-1)
+    return Simplicial.grid((n_rows, n_columns)), np.stack([x_grid.ravel(), y_grid.ravel()], axis=-1)
 
 
 def pendulum_collision(n_columns: int) -> tuple[core.Point, Iterator[core.Phase]]:
@@ -75,7 +75,7 @@ def lorentz_contraction(n_columns: int, n_steps: int) -> tuple[np.ndarray, core.
     return np.tanh(rapidities), initial_strengths, final_strengths
 
 
-def collapsing_ring(n_side: int) -> tuple[Topology, core.Point, Iterator[core.Rate]]:
+def collapsing_ring(n_side: int) -> tuple[Simplicial, core.Point, Iterator[core.Rate]]:
     """Line tension shrinks a circular fluxon loop initialized at rest on a square junction and streams its tunnelling current (`Rate+[V]`)."""
     topology, coordinates = junction_grid(n_side, n_side, square_side, square_side)
     vertices = (core.x_step * coordinates[:, 0] + core.y_step * coordinates[:, 1]).field()  # Point-[V]
@@ -89,7 +89,7 @@ def collapsing_ring(n_side: int) -> tuple[Topology, core.Point, Iterator[core.Ra
     return topology, vertices, (mv.a ^ frame_phases for frame_phases in frames)
 
 
-def edge_reflection(n_columns: int, n_rows: int) -> tuple[Topology, core.Point, Iterator[core.Rate]]:
+def edge_reflection(n_columns: int, n_rows: int) -> tuple[Simplicial, core.Point, Iterator[core.Rate]]:
     """Spatial rotation and a boost launch an oblique fluxon line toward an open junction boundary and stream its tunnelling current (`Rate+[V]`)."""
     topology, coordinates = junction_grid(n_columns, n_rows, junction_width, junction_height)
     vertices = (core.x_step * coordinates[:, 0] + core.y_step * coordinates[:, 1]).field()  # Point-[V]

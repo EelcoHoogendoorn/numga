@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from numga import Extensor
 from numga.render import Camera, contours, drawing
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.util import charts
 from examples.util.panels import image_figure
 from examples.electromagnetism.magnetic_materials import core
@@ -25,7 +25,7 @@ line_spacing, line_width = 0.055, 1.3
 current_scale = 1.5
 
 
-def field_animation(topology: Topology, vertices: Extensor, fractions: Extensor, coils: Extensor,
+def field_animation(topology: Simplicial, vertices: Extensor, fractions: Extensor, coils: Extensor,
                     states: Iterable[tuple[Extensor, Extensor]]) -> Iterator[np.ndarray]:
     """Yields RGB frames showing magnetic field lines and signed axial currents across the magnet, coil and copper."""
     camera = Camera(mv.x, mv.y, 0 * mv.z, mv.w, 0.0, np.zeros(2), np.array([1.67, 1.27]), n_pixels)
@@ -71,7 +71,7 @@ def relaxation_figure(heating: Extensor, step: float, pulse_end: float) -> plt.F
     return figure
 
 
-def setup_figure(topology: Topology, vertices: Extensor, fractions: Extensor, coils: Extensor) -> plt.Figure:
+def setup_figure(topology: Simplicial, vertices: Extensor, fractions: Extensor, coils: Extensor) -> plt.Figure:
     """Material regions and coil cross-sections frame the domain before solving the magnetic field."""
     potential = 0 * fractions[0]
     current = potential * core.axis

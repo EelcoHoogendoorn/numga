@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from examples.fluids.dec_stokes import core, render, scenarios
+from numga.topology import Simplicial
 
 
 def flow(topology, vertices, inlet, outlet):
@@ -138,7 +139,7 @@ def test_reversing_edges_changes_readings_and_preserves_physical_flow():
     topology, vertices, inlet, outlet, _ = scenarios.channel(12)
     V, E, F = topology.n_elements
     _, _, result = flow(topology, vertices, inlet, outlet)
-    reversed_topology = core.Topology(V, topology.elements[2].copy())
+    reversed_topology = Simplicial(V, topology.elements[2].copy())
     reversed_edges = np.arange(E) % 3 == 0
     reversed_topology.elements[1][reversed_edges] = reversed_topology.elements[1][reversed_edges, ::-1]
     reversed_topology.boundary_indices[0][reversed_edges] = reversed_topology.boundary_indices[0][reversed_edges, ::-1]

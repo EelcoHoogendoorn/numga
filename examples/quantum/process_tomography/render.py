@@ -12,7 +12,7 @@ from matplotlib.lines import Line2D
 from numga import Extensor, concatenate
 from numga.render import Scene, meshes, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.quantum.process_tomography import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -88,8 +88,8 @@ def grid_lines(points: solids.Point) -> tuple[solids.Point, solids.Point]:
 def grid_tubes(points: solids.Point, colour: np.ndarray, width: float, view: solids.View) -> list[Draw]:
     """Closed latitude loops and pole-to-pole longitude chains form tube strokes across a sphere grid."""
     latitudes, longitudes = grid_lines(points)                               # [...] Point-, [...] Point-
-    loops = Topology.loops([latitudes.shape[1]] * latitudes.shape[0])
-    chains = Topology.chains([longitudes.shape[1]] * longitudes.shape[0])
+    loops = Simplicial.loops([latitudes.shape[1]] * latitudes.shape[0])
+    chains = Simplicial.chains([longitudes.shape[1]] * longitudes.shape[0])
     return [simplices.tubes(latitudes.reshape(-1), loops, colour, width / view.pixel, view, gloss=solids.gloss),
             simplices.tubes(longitudes.reshape(-1), chains, colour, width / view.pixel, view, gloss=solids.gloss)]
 
@@ -164,7 +164,7 @@ def channel_scene(sphere_points: solids.Point, probes: solids.Point, view: solid
 
 
 def channel_picture(
-    scene: Scene, surface: Topology, image: solids.Point, probe_points: solids.Point, colour: str,
+    scene: Scene, surface: Simplicial, image: solids.Point, probe_points: solids.Point, colour: str,
 ) -> np.ndarray:
     """A translucent output shell, deformed grid tubes, and solid output balls render one channel inside `scene`."""
     view = scene.view
@@ -216,7 +216,7 @@ def channels_figure(
     figure, axes = channels_axes(channel_labels, panel_size)
     view = channel_view(sphere_points, axes[0])
     scene = channel_scene(sphere_points, probes, view)
-    grid_surface = Topology.loops([sphere_points.shape[1]]).product(Topology.chains([sphere_points.shape[0]]))
+    grid_surface = Simplicial.chains([sphere_points.shape[0]]).product(Simplicial.loops([sphere_points.shape[1]]))
     for ax, image, points, colour in zip(axes, images, probe_images, channel_colours):
         ball_panel(ax, channel_picture(scene, grid_surface, image, points, colour), view)
     return figure
@@ -253,7 +253,7 @@ def channel_animation(
         figure, axes = channels_axes(channel_labels, panel)
         view = channel_view(sphere_points, axes[0])
         scene = channel_scene(sphere_points, reading(preparations), view)
-        grid_surface = Topology.loops([sphere_points.shape[1]]).product(Topology.chains([sphere_points.shape[0]]))
+        grid_surface = Simplicial.chains([sphere_points.shape[0]]).product(Simplicial.loops([sphere_points.shape[1]]))
         blank = np.full((*view.shape, 3), 255, dtype=np.uint8)
         artists = [ball_panel(ax, blank, view) for ax in axes]
         figure.canvas.draw()

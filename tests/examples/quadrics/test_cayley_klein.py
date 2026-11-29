@@ -17,7 +17,7 @@ from examples.quadrics.cayley_klein.core import (
     triangle_metrics,
 )
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 coordinate_planes = stack([mv.x, mv.y, mv.w])                              # [3] Plane+
 hyperbolic_absolute = (coordinate_planes * (coordinate_planes & Point) * np.array([1, 1, -1])).sum(axis=0)
@@ -65,7 +65,7 @@ def test_perpendicular_and_harmonic_reflection_in_both_geometries() -> None:
 
 
 def test_triangle_angle_sum_is_below_pi_in_hyperbolic_and_above_pi_in_elliptic() -> None:
-    topology = Topology(3, np.array([[0, 1, 2]]))
+    topology = Simplicial(3, np.array([[0, 1, 2]]))
     vertices = mv.point([[0, 0], [0.65, 0], [0.2, 0.55]]).field()          # Point-[V]
     _, hyperbolic_angles, _, hyperbolic_area = triangle_metrics(topology, hyperbolic_absolute, vertices)
     _, elliptic_angles, _, _ = triangle_metrics(topology, elliptic_absolute, vertices)

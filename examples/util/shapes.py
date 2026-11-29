@@ -1,16 +1,17 @@
-"""Simplicial domain and surface constructors pair a combinatorial `Topology` with vertex
-coordinates of shape `[V, d]`.
+"""Simplicial and cubical domain and surface constructors pair a combinatorial `Simplicial` or
+`Cubical` `Topology` with vertex coordinates of shape `[V, d]`.
 
 Because `Topology` stores integer incidences alone, coordinate-driven geometry (Delaunay
-simplicial complexes, convex-hull boundaries, coherent outward winding, and edge-midpoint
-subdivision) lives here, and each example embeds the returned `[V, d]` coordinates into its own
-algebra by dualizing vectors built from those coordinates.
+triangulations, convex-hull boundaries, coherent outward winding, edge-midpoint subdivision, and
+placed cubical boxes and tori) lives here, and each example embeds the returned `[V, d]` coordinates
+into its own algebra by dualizing vectors built from those coordinates.
 
 Stock shapes distinguish filled domains from closed bounding surfaces by name. `disk`,
 `hexagonal_disk`, `concentric_disk`, and `triangular_disk` triangulate planar disks; `ball` and
 `solid_torus` fill three-dimensional solids with tetrahedra whose borders match `sphere` and
-`torus`; `box` subdivides an axis-aligned product grid into simplices in `len(axes)` dimensions;
-`flat_torus` wraps an equilateral triangular lattice across periodic edge steps; `surface` reads and
+`torus`; `box` subdivides an axis-aligned product grid into simplices in `len(axes)` dimensions
+beside `cubical_box` for open cubical grids; `flat_torus` and `cubical_torus` wrap equilateral
+simplicial and orthogonal cubical periodic tori across unwrapped edge steps; `surface` reads and
 normalizes Wavefront OBJ triangle surfaces; and `polytope` (together with its regular 3D and 4D
 specializations) constructs convex boundaries from Schläfli mirror cosines.
 
@@ -18,20 +19,20 @@ Internally, each shape is built in the unnamed Euclidean vector algebra of its a
 sweeping rings and tubes with rotors, reflecting seed points across symmetry mirrors, and reading
 out `[V, d]` coordinates by regressive pairing against the basis planes. Filled domains wind every
 top simplex to positive volume, while closed surfaces wind coherently outward. Companion notes on
-simplicial operators and plane-based point representations are in `docs/fields.md` and
-`docs/orientation.md`.
+topology operators and plane-based point representations are in `docs/topology.md`,
+`docs/fields.md`, and `docs/orientation.md`.
 """
 
 from __future__ import annotations
 
-from functools import cache, reduce
+from functools import cache
 from pathlib import Path
 
 import numpy as np
 
 from numga import Algebra, NumpyContext, concatenate
 from numga.extensor import Extensor
-from numga.topology import Topology, orient_coherently, reverse_orientation
+from numga.topology import Cubical, Simplicial, orient_coherently, reverse_orientation
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -64,40 +65,40 @@ def read(points: Extensor, readers: Extensor) -> np.ndarray:
     return np.moveaxis((readers.reshape(readers.shape + (1,) * points.ndim) & points).to_array(), 0, -1)
 
 
-def outward(simplices: np.ndarray, coordinates: np.ndarray) -> Topology:
+def outward(simplices: np.ndarray, coordinates: np.ndarray) -> Simplicial:
     """Full-dimensional `simplices` (`[n_simplices, d + 1]`) on `coordinates` (`[V, d]`) flip when
     needed so every simplex has positive edge-frame determinant (counter-clockwise in 2D)."""
     edges = coordinates[simplices[:, 1:]] - coordinates[simplices[:, :1]]
-    return Topology(len(coordinates), np.where((np.linalg.det(edges) > 0)[:, None], simplices, reverse_orientation(simplices)))
+    return Simplicial(len(coordinates), np.where((np.linalg.det(edges) > 0)[:, None], simplices, reverse_orientation(simplices)))
 
 
 # --- meshing --------------------------------------------------------------------------
-def delaunay(coordinates: np.ndarray) -> tuple[Topology, np.ndarray]:
+def delaunay(coordinates: np.ndarray) -> tuple[Simplicial, np.ndarray]:
     """Delaunay triangulation or tetrahedralization of `coordinates` (`[V, d]`) winds every top
-    simplex to positive volume and pairs the resulting `Topology` with `coordinates`."""
+    simplex to positive volume and pairs the resulting `Simplicial` topology with `coordinates`."""
     from scipy.spatial import Delaunay
     return outward(Delaunay(coordinates).simplices, coordinates), coordinates
 
 
-def closed(simplices: np.ndarray, coordinates: np.ndarray) -> tuple[Topology, np.ndarray]:
+def closed(simplices: np.ndarray, coordinates: np.ndarray) -> tuple[Simplicial, np.ndarray]:
     """Coherent reorientation of a closed hypersurface `simplices` (`[n_simplices, k + 1]`) on
     `coordinates` (`[V, k + 1]`) winds every facet outward so the enclosed signed volume is
     positive, returning `(topology, coordinates)`."""
     wound = orient_coherently(simplices)
     # Sum the signed cone determinants from the origin to test whether the coherent orientation faces inward or outward.
     volume = np.linalg.det(coordinates[wound]).sum()
-    return Topology(len(coordinates), np.where(volume < 0, reverse_orientation(wound), wound)), coordinates
+    return Simplicial(len(coordinates), np.where(volume < 0, reverse_orientation(wound), wound)), coordinates
 
 
-def convex_boundary(coordinates: np.ndarray) -> tuple[Topology, np.ndarray]:
+def convex_boundary(coordinates: np.ndarray) -> tuple[Simplicial, np.ndarray]:
     """Convex-hull facets of `coordinates` (`[V, d]`) in convex position form a coherently
-    outward-wound boundary `Topology` (triangles in 3D, tetrahedra in 4D) paired with
+    outward-wound boundary `Simplicial` topology (triangles in 3D, tetrahedra in 4D) paired with
     `coordinates`."""
     from scipy.spatial import ConvexHull
     return closed(ConvexHull(coordinates).simplices, coordinates)
 
 
-def midpoint_split(topology: Topology, coordinates: np.ndarray, n_levels: int) -> tuple[Topology, np.ndarray]:
+def midpoint_split(topology: Simplicial, coordinates: np.ndarray, n_levels: int) -> tuple[Simplicial, np.ndarray]:
     """Each of `n_levels` refinements splits every triangle of `topology` into four sub-triangles at
     its edge midpoints, appending each level's midpoint coordinates to `coordinates` (`[V, d]`)."""
     points = placed(coordinates).field()                                        # Point-[V]
@@ -105,21 +106,43 @@ def midpoint_split(topology: Topology, coordinates: np.ndarray, n_levels: int) -
         V, E, F = topology.n_elements
         midpoints = topology.incidence[1, 0].mean(axis=0) * points             # Point-[E]
         points = concatenate([points.batch(), midpoints.batch()]).field()      # Point-[V + E]
-        topology = Topology(V + E, topology.split_faces)
+        topology = Simplicial(V + E, topology.split_faces)
     return topology, read(points.batch(), planes(coordinates.shape[-1]))
 
 
 # --- domains --------------------------------------------------------------------------
-def box(axes: list[np.ndarray]) -> tuple[Topology, np.ndarray]:
+def box(axes: list[np.ndarray]) -> tuple[Simplicial, np.ndarray]:
     """Product-grid coordinates along `axes` subdivide each hyperrectangle into positively oriented
-    simplices via `Topology.product`, returning `(topology, coordinates)` of shape `[V, len(axes)]`
-    with `axes[0]` varying fastest."""
-    grid = reduce(Topology.product, [Topology.chains([len(steps)]) for steps in axes])
-    coordinates = np.stack(np.meshgrid(*axes[::-1], indexing="ij")[::-1], axis=-1).reshape(-1, len(axes))
+    simplices via `Simplicial.grid`, returning `(topology, coordinates)` of shape `[V, len(axes)]`
+    with `axes[-1]` varying fastest (`indexing="ij"`)."""
+    grid = Simplicial.grid(tuple(len(steps) for steps in axes))
+    coordinates = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, len(axes))
     return outward(grid.elements[-1], coordinates), coordinates
 
 
-def disk(radius: float, n_rings: int, n_sectors: int) -> tuple[Topology, np.ndarray]:
+def cubical_box(axes: list[np.ndarray]) -> tuple[Cubical, np.ndarray]:
+    """Product-grid coordinates along `axes` pair an open `Cubical.grid` topology with
+    `[V, len(axes)]` vertex coordinates (`axes[-1]` varying fastest, matching `box`)."""
+    topology = Cubical.grid(tuple(len(steps) for steps in axes))
+    coordinates = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, len(axes))
+    return topology, coordinates
+
+
+def cubical_torus(shape: tuple[int, ...], lengths: tuple[float, ...]) -> tuple[Cubical, np.ndarray, np.ndarray, np.ndarray]:
+    """Origin-centred periodic `Cubical.torus` of `shape` vertices across side `lengths` yields
+    `(topology, coordinates, steps, periods)` with `[V, d]` vertex coordinates, `[E, d]` unwrapped
+    edge displacements, and `[d, d]` period vectors."""
+    topology = Cubical.torus(shape)
+    spacings = np.asarray(lengths, dtype=float) / np.asarray(topology.shape, dtype=float)
+    middle = np.asarray(topology.shape) // 2
+    coordinates = (topology.coordinates - middle) * spacings                         # [V, d]
+    # Each axis block contributes `n_vertices` forward edges of step `spacings[axis]`.
+    steps = np.repeat(np.diag(spacings), topology.n_vertices, axis=0)                # [E, d]
+    periods = np.diag(np.asarray(lengths, dtype=float))                             # [d, d]
+    return topology, coordinates, steps, periods
+
+
+def disk(radius: float, n_rings: int, n_sectors: int) -> tuple[Simplicial, np.ndarray]:
     """Concentric rings (`n_rings` of `n_sectors` vertices each around a central vertex) triangulate
     a flat disk of `radius` wound from `x` toward `y`, returning `(topology, coordinates)` with
     `coordinates` of shape `[V, 2]`."""
@@ -128,10 +151,10 @@ def disk(radius: float, n_rings: int, n_sectors: int) -> tuple[Topology, np.ndar
     spokes = turns >> directions(2)[0]                                          # [n_sectors] Point-
     rings = spokes[None, :] * np.linspace(radius / n_rings, radius, n_rings)[:, None]   # [n_rings, n_sectors] Point-
     points = concatenate([spokes[:1] * 0, rings.reshape(-1)])                  # [...] Point-
-    return Topology.rings(n_rings, n_sectors), read(points, planes(2))
+    return Simplicial.rings(n_rings, n_sectors), read(points, planes(2))
 
 
-def hexagonal_disk(radius: float, divisions: int) -> tuple[Topology, np.ndarray]:
+def hexagonal_disk(radius: float, divisions: int) -> tuple[Simplicial, np.ndarray]:
     """Projecting `divisions` hexagonal lattice rings around the origin onto concentric circles up
     to `radius` and Delaunay-triangulating them gives an interior six-neighbour disk triangulation
     and `[V, 2]` vertex coordinates."""
@@ -151,7 +174,7 @@ def hexagonal_disk(radius: float, divisions: int) -> tuple[Topology, np.ndarray]
     return delaunay(read(concatenate((unit[None] * 0, positions)), planes(2)))
 
 
-def concentric_disk(boundaries: np.ndarray, divisions: int) -> tuple[Topology, np.ndarray]:
+def concentric_disk(boundaries: np.ndarray, divisions: int) -> tuple[Simplicial, np.ndarray]:
     """Staggered circular rings subdivided across increasing radial `boundaries` (with roughly
     `divisions` radial steps across the disk) Delaunay-triangulate into nearly equilateral triangles
     with `[V, 2]` vertex coordinates."""
@@ -173,7 +196,7 @@ def concentric_disk(boundaries: np.ndarray, divisions: int) -> tuple[Topology, n
     return delaunay(read(concatenate((spokes[:1] * 0, spokes * radii[ring])), planes(2)))
 
 
-def triangular_disk(radius: float, divisions: int) -> tuple[Topology, np.ndarray]:
+def triangular_disk(radius: float, divisions: int) -> tuple[Simplicial, np.ndarray]:
     """Spring relaxation on `hexagonal_disk(radius, divisions)` evens out radial distortion while
     sliding rim vertices along the circle of `radius`, returning `(topology, coordinates)` with
     `coordinates` of shape `[V, 2]`."""
@@ -198,22 +221,22 @@ def triangular_disk(radius: float, divisions: int) -> tuple[Topology, np.ndarray
     return topology, read(vertices.batch(), planes(2))
 
 
-def ball(levels: int, n_layers: int) -> tuple[Topology, np.ndarray]:
+def ball(levels: int, n_layers: int) -> tuple[Simplicial, np.ndarray]:
     """Coning the innermost of `n_layers` concentric copies of `sphere(levels)` to the origin and
     sweeping prism shells outward fills the unit ball with tetrahedra, returning `(topology,
     coordinates)` of shape `[V, 3]` with the origin at index `0`."""
     shell, points = sphere(levels)
-    V_shell, E_shell, F_shell = shell.n_elements
+    V_shell, _, _ = shell.n_elements
     radii = np.arange(1, n_layers + 1) / n_layers                               # [n_layers]
-    coordinates = np.concatenate([np.zeros((1, 3)), (radii[:, None, None] * points[None]).reshape(-1, 3)])
-    # Cone the innermost shell to vertex 0 at the centre, then sweep consecutive spherical shells outward.
+    coordinates = np.concatenate([np.zeros((1, 3)), (points[:, None, :] * radii[None, :, None]).reshape(-1, 3)])
+    # Cone the innermost shell (`layer == 0`, vertex `1 + v * n_layers`) to vertex 0 at the centre.
     cone = shell.cone().elements[-1]
-    cone = np.where(cone == V_shell, -1, cone) + 1
-    layers = shell.product(Topology.chains([n_layers])).elements[-1] + 1
+    cone = np.where(cone == V_shell, 0, 1 + cone * n_layers)
+    layers = shell.product(Simplicial.chains([n_layers])).elements[-1] + 1
     return outward(np.concatenate([cone, layers]), coordinates), coordinates
 
 
-def solid_torus(major_radius: float, minor_radius: float, n_major: int, divisions: int) -> tuple[Topology, np.ndarray]:
+def solid_torus(major_radius: float, minor_radius: float, n_major: int, divisions: int) -> tuple[Simplicial, np.ndarray]:
     """Sweeping a `triangular_disk(minor_radius, divisions)` cross-section centred at `major_radius`
     in the `xz`-plane around the `z`-axis in `n_major` steps fills a solid torus with tetrahedra
     and `[V, 3]` vertex coordinates."""
@@ -222,15 +245,15 @@ def solid_torus(major_radius: float, minor_radius: float, n_major: int, division
     # Place the 2D disk cross-section in the xz-plane offset by `major_radius` along x.
     disk_points = directions(3)[0] * major_radius + placed(np.stack([flat[:, 0], np.zeros(len(flat)), flat[:, 1]], axis=-1))
     around_axis = ((across ^ up) * (-np.linspace(0.0, 2 * np.pi, n_major, endpoint=False) / 2)).exp()   # [n_major] Rotor+
-    coordinates = read((around_axis[:, None] >> disk_points[None, :]).reshape(-1), planes(3))
-    loop = Topology.loops([n_major])
+    coordinates = read((around_axis[None, :] >> disk_points[:, None]).reshape(-1), planes(3))
+    loop = Simplicial.loops([n_major])
     return outward(section.product(loop).elements[-1], coordinates), coordinates
 
 
 # --- closed surfaces ------------------------------------------------------------------
-def sphere(levels: int) -> tuple[Topology, np.ndarray]:
+def sphere(levels: int) -> tuple[Simplicial, np.ndarray]:
     """Subdividing an icosahedron `levels` times at edge midpoints and projecting new vertices onto
-    the unit sphere produces an outward-wound triangle `Topology` and `[V, 3]` coordinates."""
+    the unit sphere produces an outward-wound triangle `Simplicial` topology and `[V, 3]` coordinates."""
     topology, coordinates = icosahedron()
     coordinates = coordinates / np.linalg.norm(coordinates, axis=-1, keepdims=True)
     for _ in range(levels):
@@ -240,27 +263,27 @@ def sphere(levels: int) -> tuple[Topology, np.ndarray]:
     return topology, coordinates
 
 
-def torus(major_radius: float, minor_radius: float, n_major: int, n_minor: int) -> tuple[Topology, np.ndarray]:
+def torus(major_radius: float, minor_radius: float, n_major: int, n_minor: int) -> tuple[Simplicial, np.ndarray]:
     """Revolving an `n_minor`-gon of `minor_radius` centred at `major_radius` in the `xz`-plane
-    around the `z`-axis in `n_major` steps produces a closed triangle `Topology` and `[V, 3]`
-    coordinates."""
+    around the `z`-axis in `n_major` steps produces a closed triangle `Simplicial` topology and
+    `[V, 3]` coordinates."""
     across, up, out = planes(3)
     around_tube = ((across ^ out) * (-np.linspace(0.0, 2 * np.pi, n_minor, endpoint=False) / 2)).exp()   # [n_minor] Rotor+
     around_axis = ((across ^ up) * (-np.linspace(0.0, 2 * np.pi, n_major, endpoint=False) / 2)).exp()   # [n_major] Rotor+
     unit = directions(3)[0]                                                      # [] Point-
     tube = unit * major_radius + (around_tube >> (unit * minor_radius))         # [n_minor] Point-
-    return Topology.torus(n_major, n_minor), read((around_axis[:, None] >> tube[None, :]).reshape(-1), planes(3))
+    return Simplicial.torus((n_major, n_minor)), read((around_axis[:, None] >> tube[None, :]).reshape(-1), planes(3))
 
 
-def flat_torus(n_rings: int, n_sites: int) -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray]:
+def flat_torus(n_rings: int, n_sites: int) -> tuple[Simplicial, np.ndarray, np.ndarray, np.ndarray]:
     """Wrapping a unit-edge equilateral triangular lattice of `n_rings` by `n_sites` vertices into a
     periodic torus yields `(topology, coordinates, steps, periods)` with rhombus vertex coordinates
     `[V, 2]`, unwrapped unit edge displacements `[E, 2]`, and lattice period vectors `[2, 2]`."""
     across, up = planes(2)
     along = directions(2)[0]                                                     # [] Point-
     around = ((across ^ up) * (-np.pi / 3)).exp() >> along                       # [] Point-
-    topology = Topology.torus(n_rings, n_sites)
-    V, E, F = topology.n_elements
+    topology = Simplicial.torus((n_rings, n_sites))
+    V, _, _ = topology.n_elements
     rings, sites = np.divmod(np.arange(V), n_sites)                              # [V], [V]
     # Take the minimum-image step (-1, 0, or +1) along each lattice period so seam-crossing edges keep unit length.
     tails, heads = topology.elements[1].T
@@ -272,7 +295,7 @@ def flat_torus(n_rings: int, n_sites: int) -> tuple[Topology, np.ndarray, np.nda
     return topology, coordinates, steps, read(periods, planes(2))
 
 
-def surface(path: Path, size: float) -> tuple[Topology, np.ndarray]:
+def surface(path: Path, size: float) -> tuple[Simplicial, np.ndarray]:
     """Vertex (`v`) and triangle (`f`) records from a Wavefront OBJ file at `path` centre on their
     bounding box, scale its longest axis to `size`, and wind coherently outward into `(topology,
     coordinates)` with `coordinates` of shape `[V, 3]`."""
@@ -284,10 +307,10 @@ def surface(path: Path, size: float) -> tuple[Topology, np.ndarray]:
 
 
 # --- regular polytopes ----------------------------------------------------------------
-def polytope(schlafli: tuple[int, ...]) -> tuple[Topology, np.ndarray]:
+def polytope(schlafli: tuple[int, ...]) -> tuple[Simplicial, np.ndarray]:
     """Reflecting a unit-sphere seed point across the Coxeter mirrors defined by `schlafli` (such as
     `(3, 5)` for the icosahedron or `(3, 3, 5)` for the 600-cell) generates the regular polytope's
-    outward-wound convex boundary `Topology` and `[V, d]` vertex coordinates.
+    outward-wound convex boundary `Simplicial` topology and `[V, d]` vertex coordinates.
 
     Adjacent mirrors meet at dihedral angles `pi / schlafli[i]` and non-adjacent mirrors are
     orthogonal; factoring alternating mutually orthogonal mirrors first via Cholesky aligns them
@@ -317,45 +340,45 @@ def polytope(schlafli: tuple[int, ...]) -> tuple[Topology, np.ndarray]:
     return convex_boundary(found)
 
 
-def tetrahedron() -> tuple[Topology, np.ndarray]:
+def tetrahedron() -> tuple[Simplicial, np.ndarray]:
     return polytope((3, 3))
 
 
-def cube() -> tuple[Topology, np.ndarray]:
+def cube() -> tuple[Simplicial, np.ndarray]:
     return polytope((4, 3))
 
 
-def octahedron() -> tuple[Topology, np.ndarray]:
+def octahedron() -> tuple[Simplicial, np.ndarray]:
     return polytope((3, 4))
 
 
-def dodecahedron() -> tuple[Topology, np.ndarray]:
+def dodecahedron() -> tuple[Simplicial, np.ndarray]:
     return polytope((5, 3))
 
 
-def icosahedron() -> tuple[Topology, np.ndarray]:
+def icosahedron() -> tuple[Simplicial, np.ndarray]:
     return polytope((3, 5))
 
 
-def simplex_4() -> tuple[Topology, np.ndarray]:
+def simplex_4() -> tuple[Simplicial, np.ndarray]:
     return polytope((3, 3, 3))
 
 
-def tesseract() -> tuple[Topology, np.ndarray]:
+def tesseract() -> tuple[Simplicial, np.ndarray]:
     return polytope((4, 3, 3))
 
 
-def cell_16() -> tuple[Topology, np.ndarray]:
+def cell_16() -> tuple[Simplicial, np.ndarray]:
     return polytope((3, 3, 4))
 
 
-def cell_24() -> tuple[Topology, np.ndarray]:
+def cell_24() -> tuple[Simplicial, np.ndarray]:
     return polytope((3, 4, 3))
 
 
-def cell_120() -> tuple[Topology, np.ndarray]:
+def cell_120() -> tuple[Simplicial, np.ndarray]:
     return polytope((5, 3, 3))
 
 
-def cell_600() -> tuple[Topology, np.ndarray]:
+def cell_600() -> tuple[Simplicial, np.ndarray]:
     return polytope((3, 3, 5))

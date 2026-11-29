@@ -13,7 +13,7 @@ from examples.util import charts
 from examples.util.panels import overlay, panel
 from numga import stack
 from numga.render import drawing, planar, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 if TYPE_CHECKING:
     from examples.quantum.hubbard_dimer import core
@@ -143,7 +143,7 @@ def dials_animation(rows: list[str], configurations: core.Pair, zero_triplet: co
         camera = panel(ax, planar.mv.x, planar.mv.y, planar.mv.w)
         # Dial rims sit fixed in the background while the arrow and faint tip trail update each frame.
         faces = drawing.composited([
-            simplices.strokes(rims.reshape(-1), Topology.loops([n_rim_samples] * n_dials), rim_ink,
+            simplices.strokes(rims.reshape(-1), Simplicial.loops([n_rim_samples] * n_dials), rim_ink,
                               charts.FRAME_PX, camera)])
         overlay(ax, [faces])
         arrow_overlay = overlay(ax, [np.zeros(camera.shape + (4,))])
@@ -155,7 +155,7 @@ def dials_animation(rows: list[str], configurations: core.Pair, zero_triplet: co
             ax.annotate(label, (across_at, 0), xytext=(0, -6), textcoords="offset points", ha="center", va="top")
         figure.canvas.draw()
         background = figure.canvas.copy_from_bbox(figure.bbox)
-        arrows = Topology.chains([3] * n_dials)
+        arrows = Simplicial.chains([3] * n_dials)
         shares = np.tile(np.stack((triplet_ink, colour)), (n_dials, 1))
         tip_history = []
         for cosine_part, sine_part in states:
@@ -175,7 +175,7 @@ def dials_animation(rows: list[str], configurations: core.Pair, zero_triplet: co
             if len(tip_history) >= 2:
                 trail_points = stack(tip_history, axis=-1)                   # [n_cases, n_columns, ...] Point-
                 layers.append(simplices.strokes(
-                    trail_points.reshape(-1), Topology.chains([len(tip_history)] * n_dials),
+                    trail_points.reshape(-1), Simplicial.chains([len(tip_history)] * n_dials),
                     colour, charts.FRAME_PX, camera, opacity=trace_opacity))
             shafts = stack((centres, starts, tips), axis=-1)                 # [n_cases, n_columns, 3] Point-
             layers.append(simplices.strokes(shafts.reshape(-1), arrows, shares, charts.LINE_PX, camera))

@@ -12,7 +12,7 @@ import numpy as np
 from numga import NumpyContext, stack, where
 from numga.algebras import PGA3D
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = PGA3D
 mv = NumpyContext(ga).multivector
@@ -48,7 +48,7 @@ def split_polygons(points: Point, counts: np.ndarray, offsets: Direction, crease
     """Cutting `selected` faces along `crease` inserts edge intersections and duplicates crease corners into moving then stationary polygons."""
     faces = polygon_faces(counts)
     F = len(counts)
-    loops = Topology.loops(counts)
+    loops = Simplicial.loops(counts)
     V, E = loops.n_elements
     # Each polygon's closed boundary loop pairs every corner with the next corner around its face.
     tails, heads = loops.incidence[1, 0] * points                               # Point-[E], Point-[E]

@@ -15,7 +15,7 @@ import numpy as np
 
 from numga import NumpyContext, stack
 from numga.algebras import PGA2D as ga
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
@@ -27,7 +27,7 @@ Crossing = ga.gatype.bivector()                                                #
 Quadric = ga.gatype((Plane, Point))                                            # Plane+ <- Point-
 Form = ga.gatype((Scalar, Point, Point))                                       # Scalar+ <- (Point-, Point-)
 
-hexagon_loop = Topology.loops([6])
+hexagon_loop = Simplicial.loops([6])
 
 
 # --- math -----------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import numpy as np
 from numga import Algebra
 from numga.backend.context import Context
 from numga.sparse import spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # Instantiated in spherical or degenerate planar geometry.
 ga: Algebra
@@ -25,7 +25,7 @@ Conductivity = ga.gatype((Point, Plane))            # Antivector- <- Vector+
 
 
 # --- math -----------------------------------------------------------------------------
-def diffusion(topology: Topology, vertices: Point, samples: Point, measures: Scalar,
+def diffusion(topology: Simplicial, vertices: Point, samples: Point, measures: Scalar,
               source: Scalar, conductivity: Conductivity) -> tuple[Scalar, Plane, Plane]:
     """The vertex potential of steady diffusion under a balanced source on a closed surface, with the face planes whose quotient interpolates it.
 

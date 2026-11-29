@@ -12,7 +12,7 @@ from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 from numga import concatenate, stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics.modes.core import Point, Scalar, Twist, mv
 
 
@@ -50,10 +50,10 @@ def spring_paths(starts: Point, ends: Point) -> Point:
     return starts[:, None] + spans[:, None] * coil_fractions + transverse[:, None] * coil_offsets
 
 
-def plate_surface(n_corners: int) -> Topology:
+def plate_surface(n_corners: int) -> Simplicial:
     """Triangles fanning from the first vertex cover a convex `n_corners`-gon."""
     indices = np.arange(n_corners)
-    return Topology(n_corners, np.stack([np.zeros(n_corners - 2, dtype=int), indices[1:-1], indices[2:]], -1))
+    return Simplicial(n_corners, np.stack([np.zeros(n_corners - 2, dtype=int), indices[1:-1], indices[2:]], -1))
 
 
 def suspension_layers(camera: Camera, corners: Point, anchors: Point, attachments: Point) -> list[np.ndarray]:
@@ -62,7 +62,7 @@ def suspension_layers(camera: Camera, corners: Point, anchors: Point, attachment
     n_springs = len(anchors)
     surface = plate_surface(n_corners)
     coil_points = spring_paths(anchors, attachments).reshape(-1)                 # [n_springs * n_coil_points] Point-
-    coils = Topology.chains([n_coil_points] * n_springs)
+    coils = Simplicial.chains([n_coil_points] * n_springs)
     return [
         contours.picture(corners, surface, np.zeros(n_corners), plate_colour, camera),
         simplices.strokes(corners, surface.border, body_colour, body_width, camera),

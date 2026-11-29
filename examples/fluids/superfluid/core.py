@@ -13,7 +13,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext
 from numga.extensor import Extensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # The projective plane for spatial placement, joined with degenerate directions for mass and entropy.
 space = Algebra("x+y+w0")
@@ -35,10 +35,10 @@ unread = mass & entropy                                                       # 
 
 
 # --- plumbing -------------------------------------------------------------------------
-def cavity(n_columns: int, n_rows: int, width: float, height: float) -> tuple[Topology, np.ndarray]:
+def cavity(n_columns: int, n_rows: int, width: float, height: float) -> tuple[Simplicial, np.ndarray]:
     """The cavity triangulation spans a `width` by `height` rectangle on an `n_rows` by `n_columns` grid of vertex coordinates (`[V, 2]`)."""
     grid_axes = np.meshgrid(np.linspace(0, width, n_columns), np.linspace(0, height, n_rows))
-    return Topology.grid(n_rows, n_columns), np.stack([grid_axis.ravel() for grid_axis in grid_axes], axis=-1)
+    return Simplicial.grid((n_rows, n_columns)), np.stack([grid_axis.ravel() for grid_axis in grid_axes], axis=-1)
 
 
 # --- math -----------------------------------------------------------------------------
@@ -65,7 +65,7 @@ def sound_speeds(stiffness: Extensor, parcels: State, masses: np.ndarray) -> Sca
     return speeds_squared
 
 
-def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
+def triangle_geometry(topology: Simplicial, vertices: Point) -> tuple[Scalar, Plane, Scalar]:
     """Projective vertex joins determine each triangle's area (`Scalar+[F]`), pure spatial simplex gradients (`[3] Plane+[F]`), and lumped vertex dual areas (`Scalar+[V]`)."""
     corners = topology.incidence[2, 0] * vertices                             # [3] Point-[F]
     facing = topology.off[2, 0] * vertices                                    # [2, 3] Point-[F]
@@ -79,7 +79,7 @@ def triangle_geometry(topology: Topology, vertices: Point) -> tuple[Scalar, Plan
 
 
 def cavity_states(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Point,
     stiffness: Extensor,
     parcels: State,

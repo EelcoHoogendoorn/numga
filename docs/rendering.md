@@ -65,7 +65,7 @@ Rendering separates into two layers. Marks (`quadrics`, `simplices`, `contours`,
 
 ```python
 from numga.render import Camera, composited, quadrics, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 blue, copper, slate, sand = np.array([
     [0.15, 0.48, 0.78], [0.78, 0.32, 0.16], [0.24, 0.30, 0.38], [0.86, 0.78, 0.64],
@@ -81,7 +81,7 @@ pentagon = turns >> mv.point([0.92, 0.0])                                # [5] P
 rgba = composited([
     quadrics.regions(ellipse[None, None], blue[None], camera, opacity=0.20),
     quadrics.curves(ellipse[None], 2.0, blue[None], camera),
-    simplices.strokes(pentagon, Topology.loops([5]), copper, 2.2, camera),
+    simplices.strokes(pentagon, Simplicial.loops([5]), copper, 2.2, camera),
     simplices.markers(pentagon, slate, 4.0, camera),
 ])
 print(rgba.shape)
@@ -98,7 +98,7 @@ print(rgba.shape)
 | `quadrics.regions` | intersections where every bounding quadric satisfies `quadric(point) & point < 0` |
 | `quadrics.curves`, `quadrics.flats` | zero contours anti-aliased to uniform pixel width via screen-space derivatives `fwidth` |
 | `simplices.strokes`, `simplices.markers` | polygonal curves, edges and vertex markers over a `Topology` |
-| `contours.picture` | shaded scalar fields and level lines across a `Topology` ([Simplicial topologies](topology.md)) |
+| `contours.picture` | shaded scalar fields and level lines across a `Simplicial` topology ([Topologies](topology.md)) |
 | `flow.layer` | line-integral convolution streaks along vector or alignment fields |
 
 In Matplotlib figures (`examples/util/panels.py`), `panel(ax, mv.x, mv.y, mv.w)` and `offset_panel(ax, ...)` size a `Camera` to an `Axes`, and `overlay` pins the composited image onto whole canvas pixels without resampling.
@@ -118,7 +118,7 @@ from numga.render import meshes, solids
 from numga.render.scene import Scene
 
 sm = solids.mv
-torus = Topology.torus(32, 16)
+torus = Simplicial.torus((32, 16))
 major = (sm.xy * np.linspace(0, np.pi, 32, endpoint=False)).exp()        # [32] Motor+
 minor = (sm.xz * np.linspace(0, np.pi, 16, endpoint=False)).exp()        # [16] Motor+
 ring = (sm.xw * 0.35).exp() >> (minor >> sm.point([0.24, 0, 0]))         # [16] Point-

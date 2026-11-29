@@ -7,7 +7,7 @@ import numpy as np
 from matplotlib.colors import to_rgb
 
 from numga import concatenate, stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import contours, simplices
 from examples.util.panels import offset_panel, overlay
 from examples.orientation.wu_experiment.core import Direction, Scalar, Spin
@@ -33,7 +33,7 @@ def experiment_figure(spins: Spin, directions: Direction, rates: Scalar) -> plt.
     n_directions = polar_points.shape[-1]
     # Cone triangulation fanning from the origin to fill each closed polar lobe.
     origin = mv.x.dual() * np.zeros(1)                                            # [1] Direction-
-    loop = Topology.loops([n_directions])
+    loop = Simplicial.loops([n_directions])
     fan = loop.cone()
     symmetry_axis = mv.z.dual() * np.array([-limit, limit])                       # [2] Direction-
     # Diagonal cross arms marking current into the page.
@@ -56,11 +56,11 @@ def experiment_figure(spins: Spin, directions: Direction, rates: Scalar) -> plt.
             contours.picture(concatenate([curve, origin]), fan, np.zeros(n_directions + 1), curve_colour, camera,
                              opacity=fill_opacity),
             simplices.strokes(curve, loop, curve_colour, curve_width, camera),
-            simplices.strokes(symmetry_axis, Topology.chains([2]), axis_colour, axis_width, camera, dashes=axis_dashes,
+            simplices.strokes(symmetry_axis, Simplicial.chains([2]), axis_colour, axis_width, camera, dashes=axis_dashes,
                               cap=simplices.Cap.BUTT),
             simplices.markers(wire_centres, coil_colour, wire_radius + wire_width / 2, camera),
             simplices.markers(wire_centres, np.ones(3), wire_radius - wire_width / 2, camera),
-            simplices.strokes(cross_points, Topology(4, np.array([[0, 2], [1, 3]])), coil_colour, wire_width, camera,
+            simplices.strokes(cross_points, Simplicial(4, np.array([[0, 2], [1, 3]])), coil_colour, wire_width, camera,
                               cap=simplices.Cap.BUTT),
             simplices.markers(outward_wire[None], coil_colour, dot_share * wire_radius, camera)])
     return figure

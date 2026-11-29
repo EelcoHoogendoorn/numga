@@ -9,7 +9,7 @@ from matplotlib.colors import to_rgb
 from numga import NumpyContext, stack
 from numga.algebras import VGA2D
 from examples.quantum.particle_charges.core import Scalar
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices
 from examples.util.panels import offset_panel, overlay
 
@@ -69,7 +69,7 @@ def connections_figure(
         edge_pairs = np.stack(np.nonzero(np.triu(response > 1e-10, k=1)), axis=-1)  # [..., 2]
         camera = offset_panel(ax, diagram.x, diagram.y)
         overlay(ax, [
-            simplices.strokes(places, Topology(n_sectors, edge_pairs), connection_colours[panel_index],
+            simplices.strokes(places, Simplicial(n_sectors, edge_pairs), connection_colours[panel_index],
                               connection_width, camera, opacity=connection_opacity),
             # Hollow singlet dots show the background face inside the coloured outer rim.
             simplices.markers(places, colours, dot_radius, camera),

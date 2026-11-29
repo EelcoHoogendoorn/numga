@@ -20,7 +20,7 @@ from matplotlib.figure import Figure
 from numga import stack
 from numga.render import contours, drawing, simplices
 from numga.render.camera import Camera
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.thermodynamics.paramagnetic_salt import core
 from examples.util import charts
 from examples.util.animation import capture
@@ -82,7 +82,7 @@ def scene_camera() -> Camera:
                   round((scene_high - scene_low)[0] * pixels_per_width))
 
 
-def ends(topology: Topology, points: core.Point) -> tuple[list[np.ndarray], list[Topology]]:
+def ends(topology: Simplicial, points: core.Point) -> tuple[list[np.ndarray], list[Simplicial]]:
     """Minimum and maximum `x` pairings on `points` (`[V] Point-`) select the left and right boundary vertex arrays and
     border edge topologies of `topology`."""
     x_coords = (mv.x & points).to_array().ravel()                             # [V]
@@ -92,7 +92,7 @@ def ends(topology: Topology, points: core.Point) -> tuple[list[np.ndarray], list
                           for vertices in end_vertices]
 
 
-def reservoir_bars(points: core.Point, end_edges: list[Topology], is_linked: np.ndarray, colours: np.ndarray,
+def reservoir_bars(points: core.Point, end_edges: list[Simplicial], is_linked: np.ndarray, colours: np.ndarray,
                    camera: Camera) -> list:
     """Outlined boundary strokes along `end_edges` render the reservoir bars in `colours` (`[2, 3]`), flush against
     `points` where `is_linked` (`[2]`) holds and offset by `bar_gap` when open."""
@@ -105,7 +105,7 @@ def reservoir_bars(points: core.Point, end_edges: list[Topology], is_linked: np.
                           simplices.strokes(points + distance * direction, edges, colour, bar_width, camera))]
 
 
-def scene(topology: Topology, points: core.Point, end_vertices: list[np.ndarray], end_edges: list[Topology],
+def scene(topology: Simplicial, points: core.Point, end_vertices: list[np.ndarray], end_edges: list[Simplicial],
           sites: np.ndarray, reservoir_colours: np.ndarray, highest_field: float, salt_potentials: core.Potential,
           field: core.Magnetic, links: core.Scalar, spins: core.Spin, camera: Camera) -> np.ndarray:
     """Composited triangle tints, gap wash, reservoir bars, and interior spin markers render one RGB frame of the slab
@@ -119,9 +119,9 @@ def scene(topology: Topology, points: core.Point, end_vertices: list[np.ndarray]
     gap_corners = scene_points(np.array([gap_low[0], gap_high[0], gap_high[0], gap_low[0]]),
                                np.array([gap_low[1], gap_low[1], gap_high[1], gap_high[1]]))   # [4] Point-
     return white_composite(drawing.composited([
-        contours.picture(gap_corners, Topology(4, [[0, 1, 2], [0, 2, 3]]), np.zeros(4),
+        contours.picture(gap_corners, Simplicial(4, [[0, 1, 2], [0, 2, 3]]), np.zeros(4),
                          1 - depth * (1 - magnet_colour), camera),
-        simplices.strokes(gap_corners, Topology.loops([4]), magnet_colour, magnet_outline, camera),
+        simplices.strokes(gap_corners, Simplicial.loops([4]), magnet_colour, magnet_outline, camera),
         contours.picture(points, topology, np.zeros(V), paleness + (1 - paleness) * temperature_rgb(temperatures),
                          camera),
         simplices.strokes(points, topology.border, outline_colour, outline_width, camera),
@@ -201,7 +201,7 @@ def draw_cycle(corner_entropies: core.Scalar, corner_temperatures: core.Scalar, 
     return figure
 
 
-def draw_crystal(topology: Topology, vertices: core.Point, sites: np.ndarray, bath_temperature: float,
+def draw_crystal(topology: Simplicial, vertices: core.Point, sites: np.ndarray, bath_temperature: float,
                  load_temperature: float) -> Figure:
     """Resting triangle fills and edges at `vertices` (`Point-[V]`) show the slab with interior spin `sites`
     (`[V_interior]`) and open bath and load bars."""
@@ -217,7 +217,7 @@ def draw_crystal(topology: Topology, vertices: core.Point, sites: np.ndarray, ba
         simplices.markers(points[sites], spin_colour, 3.0, camera)])))
 
 
-def animate_crystal(topology: Topology, vertices: core.Point, sites: np.ndarray, bath_temperature: float,
+def animate_crystal(topology: Simplicial, vertices: core.Point, sites: np.ndarray, bath_temperature: float,
                     load_temperature: float, highest_field: float, corner_entropies: core.Scalar,
                     corner_temperatures: core.Scalar, line_states: core.State, line_potentials: core.Potential,
                     frames: Iterable[tuple[core.State, core.Potential, core.Magnetic, core.Scalar, core.Spin,

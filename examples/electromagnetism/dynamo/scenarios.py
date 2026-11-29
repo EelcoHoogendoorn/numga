@@ -36,23 +36,23 @@ pull = 1.0
 
 
 # --- plumbing -------------------------------------------------------------------------
-def ball_complex(n_levels: int, n_shells: int) -> tuple[core.Topology, core.Point]:
+def ball_complex(n_levels: int, n_shells: int) -> tuple[core.Simplicial, core.Point]:
     """Subdivided icosahedral shells scaled to `mantle_radius` form the tetrahedral ball topology and spatial vertices (`Point-[V]`)."""
     topology, coordinates = shapes.ball(n_levels, n_shells)
     return topology, mv(core.Plane, mantle_radius * coordinates).dual().field()
 
 
-def outer_core(topology: core.Topology, vertices: core.Point) -> tuple[core.Topology, core.Point, core.Sparse]:
+def outer_core(topology: core.Simplicial, vertices: core.Point) -> tuple[core.Simplicial, core.Point, core.Sparse]:
     """Tetrahedra between `inner_radius` and unit radius form the fluid outer-core subcomplex, its vertices (`Point-[V_fluid]`), and its tetrahedral embedding."""
     V, E, F, T = topology.n_elements
     centres = topology.incidence[3, 0].mean(axis=0) * vertices                  # Point-[T]
     radii = centres.antinorm()                                                  # Scalar+[T]
     fluid_mask = (radii > inner_radius) & (radii < 1)                           # [T]
     simplices = topology.elements[3][fluid_mask]                                # [..., 4]
-    first, last = simplices.min(), simplices.max()
-    fluid_vertices = topology.reading(np.arange(first, last + 1), 0) * vertices # Point-[V_fluid]
+    used, relabelled = np.unique(simplices, return_inverse=True)
+    fluid_vertices = topology.reading(used, 0) * vertices                       # Point-[V_fluid]
     embedding = topology.reading(np.flatnonzero(fluid_mask), 3).adjugate()      # Scalar+[T <- T_fluid]
-    return core.Topology(last + 1 - first, simplices - first), fluid_vertices, embedding
+    return core.Simplicial(len(used), relabelled.reshape(simplices.shape)), fluid_vertices, embedding
 
 
 # --- math -----------------------------------------------------------------------------
@@ -82,7 +82,7 @@ def spheromak_flow(points: core.Point, degree: int, root: float) -> core.Point:
     return poloidal + toroidal
 
 
-def helical_flow(topology: core.Topology, vertices: core.Point) -> core.Point:
+def helical_flow(topology: core.Simplicial, vertices: core.Point) -> core.Point:
     """Orthogonal degree-1 and degree-2 spheromaks inside the unit core combine at unit peak speed (`Point-[T]`)."""
     first_root, second_root = 4.493409457909064, 5.763459196894550
     axis_rotor = (mv.zx * (np.pi / 4)).exp()                                    # Rotor+
@@ -95,7 +95,7 @@ def helical_flow(topology: core.Topology, vertices: core.Point) -> core.Point:
     return masked_flow / masked_flow.antinorm().batch().max()
 
 
-def seed_potential(topology: core.Topology, vertices: core.Point, field: core.Magnetic) -> core.Scalar:
+def seed_potential(topology: core.Simplicial, vertices: core.Point, field: core.Magnetic) -> core.Scalar:
     """Uniform magnetic flux through origin-to-edge triangles defines initial edge potentials (`Scalar+[E]`)."""
     tails, heads = topology.incidence[1, 0] * vertices                          # Point-[E], Point-[E]
     return (field & (tails & heads)) / 2

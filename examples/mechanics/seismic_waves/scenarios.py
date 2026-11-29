@@ -10,7 +10,7 @@ import numpy as np
 from numga import stack, where
 from examples.mechanics.seismic_waves import core
 from examples.util.shapes import concentric_disk
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 
@@ -59,7 +59,7 @@ dilation_scale = 0.1
 vorticity_scale = 0.3
 
 
-def planet_geometry(n_divisions: int) -> tuple[Topology, core.Point, np.ndarray]:
+def planet_geometry(n_divisions: int) -> tuple[Simplicial, core.Point, np.ndarray]:
     """Triangulated concentric disk (`Point-[V]`) partitioned into liquid core (`0`) and solid shell (`1`) face regions."""
     topology, coordinates = concentric_disk(radial_boundaries, n_divisions)
     vertices = mv.vector(coordinates).dual().field()                          # Point-[V]

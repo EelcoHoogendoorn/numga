@@ -18,7 +18,7 @@ from numga.algebras import VGA3D as ga
 from numga.sparse import spdiag
 from examples import MODEL_DIR
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                         # Scalar+
@@ -41,7 +41,7 @@ upright = (mv.yz * (-np.pi / 4)).exp()              # [] Rotor+
 
 
 # --- math -----------------------------------------------------------------------------
-def structure_constants(topology: Topology, patches: Patch, gradient: GradientMap, modes: Scalar) -> Bracket:
+def structure_constants(topology: Simplicial, patches: Patch, gradient: GradientMap, modes: Scalar) -> Bracket:
     """Each modal Lie–Poisson structure constant integrates a mode against the surface Jacobian of two others, so
     applying the tensor to a modal streamfunction and modal vorticity gives every mode's advection rate."""
     # Averaging operator from triangle corners onto faces.
@@ -107,7 +107,7 @@ def shear_layers(vertices: Point, dual_areas: Scalar, latitude: float, width: fl
 
 
 # --- plumbing -------------------------------------------------------------------------
-def bunny(size: float) -> tuple[Topology, Point]:
+def bunny(size: float) -> tuple[Simplicial, Point]:
     """The triangulated Stanford bunny stands upright along z, centred on its bounding box and scaled to longest side
     `size`."""
     topology, coordinates = shapes.surface(bunny_path, size)

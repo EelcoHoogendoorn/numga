@@ -8,7 +8,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices, solids
 
 background = np.array([0.06, 0.07, 0.09])
@@ -151,7 +151,7 @@ def polytope_frame(spinors) -> np.ndarray:
     patches = space * vertices.context.multivector.antipseudoscalar([1])          # [n_vertices] Antivector-
     view = solids.View((solids.mv.yz * (tilt / 2)).exp(), np.full(2, half_width), n_pixels)
     places = solids.origin + solids.context.include_from_algebra(patches)         # [n_vertices] Point-
-    neighbours = Topology(n_vertices, np.stack([first, second], axis=-1))
+    neighbours = Simplicial(n_vertices, np.stack([first, second], axis=-1))
     edges = simplices.tubes(places, neighbours, even, edge_width, view, gloss=solids.gloss)
     balls = solids.ball(places, vertex_radius * view.pixel)[:, None]              # [n_vertices, 1] Plane+ <- Point-
     return solids.draw([(balls, vertex_colour)], view, background, inks=[], translucent=[], meshes=[(edges, 1.0)])

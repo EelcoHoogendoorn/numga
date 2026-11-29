@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import stack
+from numga.topology import Simplicial
 from examples.thermodynamics.magnetotransport import core, render, scenarios
 
 mv = core.mv
@@ -13,7 +14,7 @@ n_strengths = 5
 strengths = np.linspace(0.0, scenarios.strength, n_strengths)                 # [n_strengths]
 
 
-def field_sweep_states(topology: core.Topology, vertices: core.Point, high_contacts: np.ndarray,
+def field_sweep_states(topology: Simplicial, vertices: core.Point, high_contacts: np.ndarray,
                        low_contacts: np.ndarray, span: float, densities: np.ndarray) -> list:
     """Solves steady transport states across `n_strengths` magnetic field values at fixed carrier `densities` (`[2]`)."""
     return list(scenarios.conductor_states(

@@ -9,7 +9,7 @@ import numpy as np
 
 from numga import NumpyContext, stack
 from numga.algebras import VGA2D as ga
-from numga.topology import Topology, simplex_parity
+from numga.topology import Simplicial, simplex_parity
 from examples.surfaces.whitney_forms.core import SpacePoint, space_mv
 from examples.util import shapes
 
@@ -53,24 +53,24 @@ def triangle_samples(corners: Point, n_subdivisions: int) -> Point:
     return (corners * weights).sum(axis=-1)                                  # [...] Point-[F]
 
 
-def single_triangle(n_subdivisions: int) -> tuple[Topology, Point, Point]:
+def single_triangle(n_subdivisions: int) -> tuple[Simplicial, Point, Point]:
     """Three non-collinear planar points define a single scalene triangle topology, its vertices (`Point-[V]`), and interior sample points (`[...] Point-[F]`)."""
     horizontal, vertical = mv.x.dual(), mv.y.dual()                          # [] Point-, [] Point-
     vertices = stack((horizontal * 0.0 + vertical * 0.0,
                       horizontal * 1.2 + vertical * 0.12,
                       horizontal * 0.38 + vertical * 0.96)).field()          # Point-[V]
-    topology = Topology(3, [[0, 1, 2]])
+    topology = Simplicial(3, [[0, 1, 2]])
     return topology, vertices, triangle_samples(topology.incidence[2, 0] * vertices, n_subdivisions)
 
 
-def edge_diamond() -> tuple[Topology, Point]:
+def edge_diamond() -> tuple[Simplicial, Point]:
     """Four planar vertices define two triangles sharing a vertical interior edge (`Point-[V]`)."""
     horizontal, vertical = mv.x.dual(), mv.y.dual()                          # [] Point-, [] Point-
     bottom, top = -vertical * 0.72, vertical * 0.72                          # [] Point-, [] Point-
     left_apex = -horizontal * 0.95 + vertical * 0.14                         # [] Point-
     right_apex = horizontal * 0.92 - vertical * 0.12                         # [] Point-
     vertices = stack((bottom, top, left_apex, right_apex)).field()           # Point-[V]
-    topology = Topology(4, np.array([[0, 1, 2], [1, 0, 3]]))
+    topology = Simplicial(4, np.array([[0, 1, 2], [1, 0, 3]]))
     return topology, vertices
 
 
@@ -84,13 +84,13 @@ def tetrahedron_samples(corners: SpacePoint, n_subdivisions: int) -> SpacePoint:
     return (corners * weights).sum(axis=-1)                                  # [...] Point-[T]
 
 
-def single_tetrahedron(n_subdivisions: int) -> tuple[Topology, SpacePoint, SpacePoint]:
+def single_tetrahedron(n_subdivisions: int) -> tuple[Simplicial, SpacePoint, SpacePoint]:
     """Four non-coplanar projective points define a positively oriented scalene tetrahedron, its vertices (`Point-[V]`), and interior sample points (`[...] Point-[T]`)."""
     vertices = space_mv.point([[-0.56, -0.38, -0.34],
                                [0.62, -0.28, -0.34],
                                [-0.05, 0.68, -0.34],
                                [0.03, 0.02, 0.66]]).field()                  # Point-[V]
-    topology = Topology(4, [[0, 1, 2, 3]])
+    topology = Simplicial(4, [[0, 1, 2, 3]])
     return topology, vertices, tetrahedron_samples(topology.incidence[3, 0] * vertices, n_subdivisions)
 
 
@@ -102,7 +102,7 @@ def deformed_tetrahedron() -> SpacePoint:
                            [1.15, 0.20, 2.45]]).field()                      # Point-[V]
 
 
-def obtuse_diamond() -> tuple[Topology, Point]:
+def obtuse_diamond() -> tuple[Simplicial, Point]:
     """Two obtuse triangles sharing a long horizontal edge form a diamond (`Point-[V]`) whose circumcentric Hodge weight is negative."""
     horizontal, vertical = mv.x.dual(), mv.y.dual()                          # [] Point-, [] Point-
     vertices = stack((horizontal * 0.0 + vertical * 0.0,
@@ -110,7 +110,7 @@ def obtuse_diamond() -> tuple[Topology, Point]:
                       horizontal * 1.0 + vertical * 0.4,
                       horizontal * 1.0 - vertical * 0.4)).field()            # Point-[V]
     faces = np.array([[0, 1, 2], [1, 0, 3]])
-    return Topology(4, faces), vertices
+    return Simplicial(4, faces), vertices
 
 
 def main() -> None:

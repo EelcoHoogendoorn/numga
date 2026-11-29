@@ -12,7 +12,7 @@ from matplotlib.image import AxesImage
 
 from numga import concatenate, stack
 from numga.render import Camera, Scene, simplices, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.electromagnetism.constitutive import core
 from examples.util import charts
@@ -77,7 +77,7 @@ def origin_cross(ax: plt.Axes, camera: Camera, horizontal_label: str, vertical_l
     (left, right), (bottom, top) = ax.get_xlim(), ax.get_ylim()
     horizontal, vertical = (plane.dual() / (plane & plane.dual()) for plane in (camera.across, camera.up))
     ends = stack((left * horizontal, right * horizontal, bottom * vertical, top * vertical))  # [4] Bivector+
-    return simplices.strokes(ends, Topology.chains([2, 2]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
+    return simplices.strokes(ends, Simplicial.chains([2, 2]), np.array(to_rgb(cross_colour)), charts.FRAME_PX,
                              camera, cap=simplices.Cap.BUTT)
 
 
@@ -122,14 +122,14 @@ def wave_image(scene: Scene, field: core.Field, distances: np.ndarray) -> np.nda
     station_idx = np.linspace(0, n_samples - 1, n_stations, dtype=int)
     stations = axis[station_idx]                                                # [n_stations] Point-
     tips = stations + electric[station_idx]                                     # [n_stations] Point-
-    arrows = simplices.tubes(stack((stations, tips), axis=-1).reshape(-1), Topology.chains([2] * n_stations),
+    arrows = simplices.tubes(stack((stations, tips), axis=-1).reshape(-1), Simplicial.chains([2] * n_stations),
                              electric_colour, arrow_width, view, gloss=solids.gloss, chevrons=np.ones(n_stations),
                              chevron=arrow_chevron)
     discs, arcs = magnetic_discs(stations[::2], field[station_idx[::2]])
 
     n_discs = arcs.shape[0]
     curve_points = concatenate([axis + electric, arcs.reshape(-1)])             # [n_samples + n_discs * n_arc] Point-
-    chains = Topology.chains([n_samples] + [n_arc] * n_discs)
+    chains = Simplicial.chains([n_samples] + [n_arc] * n_discs)
     colours = np.repeat([electric_colour, magnetic_colour], [n_samples - 1, n_discs * (n_arc - 1)], axis=0)
     arc_ends = np.zeros((n_discs, n_arc - 1))
     arc_ends[:, -1] = 1.0
@@ -198,7 +198,7 @@ def polarizations_panel(ax: plt.Axes, modes: Modes) -> None:
     units = fields / (fields & core.time).norm()                                # [2] Bivector+
     n_modes = len(units)
     colours = np.stack((electric_colour, magnetic_colour))                      # [n_modes, 3]
-    pairs = Topology.chains([2] * n_modes)
+    pairs = Simplicial.chains([2] * n_modes)
 
     ax.set_xlim([-1.3, 1.3])
     ax.set_ylim([-1.3, 1.3])

@@ -29,7 +29,7 @@ n_states = 3
 
 
 # --- plumbing -------------------------------------------------------------------------
-def spot() -> tuple[core.Topology, core.Point]:
+def spot() -> tuple[core.Simplicial, core.Point]:
     """Spot the cow by Keenan Crane (CC0, https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/):
     her triangulated surface and her vertices (`Point-[V]`) stood upright with z up, centred, and scaled
     to unit reach."""
@@ -40,7 +40,7 @@ def spot() -> tuple[core.Topology, core.Point]:
     return topology, upright >> vertices                                       # Point-[V]
 
 
-def dipole_scene(n_splits: int = n_subdivisions) -> tuple[core.Topology, core.Point, core.Scalar, core.Point]:
+def dipole_scene(n_splits: int = n_subdivisions) -> tuple[core.Simplicial, core.Point, core.Scalar, core.Point]:
     """An icosahedron subdivided `n_splits` times into a sphere (`Point-[V]`), a dipole mean-curvature
     change (`Scalar+[F]`) growing along y, and the resulting deformed surface (`Point-[V]`)."""
     topology, coordinates = shapes.sphere(n_splits)
@@ -51,14 +51,14 @@ def dipole_scene(n_splits: int = n_subdivisions) -> tuple[core.Topology, core.Po
     return topology, vertices, curvature_change, core.deformed_surface(topology, vertices, curvature_change)
 
 
-def rounding_states() -> tuple[core.Topology, Iterator[core.Point]]:
+def rounding_states() -> tuple[core.Simplicial, Iterator[core.Point]]:
     """Spot's triangulated surface and the generator streaming her vertices (`Point-[V]`) under conformal
     curvature flow."""
     topology, vertices = spot()
     return topology, core.curvature_flow_states(topology, vertices, n_steps, flow_rate)
 
 
-def dirac_scene(n_splits: int = n_dirac_subdivisions, n_modes: int = n_states) -> tuple[core.Topology, core.Point, dict[int, core.Point], core.Scalar]:
+def dirac_scene(n_splits: int = n_dirac_subdivisions, n_modes: int = n_states) -> tuple[core.Simplicial, core.Point, dict[int, core.Point], core.Scalar]:
     """An icosahedron subdivided `n_splits` times into a sphere (`Point-[V]`) and `n_modes` Dirac
     spheres (`Point-[V]`) per eigenvalue along with their residual energies (`[..., n_modes] Scalar+`)."""
     topology, coordinates = shapes.sphere(n_splits)

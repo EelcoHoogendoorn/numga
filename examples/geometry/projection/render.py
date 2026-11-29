@@ -12,7 +12,7 @@ from matplotlib.colors import to_rgb
 
 from numga import concatenate, stack
 from examples.geometry.projection.core import Line, Motor, Point, mv
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices, solids
 from examples.util.panels import fitted, overlay, panel, show
 
@@ -48,7 +48,7 @@ def render_shadow_scene(
     view = fitted(solids.view([body, light_corners, sun_corners, trail, point_light, sun_arrow_start, arrow_end],
                               0.0, elevation, azimuth, scene_margin, 1), ax)
     pixel = view.pixel
-    arrow = simplices.tubes(stack((sun_arrow_start, arrow_end)), Topology.chains([2]), sun_colour, arrow_width,
+    arrow = simplices.tubes(stack((sun_arrow_start, arrow_end)), Simplicial.chains([2]), sun_colour, arrow_width,
                             view, gloss=solids.gloss, chevrons=np.ones(1), chevron=arrow_chevron)
     rods, joints = solids.edges(body[ends[:, 0]], body[ends[:, 1]], body_radius * pixel)
     parts = [(rods, body_colour), (joints, body_colour),
@@ -85,7 +85,7 @@ def render_stereo_scene(
     for ax in (ax_1, ax_2):
         ax.set(xlim=limits[0], ylim=limits[1], aspect="equal")
         ax.set_axis_off()
-    subject = Topology(len(image_1), np.asarray(edges))
+    subject = Simplicial(len(image_1), np.asarray(edges))
     # Each rig's panel camera pairs image points directly with the rig's own x and y planes over their weight.
     camera_1 = panel(ax_1, rig_1 >> mv.x, rig_1 >> mv.y, mv.w)
     camera_2 = panel(ax_2, rig_2 >> mv.x, rig_2 >> mv.y, mv.w)
@@ -93,7 +93,7 @@ def render_stereo_scene(
     epipolar_ends = screen_line_ends(rig_2, epipolar_lines_2, widths.max())   # [..., 2] Point-
     overlay(ax_2, [
         simplices.strokes(image_2, subject, subject_colour, subject_width, camera_2),
-        simplices.strokes(epipolar_ends.reshape(-1), Topology.chains([2] * len(image_2)), epipolar_colour,
+        simplices.strokes(epipolar_ends.reshape(-1), Simplicial.chains([2] * len(image_2)), epipolar_colour,
                           epipolar_width, camera_2, opacity=epipolar_opacity),
         simplices.markers(image_2, epipolar_colour, corner_radius, camera_2)])
 

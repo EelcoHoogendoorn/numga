@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.fluids.electrokinetics import core
 
 mv = core.mv
@@ -51,7 +51,7 @@ experiments = stack((pump, battery))                                          # 
 
 
 # --- plumbing -------------------------------------------------------------------------
-def generators() -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def generators() -> tuple[Simplicial, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Logarithmic sweeps of `half_widths` and `surface_charges` define `[n_widths, n_charges]` short periodic slit strips, vertex wall charges, and slit lengths."""
     widths = np.multiply.outer(
         np.multiply.outer(half_widths, np.ones(n_charges)), np.ones(n_generator_columns)
@@ -68,7 +68,7 @@ def generators() -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, np.ndarr
 def channels(
     n_stations: int,
     n_across: int,
-) -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[Simplicial, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Sinusoidal width modulation over `n_stations` stations and `n_channels` phase-shifted charge waves define the shared periodic channel strip and vertex wall charges."""
     angles = 2 * np.pi * np.arange(n_stations) / n_stations
     widths = mean_half_width + half_width_swing * np.sin(angles)
@@ -82,7 +82,7 @@ def channels(
 
 def capillary(
     swing: float,
-) -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[Simplicial, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Cosine half-width modulation of amplitude `swing` forms a uniformly charged capillary widest at the ends and narrowest at its midpoint neck."""
     angles = 2 * np.pi * np.arange(n_capillary_stations) / n_capillary_stations
     widths = capillary_half_width + swing * np.cos(angles)

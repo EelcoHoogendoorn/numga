@@ -16,7 +16,7 @@ from matplotlib.figure import Figure
 
 from numga.extensor import Extensor
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import image_figure
 from examples.thermodynamics.snowflake import core
@@ -43,7 +43,7 @@ def on_white(picture: np.ndarray) -> np.ndarray:
     return np.round(np.clip(shown, 0, 1) * 255).astype(np.uint8)
 
 
-def layers(topology: Topology, points: Extensor, parcels: Extensor, camera: Camera) -> list:
+def layers(topology: Simplicial, points: Extensor, parcels: Extensor, camera: Camera) -> list:
     """Compositing layers for the water temperature tint and the ice contour and fill across the dish."""
     # Fill pale blue above ice fraction 0.5 and draw a crisp contour line along 0.5.
     ice_band = contours.Bands(-0.5, 1.0, np.array([np.zeros(4), ice_colour]))
@@ -65,7 +65,7 @@ def dish_camera(vertices: Extensor) -> Camera:
     return framed(view_share * np.abs((mv.x & points).to_array()).max())
 
 
-def animate(topology: Topology, vertices: Extensor,
+def animate(topology: Simplicial, vertices: Extensor,
             states: Iterable[tuple[Extensor, Extensor]]) -> Iterator[np.ndarray]:
     """Yield RGB frames for each recorded parcel and phase state, holding the final frame briefly at the end."""
     points = vertices.batch()
@@ -77,13 +77,13 @@ def animate(topology: Topology, vertices: Extensor,
         yield shown
 
 
-def draw_grown(topology: Topology, vertices: Extensor, parcels: Extensor) -> Figure:
+def draw_grown(topology: Simplicial, vertices: Extensor, parcels: Extensor) -> Figure:
     """Still figure of the grown crystal across the full dish."""
     camera = dish_camera(vertices)
     return image_figure(on_white(drawing.composited(layers(topology, vertices.batch(), parcels, camera))))
 
 
-def draw_seed(topology: Topology, vertices: Extensor, parcels: Extensor) -> Figure:
+def draw_seed(topology: Simplicial, vertices: Extensor, parcels: Extensor) -> Figure:
     """Close-up figure of the initial ice seed and surrounding triangle edges."""
     points = vertices.batch()
     camera = framed(seed_half)

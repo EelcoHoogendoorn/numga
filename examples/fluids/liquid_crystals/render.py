@@ -15,7 +15,7 @@ from examples.util.panels import image_figure
 from numga.render import contours, flow, simplices
 from numga.render.camera import Camera, placing
 from numga.render.drawing import Draw, composited, drawn
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, samples_per_side
 
 gap, defect_radius = 8, 4.0
@@ -85,7 +85,7 @@ def alignment_shader() -> Shader:
                   dict(Point=core.Point, Plane=core.Plane, Order=core.Order), {})
 
 
-def texture(topology: Topology, points: core.Point, camera: Camera, order: core.Order) -> np.ndarray:
+def texture(topology: Simplicial, points: core.Point, camera: Camera, order: core.Order) -> np.ndarray:
     """Symmetric line-integral convolution traces fixed grain along `order` into an RGBA overlay
     (`[rows, columns, 4]`)."""
     V, E, F = topology.n_elements
@@ -103,7 +103,7 @@ def texture(topology: Topology, points: core.Point, camera: Camera, order: core.
     return rgba
 
 
-def frame(topology: Topology, vertices: core.Point, camera: Camera, order: core.Order,
+def frame(topology: Simplicial, vertices: core.Point, camera: Camera, order: core.Order,
           defects: Sequence[tuple[core.Point, core.Scalar]], marker_radius: float = defect_radius) -> np.ndarray:
     """Order tint, alignment grain, and signed defect markers composite into a quantized RGB frame
     (`[rows, columns, 3]`) stacking one row per film."""
@@ -128,7 +128,7 @@ def frame(topology: Topology, vertices: core.Point, camera: Camera, order: core.
     return np.asarray(Image.fromarray(picture).quantize(palette=film_palette, dither=Image.Dither.NONE).convert("RGB"))
 
 
-def animate(topology: Topology, vertices: core.Point, camera: Camera,
+def animate(topology: Simplicial, vertices: core.Point, camera: Camera,
             states: Iterable[tuple[core.Order, Sequence[tuple[core.Point, core.Scalar]]]],
             marker_radius: float = defect_radius) -> Iterator[np.ndarray]:
     """Yields quantized RGB frames (`[rows, columns, 3]`) along a stream of alignment states and their
@@ -137,13 +137,13 @@ def animate(topology: Topology, vertices: core.Point, camera: Camera,
         yield frame(topology, vertices, camera, order, defects, marker_radius)
 
 
-def draw_setup(topology: Topology, vertices: core.Point, order: core.Order,
+def draw_setup(topology: Simplicial, vertices: core.Point, order: core.Order,
                defects: tuple[core.Point, core.Scalar]) -> Figure:
     """The setup camera frames the initial defect-pair alignment and its half-charge markers."""
     return image_figure(frame(topology, vertices, setup_camera, order[None], [defects]))
 
 
-def draw_dense_setup(topology: Topology, vertices: core.Point, order: core.Order,
+def draw_dense_setup(topology: Simplicial, vertices: core.Point, order: core.Order,
                      defects: tuple[core.Point, core.Scalar]) -> Figure:
     """The wide camera frames the initial disordered alignment and both signs of half-charge defect."""
     return image_figure(frame(topology, vertices, dense_camera, order[None], [defects]))

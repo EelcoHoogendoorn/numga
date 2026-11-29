@@ -14,7 +14,7 @@ from matplotlib.figure import Figure
 
 from numga import stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.fluids.superfluid import core
 from examples.util.charts import style, subplots
 from examples.util.panels import image_figure
@@ -48,12 +48,12 @@ def cavity_camera(vertices: core.Point) -> Camera:
     return Camera(mv.x, mv.y, 0 * mv.x, mv.w, 0.0, middle, half, n_pixels)
 
 
-def wall_strokes(vertices: core.Point, topology: Topology, camera: Camera) -> np.ndarray:
+def wall_strokes(vertices: core.Point, topology: Simplicial, camera: Camera) -> np.ndarray:
     """Boundary strokes mark the outer walls of the triangulated cavity."""
     return simplices.strokes(vertices.batch(), topology.border, wall_colour, wall_width, camera)
 
 
-def powder_border(vertices: core.Point, topology: Topology, powder_triangles: np.ndarray, camera: Camera) -> np.ndarray:
+def powder_border(vertices: core.Point, topology: Simplicial, powder_triangles: np.ndarray, camera: Camera) -> np.ndarray:
     """Border strokes outline the porous-wall triangles (`[F]`) where they meet the open chambers."""
     return simplices.strokes(vertices.batch(), topology.subset(powder_triangles, 2).border, edge_colour, edge_width, camera)
 
@@ -90,7 +90,7 @@ def sounds_figure(
     return figure
 
 
-def cavity_figure(topology: Topology, vertices: core.Point, powder_triangles: np.ndarray) -> Figure:
+def cavity_figure(topology: Simplicial, vertices: core.Point, powder_triangles: np.ndarray) -> Figure:
     """Triangle edge strokes and outer wall strokes overlay the pale-tan porous wall (`[F]`) of the cavity."""
     V, E, F = topology.n_elements
     camera = cavity_camera(vertices)
@@ -108,7 +108,7 @@ n_bands = 9
 
 
 def cavity_animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     powder_triangles: np.ndarray,
     thermometer: core.Potential,

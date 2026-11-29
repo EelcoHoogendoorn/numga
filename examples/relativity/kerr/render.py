@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgb
 from numga import concatenate, stack
 
 from examples.util.animation import capture
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import offset_panel, overlay
 from examples.relativity.kerr import core
@@ -51,10 +51,10 @@ def rays_and_horizon(paths: core.Antivector, outline: core.Antivector, camera: C
     colours = plt.colormaps["coolwarm"](np.linspace(0.05, 0.95, n_rays))[:, :3]
     # The horizon is a fan of triangles from the hole's centre to each side of its outline: the outline's cone.
     n_sides = outline.shape[0]
-    fan = Topology.loops([n_sides]).cone()
+    fan = Simplicial.loops([n_sides]).cone()
     disc = concatenate((outline, 0 * outline[:1]))                                          # [n_sides + 1] Antivector-
     return drawing.composited([
-        simplices.strokes(by_ray, Topology.chains([n_steps] * n_rays), np.repeat(colours, n_steps - 1, axis=0),
+        simplices.strokes(by_ray, Simplicial.chains([n_steps] * n_rays), np.repeat(colours, n_steps - 1, axis=0),
                           ray_width, camera, opacity=ray_opacity),
         contours.picture(disc, fan, np.zeros(n_sides + 1), horizon_shade, camera)])
 

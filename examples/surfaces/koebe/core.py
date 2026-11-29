@@ -11,7 +11,7 @@ import numpy as np
 
 from numga import Algebra, NumpyContext, stack
 from numga.sparse import Sparse, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 ga = Algebra("x+y+z+w-")
 mv = NumpyContext(ga).multivector
@@ -27,7 +27,7 @@ Rotor = ga.gatype.rotor()                                                   # Ro
 origin = mv.w.dual()                                                        # [] Point-
 
 
-def cap_circles(topology: Topology, directions: Point) -> Plane:
+def cap_circles(topology: Simplicial, directions: Point) -> Plane:
     """Spherical caps around `directions` (`Point-[V]`) of radius half the mean edge angle initialize the circle planes (`Plane+[V]`)."""
     tails, heads = topology.incidence[1, 0] * directions                    # Point-[E], Point-[E]
     angles = (heads * tails).log().norm()                                   # Scalar+[E]
@@ -37,7 +37,7 @@ def cap_circles(topology: Topology, directions: Point) -> Plane:
     return apexes.dual()                                                    # Plane+[V]
 
 
-def koebe_circles(topology: Topology, start: Plane, n_steps: int) -> Plane:
+def koebe_circles(topology: Simplicial, start: Plane, n_steps: int) -> Plane:
     """Gauss-Newton iterations from `start` (`Plane+[V]`) solve for unit circles touching externally along every edge (`Plane+[V]`)."""
     V, E, F = topology.n_elements
     vertex_rows = Sparse.selection(np.arange(V), V + E).adjugate()          # Scalar+[V + E <- V]
@@ -55,7 +55,7 @@ def koebe_circles(topology: Topology, start: Plane, n_steps: int) -> Plane:
     return circles
 
 
-def tangency_points(topology: Topology, circles: Plane) -> Point:
+def tangency_points(topology: Simplicial, circles: Plane) -> Point:
     """Summing the poles at each edge's endpoints locates the null tangency points on the sphere (`[...] Point-[E]`)."""
     return topology.incidence[1, 0].sum(axis=0) * circles.dual()            # [...] Point-[E]
 
@@ -66,7 +66,7 @@ def cone_apexes(circles: Plane | Patch) -> Point:
     return poles / (mv.w & poles)                                           # [...] Point-
 
 
-def face_circles(topology: Topology, circles: Plane) -> Patch:
+def face_circles(topology: Simplicial, circles: Plane) -> Patch:
     """Dualizing the wedge of each triangle's three vertex circles gives the orthogonal face circles (`[...] Patch-[F]`)."""
     corners = topology.incidence[2, 0] * circles[..., None]                 # [..., 3] Plane+[F]
     return (corners[..., 0] ^ corners[..., 1] ^ corners[..., 2]).dual()     # [...] Patch-[F]

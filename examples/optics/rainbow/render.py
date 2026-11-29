@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgb
 
 from numga import concatenate, stack
 from numga.render import contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.optics.rainbow import core
 from examples.util import charts, shapes
 from examples.util.animation import capture
@@ -122,7 +122,7 @@ def sky_figure(
         core.forward * np.array(extent[:2])[None, :]
         + core.up * np.array([extent[2], sun_elevation])[:, None]
     ).reshape(-1)                                                             # [4] Direction-
-    grid = Topology.grid(2, 2)
+    grid = Simplicial.grid((2, 2))
     V, E, F = grid.n_elements
     seen = drawing.composited([
         contours.picture(ground, grid, np.zeros(V), to_rgb(ground_colour), camera),
@@ -152,12 +152,12 @@ def sweep_animation(
             for order in (1, 2)
         ]
 
-    def exit_strokes(paths: core.Direction) -> tuple[core.Direction, Topology]:
+    def exit_strokes(paths: core.Direction) -> tuple[core.Direction, Simplicial]:
         """Final exit segments of `paths` (`[n_points, n_rays] Direction-`) pair endpoints with edges."""
         n_rays = paths.shape[1]
         ends = concatenate([paths[-2], paths[-1]])                            # [2 * n_rays] Direction-
         edges = np.stack([np.arange(n_rays), n_rays + np.arange(n_rays)], axis=-1)
-        return ends, Topology(2 * n_rays, edges)
+        return ends, Simplicial(2 * n_rays, edges)
 
     bundle_rays = ray_polylines(*bundle)
     heights = (mv.y & offsets).to_array()
@@ -217,7 +217,7 @@ def sweep_animation(
                     (swept_paths[0][:2], sunlight_colour),
                 ]
                 drop_seen.set_data(drawing.composited(still + [
-                    simplices.strokes(path, Topology.chains([len(path)]), to_rgb(colour), light_width, camera)
+                    simplices.strokes(path, Simplicial.chains([len(path)]), to_rgb(colour), light_width, camera)
                     for path, colour in lights
                 ]))
                 swept_height = float((mv.y & entered).to_array())

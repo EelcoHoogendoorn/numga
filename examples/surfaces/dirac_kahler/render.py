@@ -62,7 +62,7 @@ fn colour(values: vec4<f32>, face_values: vec4<f32>, corner: vec3<f32>, front: b
 
 
 # --- plumbing -------------------------------------------------------------------------
-def vertex_average(topology: core.Topology, field: Extensor) -> Extensor:
+def vertex_average(topology: core.Simplicial, field: Extensor) -> Extensor:
     """Incident face values averaged at each vertex lift a face field (`...[F]`) onto the vertices (`...[V]`)."""
     V, E, F = topology.n_elements
     corners = topology.incidence[2, 0].sum(axis=0).adjugate()                # Scalar+[V <- F]
@@ -82,7 +82,7 @@ def frame_panel(ax: plt.Axes, vertices: core.Point) -> None:
     ax.set_axis_off()
 
 
-def level_curves(topology: core.Topology, vertices: core.Point, potential: core.Scalar, camera: Camera) -> np.ndarray:
+def level_curves(topology: core.Simplicial, vertices: core.Point, potential: core.Scalar, camera: Camera) -> np.ndarray:
     """Draws evenly spaced level contours of `potential` across the triangulated domain."""
     values = np.asarray(potential.batch().to_array())
     bound = np.abs(values).max()
@@ -99,7 +99,7 @@ def panel_figure() -> tuple[plt.Figure, np.ndarray]:
 
 
 def grades_figure(
-    topology: core.Topology, vertices: core.Point,
+    topology: core.Simplicial, vertices: core.Point,
     vertex_multivector: core.Full, scalar_gradient: core.Plane, face_dirac: core.Full,
     whitney_multivector: core.Full,
 ) -> plt.Figure:
@@ -118,7 +118,7 @@ def grades_figure(
 
 
 def field_panels(
-    topology: core.Topology, vertices: core.Point, fields: core.Point, colours: tuple[str, ...],
+    topology: core.Simplicial, vertices: core.Point, fields: core.Point, colours: tuple[str, ...],
     contoured: int, potential: core.Scalar,
 ) -> plt.Figure:
     """Draws four interpolated face fields on matching panels sharing one streak speed scale."""
@@ -144,7 +144,7 @@ def field_panels(
 
 
 def hodge_figure(
-    topology: core.Topology, vertices: core.Point,
+    topology: core.Simplicial, vertices: core.Point,
     total_flow: core.Point, potential: core.Scalar, potential_flow: core.Point,
     stream_flow: core.Point, harmonic_flow: core.Point,
 ) -> plt.Figure:
@@ -154,7 +154,7 @@ def hodge_figure(
 
 
 def wave_relief(
-    topology: core.Topology, vertices: core.Point, heights: core.Scalar, channels: list[core.Scalar],
+    topology: core.Simplicial, vertices: core.Point, heights: core.Scalar, channels: list[core.Scalar],
     colour: meshes.Colour, view: solids.View,
 ) -> np.ndarray:
     """Renders the triangulated annulus lifted along `z` by `heights` (`Scalar+[V]`) and shaded by corner `channels`."""
@@ -181,7 +181,7 @@ def wave_relief(
 
 
 def waves_animation(
-    topology: core.Topology, vertices: core.Point,
+    topology: core.Simplicial, vertices: core.Point,
     frames: Iterable[tuple[core.Even, core.Plane]],
 ) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames of the scalar, combined RGB, and stream-bivector wave reliefs."""

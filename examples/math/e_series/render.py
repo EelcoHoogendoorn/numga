@@ -6,7 +6,7 @@ from matplotlib.colors import to_rgb
 from numga import NumpyContext
 from numga.algebras import PGA2D
 from numga.render import simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 from examples.math.e_series.core import Plane
 from examples.util import charts
@@ -46,11 +46,11 @@ def diagram_figure(simple_roots: Plane, ranks: np.ndarray, names: tuple[str, ...
     # A bracket under the first stage's six nodes.
     bracket = layout.point([[0, -0.3], [0, -0.4], [4, -0.4], [4, -0.3]])      # [4] Point-
     overlay(ax, [
-        simplices.strokes(nodes, Topology(len(positions), np.stack([first, second], axis=-1)), edge_colours,
+        simplices.strokes(nodes, Simplicial(len(positions), np.stack([first, second], axis=-1)), edge_colours,
                           charts.LINE_PX, camera, opacity=diagram_opacity),
         simplices.markers(nodes, np.array(to_rgb(background)), node_radius + charts.FRAME_PX, camera),
         simplices.markers(nodes, family_colours[stages], node_radius, camera),
-        simplices.strokes(bracket, Topology.chains([4]), family_colours[0], charts.FRAME_PX, camera)])
+        simplices.strokes(bracket, Simplicial.chains([4]), family_colours[0], charts.FRAME_PX, camera)])
     for index, position in enumerate(positions):
         ax.text(*position, str(index + 1), color=background, fontsize=charts.points(charts.TICK_PX), ha="center",
                 va="center", zorder=4)
@@ -92,7 +92,7 @@ def nested_roots_figure(root_systems: tuple[Plane, ...], horizontal: Plane, vert
     # The camera reads roots, planes, as they are, along the drawing plane's two directions: `horizontal | root` pairs
     # as `root & horizontal.dual()`. The edges form a faint haze of one frame's width.
     camera = offset_panel(ax, horizontal.dual(), vertical.dual())
-    neighbours = Topology(n_roots, np.stack([first, second], axis=-1))
+    neighbours = Simplicial(n_roots, np.stack([first, second], axis=-1))
     overlay(ax, [
         simplices.strokes(roots, neighbours, family_colours[edge_stages], charts.FRAME_PX, camera,
                           opacity=haze_opacity),

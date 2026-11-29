@@ -12,7 +12,7 @@ import numpy as np
 from examples import instantiate
 from numga import Algebra, stack
 from numga.sparse import SparseExtensor
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # One-dimensional bar spacetime and two-dimensional cross-section spacetime, each weighed by w0 and joined with null
 # quantity directions for electrons, holes, heat, and light.
@@ -62,13 +62,13 @@ n_light_frames, highest_bias, n_bias_frames, bias_step = 12, 26.15, 40, 1.5
 
 
 # --- plumbing -------------------------------------------------------------------------
-def bar() -> tuple[Topology, diode.Point, np.ndarray, np.ndarray]:
+def bar() -> tuple[Simplicial, diode.Point, np.ndarray, np.ndarray]:
     """Uniform spacing along the bar defines the one-dimensional edge chain, unit-weight vertex points (`Point-[V]`),
     step doping profile (`[V]`), and p-end and n-end vertex indices (`[2]`)."""
     n_vertices = int(round(2 * side_length / spacing))
     places = (np.arange(n_vertices) - (n_vertices - 1) / 2) * spacing
     vertices = (diode.mv(Spatial, places[:, None]) + diode.mv.w).dual().field()   # Point-[V]
-    return Topology.chains([n_vertices]), vertices, np.sign(places), np.array([0, n_vertices - 1])
+    return Simplicial.chains([n_vertices]), vertices, np.sign(places), np.array([0, n_vertices - 1])
 
 
 def neutral_potentials(doping: np.ndarray) -> np.ndarray:
@@ -109,7 +109,7 @@ def graded_places(stop: float, fine_places: np.ndarray, finest: np.ndarray, coar
     return np.array(places) * stop / places[-1]
 
 
-def section() -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, list[np.ndarray]]:
+def section() -> tuple[Simplicial, np.ndarray, np.ndarray, np.ndarray, list[np.ndarray]]:
     """Graded rows and mirrored columns form the triangulated MOSFET cross-section, vertex coordinates (`[V, 2]`),
     oxide triangle mask (`[F]`), smooth net doping profile (`[V]`), and contact vertex index arrays."""
     half_columns = graded_places(half_width, np.array([well_edge, gate_edge]), np.array([edge_spacing, edge_spacing]),
@@ -118,7 +118,7 @@ def section() -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, list[np.nda
     silicon_depths = graded_places(depth, np.array([0.0, well_depth]), np.array([surface_spacing, edge_spacing]),
                                    coarsest_down)
     rows = np.concatenate([-silicon_depths[::-1], [oxide_thickness]])
-    topology = Topology.grid(len(rows), len(columns))
+    topology = Simplicial.grid((len(rows), len(columns)))
     V, E, F = topology.n_elements
     coordinates = np.stack(np.meshgrid(columns, rows), axis=-1).reshape(V, 2)   # [V, 2]
     x_coords, y_coords = coordinates.T
@@ -174,13 +174,13 @@ def cell_places(finger_spacing: float) -> np.ndarray:
     return np.stack(np.meshgrid(columns, rows), axis=-1).reshape(-1, 2)
 
 
-def period_grid(finger_spacing: float) -> tuple[Topology, np.ndarray, np.ndarray, np.ndarray, list[np.ndarray]]:
+def period_grid(finger_spacing: float) -> tuple[Simplicial, np.ndarray, np.ndarray, np.ndarray, list[np.ndarray]]:
     """One repeating solar-cell period at `finger_spacing` defines the grid topology, vertex coordinates (`[V, 2]`),
     net doping (`[V]`), finger-shadow mask (`[V]`), and front-finger and back-contact vertex indices."""
     coordinates = cell_places(finger_spacing)
     x_coords, y_coords = coordinates.T
     n_rows, n_columns = len(np.unique(y_coords)), len(np.unique(x_coords))
-    topology = Topology.grid(n_rows, n_columns)
+    topology = Simplicial.grid((n_rows, n_columns))
     V, E, F = topology.n_elements
     top = (1 + np.tanh((y_coords + top_depth) / top_spread)) / 2              # [V]
     back = (1 - np.tanh((y_coords + cell_depth - back_depth) / top_spread)) / 2   # [V]
@@ -222,7 +222,7 @@ def power_peak(biases: planar.Scalar, powers: planar.Scalar) -> tuple[int, plana
 
 
 # --- scenes ---------------------------------------------------------------------------
-def junction() -> tuple[Topology, diode.Point, diode.Point, np.ndarray, diode.Potentials, diode.Potentials]:
+def junction() -> tuple[Simplicial, diode.Point, diode.Point, np.ndarray, diode.Potentials, diode.Potentials]:
     """Neutral p-type and n-type halves define the bar topology, vertex points (`Point-[V]`), dopant charges
     (`Point-[V]`), end indices (`[2]`), initial slab potentials (`Potentials+[V]`), and wired end potentials
     (`Potentials+[2]`)."""
@@ -236,7 +236,7 @@ def junction() -> tuple[Topology, diode.Point, diode.Point, np.ndarray, diode.Po
     return topology, vertices, (diode.time * doping).field(), ends, slab, wired_contacts
 
 
-def silicon(topology: Topology) -> tuple[diode.Scalar, diode.Scalar]:
+def silicon(topology: Simplicial) -> tuple[diode.Scalar, diode.Scalar]:
     """Uniform silicon fills every edge of `topology` with constant permittivity and unit semiconductor weight
     (`Scalar+[E]` each)."""
     V, E = topology.n_elements
@@ -244,7 +244,7 @@ def silicon(topology: Topology) -> tuple[diode.Scalar, diode.Scalar]:
     return permittivity * all_silicon, all_silicon
 
 
-def junction_formation(topology: Topology, vertices: diode.Point, dopants: diode.Point, ends: np.ndarray,
+def junction_formation(topology: Simplicial, vertices: diode.Point, dopants: diode.Point, ends: np.ndarray,
                        slab: diode.Potentials, wired_contacts: diode.Potentials) -> Iterator[diode.Potentials]:
     """Yields the potential field (`Potentials+[V]`) as two neutral slabs relax into p-n junction equilibrium."""
     V, E = topology.n_elements
@@ -259,7 +259,7 @@ def junction_formation(topology: Topology, vertices: diode.Point, dopants: diode
         limit, tolerance)
 
 
-def biased_states(topology: Topology, vertices: diode.Point, dopants: diode.Point, ends: np.ndarray,
+def biased_states(topology: Simplicial, vertices: diode.Point, dopants: diode.Point, ends: np.ndarray,
                   wired_contacts: diode.Potentials, equilibrium_state: diode.Potentials, biases: np.ndarray,
                   generations: np.ndarray) -> Iterator[diode.Potentials]:
     """Yields steady-state potential fields (`Potentials+[V]`) across `biases` (`[n_frames]`) and uniform optical
@@ -278,7 +278,7 @@ def biased_states(topology: Topology, vertices: diode.Point, dopants: diode.Poin
         mobilities, rate_constant, np.inf, limit, tolerance)
 
 
-def transistor() -> tuple[Topology, planar.Point, planar.Scalar, planar.Scalar, planar.Point, planar.Potentials,
+def transistor() -> tuple[Simplicial, planar.Point, planar.Scalar, planar.Scalar, planar.Point, planar.Potentials,
                           list[np.ndarray]]:
     """Substrate and donor-well doping on `section` define the MOSFET triangulation, vertex points (`Point-[V]`),
     triangle permittivities and silicon mask (`Scalar+[F]` each), dopant charges (`Point-[V]`), flat-band reference
@@ -298,7 +298,7 @@ def transistor() -> tuple[Topology, planar.Point, planar.Scalar, planar.Scalar, 
     return topology, vertices, permittivities, semiconductor, (planar.time * doping).field(), neutral, contacts
 
 
-def transistor_states(topology: Topology, vertices: planar.Point, permittivities: planar.Scalar,
+def transistor_states(topology: Simplicial, vertices: planar.Point, permittivities: planar.Scalar,
                       semiconductor: planar.Scalar, dopants: planar.Point, neutral: planar.Potentials,
                       contacts: list[np.ndarray], gates: np.ndarray, drains: np.ndarray) -> Iterator[planar.Potentials]:
     """Yields steady-state MOSFET potential fields (`Potentials+[V]`) across per-frame `gates` and `drains` voltages
@@ -319,7 +319,7 @@ def transistor_states(topology: Topology, vertices: planar.Point, permittivities
     return islice(states, 1, None)
 
 
-def solar_period(finger_spacing: float) -> tuple[Topology, planar.Point, planar.Point, planar.Potentials,
+def solar_period(finger_spacing: float) -> tuple[Simplicial, planar.Point, planar.Point, planar.Potentials,
                                                  list[np.ndarray], planar.Scalar]:
     """Emitter, base, and back-surface doping on `period_grid` define one solar-cell period at `finger_spacing`
     together with vertex points (`Point-[V]`), dopants (`Point-[V]`), neutral reference potentials (`Potentials+[V]`),
@@ -335,7 +335,7 @@ def solar_period(finger_spacing: float) -> tuple[Topology, planar.Point, planar.
     return topology, vertices, (planar.time * doping).field(), neutral, contacts, generation
 
 
-def solar_steady(topology: Topology, dopants: planar.Point, neutral: planar.Potentials, contacts: list[np.ndarray],
+def solar_steady(topology: Simplicial, dopants: planar.Point, neutral: planar.Potentials, contacts: list[np.ndarray],
                  areas: planar.Scalar, gradient: SparseExtensor, potentials: planar.Potentials, biases: planar.Scalar,
                  generations: planar.Scalar) -> Iterator[planar.Potentials]:
     """Yields steady-state solar-cell potential fields (`Potentials+[V]`) across `biases` (`[n_frames] Scalar+`) and
@@ -354,7 +354,7 @@ def solar_steady(topology: Topology, dopants: planar.Point, neutral: planar.Pote
     return islice(states, 1, None)
 
 
-def cell_terminal(topology: Topology, contacts: list[np.ndarray], areas: planar.Scalar, gradient: SparseExtensor,
+def cell_terminal(topology: Simplicial, contacts: list[np.ndarray], areas: planar.Scalar, gradient: SparseExtensor,
                   potentials: planar.Potentials) -> tuple[planar.Scalar, planar.Scalar]:
     """Front-finger and back-contact readings give the solar cell's terminal voltage and delivered current
     (`[] Scalar+` each)."""
@@ -365,7 +365,7 @@ def cell_terminal(topology: Topology, contacts: list[np.ndarray], areas: planar.
     return voltage, -current
 
 
-def solar_power(topology: Topology, contacts: list[np.ndarray], areas: planar.Scalar, gradient: SparseExtensor,
+def solar_power(topology: Simplicial, contacts: list[np.ndarray], areas: planar.Scalar, gradient: SparseExtensor,
                 finger_spacing: float, potentials: planar.Potentials) -> planar.Scalar:
     """Terminal voltage times delivered current per period width `finger_spacing` gives the delivered power per unit
     front-surface length (`[] Scalar+`)."""
@@ -373,7 +373,7 @@ def solar_power(topology: Topology, contacts: list[np.ndarray], areas: planar.Sc
     return voltage * current / finger_spacing
 
 
-def finger_sweep(topology: Topology, dopants: planar.Point, neutral: planar.Potentials, contacts: list[np.ndarray],
+def finger_sweep(topology: Simplicial, dopants: planar.Point, neutral: planar.Potentials, contacts: list[np.ndarray],
                  generation: planar.Scalar, potentials: planar.Potentials, bias: planar.Scalar,
                  spacings: np.ndarray) -> Iterator[tuple[planar.Point, planar.Potentials]]:
     """Yields `(vertices, potentials)` (`Point-[V]`, `Potentials+[V]`) near the maximum-power point at each entry of

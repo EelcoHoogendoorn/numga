@@ -11,7 +11,7 @@ from numga import stack
 from examples.util import charts
 from examples.mechanics.crystal_waves import core
 from examples.mechanics.crystal_waves.scenarios import modes
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, simplices
 from examples.util.panels import offset_panel, overlay, pinned, room
 
@@ -43,7 +43,7 @@ def cross_image(limit: float, camera: Camera) -> np.ndarray:
     x_plane, y_plane, z_plane = core.axes                           # Plane+, Plane+, Plane+
     ends = limit * stack((-x_plane.dual(), x_plane.dual(), -y_plane.dual(), y_plane.dual()))   # [4] Direction-
     return simplices.strokes(
-        ends, Topology.chains([2, 2]), np.array(to_rgb(cross_colour)), charts.FRAME_PX, camera, cap=simplices.Cap.BUTT
+        ends, Simplicial.chains([2, 2]), np.array(to_rgb(cross_colour)), charts.FRAME_PX, camera, cap=simplices.Cap.BUTT
     )
 
 

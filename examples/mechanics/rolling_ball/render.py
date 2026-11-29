@@ -13,7 +13,7 @@ import numpy as np
 from numga import NumpyContext, stack
 from numga.algebras import VGA3D
 from numga.render import Camera, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, supersampled
 
 ga = VGA3D
@@ -103,7 +103,7 @@ def ball_shader() -> Shader:
 def table_background(path: Point, half_width: float) -> np.ndarray:
     """The background pass draws the static table and loop within `half_width` of the origin (`[n_pixels, n_pixels, 3]`)."""
     camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, np.zeros(2), np.full(2, half_width), n_pixels)
-    loop = drawing.composited([simplices.strokes(path, Topology.chains([len(path)]), loop_colour, loop_width, camera)])
+    loop = drawing.composited([simplices.strokes(path, Simplicial.chains([len(path)]), loop_colour, loop_width, camera)])
     return table_colour * (1 - loop[..., 3:]) + loop[..., :3] * loop[..., 3:]
 
 

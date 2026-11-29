@@ -13,7 +13,7 @@ from matplotlib.figure import Figure
 from numga.extensor import Extensor
 from numga.render import Camera, contours, drawing, simplices
 from numga.sparse import Sparse
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.fluids.saltfingers import core
 from examples.util.panels import image_figure
 
@@ -47,7 +47,7 @@ def tank_camera(period: float) -> Camera:
     )
 
 
-def band_panel(topology: Topology, points: Extensor, camera: Camera, values: np.ndarray, colour_map) -> np.ndarray:
+def band_panel(topology: Simplicial, points: Extensor, camera: Camera, values: np.ndarray, colour_map) -> np.ndarray:
     """Banded contour image of a vertex scalar field between floor and ceiling wall strokes."""
     border = topology.border
     tails, heads = border.incidence[1, 0] * points                            # Point-[E_border], Point-[E_border]
@@ -71,7 +71,7 @@ def vertical_pair(top: np.ndarray, bottom: np.ndarray) -> np.ndarray:
 
 # --- drawing --------------------------------------------------------------------------
 def draw_tank(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     opening: Sparse,
     period: float,
@@ -89,7 +89,7 @@ def draw_tank(
 
 
 def animate(
-    topology: Topology,
+    topology: Simplicial,
     vertices: Extensor,
     opening: Sparse,
     period: float,

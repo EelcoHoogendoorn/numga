@@ -16,7 +16,7 @@ import numpy as np
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 from numga.render import Camera, Cap, drawing, quadrics, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.math.poncelet import core
 
 mv = core.mv
@@ -69,7 +69,7 @@ def path_layers(planes: Camera, vertices: core.Point) -> list[np.ndarray]:
     orange start."""
     n_vertices = len(vertices)
     return [
-        simplices.strokes(vertices, Topology.chains([n_vertices]), rgb("#c0392b"),
+        simplices.strokes(vertices, Simplicial.chains([n_vertices]), rgb("#c0392b"),
                           path_width * pixels_per_point, planes, cap=Cap.PROJECTING),
         # Layering a white disc inside a red disc under the orange start dot leaves a visible ring when the path closes.
         simplices.markers(vertices[-1:], rgb("#c0392b"), last_radius + outline_width / 2 * pixels_per_point, planes),

@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgb
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader
 from numga.render import contours, simplices
 from numga.render.drawing import Draw, Target, drawn
@@ -45,19 +45,19 @@ def amplitudes(field: Scalar) -> np.ndarray:
     return np.asarray(field.batch().to_array())
 
 
-def welded_tiling(corners: Point) -> tuple[Topology, Point]:
+def welded_tiling(corners: Point) -> tuple[Simplicial, Point]:
     """Coincident corners across `[..., 3]` triangle tiles merge into one shared topology and vertex array (`[...] Point-`)."""
     copies = corners.reshape(-1)                                                # [...] Point-
     matches = (copies[:, None] - copies[None]).antinorm() < 1e-9
     welds, firsts, vertex_indices = np.unique(matches.argmax(axis=0), return_index=True, return_inverse=True)
-    return Topology(len(welds), vertex_indices.reshape(corners.shape)), copies[firsts]
+    return Simplicial(len(welds), vertex_indices.reshape(corners.shape)), copies[firsts]
 
 
 def tiles_figure(tiles: Point) -> plt.Figure:
     """Polygonal outlines and seven matched colours compare the `[2, n_tiles, 3]` triangle tilings of the two drums."""
     n_tiles = tiles.shape[1]
     # Separate corner indices per tile allow distinct flat colours on adjacent triangles.
-    pieces = Topology(3 * n_tiles, np.arange(3 * n_tiles).reshape(n_tiles, 3))
+    pieces = Simplicial(3 * n_tiles, np.arange(3 * n_tiles).reshape(n_tiles, 3))
     figure, axes = plt.subplots(1, len(tiles), figsize=(8, 3.7), facecolor="white")
     figure.subplots_adjust(0, 0, 1, 1, wspace=0.07)
     extents = [extent(drum_tiles) for drum_tiles in tiles]
@@ -169,7 +169,7 @@ class Membrane:
 
 
 def drum_frames(
-    vertices: tuple[Point, Point], topologies: tuple[Topology, Topology], tiles: Point,
+    vertices: tuple[Point, Point], topologies: tuple[Simplicial, Simplicial], tiles: Point,
     exposure: float, states: Iterable[tuple[Scalar, Scalar]],
 ) -> Iterator[np.ndarray]:
     """Yields side-by-side `[n_pixels, 2 * n_pixels, 3]` RGB displacement maps for the two tiled drums at shared scale and colour range."""
@@ -183,7 +183,7 @@ def drum_frames(
         yield np.concatenate([membrane.image(amplitudes(field), exposure) for membrane, field in zip(membranes, pair)], axis=1)
 
 
-def pieces_figure(vertices: Point, topology: Topology, pieces: Scalar, exposure: float) -> plt.Figure:
+def pieces_figure(vertices: Point, topology: Simplicial, pieces: Scalar, exposure: float) -> plt.Figure:
     """Four panels compare the three signed source triangle contributions and their sum (`[4] Scalar+[V]`) on the reference triangle."""
     values = amplitudes(pieces)
     low, high = extent(vertices)                                                # [2] Scalar+, [2] Scalar+

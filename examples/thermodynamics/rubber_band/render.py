@@ -15,7 +15,7 @@ import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 
 from numga import stack
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import image_figure
 from examples.thermodynamics.rubber_band import core
@@ -69,7 +69,7 @@ def framing(scenes: list[core.Point], resolution: float, room: float) -> Camera:
                   round((high - low)[0] * resolution))
 
 
-def hanging(places: core.Point, topology: Topology, band: Topology, weight: Topology, colours: np.ndarray,
+def hanging(places: core.Point, topology: Simplicial, band: Simplicial, weight: Simplicial, colours: np.ndarray,
             camera: Camera) -> list:
     """GPU layers for the hanging band: temperature-shaded band triangles, dark weight triangles, and outer and weight
     border strokes."""
@@ -83,7 +83,7 @@ def hanging(places: core.Point, topology: Topology, band: Topology, weight: Topo
 
 
 # --- drawing --------------------------------------------------------------------------
-def draw_band(topology: Topology, in_weight: np.ndarray, places: core.Point):
+def draw_band(topology: Simplicial, in_weight: np.ndarray, places: core.Point):
     """Draw the unloaded band hanging from its support bar, with triangle edges overlaid and the weight shaded dark."""
     V, E, F = topology.n_elements
     unmarked = np.zeros(V)                                                    # [V]
@@ -93,10 +93,10 @@ def draw_band(topology: Topology, in_weight: np.ndarray, places: core.Point):
         contours.picture(places, topology.subset(~in_weight, -1), unmarked, temperature_colours(0.5)[:3], camera),
         contours.picture(places, topology.subset(in_weight, -1), unmarked, weight_colour, camera),
         simplices.strokes(places, topology, outline_colour, edge_width, camera),
-        simplices.strokes(support, Topology.chains([2]), support_colour, support_width, camera)])))
+        simplices.strokes(support, Simplicial.chains([2]), support_colour, support_width, camera)])))
 
 
-def animate(topology: Topology, in_weight: np.ndarray, lamp: core.Point, room_temperature: float, hottest: float,
+def animate(topology: Simplicial, in_weight: np.ndarray, lamp: core.Point, room_temperature: float, hottest: float,
             states: Iterable[tuple[core.Point, core.Scalar, float]]) -> Iterator[np.ndarray]:
     """Yield RGB frames of the lamp-driven band, colouring vertex temperatures up to the peak lamp temperature and
     drawing the glowing lamp beside it, framed on the initial state."""
@@ -107,7 +107,7 @@ def animate(topology: Topology, in_weight: np.ndarray, lamp: core.Point, room_te
     glow = lamp + glow_reach * stack((mv.x.dual(), -mv.x.dual(), mv.y.dual(), -mv.y.dual()))   # [4] Point-
     camera = framing([first[0], support, glow], pixels_per_width, margin)
     radii = glow_reach / camera.pixel * np.linspace(1 / n_glow, 1, n_glow)[::-1]   # [n_glow]
-    fixed = simplices.strokes(support, Topology.chains([2]), support_colour, support_width, camera)
+    fixed = simplices.strokes(support, Simplicial.chains([2]), support_colour, support_width, camera)
     for places, temperatures, lit in chain([first], states):
         bulb = bulb_colours[0] + lit * (bulb_colours[1] - bulb_colours[0])
         yield on_white(drawing.composited([
@@ -118,7 +118,7 @@ def animate(topology: Topology, in_weight: np.ndarray, lamp: core.Point, room_te
             simplices.markers(stack([lamp]), bulb, bulb_radius, camera)]))
 
 
-def animate_pulled(topology: Topology, in_weight: np.ndarray, room_temperature: float, swing: float, drop: float,
+def animate_pulled(topology: Simplicial, in_weight: np.ndarray, room_temperature: float, swing: float, drop: float,
                    states: Iterable[tuple[core.Point, core.Scalar, float]]) -> Iterator[np.ndarray]:
     """Yield RGB frames of the hand-pulled band, colouring temperature excursions above and below room temperature and
     reserving vertical room below the initial state for the downward pull."""
@@ -127,14 +127,14 @@ def animate_pulled(topology: Topology, in_weight: np.ndarray, room_temperature: 
     support = scenery(0.0)
     band, weight = topology.subset(~in_weight, -1), topology.subset(in_weight, -1)
     camera = framing([first[0], first[0] - drop * mv.y.dual(), support], pixels_per_width, margin)
-    fixed = simplices.strokes(support, Topology.chains([2]), support_colour, support_width, camera)
+    fixed = simplices.strokes(support, Simplicial.chains([2]), support_colour, support_width, camera)
     for places, temperatures, _ in chain([first], states):
         yield on_white(drawing.composited([
             *hanging(places, topology, band, weight, tinted(temperatures, room_temperature, swing), camera),
             fixed]))
 
 
-def animate_together(topology: Topology, in_weight: np.ndarray, lamp: core.Point, room_temperature: float,
+def animate_together(topology: Simplicial, in_weight: np.ndarray, lamp: core.Point, room_temperature: float,
                      hottest: float, swing: float, drop: float,
                      states: Iterable[tuple[tuple[core.Point, core.Scalar, float],
                                             tuple[core.Point, core.Scalar, float]]]) -> Iterator[np.ndarray]:
@@ -151,7 +151,7 @@ def animate_together(topology: Topology, in_weight: np.ndarray, lamp: core.Point
     camera = framing([first[0][0], pulled_start, pulled_start - drop * mv.y.dual(), support, glow],
                      pair_pixels_per_width, pair_margin)
     radii = glow_reach / camera.pixel * np.linspace(1 / n_glow, 1, n_glow)[::-1]   # [n_glow]
-    fixed = simplices.strokes(support, Topology.chains([2]), support_colour, support_width, camera)
+    fixed = simplices.strokes(support, Simplicial.chains([2]), support_colour, support_width, camera)
     for (places, temperatures, lit), (pulled_places, pulled_temperatures, _) in chain([first], states):
         bulb = bulb_colours[0] + lit * (bulb_colours[1] - bulb_colours[0])
         yield on_white(drawing.composited([

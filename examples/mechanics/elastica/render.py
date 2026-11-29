@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgb
 from numga import stack
 from numga.render import Camera, drawing, meshes, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.mechanics.elastica import core
 from examples.util.animation import capture
 from examples.util.panels import image_figure, overlay, panel
@@ -63,10 +63,10 @@ def draw_curls(centres: core.Point) -> plt.Figure:
     clamp = mv.point([[0, height, 0] for height in ax.get_ylim()])                      # [2] Point-
     overlay(ax, [
         simplices.strokes(
-            centres.reshape(-1), Topology.chains([n_points] * n_curls),
+            centres.reshape(-1), Simplicial.chains([n_points] * n_curls),
             np.repeat(colours, n_points - 1, axis=0), plane_rod_width, camera,
         ),
-        simplices.strokes(clamp, Topology.chains([2]), pin_colour, plane_clamp_width, camera, cap=simplices.Cap.BUTT),
+        simplices.strokes(clamp, Simplicial.chains([2]), pin_colour, plane_clamp_width, camera, cap=simplices.Cap.BUTT),
     ])
     return figure
 
@@ -75,8 +75,8 @@ def rod_pictures(curve: core.Point, ax: plt.Axes, camera: Camera) -> list[np.nda
     """Renders the line of thrust, a single elastica curve, and its two end pins into overlay layers."""
     thrust = mv.point([[0, 0, z_coord] for z_coord in ax.get_xlim()])                   # [2] Point-
     return [
-        simplices.strokes(thrust, Topology.chains([2]), thrust_colour, thrust_width, camera),
-        simplices.strokes(curve, Topology.chains([len(curve)]), rod_colour, plane_rod_width, camera),
+        simplices.strokes(thrust, Simplicial.chains([2]), thrust_colour, thrust_width, camera),
+        simplices.strokes(curve, Simplicial.chains([len(curve)]), rod_colour, plane_rod_width, camera),
         simplices.markers(curve[[0, -1]], pin_colour, pin_radius, camera),
     ]
 
@@ -156,11 +156,11 @@ def wires(curves: core.Point, ribbons: core.Point, view: solids.View) -> list[tu
     vertices = ribbons.reshape(-1)                                                      # [V] Point-
     V = len(vertices)
     strips = meshes.samples(
-        vertices, faces, ribbon_colour, meshes.smooth(vertices, Topology(V, faces)), view,
+        vertices, faces, ribbon_colour, meshes.smooth(vertices, Simplicial(V, faces)), view,
         face_values=np.zeros(4), colour=meshes.plain, gloss=solids.gloss,
     )
     rods = simplices.tubes(
-        curves.reshape(-1), Topology.chains([n_samples] * n_rods), rod_colour,
+        curves.reshape(-1), Simplicial.chains([n_samples] * n_rods), rod_colour,
         rod_width, view, gloss=solids.gloss,
     )
     return [(strips, 1.0), (rods, 1.0)]

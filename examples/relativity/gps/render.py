@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgb
 from numga import concatenate, stack
 from examples.relativity.gps import core
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices, solids
 from examples.util.panels import image_figure
 
@@ -84,7 +84,7 @@ def constellation_solids(emitted: core.Event, receiver: core.Event, view: solids
              (bodies, orange_colour), (panels, blue_colour),
              (solids.ball(receiver_point, 2.7 * view.pixel)[None, None], orange_colour)]
     signals = stack((satellite_points, receiver_point.broadcast_to(satellite_points.shape)), axis=-1)  # [n_satellites, 2] Point-
-    rays = [(simplices.tubes(signals.reshape(-1), Topology.chains([2] * len(satellite_points)), blue_colour, 0.9, view,
+    rays = [(simplices.tubes(signals.reshape(-1), Simplicial.chains([2] * len(satellite_points)), blue_colour, 0.9, view,
                              solids.gloss), 0.35)]
     return parts, rays
 
@@ -107,7 +107,7 @@ def solution_image(emitted: core.Event, receiver: core.Event, estimate: core.Eve
     )                                                                             # [] Point- <- Plane+
     ellipsoid = solids.placed(dual_quadric.inverse(), solids.translator(centre - solids.origin))
     diameters = stack((centre - reach, centre + reach), axis=-1)                  # [3, 2] Point-
-    principal = simplices.tubes(diameters.reshape(-1), Topology.chains([2] * 3), blue_colour, 0.9, view, solids.gloss)
+    principal = simplices.tubes(diameters.reshape(-1), Simplicial.chains([2] * 3), blue_colour, 0.9, view, solids.gloss)
     parts = parts + [(solids.ball(centre, 2.0 * view.pixel)[None, None], blue_colour)]
     return solids.draw(parts, view, white_colour, inks=[earth_grid()],
                        translucent=[(ellipsoid[None, None], blue_colour, 0.3)],

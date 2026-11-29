@@ -12,7 +12,7 @@ from matplotlib import patheffects
 from numga import stack
 from examples.quantum.graphene import core
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Camera, contours, flow, meshes, simplices, solids
 from examples.util.panels import fitted, offset_panel, overlay, pinned, room, show
 
@@ -56,7 +56,7 @@ def haloed_cross(ax, camera: Camera, horizontal_label: str, vertical_label: str)
     # The cross's two lines from edge to edge of the panel, the momenta along x and along y at its limits.
     limits = np.array([ax.get_xlim(), ax.get_ylim()])                          # [2, 2]
     ends = (stack((mv.x, mv.y))[:, None] * limits).reshape(-1)                 # [4] Wavevector+
-    cross = simplices.strokes(ends, Topology.chains([2, 2]), cross_colour, charts.FRAME_PX, camera,
+    cross = simplices.strokes(ends, Simplicial.chains([2, 2]), cross_colour, charts.FRAME_PX, camera,
                               cap=simplices.Cap.BUTT)
     overlay(ax, [cross]).set_zorder(1.5)
     halo = [patheffects.withStroke(linewidth=halo_width, foreground="white")]
@@ -69,7 +69,7 @@ def haloed_cross(ax, camera: Camera, horizontal_label: str, vertical_label: str)
 @charts.style()
 def field_figure(momenta: core.Wavevector, field: core.Field) -> plt.Figure:
     """Draws the pseudospin field over the momentum plane, shading its magnitude and streaking its in-plane direction."""
-    topology = Topology.grid(*momenta.shape)
+    topology = Simplicial.grid(momenta.shape)
     mv = momenta.context.multivector
     # The momenta as they are, read by the displacements along x and y.
     places = momenta.reshape(-1)                                                # [...] Wavevector+
@@ -136,7 +136,7 @@ def bands_figure(momenta: core.Wavevector, values: core.Scalar) -> plt.Figure:
     # The frame's arrows: rods from the corner, each with a ball at its tip.
     shafts = solids.rods(frame_corner, frame_tips, axis_width / 2 * view.pixel)
     heads = solids.ball(frame_tips, tip_radius * view.pixel)[:, None]
-    bands = [(meshes.samples(places, faces, shade, meshes.smooth(places, Topology(len(places), faces)), view,
+    bands = [(meshes.samples(places, faces, shade, meshes.smooth(places, Simplicial(len(places), faces)), view,
                              face_values=np.zeros(4), colour=meshes.plain, gloss=0.2), 1.0)
              for places, shade in sheets]
     show(ax, solids.draw([(shafts, axis_colour), (heads, axis_colour)], view, np.ones(3), inks=[], translucent=[],
@@ -167,7 +167,7 @@ def textures_figure(pseudospins_at: Callable[[core.Wavevector], core.Pseudospin]
     parts = stack((core.mv.yz, core.mv.zx)) & pseudospins[..., None]            # [2, n_side, n_side, 2] Scalar+
     directions = (stack((core.mv.x, core.mv.y)) * parts).sum(axis=-1)           # [2, n_side, n_side] Wavevector+
     # The momenta of the pixels as they are, a grid over the momentum plane.
-    topology = Topology.grid(n_side, n_side)
+    topology = Simplicial.grid((n_side, n_side))
     places = pixels.reshape(-1)                                                 # [n_side * n_side] Wavevector+
     for ax, height, valley_directions in zip(panels, heights, directions):
         colours = texture_map((height + 1) / 2)[..., :3]

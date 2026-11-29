@@ -9,7 +9,7 @@ import numpy as np
 
 from numga import stack
 from numga.render import meshes, solids
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.surfaces.dirac_waves import core
 from examples.util.panels import show_pixels
 
@@ -38,7 +38,7 @@ def bivector_channels(fields: core.Even) -> np.ndarray:
     return np.abs((stack((mv.x, mv.y, mv.z)) & fields.batch()[..., None]).to_array())
 
 
-def tile_image(topology: Topology, camera_scene: tuple, corner_rgb: np.ndarray, face_rgb: np.ndarray) -> np.ndarray:
+def tile_image(topology: Simplicial, camera_scene: tuple, corner_rgb: np.ndarray, face_rgb: np.ndarray) -> np.ndarray:
     """Renders one lit surface tile (`[n_pixels, n_pixels, 3]`) blending corner vertex colours (`[3, F, 3]`) with triangle colours (`[F, 3]`)."""
     points, normals, frame = camera_scene
     return (
@@ -57,7 +57,7 @@ def tile_image(topology: Topology, camera_scene: tuple, corner_rgb: np.ndarray, 
     )
 
 
-def surface_camera(topology: Topology, vertices: core.Point) -> tuple:
+def surface_camera(topology: Simplicial, vertices: core.Point) -> tuple:
     """Builds the projective vertex points (`[V] Point-`), smooth normals, and camera framing for `vertices`."""
     points = solids.origin + solids.context.include_from_algebra(vertices.batch())   # [V] Point-
     frame = solids.view([points], 0.0, elevation, azimuth, margin, n_pixels)
@@ -65,7 +65,7 @@ def surface_camera(topology: Topology, vertices: core.Point) -> tuple:
 
 
 def tiled_animation(
-    topology: Topology,
+    topology: Simplicial,
     vertices: core.Point,
     n_columns: int,
     headroom: float,
@@ -106,20 +106,20 @@ def tiled_animation(
 
 
 def pulse_animation(
-    topology: Topology, vertices: core.Point, states: Iterable[core.SpinorPair],
+    topology: Simplicial, vertices: core.Point, states: Iterable[core.SpinorPair],
 ) -> Iterator[np.ndarray]:
     """Streams a single-sphere spinor pulse (`Even+[V]`, `Even-[F]`) with `pulse_headroom` exposure."""
     return tiled_animation(topology, vertices, 1, pulse_headroom, states)
 
 
 def modes_animation(
-    topology: Topology, vertices: core.Point, n_columns: int, states: Iterable[core.SpinorPair],
+    topology: Simplicial, vertices: core.Point, n_columns: int, states: Iterable[core.SpinorPair],
 ) -> Iterator[np.ndarray]:
     """Streams `n_columns` standing-wave modes (`[n_columns] Even+[V]`, `[n_columns] Even-[F]`) side by side."""
     return tiled_animation(topology, vertices, n_columns, mode_headroom, states)
 
 
-def spinor_figure(topology: Topology, vertices: core.Point, vertex_spinor: core.Even, face_spinor: core.Even) -> plt.Figure:
+def spinor_figure(topology: Simplicial, vertices: core.Point, vertex_spinor: core.Even, face_spinor: core.Even) -> plt.Figure:
     """Draws a static figure of `vertex_spinor` (`Even+[V]`) and `face_spinor` (`Even-[F]`) on the triangulated surface."""
     (picture,) = tiled_animation(topology, vertices, 1, mode_headroom, [(vertex_spinor, face_spinor)])
     figure, ax = plt.subplots(figsize=(3, 3))

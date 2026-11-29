@@ -11,7 +11,7 @@ from matplotlib.colors import to_rgba
 
 from numga import concatenate, stack
 from numga.render import Camera, contours, drawing, simplices
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.quadrics.quadric_collision.core import (
     Plane, Point, Polarity, Quadric, Scalar, infinity, mv, origin, tangent_plane,
 )
@@ -97,7 +97,7 @@ def collision_animation(
     across = half_width * np.linspace(-1.0, 1.0, n_grid)
     up = across * aspect
     grid = (view_centre + mv.x.dual() * across[None, :] + mv.y.dual() * up[:, None]).reshape(-1)   # [n_grid * n_grid] Point-
-    topology = Topology.grid(n_grid, n_grid)
+    topology = Simplicial.grid((n_grid, n_grid))
     xlim, ylim = np.stack((point_coordinates(grid[0]), point_coordinates(grid[-1])), axis=-1)
     bottom, top = min(determinants.min(), 0.0), max(determinants.max(), 0.0)
     det_mid, half_height = (bottom + top) / 2, margin * (top - bottom) / 2
@@ -132,7 +132,7 @@ def collision_animation(
         near_contact = first_ellipsoid(first_tangent)                          # [] Point-
         first_centre = point_markers(first_ellipsoid(infinity)[None], first_colours[1], centre_radius, camera)
         near_marker = point_markers(near_contact[None], first_colours[1], charts.MARKER_PX / 2, camera)
-        segment_chain = Topology.chains([2])
+        segment_chain = Simplicial.chains([2])
         first_guide = simplices.strokes(plane_segment(first_tangent, reach), segment_chain, first_ink[:3],
                                         charts.FRAME_PX, camera, dashes=tangent_dashes, cap=simplices.Cap.BUTT)
 

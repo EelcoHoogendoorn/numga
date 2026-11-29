@@ -10,7 +10,7 @@ import numpy as np
 
 from examples.quantum.condensate import core
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 
@@ -31,7 +31,7 @@ counting_radii = np.linspace(0.0, 6.0, n_radii)                               # 
 vortex_threshold = 0.5
 
 
-def trap_disk(n_disk_rings: int) -> tuple[Topology, np.ndarray]:
+def trap_disk(n_disk_rings: int) -> tuple[Simplicial, np.ndarray]:
     """A concentric triangulated disk of radius `radius` with `n_disk_rings` rings provides the trap topology and
     vertex coordinates (`[V, 2]`)."""
     return shapes.concentric_disk(np.array([radius]), n_disk_rings)
@@ -51,7 +51,7 @@ def initial_cloud(coordinates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def trap_evolution(n_disk_rings: int, n_evolution_steps: int,
-                   frame_stride: int) -> tuple[Topology, core.Point, core.Scalar, Iterator[core.Wave]]:
+                   frame_stride: int) -> tuple[Simplicial, core.Point, core.Scalar, Iterator[core.Wave]]:
     """The elliptical trap geometry (`Point-[V]`, `Scalar+[V]`) and rest Thomas-Fermi cloud feed the real-time damped
     Gross-Pitaevskii stream (`Wave+[V]`)."""
     topology, coordinates = trap_disk(n_disk_rings)

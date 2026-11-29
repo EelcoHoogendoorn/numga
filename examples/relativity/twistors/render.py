@@ -11,7 +11,7 @@ from matplotlib.colors import hsv_to_rgb, to_rgb
 from numga import concatenate, stack
 from examples.util.animation import capture
 from examples.relativity.twistors import core
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices, solids
 from examples.util.panels import fitted, image_figure, labels, show
 
@@ -59,7 +59,7 @@ def curves_image(curves: core.Event, width: float, view: solids.View) -> np.ndar
     n_curves, n_samples = int(np.prod(points.shape[:-1])), points.shape[-1]
     lines = simplices.tubes(
         points.reshape(-1),
-        Topology.loops([n_samples] * n_curves),
+        Simplicial.loops([n_samples] * n_curves),
         np.repeat(curve_colours(n_curves), n_samples, axis=0),
         width,
         view,

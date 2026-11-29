@@ -14,7 +14,7 @@ from examples.util.animation import capture
 from examples.util.panels import fitted, offset_panel, overlay, show
 from numga.render import Camera, drawing, simplices, solids
 from numga.render.drawing import compose
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 # The planes that read a point along a direction of space.
 Plane = core.ga.gatype.vector()                                                # Plane+
@@ -47,8 +47,8 @@ def plane_axes(circles: core.Direction, parts: core.Bivector) -> tuple[Plane, Pl
 def plane_image(circle: core.Direction, colour: np.ndarray, index: int, camera: Camera) -> np.ndarray:
     """Renders one invariant plane's grey reference circle, coloured trace up to `index`, and current point marker."""
     return drawing.composited([
-        simplices.strokes(circle, Topology.chains([len(circle)]), orbit_colour, circle_width, camera),
-        simplices.strokes(circle[:index + 1], Topology.chains([index + 1]), colour, trace_width, camera),
+        simplices.strokes(circle, Simplicial.chains([len(circle)]), orbit_colour, circle_width, camera),
+        simplices.strokes(circle[:index + 1], Simplicial.chains([index + 1]), colour, trace_width, camera),
         simplices.markers(circle[index][None], colour, point_radius, camera)])
 
 
@@ -57,7 +57,7 @@ def tangle_image(places: solids.Point, index: int, view: solids.View) -> np.ndar
     # Each segment runs from one sample of the orbit to the next, coloured purple up to the current moment and grey after.
     passed_mask = np.arange(1, len(places)) <= index                           # [...]
     colours = np.where(passed_mask[:, None], trail_colour, orbit_colour)       # [..., 3]
-    tube = simplices.tubes(places, Topology.chains([len(places)]), colours, 2 * tube_radius, view,
+    tube = simplices.tubes(places, Simplicial.chains([len(places)]), colours, 2 * tube_radius, view,
                            gloss=solids.gloss)
     orbit = solids.layer([], view, inks=[], translucent=[], meshes=[(tube, 1.0)])
     moment = solids.layer([(solids.ball(places[index], marker_radius * view.pixel)[None, None], trail_colour)], view,

@@ -11,7 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from numga import Algebra, NumpyContext, stack
 from numga.algebras import STA
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.wgsl import Shader, sampled
 
 from examples.relativity.gravitational_waves import core, render, scenarios
@@ -293,21 +293,21 @@ def strain_inks_source() -> str:
     return f"\nconst strain_inks = array<vec3<f32>, {n_strain_inks}>({entries});\n"
 
 
-def bond_ends_source(bonds: Topology) -> str:
+def bond_ends_source(bonds: Simplicial) -> str:
     """Endpoint atom indices of `bonds` format as a constant WGSL `bond_ends` array."""
     V, E, F, T = bonds.n_elements
     entries = ", ".join(f"vec2<u32>({tail}u, {head}u)" for tail, head in bonds.elements[1])
     return f"\nconst bond_ends = array<vec2<u32>, {E}>({entries});\n"
 
 
-def tracer_shader(bonds: Topology) -> Shader:
+def tracer_shader(bonds: Simplicial) -> Shader:
     """Tracing one sample per pixel walks backward rays from the moving camera through the exact quadrupole wave."""
     return Shader(sampled(1) + core.quadrupole_walk_source + render.inside_source + bond_ends_source(bonds)
                   + moving_view_source, core.ga, render.inside_types,
                   dict(background=render.inside_background, frequency=core.quadrupole_frequency) | ring)
 
 
-def advance_shader(bonds: Topology) -> Shader:
+def advance_shader(bonds: Simplicial) -> Shader:
     """One compute invocation per frame steps the flying camera and crystal rings through the exact quadrupole wave."""
     V, E, F, T = bonds.n_elements
     n_crystals = len(scenarios.tunings)

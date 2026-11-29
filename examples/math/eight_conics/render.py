@@ -15,7 +15,7 @@ from matplotlib.colors import to_rgb
 from numga import stack
 from numga.render import Camera, Cap, drawing, simplices
 from numga.render.quadrics import curves
-from numga.topology import Topology
+from numga.topology import Simplicial
 from examples.math.eight_conics import core
 from examples.util.animation import capture
 from examples.util.panels import overlay, panel
@@ -73,7 +73,7 @@ def contact_markers(points: core.Point, colours: np.ndarray, camera: Camera) -> 
 def contact_strokes(endpoints: core.Point, colour: np.ndarray, opacity: float, camera: Camera) -> np.ndarray:
     """Dashed stroke layer connects the two `endpoints` (`[2] Point-`) of a contact plane."""
     return simplices.strokes(
-        endpoints, Topology.chains([2]), colour, plane_width, camera,
+        endpoints, Simplicial.chains([2]), colour, plane_width, camera,
         dashes=plane_dashes, cap=Cap.BUTT, opacity=opacity,
     )
 

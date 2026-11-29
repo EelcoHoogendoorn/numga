@@ -66,7 +66,7 @@ def sound_curves() -> tuple[core.Scalar, core.Scalar]:
     )
 
 
-def cavity_scene(n_columns: int, n_rows: int) -> tuple[core.Topology, np.ndarray, np.ndarray, np.ndarray]:
+def cavity_scene(n_columns: int, n_rows: int) -> tuple[core.Simplicial, np.ndarray, np.ndarray, np.ndarray]:
     """An `n_columns` by `n_rows` cavity grid defines the triangulation, vertex coordinates (`[V, 2]`), porous-wall triangle mask (`[F]`), and Gaussian temperature-pulse profile (`[V]`)."""
     topology, coordinates = core.cavity(n_columns, n_rows, width, height)
     triangle_centres_x = coordinates[topology.elements[2], 0].mean(axis=-1)
@@ -77,7 +77,7 @@ def cavity_scene(n_columns: int, n_rows: int) -> tuple[core.Topology, np.ndarray
 
 
 def heat_pulse(
-    topology: core.Topology,
+    topology: core.Simplicial,
     vertices: core.Point,
     powder_triangles: np.ndarray,
     pulse_profile: np.ndarray,
@@ -107,7 +107,7 @@ def heat_pulse(
 
 
 def steady_heater(
-    topology: core.Topology,
+    topology: core.Simplicial,
     vertices: core.Point,
     powder_triangles: np.ndarray,
     pulse_profile: np.ndarray,

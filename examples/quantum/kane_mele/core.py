@@ -29,7 +29,7 @@ from numga import Algebra, NumpyContext
 from numga.algebras import VGA3D as ga
 from numga.gatype import GAType
 from numga.sparse import Sparse, SparseExtensor, spdiag
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = NumpyContext(ga).multivector
 Scalar = ga.gatype.scalar()                                                    # Scalar+
@@ -46,7 +46,7 @@ up_spin = mv.xy.dual()                                                         #
 
 
 # --- math -----------------------------------------------------------------------------
-def hamiltonian(bonds: Topology, next_bonds: Topology, positions: Point, between: Point,
+def hamiltonian(bonds: Simplicial, next_bonds: Simplicial, positions: Point, between: Point,
                 sublattice: Scalar, spin_orbit: float, mass: float) -> SparseExtensor:
     """Nearest-neighbour hops, second-neighbour turn planes, and the staggered sublattice mass sum
     into the flake's sparse multivector Hamiltonian (`Up+[V <- V]`)."""

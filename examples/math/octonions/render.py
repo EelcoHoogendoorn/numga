@@ -10,7 +10,7 @@ from numga import NumpyContext, stack
 from numga.algebras import VGA2D
 from examples.math.octonions import core
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import simplices
 from examples.util.panels import offset_panel, overlay
 
@@ -74,7 +74,7 @@ def fano_figure(cycles: core.Trivector) -> plt.Figure:
     circle = circle_rotors >> (radius * page.y.dual())                      # [n_around] Antivector-
     sides, arrows = [], []
     # Each triple is a cycle from each point to the next in product order, with the last returning to the first.
-    cycle = Topology.loops([3])
+    cycle = Simplicial.loops([3])
     for triple in cycle_triples(cycles):
         places = stack([places_by_name[name] for name in triple])           # [3] Antivector-
         starts, ends = (cycle.incidence[1, 0] * places.field()).batch()     # [3] Antivector-, Antivector-
@@ -101,11 +101,11 @@ def fano_figure(cycles: core.Trivector) -> plt.Figure:
     camera = offset_panel(ax, page.x, page.y)
     ink, dark = np.array(to_rgb(line_colour)), np.array(to_rgb(point_colour))
     overlay(ax, [
-        simplices.strokes(circle, Topology.loops([n_around]), ink, charts.LINE_PX, camera),
-        simplices.strokes(stack(sides).reshape(-1), Topology.chains([2] * len(sides)), ink, charts.LINE_PX,
+        simplices.strokes(circle, Simplicial.loops([n_around]), ink, charts.LINE_PX, camera),
+        simplices.strokes(stack(sides).reshape(-1), Simplicial.chains([2] * len(sides)), ink, charts.LINE_PX,
                           camera),
         # Each arrow is a stroke along its line, as wide as the line, with a chevron at its tip.
-        simplices.strokes(arrow_ends.reshape(-1), Topology.chains([2] * n_arrows), ink, charts.LINE_PX,
+        simplices.strokes(arrow_ends.reshape(-1), Simplicial.chains([2] * n_arrows), ink, charts.LINE_PX,
                           camera, chevrons=np.ones(n_arrows), chevron=chevron_length),
         # Each point is white within a dark ring: a dot over a larger dot.
         simplices.markers(points, dark, (point_side + charts.LINE_PX) / 2, camera),

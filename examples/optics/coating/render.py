@@ -11,7 +11,7 @@ from matplotlib.colors import hsv_to_rgb, to_rgb
 from numga import stack
 from examples.optics.coating import core
 from examples.util import charts
-from numga.topology import Topology
+from numga.topology import Simplicial
 from numga.render import Scene, simplices, solids
 
 # Spatial projection along the observer's time line onto the rest-frame slice.
@@ -179,10 +179,10 @@ def pulse_animation(
         spoke_indices = np.flatnonzero(strength > spoke_floor)[::2]
         n_spokes = len(spoke_indices)
         spoke_ends = stack((stations[spoke_indices], tips[spoke_indices]), axis=1).reshape(-1)  # [n_spokes * 2] Point-
-        spokes = simplices.tubes(spoke_ends, Topology.chains([2] * n_spokes),
+        spokes = simplices.tubes(spoke_ends, Simplicial.chains([2] * n_spokes),
                                  faded_colours(colours, spoke_opacity * strength)[spoke_indices],
                                  spoke_width, view, gloss=solids.gloss)
         shades = faded_colours(colours, strength)
-        path = simplices.tubes(tips, Topology.chains([len(tips)]), (shades[:-1] + shades[1:]) / 2, path_width,
+        path = simplices.tubes(tips, Simplicial.chains([len(tips)]), (shades[:-1] + shades[1:]) / 2, path_width,
                                view, gloss=solids.gloss)
         yield picture.draw([], inks=[], translucent=[], meshes=[(spokes, 1.0), (path, 1.0)])

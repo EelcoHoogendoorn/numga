@@ -10,7 +10,7 @@ from examples.util import charts
 from examples.util.panels import image_figure
 from numga.render import contours, drawing, flow
 from numga.render.camera import Camera
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 n_pixels = 320
@@ -37,7 +37,7 @@ def composited_frame(layers: list[np.ndarray]) -> np.ndarray:
     return np.round(np.clip(rgb, 0, 1) * 255).astype(np.uint8)
 
 
-def relaxation_animation(topology: Topology, vertices: core.Point, metal: core.Scalar,
+def relaxation_animation(topology: Simplicial, vertices: core.Point, metal: core.Scalar,
                          states: Iterable[tuple[core.Scalar, core.Scalar, core.Scalar, core.Point]],
                          n_view_pixels: int = n_pixels) -> Iterator[np.ndarray]:
     """Yields `[n_view_pixels, n_view_pixels, 3]` RGB frames of charge density, gold equipotentials, and ice-blue electric-field streaks."""
@@ -49,7 +49,7 @@ def relaxation_animation(topology: Topology, vertices: core.Point, metal: core.S
     corners = topology.incidence[2, 0]                              # [3] Scalar+[F <- V]
     n_corners = topology.n_dim + 1
     face_points = (corners * vertices).batch().reshape(-1)          # [3 * F] Point-
-    split_topology = Topology(n_corners * F, np.arange(n_corners * F).reshape(n_corners, F).T)
+    split_topology = Simplicial(n_corners * F, np.arange(n_corners * F).reshape(n_corners, F).T)
     base = background + fraction[:, None] * (metal_colour - background)
     lines = contours.Lines(line_spacing, line_spacing / 2, line_ink, max(1.0, line_width * scale))
     boundary_edge = contours.Level(.5, edge_ink, max(1.0, 1.2 * scale))
@@ -84,7 +84,7 @@ def relaxation_animation(topology: Topology, vertices: core.Point, metal: core.S
         yield composited_frame(layers)
 
 
-def setup_figure(topology: Topology, vertices: core.Point, metal: core.Scalar) -> plt.Figure:
+def setup_figure(topology: Simplicial, vertices: core.Point, metal: core.Scalar) -> plt.Figure:
     """Draws the conducting bodies and their resolved transition into the surrounding insulator."""
     points = vertices.batch()                                       # [V] Point-
     fraction = np.asarray(metal.batch().to_array())                 # [V]

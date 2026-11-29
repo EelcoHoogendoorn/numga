@@ -14,7 +14,7 @@ from examples.electromagnetism.magnetic_bottle import core
 from numga import stack
 from numga.render import Scene, meshes, simplices, solids
 from numga.render.drawing import Draw
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 mv = core.mv
 sm = solids.mv
@@ -82,7 +82,7 @@ def animate_flights(
     bottle_axis = scene_turn >> solids.context.include_from_algebra(mv.xy)    # [] Line+
     rings = meshes.circles(rims, bottle_axis, n_around_coil)                  # [n_coils, n_around_coil] Point-
     wire = simplices.tubes(
-        rings.reshape(-1), Topology.loops([n_around_coil] * n_coils),
+        rings.reshape(-1), Simplicial.loops([n_around_coil] * n_coils),
         to_rgb(wire_colour), wire_width, view, gloss=solids.gloss,
     )
     scene = Scene(
@@ -97,7 +97,7 @@ def animate_flights(
             trail = stack(list(trail_window))                                 # [..., n_particles] Point-
             node_indices = np.arange(trail.shape[0] * n_particles).reshape(trail.shape)
             edges = np.stack([node_indices[:-1], node_indices[1:]], axis=-1).reshape(-1, 2)
-            chains = Topology(node_indices.size, edges)
+            chains = Simplicial(node_indices.size, edges)
             trails = simplices.tubes(
                 trail.reshape(-1), chains, np.tile(colours, (len(trail) - 1, 1)), track_width, view,
                 gloss=solids.gloss,

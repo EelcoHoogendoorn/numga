@@ -8,13 +8,13 @@ from numga import NumpyContext
 from numga.algebras import VGA3D, PGA2D
 from examples.fluids.projective_sphere_flow import render, scenarios
 from examples.util import shapes
-from numga.topology import Topology
+from numga.topology import Simplicial
 
 
 @pytest.mark.parametrize("ga", [VGA3D, PGA2D])
 def test_projective_readings_and_quotient_derivative(ga):
     mv = NumpyContext(ga).multivector
-    triangle = Topology(3, [[0, 1, 2]])
+    triangle = Simplicial(3, [[0, 1, 2]])
     corners = mv.vector([[1, 0, 1], [0, 1, 1], [-0.5, -0.2, 1]]).dual()
     scales = np.array([0.35, 2.2, 1.1])
     representatives = (corners * scales).field()
