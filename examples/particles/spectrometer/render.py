@@ -596,13 +596,12 @@ def draw_bracket(ax, p0: float, p1: float, level: float, tick: float, horizontal
 
 @charts.style()
 def bivector_atlas_figure() -> Figure:
-    """Draws the 14x14 bivector atlas (`800 x 670`, `91 = 6 + 45 + 40`), pairing the sector block architecture in
-    the upper triangle with the active force and spacetime footprint computed from `core` in the lower triangle
-    and the six distinct internal and spacetime planes along the bottom band."""
-    fig, ax = charts.subplots(800, 670)
+    """Draws the 14x14 bivector atlas (`800 x 570`, `91 = 6 + 45 + 40`), pairing the sector block architecture in
+    the upper triangle with the basis-plane support of active generators computed from `core` in the lower triangle."""
+    fig, ax = charts.subplots(800, 570)
     ax.set_position([0.0, 0.0, 1.0, 1.0])
     ax.set_xlim(0.0, 800.0)
-    ax.set_ylim(0.0, 670.0)
+    ax.set_ylim(0.0, 570.0)
     ax.set_aspect("equal")
     ax.axis("off")
     fig.patch.set_facecolor("#ffffff")
@@ -613,14 +612,14 @@ def bivector_atlas_figure() -> Figure:
     masks = active_bivector_footprint()
 
     # Header bar.
-    ax.text(18, 651, "14×14 Bivector Atlas of Cl(13, 1)", fontsize=11.5, fontweight="bold",
+    ax.text(18, 551, "Fourteen-Dimensional Bivector Atlas", fontsize=11.5, fontweight="bold",
             color="#0f172a", va="center", ha="left")
-    ax.text(784, 651, "91 planes = 6 spacetime + 45 internal + 40 mixed", fontsize=8.4,
+    ax.text(786, 551, "91 planes = 6 spacetime + 45 internal + 40 mixed", fontsize=8.4,
             color="#475569", va="center", ha="right")
 
     # Matrix anchor: 14 x 14 cells of 34 px = 476 x 476 px.
     cell = 34.0
-    x0, y0 = 76.0, 114.0
+    x0, y0 = 76.0, 14.0
     size = 14.0 * cell
     x1, y1 = x0 + size, y0 + size
 
@@ -711,56 +710,56 @@ def bivector_atlas_figure() -> Figure:
     ax.text(x0 + 12.00 * cell, y1 - 9.45 * cell, "Spin(6) = SU(4) (15)\n8 gluons · B−L · 6 PS",
             fontsize=7.0, fontweight="bold", color="#115e59", ha="center", va="center", linespacing=1.25, zorder=9)
     ax.text(x0 + 11.0 * cell, y1 - 6.0 * cell,
-            "Weak × Colour  (24)\n12 SU(5) X, Y  (proton decay)\n12 Spin(10) X′, Y′",
+            "Weak × Colour  (24)\nquark–lepton mixing\n(outside Standard Model)",
             fontsize=7.6, fontweight="bold", color="#881337", ha="center", va="center", linespacing=1.35, zorder=9)
-    ax.text(x0 + 4.5 * cell, y1 - 2.0 * cell, "s (4): mass &\ncompact s+",
+    ax.text(x0 + 4.5 * cell, y1 - 2.0 * cell, "s (4): mass\ndirection",
             fontsize=6.8, fontweight="bold", color="#92400e", ha="center", va="center",
-            rotation=90, linespacing=1.12, zorder=9)
-    ax.text(x0 + 6.5 * cell, y1 - 2.0 * cell, "a, d, e  (12)\nHiggs D(mass)\nW, Z masses",
-            fontsize=7.2, fontweight="bold", color="#581c87", ha="center", va="center", linespacing=1.32, zorder=9)
+            rotation=90, linespacing=1.15, zorder=9)
+    ax.text(x0 + 6.5 * cell, y1 - 2.0 * cell, "a, d, e  (12)\nHiggs & W, Z\nmass sector",
+            fontsize=6.8, fontweight="bold", color="#581c87", ha="center", va="center", linespacing=1.30, zorder=9)
     ax.text(x0 + 11.0 * cell, y1 - 2.0 * cell,
-            "Spacetime × Colour  (24)\nr, g, b, u, v, w\nColeman–Mandula boundary",
+            "Spacetime × Colour  (24)\nr, g, b, u, v, w\nspacetime–colour mixed",
             fontsize=7.6, fontweight="bold", color="#334155", ha="center", va="center", linespacing=1.35, zorder=9)
 
-    # Right sidebar: upper summary card and lower live-footprint key.
-    sx0, sw = 570.0, 214.0
+    # Right sidebar: upper summary card and lower basis-plane support key.
+    sx0, sw = 570.0, 216.0
     ax.add_patch(FancyBboxPatch(
-        (sx0, 388.0), sw, 202.0, boxstyle="round,pad=0.0,rounding_size=7.0",
+        (sx0, 288.0), sw, 202.0, boxstyle="round,pad=0.0,rounding_size=7.0",
         facecolor="#f8fafc", edgecolor="#cbd5e1", lw=1.0, zorder=2,
     ))
-    ax.text(sx0 + 10, 574.0, "Upper: Block Architecture", fontsize=8.4, fontweight="bold",
+    ax.text(sx0 + 10, 474.0, "Upper: Block Architecture", fontsize=8.4, fontweight="bold",
             color="#0f172a", va="center", ha="left")
     upper_rows = (
-        ("#dbeafe", "#2563eb", "Spacetime (6)", "xy,yz,zx spin · xt,yt,zt boosts"),
+        ("#dbeafe", "#2563eb", "Spacetime (6)", "xy, yz, zx spin · xt, yt, zt boosts"),
         ("#ede9fe", "#7c3aed", "Mass / Weak (6)", r"$\mathrm{SU}(2)_L \times \mathrm{SU}(2)_R$ & Skyrmions"),
-        ("#ccfbf1", "#0d9488", "Colour / Lepton (15)", "8 gluons · B−L · 6 PS"),
-        ("#ffe4e6", "#e11d48", "Weak × Colour (24)", "12 SU(5) X,Y · 12 Spin(10)"),
+        ("#ccfbf1", "#0d9488", "Colour / Lepton (15)", "8 gluons · B−L · 6 Pati–Salam"),
+        ("#ffe4e6", "#e11d48", "Weak × Colour (24)", "quark–lepton mixing (outside SM)"),
         ("#fef3c7", "#d97706", "Mixed ST × Int (40)", "4 s · 12 a,d,e · 24 colour"),
     )
     for idx, (fc, ec, heading, sub) in enumerate(upper_rows):
-        ry = 547.0 - idx * 35.0
+        ry = 447.0 - idx * 35.0
         ax.add_patch(Rectangle((sx0 + 10, ry - 6.0), 12.0, 12.0, facecolor=fc, edgecolor=ec, lw=1.1, zorder=4))
         ax.text(sx0 + 28, ry + 3.0, heading, fontsize=7.6, fontweight="bold", color="#0f172a", va="center")
         ax.text(sx0 + 28, ry - 9.0, sub, fontsize=6.9, color="#475569", va="center")
 
     ax.add_patch(FancyBboxPatch(
-        (sx0, 114.0), sw, 260.0, boxstyle="round,pad=0.0,rounding_size=7.0",
+        (sx0, 14.0), sw, 260.0, boxstyle="round,pad=0.0,rounding_size=7.0",
         facecolor="#f8fafc", edgecolor="#cbd5e1", lw=1.0, zorder=2,
     ))
-    ax.text(sx0 + 10, 359.0, "Lower: Active Footprint", fontsize=8.4, fontweight="bold",
+    ax.text(sx0 + 10, 259.0, "Lower: Basis-Plane Support", fontsize=8.4, fontweight="bold",
             color="#0f172a", va="center", ha="left")
-    ax.text(sx0 + 10, 345.0, "computed from 14D bivectors", fontsize=7.0,
+    ax.text(sx0 + 10, 245.0, "planes touched by active generators", fontsize=7.0,
             color="#64748b", va="center", ha="left")
 
     lower_rows = (
-        ("#3b82f6", "#2563eb", False, False, "Lorentz Spin(3,1)  (6)", "xy, yz, zx, xt, yt, zt"),
-        ("#8b5cf6", "#7c3aed", False, False, r"Weak $\mathrm{su}(2)_L$  (6)", "sa, de, sd, ae, se, ad"),
-        ("#2dd4bf", "#14b8a6", False, False, r"Gluons $\mathrm{su}(3)_C$  (15)", "all 15 pairs in r..w"),
-        ("#0f766e", "#115e59", True, False, "Gluons + B−L  (3)", "ru, gv, bw diagonal"),
-        ("#fef3c7", "#f59e0b", False, True, "Photon Q  (4 planes)", "½ de − ⅙(ru+gv+bw)"),
+        ("#3b82f6", "#2563eb", False, False, "Lorentz (6 planes)", "xy, yz, zx, xt, yt, zt"),
+        ("#8b5cf6", "#7c3aed", False, False, "Weak left: 3 gen. (6 planes)", "sa+de, sd−ae, se+ad"),
+        ("#2dd4bf", "#14b8a6", False, False, "Gluons: 8 gen. (15 planes)", "colour pairs in r..w"),
+        ("#0f766e", "#115e59", True, False, "B−L & colour Cartan (3)", "ru, gv, bw diagonal"),
+        ("#fef3c7", "#f59e0b", False, True, "Photon Q (4 planes)", "½ de − ⅙(ru + gv + bw)"),
     )
     for idx, (fc, ec, has_ring, has_star, heading, sub) in enumerate(lower_rows):
-        ry = 319.0 - idx * 38.0
+        ry = 219.0 - idx * 38.0
         ax.add_patch(Rectangle(
             (sx0 + 10, ry - 7.5), 15.0, 15.0,
             facecolor=fc, edgecolor=ec, lw=2.0 if has_star else 1.1, zorder=4,
@@ -769,45 +768,10 @@ def bivector_atlas_figure() -> Figure:
             ax.plot(sx0 + 17.5, ry, marker="o", ms=7.2, mfc="none", mec="#99f6e4", mew=1.2, zorder=5)
         if has_star:
             ax.plot(sx0 + 17.5, ry, marker="*", ms=8.5, mfc="#fde047", mec="#78350f", mew=0.8, zorder=6)
-        ax.text(sx0 + 32, ry + 4.0, heading, fontsize=7.6, fontweight="bold", color="#0f172a", va="center")
+        ax.text(sx0 + 32, ry + 4.0, heading, fontsize=7.4, fontweight="bold", color="#0f172a", va="center")
         ax.text(sx0 + 32, ry - 9.0, sub, fontsize=7.0, color="#475569", va="center")
-    ax.text(sx0 + 0.5 * sw, 132.0, "Q straddles Weak (de) &\nColour (ru, gv, bw)",
+    ax.text(sx0 + 0.5 * sw, 32.0, "Q straddles Weak (de) &\nColour (ru, gv, bw)",
             fontsize=7.0, fontweight="bold", color="#b45309", va="center", ha="center", linespacing=1.22)
-
-    # Bottom panel: six distinct square roots of -1 in Cl(13, 1).
-    ax.add_patch(FancyBboxPatch(
-        (18.0, 12.0), 766.0, 88.0, boxstyle="round,pad=0.0,rounding_size=7.0",
-        facecolor="#f8fafc", edgecolor="#cbd5e1", lw=1.0, zorder=2,
-    ))
-    ax.text(28.0, 86.0, "Six distinct square roots of −1 in Cl(13, 1)",
-            fontsize=8.3, fontweight="bold", color="#0f172a", va="center", ha="left")
-
-    roots = (
-        ("t", "leapfrog & Lorentzian time", "#dbeafe", "#2563eb", "#1e3a8a"),
-        ("xy, yz, zx", "3D spatial spin planes", "#dbeafe", "#2563eb", "#1e3a8a"),
-        ("xyzt", "EM duality & chirality", "#e2e8f0", "#475569", "#1e293b"),
-        ("sa / Q", "photon & Dirac phase", "#fef3c7", "#d97706", "#92400e"),
-        ("sd − ae", r"chiral weak isospin ($W_L$)", "#ede9fe", "#7c3aed", "#4c1d95"),
-        ("rg + uv", "colour rotation (gluons)", "#ccfbf1", "#0d9488", "#115e59"),
-    )
-    pill_w, pill_h = 242.0, 26.0
-    for idx, (sym, desc, fc, ec, ink) in enumerate(roots):
-        col_i = idx % 3
-        row_i = idx // 3
-        px = 28.0 + col_i * 252.0
-        py = 47.0 - row_i * 30.0
-        ax.add_patch(FancyBboxPatch(
-            (px, py), pill_w, pill_h, boxstyle="round,pad=0.0,rounding_size=5.0",
-            facecolor="#ffffff", edgecolor="#e2e8f0", lw=0.9, zorder=3,
-        ))
-        ax.add_patch(FancyBboxPatch(
-            (px + 3.0, py + 3.0), 66.0, pill_h - 6.0, boxstyle="round,pad=0.0,rounding_size=4.0",
-            facecolor=fc, edgecolor=ec, lw=0.9, zorder=4,
-        ))
-        ax.text(px + 36.0, py + 0.5 * pill_h, sym, fontsize=7.6, fontweight="bold",
-                color=ink, ha="center", va="center", zorder=5)
-        ax.text(px + 77.0, py + 0.5 * pill_h, desc, fontsize=7.5,
-                color="#334155", ha="left", va="center", zorder=5)
 
     return fig
 
@@ -918,10 +882,10 @@ def sectors_and_slices_figure() -> Figure:
         (lx0, 14.0), lw, 58.0, boxstyle="round,pad=0.0,rounding_size=7.0",
         facecolor="#f5f3ff", edgecolor="#7c3aed", lw=1.15, zorder=2,
     ))
-    ax.text(lx0 + 11.0, 52.0, "Higgs vector s: neutral d-bit toggle",
+    ax.text(lx0 + 11.0, 52.0, "Higgs direction s",
             fontsize=8.0, fontweight="bold", color="#5b21b6", va="center", ha="left")
     ax.text(lx0 + 11.0, 30.0,
-            "Flips Baez–Huerta's Q-neutral plane (−sa) to pair L ↔ R\nwhile commuting identically with Q and all 8 gluons.",
+            "Maps each left-handed fermion to its right-handed partner\n(s * left == right) while commuting with Q and all 8 gluons.",
             fontsize=7.2, color="#3b0764", va="center", ha="left", linespacing=1.28)
 
     # Right panel: 14D Active Slice Ladder and Three Joined-Sector Crossings.
@@ -968,11 +932,11 @@ def sectors_and_slices_figure() -> Figure:
         + ("#0d9488",) * 6
     )
     slices = (
-        ("4D", set(range(0, 4)), "#1d4ed8", "#dbeafe", "Gravity & Vacuum EM  (Q factored out)"),
-        ("6D", set(range(0, 6)), "#6d28d9", "#ede9fe", "Electron, Aharonov–Bohm, Two-Way QED, 3D Molecular Orbitals"),
-        ("8D", set(range(0, 8)), "#7e22ce", "#f3e8ff", "Skyrmion Nuclei, Neutral Atom, H₂ Molecule, Electroweak Higgs"),
-        ("10D", set(range(0, 4)) | set(range(8, 14)), "#0f766e", "#ccfbf1", "Quark Colour SU(3) & Live 3D QCD"),
-        ("14D", set(range(0, 14)), "#0f172a", "#e2e8f0", "Full-Generation Spectrometer & GUT Intersections"),
+        ("4D", set(range(0, 4)), "#1d4ed8", "#dbeafe", "Gravity & vacuum EM"),
+        ("6D", set(range(0, 6)), "#6d28d9", "#ede9fe", "Relativistic electron, Landau levels, spin–orbit, QED, 3D orbitals"),
+        ("8D", set(range(0, 8)), "#7e22ce", "#f3e8ff", "Electroweak Higgs, Skyrmion nuclei (a, d, e), atoms, H₂"),
+        ("10D", set(range(0, 4)) | set(range(8, 14)), "#0f766e", "#ccfbf1", "Quark colour & 3D QCD (colour sector r..w on cubical lattice)"),
+        ("14D", set(range(0, 14)), "#0f172a", "#e2e8f0", "Full-generation spectrometer & toy universe"),
     )
     for r_idx, (dim_tag, active_set, badge_ink, badge_bg, desc) in enumerate(slices):
         ry_tile = 398.0 - r_idx * 53.0
@@ -1001,9 +965,9 @@ def sectors_and_slices_figure() -> Figure:
     ax.text(rx0, 134.0, "Three Joined Spacetime × Internal Crossings",
             fontsize=8.5, fontweight="bold", color="#0f172a", va="center", ha="left")
     crossings = (
-        ("potential * Q", "Gauge carriers (mixed grade 3)", "#fffbeb", "#f59e0b", "#92400e", 110.0),
-        ("spacetime_gradient + mass * s", "Rest mass (spacetime + Higgs s)", "#f5f3ff", "#8b5cf6", "#5b21b6", 198.0),
-        ("(xyzt) * (sadergbuvw)", "Spacetime-locked weak chirality", "#f0fdfa", "#14b8a6", "#115e59", 152.0),
+        ("potential * Q", "Gauge coupling (mixed grade 3)", "#fffbeb", "#f59e0b", "#92400e", 112.0),
+        ("mass * s", "Rest mass (Higgs s in Dirac equation)", "#f5f3ff", "#8b5cf6", "#5b21b6", 112.0),
+        ("xyzt * sadergbuvw", "14D chirality lock (spacetime ↔ internal)", "#f0fdfa", "#14b8a6", "#115e59", 132.0),
     )
     for idx, (expr, role, fc, ec, ink, pill_w) in enumerate(crossings):
         cy = 91.0 - idx * 38.0
