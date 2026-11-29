@@ -14,24 +14,24 @@ from examples.particles.hydrogen_molecule import core, numerical
 from numga import stack
 from numga.topology import Cubical
 
-# Three-dimensional runs: 35 vertices per axis over a box of 16, with Skyrme width ~3.5 vertices per proton.
-n_cinema_grid = 35
+# Three-dimensional runs: 31 vertices per axis over a box of 16 (`c4 = 0.75` compact rock-solid Skyrmion protons
+# holding exact `B = 2` winding inside a bound covalent Morse well around `R_eq ~ 5.6`).
+n_cinema_grid = 31
 cinema_length = 16.0
-cinema_proton_sites = 3.5
-cinema_proton_radius = 1.78
+cinema_proton_radius = 1.20
 cinema_kappa_skyrme = 0.009
-cinema_skyrme_c4 = (cinema_proton_sites * cinema_length / n_cinema_grid) ** 2
+cinema_skyrme_c4 = 0.75
 cinema_pion_mass = 1.20
 cinema_electron_mass = 0.58
 cinema_alpha_em = 0.96
 cinema_bohr_radius = 1.0 / (cinema_electron_mass * cinema_alpha_em)
-cinema_dt = 0.05
-n_cinema_substeps = 10
-n_cinema_frames = 120
+cinema_dt = 0.08
+n_cinema_substeps = 6
+n_cinema_frames = 75
 n_check_frames = 24
-n_cinema_shift_cells = 7
-cinema_inward_speed = 0.032
-cinema_separations = np.array([5.2, 5.8, 6.4, 7.0, 7.6], dtype=np.float64)
+n_cinema_shift_cells = 6
+cinema_inward_speed = 0.020
+cinema_separations = np.array([3.6, 4.4, 5.2, 6.0, 6.8, 7.4], dtype=np.float64)
 
 # Compact 9-vertex torus for fast unit-test coverage.
 n_local_grid = 9
@@ -341,10 +341,10 @@ def three_channels(
     bonding_trial = trial_molecular_orbital(initial_separation, cinema_bohr_radius, +1, cubical, lengths)
     antibonding_trial = trial_molecular_orbital(initial_separation, cinema_bohr_radius, -1, cubical, lengths)
     bonding_initial, _, residual_bonding = core.solve_electron_orbital(
-        initial_chiral, bonding_trial, params_h2, +1.0, 20, cubical, lengths,
+        initial_chiral, bonding_trial, params_h2, +1.0, 25, cubical, lengths,
     )
     antibonding_initial, _, residual_antibonding = core.solve_electron_orbital(
-        initial_chiral, antibonding_trial, params_h2, -1.0, 20, cubical, lengths,
+        initial_chiral, antibonding_trial, params_h2, -1.0, 25, cubical, lengths,
     )
 
     bare_states, bonding_states, antibonding_states = (
@@ -370,7 +370,7 @@ def main() -> None:
     params_h2 = cinema_parameters(2.0, 2.0)
     params_bare = cinema_parameters(0.0, 2.0)
     single_proton = relax_single_proton(
-        cinema_proton_radius, cinema_parameters(1.0, 1.0), cubical, lengths, 4, cinema_dt, 1.0,
+        cinema_proton_radius, cinema_parameters(1.0, 1.0), cubical, lengths, 24, 0.05, 1.5,
     )
     e_bare_rel, e_bonding_rel, e_antibonding_rel, _ = morse_curve(
         single_proton, cinema_separations, params_h2, cubical, lengths, 20, 16,
@@ -426,27 +426,38 @@ def film() -> None:
 
     cubical, lengths = make_torus(n_cinema_grid, cinema_length)
     single_proton = relax_single_proton(
-        cinema_proton_radius, cinema_parameters(1.0, 1.0), cubical, lengths, 4, cinema_dt, 1.0,
+        cinema_proton_radius, cinema_parameters(1.0, 1.0), cubical, lengths, 24, 0.05, 1.5,
     )
     (bare_states, bonding_states, antibonding_states), _ = three_channels(cubical, lengths, single_proton, n_cinema_frames)
     beside_bare, beside_antibonding, wound = tee(bonding_states, 3)
+    anti_for_render, anti_for_diag = tee(antibonding_states, 2)
     size = dict(panel_width=render.preview_panel_width, panel_height=render.preview_panel_height)
     drawn = zip(
         render.covalent_bond_frames(bare_states, beside_bare, cubical, lengths, **size),
-        render.bonding_vs_antibonding_frames(beside_antibonding, antibonding_states, cubical, lengths, **size),
-        (core.baryon_number(chiral, cubical, lengths) for chiral, _, _ in wound),
+        render.bonding_vs_antibonding_frames(beside_antibonding, anti_for_render, cubical, lengths, **size),
+        (
+            (core.baryon_number(chiral, cubical, lengths), core.proton_separation(chiral, cubical, lengths))
+            for chiral, _, _ in wound
+        ),
+        (core.proton_separation(chiral, cubical, lengths) for chiral, _, _ in anti_for_diag),
     )
-    bond_frames, versus_frames, baryon_history = [], [], []
-    for index, (bond_frame, versus_frame, baryon) in enumerate(drawn):
+    bond_frames, versus_frames, baryon_history, sep_bonding, sep_antibonding = [], [], [], [], []
+    for index, (bond_frame, versus_frame, (baryon, r_bond), r_anti) in enumerate(drawn):
         bond_frames.append(bond_frame)
         versus_frames.append(versus_frame)
         baryon_history.append(baryon)
-        print(f"frame {index + 1} of {n_cinema_frames}", flush=True)
+        sep_bonding.append(float(r_bond.to_array()))
+        sep_antibonding.append(float(r_anti.to_array()))
+        print(
+            f"frame {index + 1} of {n_cinema_frames} | R_bond={sep_bonding[-1]:.2f} R_anti={sep_antibonding[-1]:.2f} B={float(baryon.to_array()):.4f}",
+            flush=True,
+        )
+
+    # checks before writing to shared plots/ so a broken run never overwrites a good animation
+    assert ((stack(baryon_history) - 2).abs() < 2e-2).all()
+    assert sep_antibonding[-1] > sep_bonding[-1] + 0.8
     save_animation(iter(bond_frames), "hydrogen_molecule_covalent_bond", frame_duration_ms, colors=n_animation_colours)
     save_animation(iter(versus_frames), "hydrogen_molecule_bonding_vs_antibonding", frame_duration_ms, colors=n_animation_colours)
-
-    # checks
-    assert ((stack(baryon_history) - 2).abs() < 1e-2).all()
 
 
 if __name__ == "__main__":

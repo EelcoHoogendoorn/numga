@@ -17,7 +17,6 @@ import jax.numpy as jnp
 import numpy as np
 
 from examples.particles.hydrogen_molecule import numerical
-from examples.util.integrators import rk4_step
 from examples.util.solvers import solve_self_consistent_ground_state
 from numga import Algebra, stack
 from numga.backend.jax import JaxContext, derivative
@@ -433,6 +432,55 @@ def solve_electron_orbital(
     )
 
 
+def skyrme_torque(
+    chiral: Chiral,
+    rate: Turning,
+    momentum: Momentum,
+    phi_electron: Scalar,
+    params: MoleculeParameters,
+    cubical: Cubical,
+    lengths: tuple[float, float, float],
+) -> Momentum:
+    """Pulls back the coupled Skyrme-plus-electrostatic Lagrangian variation and coadjoint transport
+    into intrinsic nuclear momentum rate `Momentum-[V]`."""
+    rho_nuclear = nuclear_charge_density(chiral, params.nuclear_charge, cubical, lengths)
+    phi_total = numerical.poisson(rho_nuclear, cubical, lengths) + params.n_electrons * phi_electron
+    zero_turning = (0.0 * turning_axes.sum(axis=0))[None].broadcast_to((cubical.n_vertices,)).field()  # Turning+[V]
+
+    def lagrangian_at_shift(theta: Turning) -> Scalar:
+        shifted = (chiral * theta.exp()).normalized()                         # Chiral+[V]
+        kinetic = skyrme_kinetic_energy(shifted, rate, params, cubical, lengths)   # [] Scalar+
+        potential = skyrme_potential_energy(shifted, params, cubical, lengths)     # [] Scalar+
+        coulomb = params.alpha_em * integrate(
+            nuclear_charge_density(shifted, params.nuclear_charge, cubical, lengths) * phi_total,
+            cubical, lengths,
+        )                                                                     # [] Scalar+
+        return kinetic - (potential + coulomb)
+
+    torque = derivative(lagrangian_at_shift)(zero_turning).adjugate()(mv.scalar().dual()) / cell_volume(cubical, lengths)
+    coadjoint = 2.0 * rate.batch().commutator(Turning).adjugate()(momentum.batch()).field()  # Momentum-[V]
+    return torque + coadjoint
+
+
+def electron_rate(
+    electron: Electron,
+    phi_nuclear: Scalar,
+    params: MoleculeParameters,
+    cubical: Cubical,
+    lengths: tuple[float, float, float],
+) -> Electron:
+    """Observer-split real Dirac generator `d_t electron` in the self-consistent nuclear and
+    partner-electron electrostatic potential."""
+    partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
+    rho_electron = (electron_duality(electron) & electron).select[0]          # Scalar+[V]
+    phi_electron = -numerical.poisson(rho_electron, cubical, lengths)         # Scalar+[V]
+    effective_potential = -params.alpha_em * (phi_nuclear + partner_weight * phi_electron)  # Scalar+[V]
+    spatial_grad = numerical.spectral_derivative(electron, spatial_axes, cubical, lengths)  # OddElectron+[V]
+    return compactified_generator(
+        electron_mass_axis, params.electron_mass, electron, spatial_grad, -effective_potential * mv.t,
+    )
+
+
 @partial(jax.jit, static_argnames=("cubical", "lengths"))
 def coupled_rates(
     state: tuple[Chiral, Momentum, Electron],
@@ -446,34 +494,79 @@ def coupled_rates(
     chiral_state, momentum, electron = state
     chiral = chiral_state.normalized()                                        # Chiral+[V]
     _, _, phi_nuclear, phi_electron = coupled_potentials(chiral, electron, params.nuclear_charge, cubical, lengths)
-    phi_total = phi_nuclear + params.n_electrons * phi_electron               # Scalar+[V]
-
-    inertia = skyrme_inertia(chiral, params, cubical, lengths)                # [V] Momentum- <- Turning+
-    rate = inertia.solve(momentum.batch()).field()                            # Turning+[V]
-    zero_turning = (0.0 * turning_axes.sum(axis=0))[None].broadcast_to((cubical.n_vertices,)).field()  # Turning+[V]
-
-    def lagrangian_at_shift(theta: Turning) -> Scalar:
-        shifted = (chiral * theta.exp()).normalized()                         # Chiral+[V]
-        kinetic = skyrme_kinetic_energy(shifted, rate, params, cubical, lengths)   # [] Scalar+
-        potential = skyrme_potential_energy(shifted, params, cubical, lengths)     # [] Scalar+
-        coulomb = params.alpha_em * integrate(
-            nuclear_charge_density(shifted, params.nuclear_charge, cubical, lengths) * phi_total,
-            cubical, lengths,
-        )                                                                     # [] Scalar+
-        return kinetic - (potential + coulomb)
-
-    # Pull back the scalar derivative into intrinsic Momentum- and add the coadjoint transport term.
-    torque = derivative(lagrangian_at_shift)(zero_turning).adjugate()(mv.scalar().dual()) / cell_volume(cubical, lengths)
-    coadjoint = 2.0 * rate.batch().commutator(Turning).adjugate()(momentum.batch()).field()  # Momentum-[V]
-    dmomentum = torque + coadjoint - damping * momentum                       # Momentum-[V]
-
-    partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
-    effective_potential = -params.alpha_em * (phi_nuclear + partner_weight * phi_electron)  # Scalar+[V]
-    spatial_grad = numerical.spectral_derivative(electron, spatial_axes, cubical, lengths)  # OddElectron+[V]
-    delectron = compactified_generator(
-        electron_mass_axis, params.electron_mass, electron, spatial_grad, -effective_potential * mv.t,
-    )                                                                         # Electron+[V]
+    rate = skyrme_inertia(chiral, params, cubical, lengths).solve(momentum.batch()).field()   # Turning+[V]
+    dmomentum = skyrme_torque(chiral, rate, momentum, phi_electron, params, cubical, lengths) - damping * momentum
+    delectron = electron_rate(electron, phi_nuclear, params, cubical, lengths)
     return chiral * rate, dmomentum, delectron
+
+
+@partial(jax.jit, static_argnames=("cubical", "lengths", "n_substeps"))
+def advance_coupled(
+    chiral: Chiral,
+    momentum: Momentum,
+    electron: Electron,
+    params: MoleculeParameters,
+    cubical: Cubical,
+    lengths: tuple[float, float, float],
+    step_dt: float,
+    n_substeps: int,
+    damping: float,
+) -> tuple[Chiral, Momentum, Electron]:
+    """Fourth-order Yoshida composition of a symplectic Strang-split step compiled inside
+    `jax.lax.fori_loop`: unitary implicit midpoint on the Dirac electron paired with generalized
+    symplectic Lie-Verlet on the `Spin(3)` Skyrmion protons."""
+    w1 = 1.0 / (2.0 - 2.0 ** (1.0 / 3.0))
+    w0 = -(2.0 ** (1.0 / 3.0)) / (2.0 - 2.0 ** (1.0 / 3.0))
+    yoshida_weights = jnp.asarray([w1, w0, w1], dtype=jnp.float64)
+
+    def electron_midpoint(psi0: Electron, phi_nuc: Scalar, h: Scalar) -> Electron:
+        # Fixed-point unitary implicit midpoint inside `fori_loop` avoids unrolling the spectral Dirac graph.
+        mid0 = psi0 + (0.5 * h) * electron_rate(psi0, phi_nuc, params, cubical, lengths)
+        mid = jax.lax.fori_loop(
+            0, 4,
+            lambda _, cur: psi0 + (0.5 * h) * electron_rate(cur, phi_nuc, params, cubical, lengths),
+            mid0,
+        )
+        return psi0 + h * electron_rate(mid, phi_nuc, params, cubical, lengths)
+
+    def strang_step(carry: tuple[Chiral, Momentum, Electron], h: Scalar) -> tuple[Chiral, Momentum, Electron]:
+        cur_chiral, cur_momentum, cur_electron = carry
+        # Opening half-step unitary midpoint on the electron at fixed nuclear potential.
+        phi_nuc_0 = numerical.poisson(
+            nuclear_charge_density(cur_chiral, params.nuclear_charge, cubical, lengths), cubical, lengths,
+        )
+        mid_electron = electron_midpoint(cur_electron, phi_nuc_0, 0.5 * h)
+
+        # Full-step generalized symplectic Lie-Verlet on `Spin(3)` protons at fixed electron potential.
+        phi_elec_mid = -numerical.poisson((electron_duality(mid_electron) & mid_electron).select[0], cubical, lengths)
+        damp_half = jnp.exp(-0.5 * damping * h)
+        p0 = damp_half * cur_momentum
+
+        def half_kick_pass(_, p_half: Momentum) -> Momentum:
+            r_half = skyrme_inertia(cur_chiral, params, cubical, lengths).solve(p_half.batch()).field()
+            return p0 + (0.5 * h) * skyrme_torque(cur_chiral, r_half, p_half, phi_elec_mid, params, cubical, lengths)
+
+        p_half = jax.lax.fori_loop(0, 2, half_kick_pass, p0)
+        rate_0 = skyrme_inertia(cur_chiral, params, cubical, lengths).solve(p_half.batch()).field()
+        chiral_1 = cur_chiral * (h * rate_0).exp()
+        rate_1 = skyrme_inertia(chiral_1, params, cubical, lengths).solve(p_half.batch()).field()
+        next_chiral = (cur_chiral * ((0.5 * h) * (rate_0 + rate_1)).exp()).normalized()
+        rate_end = skyrme_inertia(next_chiral, params, cubical, lengths).solve(p_half.batch()).field()
+        next_momentum = damp_half * (
+            p_half + (0.5 * h) * skyrme_torque(next_chiral, rate_end, p_half, phi_elec_mid, params, cubical, lengths)
+        )
+
+        # Closing half-step unitary midpoint on the electron at updated nuclear potential.
+        phi_nuc_1 = numerical.poisson(
+            nuclear_charge_density(next_chiral, params.nuclear_charge, cubical, lengths), cubical, lengths,
+        )
+        next_electron = electron_midpoint(mid_electron, phi_nuc_1, 0.5 * h)
+        return next_chiral, next_momentum, next_electron
+
+    def substep(_, carry):
+        return jax.lax.fori_loop(0, 3, lambda k, st: strang_step(st, yoshida_weights[k] * step_dt), carry)
+
+    return jax.lax.fori_loop(0, n_substeps, substep, (chiral, momentum, electron))
 
 
 def coupled_evolution(
@@ -488,14 +581,11 @@ def coupled_evolution(
     n_frames: int,
     damping: float,
 ) -> Iterator[tuple[Chiral, Momentum, Electron]]:
-    """Each yielded tuple `(chiral, momentum, electron)` advances the coupled Skyrme-proton and relativistic-electron system by `n_substeps` fourth-order Runge-Kutta steps."""
-    def rates(current: tuple[Chiral, Momentum, Electron]) -> tuple[Chiral, Momentum, Electron]:
-        return coupled_rates(current, params, damping, cubical, lengths)
-
+    """Each yielded tuple `(chiral, momentum, electron)` advances the coupled Skyrme-proton and
+    relativistic-electron system by `n_substeps` symplectic Strang-split Lie-Verlet / unitary
+    midpoint steps."""
     state = (initial_chiral.normalized(), initial_momentum, initial_electron)
     for frame in range(n_frames):
         yield state
         if frame < n_frames - 1:
-            for _ in range(n_substeps):
-                chiral, momentum, electron = rk4_step(state, rates, step_dt)
-                state = (chiral.normalized(), momentum, electron)
+            state = advance_coupled(*state, params, cubical, lengths, step_dt, n_substeps, damping)
