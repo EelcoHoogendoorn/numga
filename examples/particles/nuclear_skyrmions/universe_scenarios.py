@@ -487,5 +487,182 @@ def main() -> None:
     assert relative_drift < 1e-2
 
 
+def render_dodecahedron(n_axis: int = 16, n_frames: int = 64) -> None:
+    """Relaxes a hollow `^7Li` dodecahedron (`B = 7`) on a high-resolution focused three-sphere (`162,000`
+    tetrahedra at `n_axis = 16, focus = 0.45`), extracts the exact lowest bound vibrational eigenmode, evolves one
+    full nonlinear Verlet period on the fine topology, time-domain Fourier filters the trajectory into a drift-free
+    exact periodic loop via `core.periodic_filter`, writes `skyrmion_universe_li7.gif` (`644 x 320`, hard
+    pion-coloured isosurface left beside crisp burnished-gold and sapphire Derrick virial pressure right) to shared
+    `plots/`, and verifies exact winding and energy conservation."""
+    from examples.particles.nuclear_skyrmions import universe_render as render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation
+
+    started = perf_counter()
+    focus = 0.45 if n_axis >= 14 else 0.60
+    radius, pion_mass = 5.5, 0.35
+    base_dt = 0.008 if n_axis >= 14 else 0.012
+    topology, vertices = core.focused_universe(n_axis, focus=focus)
+    coframe, volumes, cells, radial_scales = core.tetrahedra(topology, vertices, radius)
+    seed = core.place_skyrmion(vertices, radius, 7, rational_cutoff(7, radius), mv.scalar(), mv.scalar())   # Chiral+[V]
+    n_relax = 1500 if n_axis >= 14 else 2500
+    relaxed = core.relax_skyrmion(
+        topology, coframe, volumes, radial_scales, cells,
+        radius, pion_mass, seed, 0.045, n_relax,
+    )                                                                # Chiral+[V]
+    jax.block_until_ready(relaxed)
+    fmax = float(core.static_force(topology, coframe, volumes, radial_scales, radius, pion_mass, relaxed).norm().batch().max().to_array())
+    print(f"Relaxed {n_relax} steps (n={n_axis}, focus={focus}, T={topology.n_elements[3]}): max|F|={fmax:.2e}", flush=True)
+
+    # Extract the exact lowest bound eigenmode directly when compact, or on a matched `n_axis = 10` sphere and
+    # prolongate cleanly onto the `162k`-tet mesh so fine-mesh normal-mode dynamics start strictly in-mode.
+    if n_axis <= 12:
+        frequencies, modes = core.vibrational_modes(
+            topology, coframe, volumes, radial_scales, cells,
+            radius, pion_mass, relaxed, n_modes=16, tol=1e-4,
+        )
+        freq_arr = np.asarray(frequencies.to_array())
+        print(f"Lowest 16 frequencies: {[round(float(w), 4) for w in freq_arr]}", flush=True)
+        bound_modes = [i for i in range(len(freq_arr)) if 0.22 < freq_arr[i] < pion_mass]
+        mode_idx = bound_modes[0]
+        omega = float(freq_arr[mode_idx])
+        unit_mode = modes[mode_idx]                                  # Rate+[V]
+    else:
+        c_topo, c_verts = core.focused_universe(10, focus=0.55)
+        c_cof, c_vol, c_cells, c_rsc = core.tetrahedra(c_topo, c_verts, radius)
+        c_seed = core.place_skyrmion(c_verts, radius, 7, rational_cutoff(7, radius), mv.scalar(), mv.scalar())
+        c_rel = core.relax_skyrmion(c_topo, c_cof, c_vol, c_rsc, c_cells, radius, pion_mass, c_seed, 0.045, 2000)
+        frequencies, modes = core.vibrational_modes(
+            c_topo, c_cof, c_vol, c_rsc, c_cells, radius, pion_mass, c_rel, n_modes=16, tol=1e-4,
+        )
+        freq_arr = np.asarray(frequencies.to_array())
+        print(f"Coarse (n=10) lowest 16 frequencies: {[round(float(w), 4) for w in freq_arr]}", flush=True)
+        bound_modes = [i for i in range(len(freq_arr)) if 0.22 < freq_arr[i] < pion_mass]
+        mode_idx = bound_modes[0]
+        omega = float(freq_arr[mode_idx])
+        unit_mode = core.interpolate_rate(c_topo, c_verts, c_cof, modes[mode_idx], vertices)   # Rate+[V]
+
+    # Scale peak angular excursion to ~0.38 rad so the bound M1 flexing reads vividly while keeping ribs unbroken.
+    peak_turn = float(unit_mode.norm().batch().max().to_array())
+    mode_rate = unit_mode * (0.38 * omega / max(peak_turn, 1e-8))    # Rate+[V]
+    jax.block_until_ready(mode_rate)
+
+    # Probe 1.25 linear periods to locate the exact nonlinear return peak `period`, then sample `n_frames` evenly.
+    linear_period = 2.0 * np.pi / omega
+    n_probe = 80
+    probe_dt_frame = (1.25 * linear_period) / n_probe
+    probe_sub = max(int(np.ceil(probe_dt_frame / base_dt)), 1)
+    probe_step_dt = probe_dt_frame / probe_sub
+
+    winding_start = core.winding(topology, relaxed, target)          # [] Scalar+
+    baryon_start = core.baryon_density(topology, coframe, vertices, radius, relaxed)   # [4] FourVolume+[T]
+    potential_start = core.potential_density(
+        topology, coframe, radial_scales, radius, pion_mass, relaxed,
+    )                                                                # Scalar+[T]
+    pressure_start = core.virial_pressure(
+        topology, coframe, volumes, cells, radial_scales, radius, pion_mass, relaxed,
+    )                                                                # Scalar+[V]
+    p_arr = np.asarray(pressure_start.batch().to_array(), dtype=np.float64).ravel()
+    pressure_refs = (
+        max(float(np.percentile(np.maximum(p_arr, 0.0), 99.92)), 1e-4),
+        max(float(np.percentile(np.maximum(-p_arr, 0.0), 99.92)), 1e-4),
+    )
+    kinetic_start = mode_rate & mode_rate.dual()                     # Scalar+[V]
+    mode_norm = (cells * kinetic_start).sites.sum()                  # [] Scalar+
+    energy_start = (volumes * potential_start).sites.sum() + mode_norm   # [] Scalar+
+    baryon_ref, _, _ = render.read_scales(
+        topology, volumes, cells, baryon_start, potential_start, kinetic_start,
+    )
+
+    probe_states = list(
+        core.dynamics(
+            topology, coframe, volumes, radial_scales, cells,
+            radius, pion_mass, relaxed, mode_rate,
+            probe_step_dt, probe_sub, n_probe + 1,
+        )
+    )
+    probe_ov = np.array([
+        float(((cells * (r & mode_rate.dual())).sites.sum() / mode_norm).to_array())
+        for _, r in probe_states
+    ])
+    half_probe = int(np.argmin(probe_ov[: int(0.75 * n_probe)]))
+    ret_probe = half_probe + int(np.argmax(probe_ov[half_probe:]))
+    if 0 < ret_probe < n_probe:
+        y0, y1, y2 = probe_ov[ret_probe - 1], probe_ov[ret_probe], probe_ov[ret_probe + 1]
+        denom = y0 - 2.0 * y1 + y2
+        shift = 0.5 * (y0 - y2) / denom if abs(denom) > 1e-12 else 0.0
+        period = (ret_probe + np.clip(shift, -0.5, 0.5)) * probe_dt_frame
+    else:
+        period = ret_probe * probe_dt_frame
+
+    dt_frame = period / n_frames
+    n_substeps = max(int(np.ceil(dt_frame / base_dt)), 1)
+    step_dt = dt_frame / n_substeps
+
+    states = list(
+        core.dynamics(
+            topology, coframe, volumes, radial_scales, cells,
+            radius, pion_mass, relaxed, mode_rate,
+            step_dt, n_substeps, n_frames + 1,
+        )
+    )
+    return_overlap = float(((cells * (states[-1][1] & mode_rate.dual())).sites.sum() / mode_norm).to_array())
+    half_overlap = float(((cells * (states[n_frames // 2][1] & mode_rate.dual())).sites.sum() / mode_norm).to_array())
+
+    # Fourier filter the genuine Verlet period in tangent space so the rendered loop closes seamlessly with zero drift.
+    raw_fields = [field for field, _ in states]
+    periodic_fields = core.periodic_filter(relaxed, raw_fields, max_harmonic=3)
+    windings_periodic = [float(core.winding(topology, field, target).to_array()) for field in periodic_fields]
+
+    last_field, last_rate = states[-1]
+    winding_end = core.winding(topology, last_field, target)         # [] Scalar+
+    potential_end = core.potential_density(
+        topology, coframe, radial_scales, radius, pion_mass, last_field,
+    )                                                                # Scalar+[T]
+    energy_end = (volumes * potential_end).sites.sum() + (cells * (last_rate & last_rate.dual())).sites.sum()   # [] Scalar+
+    relative_drift = (energy_end - energy_start).abs() / energy_start   # [] Scalar+
+    print(
+        f"Simulated in {perf_counter() - started:.1f}s | "
+        f"mode={mode_idx} omega={omega:.4f} T={period:.2f} ({n_frames}f x {n_substeps}sub dt={step_dt:.4f}) | "
+        f"half={half_overlap:+.3f} return={return_overlap:+.3f} | "
+        f"B_raw={float(winding_start.to_array()):+.0f}->{float(winding_end.to_array()):+.0f} "
+        f"B_periodic=[{min(windings_periodic):+.0f},{max(windings_periodic):+.0f}] | "
+        f"dH/H={float(relative_drift.to_array()):.2e}",
+        flush=True,
+    )
+    assert (winding_start - 7).abs() < 1e-6
+    assert (winding_end - 7).abs() < 1e-6
+    assert all(abs(w - 7.0) < 1e-6 for w in windings_periodic)
+    assert relative_drift < 1e-2
+    assert return_overlap > 0.75
+
+    eye_view, _ = render.camera_frame(1.16, 0.18, 0.68)
+
+    def frame_stream():
+        for field in periodic_fields:
+            yield (
+                field,
+                core.baryon_density(topology, coframe, vertices, radius, field),
+                core.virial_pressure(topology, coframe, volumes, cells, radial_scales, radius, pion_mass, field),
+            )
+
+    gif_path = save_animation(
+        render.animate_surface_and_pressure(
+            topology, coframe, volumes, cells,
+            eye_view, frame_stream(),
+            np.radians(78.0), baryon_ref, pressure_refs,
+            panel_shape=(320, 320),
+            baryon_floor_share=0.62,
+            p_neg_gain=0.66,
+            p_scale=0.50,
+        ),
+        "skyrmion_universe_li7",
+        SMOOTH_DURATION_MS,
+        colors=256,
+    )
+    print(f"Saved {gif_path} in {perf_counter() - started:.1f}s total", flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+
+    {"dodecahedron": render_dodecahedron}.get(" ".join(sys.argv[1:]), main)()

@@ -61,6 +61,17 @@ def uniform_universe(n_axis: int) -> tuple[Simplicial, Point]:
     return topology, vertices / vertices.antinorm()
 
 
+def focused_universe(n_axis: int, focus: float) -> tuple[Simplicial, Point]:
+    """Conformal stereographic focus concentrates three-sphere tetrahedra around `origin` for isolated nuclei."""
+    topology, vertices = uniform_universe(n_axis)
+    height = mv.w & vertices                                         # Scalar+[V]
+    focus_sq = focus ** 2
+    denom = 1 + focus_sq + (1 - focus_sq) * height                   # Scalar+[V]
+    radial = origin * ((1 - focus_sq) + (1 + focus_sq) * height)     # Point-[V]
+    transverse = 2 * focus * (vertices - origin * height)            # Point-[V]
+    return topology, (radial + transverse) / denom
+
+
 # --- math -----------------------------------------------------------------------------
 @partial(jax.jit, static_argnames=("topology",))
 def tetrahedra(
@@ -502,3 +513,161 @@ def baryon_centroid_coordinate(
     signed = baryon_density(topology, coframe, vertices, radius, field) & mv.xyzw.dual()   # [4] Scalar+[T]
     weight = (topology.incidence[3, 0].adjugate() * (volumes * signed.abs() / 4)).sum(axis=0)   # Scalar+[V]
     return (weight * (axis_plane & vertices)).sites.sum() / weight.sites.sum()
+
+
+def vibrational_modes(
+    topology: Simplicial,
+    coframe: Plane,
+    volumes: Scalar,
+    radial_scales: Scalar,
+    cells: Scalar,
+    radius: float,
+    pion_mass: float,
+    equilibrium: Chiral,
+    n_modes: int = 16,
+    tol: float = 1e-4,
+) -> tuple[Scalar, Rate]:
+    """Extracts the lowest `n_modes` mass-orthonormal tangent vibrational frequencies and eigenmodes around
+    `equilibrium` via exact forward-mode `jax.jvp` of the nonlinear Skyrme restoring force."""
+    import jax.numpy as jnp
+    from scipy.sparse.linalg import LinearOperator, eigsh
+
+    basis = stack((mv.de, mv.ea, mv.ad))                             # [3] Rate+
+    sqrt_mass = (2 * cells).square_root()                            # Scalar+[V]
+    inv_sqrt_mass = 1 / sqrt_mass                                    # Scalar+[V]
+    n_vertices = topology.n_vertices
+    zero_delta = (equilibrium * 0).restrict[2]                       # Rate+[V]
+
+    def restoring_acceleration(delta: Rate) -> Rate:
+        # First-order Lie-algebra tangent perturbation avoids `exp` norm singularity at `delta = 0` under `jax.jvp`.
+        perturbed = (equilibrium + delta * equilibrium).normalized()   # Chiral+[V]
+        return -static_force(
+            topology, coframe, volumes, radial_scales, radius, pion_mass, perturbed,
+        ).dual_inverse() / (2 * cells)                               # Rate+[V]
+
+    @jax.jit
+    def symmetric_hessian_product(flat_vec: jnp.ndarray) -> jnp.ndarray:
+        components = flat_vec.reshape((n_vertices, 3))               # [V, 3]
+        delta = (
+            mv.scalar(components[:, 0:1]) * mv.de
+            + mv.scalar(components[:, 1:2]) * mv.ea
+            + mv.scalar(components[:, 2:3]) * mv.ad
+        ).field() * inv_sqrt_mass                                    # Rate+[V]
+        _, d_accel = jax.jvp(restoring_acceleration, (zero_delta,), (delta,))
+        weighted = sqrt_mass * d_accel                               # Rate+[V]
+        out = basis.reverse().scalar_product(weighted.batch()[..., None]).to_array()   # [V, 3]
+        return out.reshape((-1,))
+
+    def matvec(vec: np.ndarray) -> np.ndarray:
+        return np.asarray(symmetric_hessian_product(jnp.asarray(vec, dtype=jnp.float64)), dtype=np.float64)
+
+    dim = 3 * n_vertices
+    operator = LinearOperator((dim, dim), matvec=matvec, dtype=np.float64)
+    rng = np.random.default_rng(0)
+    eigenvalues, eigenvectors = eigsh(operator, k=n_modes, which="SA", tol=tol, v0=rng.standard_normal(dim))
+    order = np.argsort(eigenvalues)
+    raw_eigenvalues = eigenvalues[order]
+    eigenvalues = np.maximum(raw_eigenvalues, 0.0)
+    eigenvectors = eigenvectors[:, order]
+    print(f"Raw lowest eigenvalues: {[round(float(v), 5) for v in raw_eigenvalues]}", flush=True)
+
+    frequencies = mv.scalar(np.sqrt(eigenvalues)[:, None])           # [n_modes] Scalar+
+    modes = stack([
+        (
+            mv.scalar(eigenvectors[:, i].reshape((n_vertices, 3))[:, 0:1]) * mv.de
+            + mv.scalar(eigenvectors[:, i].reshape((n_vertices, 3))[:, 1:2]) * mv.ea
+            + mv.scalar(eigenvectors[:, i].reshape((n_vertices, 3))[:, 2:3]) * mv.ad
+        ).field() * inv_sqrt_mass
+        for i in range(n_modes)
+    ])                                                               # [n_modes] Rate+[V]
+    return frequencies, modes
+
+
+def periodic_filter(
+    equilibrium: Chiral,
+    fields: list[Chiral],
+    max_harmonic: int = 3,
+) -> list[Chiral]:
+    """Detrends and time-domain Fourier filters a live `Spin(3)` trajectory (`N + 1` frames spanning one period)
+    in the tangent space around `equilibrium`, keeping harmonics `0..max_harmonic` to produce an exact drift-free
+    `N`-frame periodic loop."""
+    basis = stack((mv.de, mv.ea, mv.ad))                             # [3] Rate+
+    n_period = len(fields) - 1
+    tangents = []
+    for field in fields:
+        delta = field * equilibrium.reverse()                        # Chiral+[V]
+        scalar = delta.select[0].clip(-1.0, 1.0)                     # Scalar+[V]
+        bivector = delta.restrict[2]                                 # Rate+[V]
+        sin_half = bivector.norm()                                   # Scalar+[V]
+        safe_sin = where(sin_half > 1e-8, sin_half, sin_half * 0 + 1.0)   # Scalar+[V]
+        scale = where(sin_half > 1e-8, scalar.arccos() / safe_sin, sin_half * 0 + 1.0)   # Scalar+[V]
+        turn = bivector * scale                                      # Rate+[V]
+        coords = np.asarray(
+            basis.reverse().scalar_product(turn.batch()[..., None]).to_array(),
+            dtype=np.float64,
+        )                                                            # [V, 3]
+        tangents.append(coords)
+    series = np.stack(tangents, axis=0)                              # [N + 1, V, 3]
+    drift = series[-1] - series[0]                                   # [V, 3]
+    ramp = np.arange(n_period, dtype=np.float64)[:, None, None] / n_period
+    detrended = series[:n_period] - ramp * drift[None]               # [N, V, 3]
+    spectrum = np.fft.rfft(detrended, axis=0)
+    spectrum[max_harmonic + 1 :] = 0.0
+    filtered = np.fft.irfft(spectrum, n=n_period, axis=0)            # [N, V, 3]
+
+    periodic_fields = []
+    for frame_coords in filtered:
+        turn = (
+            mv.scalar(frame_coords[:, 0:1]) * mv.de
+            + mv.scalar(frame_coords[:, 1:2]) * mv.ea
+            + mv.scalar(frame_coords[:, 2:3]) * mv.ad
+        ).field()                                                    # Rate+[V]
+        periodic_fields.append((turn.exp() * equilibrium).normalized())
+    return periodic_fields
+
+
+def interpolate_rate(
+    coarse_topology: Simplicial,
+    coarse_vertices: Point,
+    coarse_coframe: Plane,
+    coarse_rate: Rate,
+    fine_vertices: Point,
+) -> Rate:
+    """Prolongates a tangent turning-rate field from a coarse three-sphere simplicial topology onto `fine_vertices`
+    by exact tetrahedral corner weights (`coframe & place`)."""
+    from scipy.spatial import cKDTree
+
+    basis = stack((mv.de, mv.ea, mv.ad))                             # [3] Rate+
+    v_coarse = np.asarray(
+        (spatial_planes[:, None] & coarse_vertices.batch()[None, :]).to_array(), dtype=np.float64,
+    ).T                                                              # [V_c, 4]
+    v_fine = np.asarray(
+        (spatial_planes[:, None] & fine_vertices.batch()[None, :]).to_array(), dtype=np.float64,
+    ).T                                                              # [V_f, 4]
+    corners = coarse_topology.elements[3]                            # [T_c, 4]
+    centroids = v_coarse[corners].mean(axis=1)                       # [T_c, 4]
+    centroids /= np.linalg.norm(centroids, axis=1, keepdims=True)
+    cof_arr = np.asarray(
+        (coarse_coframe.batch()[..., None] & spatial_planes.dual()[None, None, :]).to_array(), dtype=np.float64,
+    )                                                                # [4, T_c, 4]
+    cof_arr = np.transpose(cof_arr, (1, 0, 2))                       # [T_c, 4, 4]
+    rate_arr = np.asarray(
+        basis.reverse().scalar_product(coarse_rate.batch()[..., None]).to_array(), dtype=np.float64,
+    )                                                                # [V_c, 3]
+
+    _, cand = cKDTree(centroids).query(v_fine, k=24)                 # [V_f, 24]
+    # Evaluate all 4 barycentric weights across the 24 nearest coarse tetrahedra and pick the enclosing one.
+    w_cand = np.einsum("fkcd,fd->fkc", cof_arr[cand], v_fine)        # [V_f, 24, 4]
+    w_sum = np.maximum(w_cand.sum(axis=-1, keepdims=True), 1e-12)
+    w_norm = w_cand / w_sum                                          # [V_f, 24, 4]
+    best = np.argmax(w_norm.min(axis=-1), axis=-1)                   # [V_f]
+    idx = np.arange(len(v_fine))
+    best_tet = cand[idx, best]                                       # [V_f]
+    best_w = np.clip(w_norm[idx, best], 0.0, 1.0)                    # [V_f, 4]
+    best_w /= np.maximum(best_w.sum(axis=-1, keepdims=True), 1e-12)
+    fine_coords = np.einsum("fc,fcd->fd", best_w, rate_arr[corners[best_tet]])   # [V_f, 3]
+    return (
+        mv.scalar(fine_coords[:, 0:1]) * mv.de
+        + mv.scalar(fine_coords[:, 1:2]) * mv.ea
+        + mv.scalar(fine_coords[:, 2:3]) * mv.ad
+    ).field()
