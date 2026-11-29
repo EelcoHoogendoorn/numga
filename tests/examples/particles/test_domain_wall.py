@@ -100,12 +100,13 @@ def test_pulses_on_two_walls_step_and_draw():
     positions = planar_scenarios.plane_positions(cubical)
     box_span = (cubical.shape[0] * planar_scenarios.spacing, cubical.shape[1] * planar_scenarios.spacing)
     wall_flip = planar.wall_flip_map(cubical, positions, planar_scenarios.spacing, box_span)
+    wall_chirality = planar.wall_chirality_map(cubical, wall_flip)
     wall_masses = planar_scenarios.walls(cubical, positions)
-    rate = planar.fermion_rate(cubical, wall_masses, planar_scenarios.spacing)
-    initial = planar_scenarios.pulses(cubical, positions, wall_flip)
-    states = list(planar.fermion_states(rate, initial, planar_scenarios.step, 1, 1))
+    rate = planar.electron_rate(cubical, wall_masses, planar_scenarios.spacing)
+    initial = planar_scenarios.pulses(cubical, positions, wall_chirality)
+    states = list(planar.electron_states(cubical, rate, initial, planar_scenarios.step, 1, 1))
     frames = list(planar_render.halves_frames(
-        cubical, positions, (planar.half_strengths(cubical, wall_flip, fermion) for fermion in states),
+        cubical, positions, (planar.half_strengths(cubical, wall_chirality, electron) for electron in states),
     ))
     panel_height = planar_render.grid_camera(positions).shape[0]
     assert len(frames) == 2 and frames[0].shape == (2 * panel_height + planar_render.panel_gap, planar_render.n_pixels, 3)

@@ -40,7 +40,7 @@ def grid_camera(positions: core.SpacePoint) -> Camera:
 
 def ring_figure(cubical: Cubical, positions: core.SpacePoint, vertex_masses: core.Scalar, crossing: np.ndarray) -> Figure:
     """Draws the confining vertex mass beside the flux-cut edges."""
-    V, _, _ = cubical.n_elements
+    V = cubical.n_vertices
     display_topology = Simplicial.grid(cubical.shape)
     camera = grid_camera(positions)
     points = positions.batch()
@@ -60,14 +60,14 @@ def ring_figure(cubical: Cubical, positions: core.SpacePoint, vertex_masses: cor
 def electron_frames(cubical: Cubical, positions: core.SpacePoint, strengths: Iterable[core.Scalar]) -> Iterator[np.ndarray]:
     """Yields side-by-side RGB frames mapping x-edges to red, y-edges to green, vertices to blue,
     and faces to amber against the exposure of the first frame."""
-    V, _, _ = cubical.n_elements
+    V = cubical.n_vertices
     display_topology = Simplicial.grid(cubical.shape)
     camera = grid_camera(positions)
     points = positions.batch()
     spacer = np.full((n_pixels, panel_gap, 3), 255, dtype=np.uint8)
     exposure = None
     for state in strengths:
-        x_part, y_part, vertex_part, face_part = np.asarray(state.batch().to_array())   # [n_cases, V] each
+        x_part, y_part, vertex_part, face_part = np.asarray(state.batch().to_array())
         rgb = np.stack((x_part + 0.35 * face_part, y_part + 0.35 * face_part, vertex_part), axis=-1)   # [n_cases, V, 3]
         if exposure is None:
             exposure = max(float(np.percentile(rgb, exposure_percentile)), 1e-12)

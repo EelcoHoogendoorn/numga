@@ -1,6 +1,6 @@
 """This module models a planar electron bound in a round well in a magnetic field on a periodic cubical torus.
 
-The electron is modelled as an even-grade `Phase+` field (`1 + sa`) across the vertices, edges, and faces of a periodic cubical torus in the internal charge-phase algebra `s+ a+`. Electric charge rotates states in the plane `sa`, so a magnetic field places a charge rotor on every edge of the coboundary, and subtracting its metric adjugate gives a skew-adjoint spatial operator. Combining that operator with the grade-alternating rest mass and the round potential well evaluated at unwrapped cell centres yields a real symmetric Hamiltonian.
+The electron is modelled as an even element of the internal algebra `t- s+ a+` carried across the vertices, edges, and faces of a periodic cubical torus. Electric charge turns states in the internal plane `sa`, so a magnetic field places a charge rotor on every edge of the coboundary, and subtracting its metric adjugate under `(t >> Electron).dual_inverse()` gives a skew-adjoint spatial operator. Multiplying by `sa`, subtracting the grade-alternating rest mass `tsa * Electron * (mass * s)`, and adding the round potential well evaluated at unwrapped cell centres yields a real symmetric Hamiltonian.
 
 The electron's spin is the sense in which the two-dimensional Hodge star turns its spatial cochain grades against the sense in which its phase turns in `sa`. Pairing states with `(-0.5 * sa) * star` separates the two spin senses and splits the circling levels into an aligned doublet and an anti-aligned doublet even at zero magnetic field.
 """
@@ -24,18 +24,21 @@ smv = NumpyContext(space).multivector
 SpacePoint = space.gatype.antivector()                                        # Antivector-
 SpaceScalar = space.gatype.scalar()                                           # Scalar+
 
-# Internal charge-phase algebra: electric charge turns electron states in `sa`.
-ga = Algebra("s+a+")
+# Internal time-and-mass algebra `t-s+a+`: mass multiplies by `s`, charge turns in `sa`.
+ga = Algebra("t-s+a+")
 ctx = NumpyContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
-Phase = (mv.scalar() + mv.sa).gatype                                          # Even+
+Electron = ga.gatype.even()                                                   # Even+
+PhaseRotor = (mv.scalar() + mv.sa).gatype                                     # Rotor+
 
-# Positive-definite metric pairing on `Phase+` states: `(e & electron_duality(e)).select[0] == ||e||^2`.
-electron_duality = Phase.dual()                                               # [] Even- <- Even+
-electron_duality_inv = electron_duality.inverse()                             # [] Even+ <- Even-
-# Two spin senses times two real phase partners `(u, sa * u)` give four real states per spatial level.
-n_copies = 4
+# Positive-definite metric pairing on even internal states: `(electron_metric(e) & e).select[0] == ||e||^2`.
+electron_metric = (mv.t >> Electron).dual_inverse()                           # [] Electron- <- Electron+
+electron_metric_inv = electron_metric.inverse()                               # [] Electron+ <- Electron-
+# Positive-energy vertex electron at rest: `(-tsa * at_rest * s) == at_rest`.
+at_rest = ((mv.scalar() + mv.ta) / np.sqrt(2)).cast(Electron)                 # [] Electron+
+# Two spin senses across four internal components give eight real states per spatial level.
+n_copies = 8
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -110,9 +113,9 @@ def hodge_star(cubical: Cubical, positions: SpacePoint, spacing: float, box_span
     )
     return ChainMap(
         {
-            (2, 0): cubical.anchor[2, 0] * Phase,
-            (0, 2): -cubical.anchor[2, 0].adjugate() * Phase,
-            (1, 1): star_edges * Phase,
+            (2, 0): cubical.anchor[2, 0] * Electron,
+            (0, 2): -cubical.anchor[2, 0].adjugate() * Electron,
+            (1, 1): star_edges * Electron,
         },
         n_grades=3,
     )
@@ -127,12 +130,12 @@ def well_hamiltonian(
     angles: np.ndarray,
 ) -> ChainMap:
     """The real symmetric planar Hamiltonian (`ChainMap`) combines the gauge-coupled spatial operator, the grade-alternating rest mass, and the potential `well` across vertices, edges, and faces."""
-    links = (angles * mv.sa).exp()                                            # [E] Phase+
-    covariant = ChainMap.coboundary(cubical, links * Phase)
-    codifferential = electron_duality_inv(electron_duality(covariant).adjugate())
+    links = (angles * mv.sa).exp()                                            # [E] PhaseRotor+
+    covariant = ChainMap.coboundary(cubical, links * Electron)
+    codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
     dirac = (covariant - codifferential) / spacing
     grade_parity = ChainMap.parity(cubical.n_elements)
-    return mv.sa * dirac + mass * grade_parity + well
+    return mv.sa * dirac - grade_parity * (mv.tsa * Electron * (mass * mv.s)) + well
 
 
 def bound_levels(
@@ -154,12 +157,12 @@ def spin_parts(star: ChainMap, electron: MultiChain) -> tuple[MultiChain, MultiC
 def spins(star: ChainMap, electrons: MultiChain) -> Scalar:
     """Pairing each unit-norm electron state with `(-0.5 * sa) * star` gives its spin expectation value (`[...] Scalar+`)."""
     turned = mv.sa * star(electrons)
-    return (-0.5 * (electrons & electron_duality(turned))).select[0]
+    return (-0.5 * (electron_metric(electrons) & turned)).select[0]
 
 
 def within(shell: MultiChain, seed: MultiChain) -> MultiChain:
     """Orthogonal projection maps `seed` onto the orthonormal electron states of `shell` (`[n_shell] MultiChain`)."""
-    shares = (shell & electron_duality(seed)).select[0]                       # [n_shell] Scalar+
+    shares = (electron_metric(shell) & seed).select[0]                        # [n_shell] Scalar+
     return shell.map(lambda chain: (shares * chain).sum(axis=0))
 
 
@@ -170,24 +173,19 @@ def precession_states(
     n_substeps: int,
     n_frames: int,
 ) -> Iterator[tuple[MultiChain, ...]]:
-    """Each yielded tuple holds synchronized planar electron cochains turning in `sa` under their Hamiltonians, spaced by `n_substeps` RK4 steps of size `step`."""
+    """Each yielded tuple holds synchronized planar electron cochains turning under `-sa * hamiltonian`, spaced by `n_substeps` RK4 steps of size `step`."""
     start = tuple(initial for _ in hamiltonians)
 
     def rates(states: tuple[MultiChain, ...]) -> tuple[MultiChain, ...]:
-        return tuple(mv.sa * hamiltonian(state) for hamiltonian, state in zip(hamiltonians, states))
+        return tuple(-mv.sa * hamiltonian(state) for hamiltonian, state in zip(hamiltonians, states))
 
     return evolve_rk4(start, rates, step, n_substeps, n_frames)
 
 
 def vertex_densities(cubical: Cubical, electron: MultiChain) -> Scalar:
     """Averaging edge and face densities onto adjacent vertices collects the full probability density of `electron` onto vertices (`[...] Scalar+[V]`)."""
-    lift_edges = cubical.incidence[1, 0].mean(axis=0).adjugate()              # Scalar+[V <- E]
-    lift_faces = cubical.incidence[2, 0].mean(axis=0).adjugate()              # Scalar+[V <- F]
-    return (
-        electron[0].scalar_norm_squared()
-        + lift_edges * electron[1].scalar_norm_squared()
-        + lift_faces * electron[2].scalar_norm_squared()
-    )
+    cell_densities = electron.map(lambda chain: (electron_metric(chain) & chain).select[0])
+    return cubical.vertex_average.adjugate()(cell_densities)[0]
 
 
 def spin_densities(cubical: Cubical, star: ChainMap, electron: MultiChain) -> Scalar:

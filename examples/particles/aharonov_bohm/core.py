@@ -1,15 +1,18 @@
-"""This module models an electron cochain in a ring around a magnetic flux tube on a periodic cubical topology.
+"""This module models a planar relativistic electron in a ring around a magnetic flux tube on a periodic cubical torus.
 
-The electron is modelled as a graded `MultiChain` of intrinsic two-component elements in the internal phase algebra
-`s+ a+` across vertices, edges, and faces of a two-dimensional `Cubical` torus. Electric charge turns states in the
-plane `sa`, so a magnetic potential places a rotor in `sa` on each edge, and the holonomy around a face is the
-ordered product of its four edge rotors. For a tube through one face, the horizontal edges crossing a vertical cut
-from that face to the torus boundary turn by the flux, and around every other face except the boundary return face
-the turns cancel.
+The electron is modelled as a single graded `MultiChain` of even elements in the internal algebra
+`t- s+ a+` across the vertices, edges, and faces of a two-dimensional `Cubical` torus. Electric
+charge turns states in the internal plane `sa` from the left, so a magnetic potential places a rotor
+in `sa` on each edge, and the holonomy around a face is the ordered product of its four edge rotors.
+For a tube through one face, the horizontal edges crossing a vertical cut from that face to the
+torus boundary turn by the flux, and around every other face except the boundary return face the
+turns cancel.
 
-The gauged coboundary couples neighbouring cell grades across edge rotors, and subtracting its metric adjugate builds
-a skew-adjoint evolution operator that conserves a symplectic quadratic norm under two-component real leapfrog
-integration with a confining ring mass.
+The gauged coboundary couples neighbouring cell grades across edge rotors, and subtracting its
+metric adjugate builds the skew-adjoint kinetic operator `dirac`. A confining ring mass enters from
+the right through `-parity * (masses * (t * Electron * s))`, and bipartite leapfrog splits the
+resulting evolution rate across the two halves separated by `parity * (t * Electron * t.inverse())`,
+conserving an exact quadratic symplectic invariant.
 """
 
 from __future__ import annotations
@@ -31,18 +34,17 @@ space = Algebra("x+y+")
 smv = NumpyContext(space).multivector
 SpacePoint = space.gatype.antivector()                                        # Antivector-
 
-# Internal electric-phase algebra: charge turns electron states in the `sa` plane.
-ga = Algebra("s+a+")
+# Internal time-and-mass algebra `t-s+a+`: charge turns in `sa`, mass acts through `t` and `s`.
+ga = Algebra("t-s+a+")
 ctx = JaxContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
-Electron = ga.gatype.antivector()                                             # Antivector-
-PhaseRotor = ga.gatype.rotor()                                                # Rotor+
+Electron = ga.gatype.even()                                                   # Even+
+PhaseRotor = (mv.scalar() + mv.sa).gatype                                     # Rotor+
 
-# Positive-definite metric pairing on intrinsic electron states: `electron_metric(e) & e == ||e||^2`.
-electron_metric = Electron.dual_inverse()                                     # [] Readout+ <- Electron-
-electron_metric_inv = electron_metric.inverse()                               # [] Electron- <- Readout+
-real_electron = mv.s.dual()                                                   # [] Electron-
+# Positive-definite metric pairing on even internal states: `(electron_metric(e) & e).select[0] == ||e||^2`.
+electron_metric = (mv.t >> Electron).dual_inverse()                           # [] Electron- <- Electron+
+electron_metric_inv = electron_metric.inverse()                               # [] Electron+ <- Electron-
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -87,8 +89,8 @@ def cut_edges(cubical: Cubical, positions: SpacePoint, spacing: float, box_span:
     edge_steps = periodic_displacements(cubical.d[0] * positions, box_span)   # SpacePoint-[E]
     is_x = (smv.x & edge_steps).abs() > 0.5 * spacing                         # [E]
     tail_positions = cubical.incidence[1, 0][0] * positions                   # SpacePoint-[E]
-    tail_x = smv.x & tail_positions                                           # [] Scalar+[E]
-    tail_y = smv.y & tail_positions                                           # [] Scalar+[E]
+    tail_x = smv.x & tail_positions                                           # Scalar+[E]
+    tail_y = smv.y & tail_positions                                           # Scalar+[E]
     return is_x & (tail_x.abs() < 0.5 * spacing) & (tail_y <= 0.5 * spacing)
 
 
@@ -96,7 +98,7 @@ def cut_edges(cubical: Cubical, positions: SpacePoint, spacing: float, box_span:
 def tube_links(crossing: np.ndarray, fluxes: np.ndarray) -> PhaseRotor:
     """The edge gauge rotors turn by the magnetic fluxes across the cut edges."""
     angles = fluxes[:, None] * crossing[None, :]                              # [n_fluxes, E]
-    return (mv.sa * (-0.5 * angles)).exp().cast(PhaseRotor)
+    return (mv.sa * angles).exp().cast(PhaseRotor)
 
 
 def face_holonomy(cubical: Cubical, links: PhaseRotor) -> PhaseRotor:
@@ -107,51 +109,57 @@ def face_holonomy(cubical: Cubical, links: PhaseRotor) -> PhaseRotor:
     return face_links[..., 0] * face_links[..., 1] * face_links[..., 2] * face_links[..., 3]
 
 
-def dirac_operator(cubical: Cubical, link_rotors: PhaseRotor, spacing: float) -> tuple[ChainMap, ChainMap]:
-    """The gauged evolution operator and metric map form a skew-adjoint discrete operator on the cubical torus."""
-    transport = link_rotors.reverse() >> Electron                             # [E] Electron- <- Electron-
-    covariant = ChainMap.coboundary(cubical, transport)                       # ChainMap(Electron- <- Electron-)
-    metric = ChainMap.diagonal(tuple(mv.scalar(np.ones((count, 1))).field() * electron_metric for count in cubical.n_elements))
-    metric_inv = ChainMap.diagonal(
-        tuple(mv.scalar(np.ones((count, 1))).field() * electron_metric_inv for count in cubical.n_elements)
-    )
-    dirac = (covariant - metric_inv * (metric * covariant).adjugate()) / spacing
-    return dirac, metric
+def dirac_operator(cubical: Cubical, link_rotors: PhaseRotor, spacing: float) -> ChainMap:
+    """The gauged kinetic operator `(d_A - d_A*) / spacing` is skew-adjoint on the cubical torus."""
+    covariant = ChainMap.coboundary(cubical, link_rotors * Electron)
+    codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
+    return (covariant - codifferential) / spacing
+
+
+def leapfrog_rates(
+    cubical: Cubical,
+    masses: MultiChain,
+    link_rotors: PhaseRotor,
+    spacing: float,
+) -> tuple[ChainMap, ChainMap]:
+    """The bipartite leapfrog rates split the skew-adjoint evolution operator into two nilpotent halves."""
+    dirac = dirac_operator(cubical, link_rotors, spacing)
+    parity = ChainMap.parity(cubical.n_elements)
+    mass_op = ChainMap.diagonal(tuple(masses[k] * (mv.t * Electron * mv.s) for k in range(3)))
+    rate = dirac - parity * mass_op
+    split = parity * (mv.t * Electron * mv.t.inverse())
+    # The evolution rate maps each bipartite half strictly into the other.
+    rate_moving = 0.5 * (rate - split * rate)
+    rate_resting = 0.5 * (rate + split * rate)
+    return rate_moving, rate_resting
 
 
 def electron_states(
     cubical: Cubical,
     masses: MultiChain,
     links: PhaseRotor,
-    initial_rest: MultiChain,
-    initial_move: MultiChain,
+    initial_electron: MultiChain,
     spacing: float,
     step: float,
     n_steps: int,
     stride: int,
-) -> Iterator[tuple[MultiChain, MultiChain]]:
-    """Yields the paired electron cochains batched over all fluxes every `stride` leapfrog steps."""
+) -> Iterator[MultiChain]:
+    """Yields the electron cochain batched over all fluxes every `stride` bipartite leapfrog steps."""
 
     @jax.jit
-    def advance(carry: tuple[MultiChain, MultiChain], link_rotors: PhaseRotor) -> tuple[MultiChain, MultiChain]:
-        dirac, _ = dirac_operator(cubical, link_rotors, spacing)
-        forward_op = dirac + masses
-        backward_op = -(dirac - masses)
+    def advance(carry: MultiChain, link_rotors: PhaseRotor) -> MultiChain:
+        rate_moving, rate_resting = leapfrog_rates(cubical, masses, link_rotors, spacing)
 
-        def body(state: tuple[MultiChain, MultiChain], _) -> tuple[tuple[MultiChain, MultiChain], None]:
-            rest_cur, move_cur = state
-            half_move = move_cur + (0.5 * step) * forward_op(rest_cur)
-            next_rest = rest_cur - step * backward_op(half_move)
-            next_move = half_move + (0.5 * step) * forward_op(next_rest)
-            return (next_rest, next_move), None
+        def body(electron: MultiChain, _) -> tuple[MultiChain, None]:
+            electron = electron + step * rate_moving(electron)
+            electron = electron + step * rate_resting(electron)
+            return electron, None
 
         return jax.lax.scan(body, carry, None, length=stride)[0]
 
     step_fluxes = jax.jit(jax.vmap(advance, in_axes=(0, 0)))
     n_fluxes = len(links)
-    rest_batch = MultiChain(*(stack([initial_rest[k]] * n_fluxes) for k in range(len(initial_rest))))
-    move_batch = MultiChain(*(stack([initial_move[k]] * n_fluxes) for k in range(len(initial_move))))
-    state = (rest_batch, move_batch)
+    state = initial_electron.map(lambda c: stack([c.retyped(Electron).field()] * n_fluxes))
     n_frames = n_steps // stride + 1
     for frame in range(n_frames):
         yield state
@@ -163,32 +171,27 @@ def symplectic_norm(
     cubical: Cubical,
     masses: MultiChain,
     link_rotors: PhaseRotor,
-    rest: MultiChain,
-    move: MultiChain,
+    electron: MultiChain,
     spacing: float,
     step: float,
 ) -> Scalar:
-    """The symplectic norm is the quadratic invariant conserved by synchronized leapfrog stepping."""
-    dirac, metric = dirac_operator(cubical, link_rotors, spacing)
-    l_rest = (dirac + masses)(rest)
-    return (rest & metric(rest)) + (move & metric(move)) - (0.25 * step * step) * (l_rest & metric(l_rest))
+    """The symplectic norm is the quadratic invariant conserved by bipartite leapfrog stepping."""
+    rate_moving, _ = leapfrog_rates(cubical, masses, link_rotors, spacing)
+    return (electron_metric(electron) & (electron + step * rate_moving(electron))).select[0]
 
 
 def grade_strengths(
     cubical: Cubical,
     is_x_edge: Scalar,
     is_y_edge: Scalar,
-    rest: MultiChain,
-    move: MultiChain,
+    electron: MultiChain,
 ) -> Scalar:
-    """The grade strengths lift vertex, x-edge, y-edge, and face electron amplitudes onto the vertices."""
+    """The grade strengths lift vertex, x-edge, y-edge, and face electron strengths onto the vertices."""
     lift_edges = cubical.incidence[1, 0].mean(axis=0).adjugate()              # Scalar+[V <- E]
     lift_faces = cubical.incidence[2, 0].mean(axis=0).adjugate()              # Scalar+[V <- F]
-    vertex_density = rest[0].scalar_norm_squared() + move[0].scalar_norm_squared()   # [...] Scalar+[V]
-    edge_density = rest[1].scalar_norm_squared() + move[1].scalar_norm_squared()     # [...] Scalar+[E]
-    face_density = rest[2].scalar_norm_squared() + move[2].scalar_norm_squared()     # [...] Scalar+[F]
-    x_strength = (lift_edges * (is_x_edge * edge_density)).square_root()      # [...] Scalar+[V]
-    y_strength = (lift_edges * (is_y_edge * edge_density)).square_root()      # [...] Scalar+[V]
-    vertex_strength = vertex_density.square_root()                            # [...] Scalar+[V]
-    face_strength = (lift_faces * face_density).square_root()                 # [...] Scalar+[V]
+    densities = electron.map(lambda chain: (electron_metric(chain) & chain).select[0])
+    x_strength = (lift_edges * (is_x_edge * densities[1])).square_root()      # [...] Scalar+[V]
+    y_strength = (lift_edges * (is_y_edge * densities[1])).square_root()      # [...] Scalar+[V]
+    vertex_strength = densities[0].square_root()                              # [...] Scalar+[V]
+    face_strength = (lift_faces * densities[2]).square_root()                 # [...] Scalar+[V]
     return stack((x_strength, y_strength, vertex_strength, face_strength))

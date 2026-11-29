@@ -56,7 +56,7 @@ def orbital_frames(
     protons_draw = simplices.markers(proton_places, proton_colour, proton_radius, camera)
     spacer = np.full((n_pixels, panel_gap, 3), 255, dtype=np.uint8)
     # Three unit phase references a third of a turn apart in `sa` map local phase directly onto RGB.
-    channels = (mv.sa * (2.0 * np.pi / 3.0 * np.arange(3))).exp()             # [3] Phase+
+    channels = (mv.sa * (2.0 * np.pi / 3.0 * np.arange(3))).exp() * planar.at_rest  # [3] Electron+
     exposure = None
     for pair in states:
         densities = [np.asarray(planar.vertex_densities(cubical, electron).batch().to_array()) for electron in pair]
@@ -64,9 +64,13 @@ def orbital_frames(
             exposure = max(float(max(d.max() for d in densities)), 1e-12)
         panels = []
         for electron, density in zip(pair, densities):
-            vertex_state = electron[0].batch()                                # [V] Phase+
-            vertex_norm = np.sqrt(np.maximum(np.asarray(vertex_state.scalar_norm_squared().to_array()), 1e-30))  # [V]
-            projections = np.asarray(channels[None, :].reverse().scalar_product(vertex_state[:, None]).to_array())  # [V, 3]
+            vertex_state = electron[0].batch()                                # [V] Electron+
+            vertex_norm = np.sqrt(
+                np.maximum(np.asarray((planar.electron_metric(vertex_state) & vertex_state).select[0].to_array()), 1e-30)
+            )                                                                 # [V]
+            projections = np.asarray(
+                (planar.electron_metric(channels[None, :]) & vertex_state[:, None]).select[0].to_array()
+            )                                                                 # [V, 3]
             hues = np.clip(0.5 + phase_swing * (projections / vertex_norm[:, None]), 0.0, 1.0)  # [V, 3]
             # Weight brightness by vertex-lifted density so the covalent bridge glows and the midplane node stays dark.
             strengths = np.clip(density / exposure, 0.0, 1.0) ** 0.55         # [V]

@@ -122,21 +122,21 @@ def test_planar_multichain_well_binds_steps_and_draws():
     star = planar.hodge_star(cubical, positions, scenarios.spacing, box_span)
     fields = scenarios.fields[:2]
     angles = planar.field_angles(cubical, positions, scenarios.spacing, box_span, fields)
-    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Phase)
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
 
     hamiltonians = tuple(planar.well_hamiltonian(cubical, scenarios.spacing, scenarios.mass, well, angles[i]) for i in range(2))
     energy_rows, electron_rows, spin_rows = [], [], []
     for hamiltonian in hamiltonians:
-        e_row, c_row = planar.bound_levels(hamiltonian, template, scenarios.floor, 4)
+        e_row, c_row = planar.bound_levels(hamiltonian, template, scenarios.floor, planar.n_copies)
         energy_rows.append(e_row)
         electron_rows.append(c_row)
         spin_rows.append(planar.spins(star, c_row))
-    energies = stack(energy_rows)                                             # [2, 4] Scalar+
-    spins = stack(spin_rows)                                                  # [2, 4] Scalar+
-    assert energies.shape == spins.shape == (2, 4)
+    energies = stack(energy_rows)                                             # [2, 8] Scalar+
+    spins = stack(spin_rows)                                                  # [2, 8] Scalar+
+    assert energies.shape == spins.shape == (2, planar.n_copies)
     plt.close(planar_render.fan_figure(fields, energies, spins))
 
-    seed_v = planar.ctx.include_from_algebra((planar.smv.x & positions) * envelope) * planar.mv.scalar()
+    seed_v = planar.ctx.include_from_algebra((planar.smv.x & positions) * envelope) * planar.at_rest
     seed = MultiChain(seed_v, template[1], template[2])
     dumbbell = planar.within(electron_rows[0], seed)
     states = list(planar.precession_states(hamiltonians, dumbbell, 0.1, 1, 2))

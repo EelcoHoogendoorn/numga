@@ -62,7 +62,7 @@ def fan() -> tuple[
     box_span = cubical.shape[0] * spacing
     star = planar.hodge_star(cubical, positions, spacing, box_span)
     angles = planar.field_angles(cubical, positions, spacing, box_span, fields)   # [n_fields, E]
-    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Phase)
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
 
     energy_list: list[planar.Scalar] = []
     electrons_list: list[MultiChain] = []
@@ -90,9 +90,9 @@ def dumbbell_run(
     shown = np.array([0, still_field_idx])
     angles = planar.field_angles(cubical, positions, spacing, box_span, fields[shown])   # [2, E]
     hamiltonians = tuple(planar.well_hamiltonian(cubical, spacing, mass, well, angles[i]) for i in range(2))
-    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Phase)
-    # A vertex-only scalar seed holds both spin senses equally, and `(x & positions)` shapes it into a horizontal dumbbell.
-    seed_vertices = planar.ctx.include_from_algebra((smv.x & positions) * envelope) * mv.scalar()   # Phase+[V]
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
+    # A positive-energy vertex seed holds both spin senses equally, and `(x & positions)` shapes it into a horizontal dumbbell.
+    seed_vertices = planar.ctx.include_from_algebra((smv.x & positions) * envelope) * planar.at_rest   # Electron+[V]
     seed = MultiChain(seed_vertices, template[1], template[2])
     shell = zero_field_electrons.map(lambda chain: chain[planar.n_copies:])
     dumbbell = planar.within(shell, seed)

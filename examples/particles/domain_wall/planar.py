@@ -1,19 +1,18 @@
 """This module models an electron on a periodic cubical torus whose mass changes sign across two walls.
 
 On a one- or two-dimensional periodic cubical torus, the electron is modelled as an even element of
-`Algebra("s+a+")` over vertices, edges, and faces, with the scalar part carrying the resting
-component and the `sa` part carrying the moving component. Each cell grade reads the wall mass at
-its own unwrapped cell centre, so vertices and horizontal edges lie on rows while vertical edges
-and faces lie half a step between rows.
+the internal algebra `t- s+ a+` carried on vertices, edges, and faces. Each cell grade evaluates the
+wall mass at its own unwrapped cell centre, so vertices and horizontal edges lie on rows while
+vertical edges and faces lie half a step between rows.
 
-Subtracting the adjugate of the coboundary builds the skew-adjoint spatial derivative `dirac`.
-Coupling `dirac` through `s * Fermion * a` and the diagonal cell mass through `sa * Fermion` gives
-the first-order time-evolution rate, while reflecting the moving component via
-`(-s * Fermion * s)(rate)` yields the symmetric energy operator whose eigenvalues appear in
-opposite-sign pairs. On the planar torus, the involution `wall_flip` swaps each vertex with its
-vertical edge and negates the swap between each horizontal edge and its face; combining `wall_flip`
-with `s * fermion * s` splits the electron into the chiral half bound to the lower wall and the
-opposite half bound to the upper wall.
+Subtracting the metric adjugate of the coboundary from the coboundary builds the skew-adjoint
+spatial derivative `dirac`, and subtracting the alternating-parity mass coupling `t * Electron * s`
+gives the first-order time-evolution rate, which maps each half of the spacetime-parity split
+strictly into the other for two-step leapfrog stepping. Multiplying the rate from the left by `sa`
+yields the symmetric energy Hamiltonian whose eigenvalues appear in opposite-sign pairs. On the
+planar torus, combining `wall_flip` with cell parity and `t * Electron * s` forms a symmetric
+involution that splits the electron into the chiral half bound to the lower wall and the opposite
+half bound to the upper wall.
 """
 
 from __future__ import annotations
@@ -34,12 +33,16 @@ smv = NumpyContext(space).multivector
 SpaceScalar = space.gatype.scalar()                                           # Scalar+
 SpacePoint = space.gatype.antivector()                                        # Antivector-
 
-# Internal mass-and-phase algebra: scalar carries the resting component and `sa` the moving component.
-ga = Algebra("s+a+")
+# Internal time-and-mass algebra `t-s+a+`: mass acts along `s`, charge turns in `sa`.
+ga = Algebra("t-s+a+")
 ctx = NumpyContext(ga)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
-Fermion = (mv.scalar() + mv.sa).gatype                                        # Even+
+Electron = ga.gatype.even()                                                   # Even+
+
+# Positive-definite metric pairing on even internal states: `electron_metric(e) & e == ||e||^2`.
+electron_metric = (mv.t >> Electron).dual_inverse()                           # [] Electron- <- Electron+
+electron_metric_inv = electron_metric.inverse()                               # [] Electron+ <- Electron-
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -116,61 +119,81 @@ def wall_flip_map(
 # --- math -----------------------------------------------------------------------------
 def dirac_operator(cubical: Cubical, spacing: float) -> ChainMap:
     """This skew-adjoint kinetic operator `(d - d^*) / spacing` acts across all grades of `cubical`."""
-    coboundary = cubical.coboundary
-    return (coboundary - coboundary.adjugate()) / spacing
+    covariant = cubical.coboundary * Electron
+    codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
+    return (covariant - codifferential) / spacing
 
 
-def fermion_rate(cubical: Cubical, masses: MultiChain, spacing: float) -> ChainMap:
-    """This first-order time-evolution `ChainMap` couples the resting and moving components of a
-    `Fermion+` `MultiChain` through `dirac_operator` and the cell-centred mass `masses`."""
+def electron_rate(cubical: Cubical, masses: MultiChain, spacing: float) -> ChainMap:
+    """This first-order time-evolution `ChainMap` couples `dirac_operator` and the cell-centred
+    mass `masses` across all grades of an `Electron+` `MultiChain`."""
     dirac = dirac_operator(cubical, spacing)
-    return dirac * (mv.s * Fermion * mv.a) + masses * (mv.sa * Fermion)
+    parity = ChainMap.parity(cubical.n_elements)
+    mass_op = ChainMap.diagonal(tuple(masses[k] * (mv.t * Electron * mv.s) for k in range(len(masses))))
+    return dirac - parity * mass_op
 
 
 def hamiltonian(cubical: Cubical, masses: MultiChain, spacing: float) -> ChainMap:
-    """This symmetric energy `ChainMap` on a `Fermion+` `MultiChain` reflects the moving component
-    of `fermion_rate` via `-s * Fermion * s`."""
-    return (-mv.s * Fermion * mv.s)(fermion_rate(cubical, masses, spacing))
+    """This symmetric energy `ChainMap` on an `Electron+` `MultiChain` multiplies `electron_rate`
+    from the left by `sa`."""
+    dirac = dirac_operator(cubical, spacing)
+    parity = ChainMap.parity(cubical.n_elements)
+    mass_op = ChainMap.diagonal(tuple(masses[k] * (mv.tsa * Electron * mv.s) for k in range(len(masses))))
+    return mv.sa * dirac - parity * mass_op
 
 
 def least_energies(energy: ChainMap, cubical: Cubical, n_levels: int) -> Scalar:
     """The smallest `n_levels` nonnegative energies (`[n_levels] Scalar+`) are extracted from
     symmetric `energy` on `cubical`."""
-    template = MultiChain.zeros(ctx, cubical.n_elements, Fermion)
+    template = MultiChain.zeros(ctx, cubical.n_elements, Electron)
     return numerical.chain_least_energies(energy, template, n_levels)
 
 
-def wall_halves(wall_flip: ChainMap, fermion: MultiChain) -> tuple[MultiChain, MultiChain]:
+def wall_chirality_map(cubical: Cubical, wall_flip: ChainMap) -> ChainMap:
+    """This symmetric involution `ChainMap` combines cell parity, `wall_flip`, and `t * Electron * s`,
+    binding its `+1` eigenspace to the lower wall and its `-1` eigenspace to the upper wall."""
+    parity = ChainMap.parity(cubical.n_elements)
+    return (parity * wall_flip) * (mv.t * Electron * mv.s)
+
+
+def wall_halves(wall_chirality: ChainMap, electron: MultiChain) -> tuple[MultiChain, MultiChain]:
     """The returned pair holds the orthogonal chiral halves (`MultiChain`, `MultiChain`) of
-    `fermion` under the wall reflection `wall_flip(s * fermion * s)`, with the `+1` half bound to
-    the lower wall and the `-1` half bound to the upper wall."""
-    turned = wall_flip(mv.s * fermion * mv.s)
-    return (fermion + turned) / 2, (fermion - turned) / 2
+    `electron` under `wall_chirality`, with the `+1` half bound to the lower wall and the `-1`
+    half bound to the upper wall."""
+    turned = wall_chirality(electron)
+    return (electron + turned) / 2, (electron - turned) / 2
 
 
-def half_strengths(cubical: Cubical, wall_flip: ChainMap, fermion: MultiChain) -> Scalar:
+def half_strengths(cubical: Cubical, wall_chirality: ChainMap, electron: MultiChain) -> Scalar:
     """These vertex-lifted strengths (`[2, ...] Scalar+[V]`) measure the lower-wall and upper-wall
-    chiral halves of `fermion`."""
-    kept, flipped = wall_halves(wall_flip, fermion)
+    chiral halves of `electron` under the positive-definite `electron_metric`."""
+    kept, flipped = wall_halves(wall_chirality, electron)
     lift = cubical.anchor.adjugate()
-    kept_strength = lift(kept.scalar_norm_squared())[0].square_root()         # [...] Scalar+[V]
-    flipped_strength = lift(flipped.scalar_norm_squared())[0].square_root()   # [...] Scalar+[V]
+    kept_density = kept.map(lambda chain: (electron_metric(chain) & chain).select[0])
+    flipped_density = flipped.map(lambda chain: (electron_metric(chain) & chain).select[0])
+    kept_strength = lift(kept_density)[0].square_root()                       # [...] Scalar+[V]
+    flipped_strength = lift(flipped_density)[0].square_root()                 # [...] Scalar+[V]
     return stack((kept_strength, flipped_strength))
 
 
-def fermion_states(
+def electron_states(
+    cubical: Cubical,
     rate: ChainMap,
-    fermion: MultiChain,
+    electron: MultiChain,
     step: float,
     n_steps: int,
     stride: int,
 ) -> Iterator[MultiChain]:
-    """Yields `fermion` (`[...] MultiChain(Fermion+)`) every `stride` leapfrog steps, alternating
-    the moving (`sa`) and resting (`1`) components."""
-    yield fermion
+    """Yields `electron` (`[...] MultiChain(Electron+)`) every `stride` leapfrog steps, alternating
+    the two bipartite halves split by `parity * (t * Electron * t.inverse())`."""
+    parity = ChainMap.parity(cubical.n_elements)
+    split = parity * (mv.t * Electron * mv.t.inverse())
+    # The time-evolution rate maps each bipartite half strictly into the other.
+    rate_moving = 0.5 * (rate - split * rate)
+    rate_resting = 0.5 * (rate + split * rate)
+    yield electron
     for index in range(1, n_steps + 1):
-        # The moving (`sa`) component sits half a time step after the resting (`1`) component.
-        fermion = fermion + step * rate(fermion).select[2]
-        fermion = fermion + step * rate(fermion).select[0]
+        electron = electron + step * rate_moving(electron)
+        electron = electron + step * rate_resting(electron)
         if index % stride == 0:
-            yield fermion
+            yield electron

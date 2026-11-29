@@ -34,8 +34,8 @@ frame_duration_ms = 40
 
 def ring(
     cubical: Cubical,
-) -> tuple[core.SpacePoint, MultiChain, MultiChain, MultiChain, core.Scalar, np.ndarray, core.Scalar, core.Scalar]:
-    """The ring setup holds the torus positions, confining mass, initial electron cochains,
+) -> tuple[core.SpacePoint, MultiChain, MultiChain, core.Scalar, np.ndarray, core.Scalar, core.Scalar]:
+    """The ring setup holds the torus positions, confining mass, initial electron cochain,
     meeting-axis mask, flux cut, and edge axis indicators."""
     middle = (np.array(cubical.shape) // 2) * spacing
     box_span = cubical.shape[0] * spacing
@@ -53,35 +53,33 @@ def ring(
     pulse_profile = core.ctx.include_from_algebra(
         (-0.5 * (from_start.antinorm() / pulse_width).squared()).exp()
     )                                                                         # Scalar+[V]
-    pulse_v = (core.real_electron * pulse_profile).retyped(core.Electron).field()   # Electron-[V]
-    V, E, F = cubical.n_elements
-    pulse_rest = MultiChain(
-        pulse_v,
-        mv.vector(np.zeros((E, 2))).dual().retyped(core.Electron).field(),
-        mv.vector(np.zeros((F, 2))).dual().retyped(core.Electron).field(),
+    zeros = MultiChain.zeros(core.ctx, cubical.n_elements, core.Electron)
+    pulse = MultiChain(
+        (pulse_profile * mv.scalar()).retyped(core.Electron).field(),
+        zeros[1],
+        zeros[2],
     )
-    pulse_move = MultiChain.zeros(core.ctx, (V, E, F), core.Electron)
 
-    pos_x = smv.x & positions                                                 # [] SpaceScalar+[V]
-    pos_y = smv.y & positions                                                 # [] SpaceScalar+[V]
+    pos_x = smv.x & positions                                                 # SpaceScalar+[V]
+    pos_y = smv.y & positions                                                 # SpaceScalar+[V]
     meeting_mask = np.asarray((pos_y.abs() < 0.5 * spacing) & (pos_x > 0.0))  # [V]
     meeting = mv.scalar(meeting_mask[:, None].astype(float)).field()          # Scalar+[V]
 
     crossing = core.cut_edges(cubical, positions, spacing, box_span)          # [E]
     is_x_edge, is_y_edge = core.edge_axes(cubical, positions, spacing, box_span)
-    return positions, masses, pulse_rest, pulse_move, meeting, crossing, is_x_edge, is_y_edge
+    return positions, masses, pulse, meeting, crossing, is_x_edge, is_y_edge
 
 
 def released_pulse() -> tuple[
     Cubical, core.SpacePoint, core.PhaseRotor, np.ndarray, core.Scalar, core.Scalar,
-    MultiChain, core.Scalar, Iterator[tuple[MultiChain, MultiChain]],
+    MultiChain, core.Scalar, Iterator[MultiChain],
 ]:
     """The released-pulse scenario pairs the cubical torus, flux-tube rotors, and ring setup with
     the stream of electron states."""
     cubical = Cubical.torus((n_sites, n_sites))
-    positions, masses, pulse_rest, pulse_move, meeting, crossing, is_x_edge, is_y_edge = ring(cubical)
+    positions, masses, pulse, meeting, crossing, is_x_edge, is_y_edge = ring(cubical)
     links = core.tube_links(crossing, fluxes)                                 # [n_fluxes, E] PhaseRotor+
-    states = core.electron_states(cubical, masses, links, pulse_rest, pulse_move, spacing, step, n_steps, stride)
+    states = core.electron_states(cubical, masses, links, pulse, spacing, step, n_steps, stride)
     return cubical, positions, links, crossing, is_x_edge, is_y_edge, masses, meeting, states
 
 
@@ -96,19 +94,19 @@ def main() -> None:
     endpoints = []
 
     def streamed_strengths() -> Iterator[core.Scalar]:
-        for rest, move in states:
+        for electron in states:
             if not endpoints:
-                endpoints.append((rest, move))
+                endpoints.append(electron)
             else:
-                endpoints[1:] = [(rest, move)]
+                endpoints[1:] = [electron]
             # Vertex density along the far meeting axis across all fluxes.
-            meeting_density.append((meeting * (rest[0].scalar_norm_squared() + move[0].scalar_norm_squared())).sites.sum())
+            vertex_density = (core.electron_metric(electron[0]) & electron[0]).select[0]   # [n_fluxes] Scalar+[V]
+            meeting_density.append((meeting * vertex_density).sites.sum())
             yield core.grade_strengths(
                 cubical,
                 is_x_edge,
                 is_y_edge,
-                rest.map(lambda c: c[shown]),
-                move.map(lambda c: c[shown]),
+                electron.map(lambda c: c[shown]),
             )
 
     save_animation(render.electron_frames(cubical, positions, streamed_strengths()), "aharonov_bohm", frame_duration_ms)
@@ -127,11 +125,16 @@ def main() -> None:
     # Arrival brightness along the meeting axis reproduces the two-arm interference fringe cos^2(flux / 2).
     assert ((brightness - two_arms).abs() < 0.02).all()
 
-    # The synchronized leapfrog conserves its exact quadratic symplectic invariant across every flux.
-    (first_rest, first_move), (last_rest, last_move) = endpoints
-    norm0 = core.symplectic_norm(cubical, masses, links[0], first_rest.map(lambda c: c[0]), first_move.map(lambda c: c[0]), spacing, step)
-    norm1 = core.symplectic_norm(cubical, masses, links[0], last_rest.map(lambda c: c[0]), last_move.map(lambda c: c[0]), spacing, step)
-    assert ((norm1 - norm0).abs() / norm0) < 1e-11
+    # Bipartite leapfrog conserves its exact quadratic symplectic invariant across every flux.
+    first_electron, last_electron = endpoints
+    for flux_index in shown:
+        norm0 = core.symplectic_norm(
+            cubical, masses, links[flux_index], first_electron.map(lambda c: c[flux_index]), spacing, step
+        )
+        norm1 = core.symplectic_norm(
+            cubical, masses, links[flux_index], last_electron.map(lambda c: c[flux_index]), spacing, step
+        )
+        assert ((norm1 - norm0).abs() / norm0) < 1e-11
 
 
 if __name__ == "__main__":

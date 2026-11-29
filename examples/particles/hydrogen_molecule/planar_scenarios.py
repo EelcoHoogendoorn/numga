@@ -55,15 +55,15 @@ def proton_charges(cubical: Cubical, steps_apart: np.ndarray) -> planar.Charge:
     return (mv.scalar().dual() * held).field()
 
 
-def standing_orbital_seeds(cubical: Cubical, positions: planar.SpacePoint, steps_apart: int) -> tuple[planar.Phase, planar.Phase]:
-    """Symmetric bonding and antisymmetric antibonding vertex trials (`Phase+[V]`, `Phase+[V]`) centre on the two protons separated by `steps_apart`."""
+def standing_orbital_seeds(cubical: Cubical, positions: planar.SpacePoint, steps_apart: int) -> tuple[planar.Electron, planar.Electron]:
+    """Symmetric bonding and antisymmetric antibonding vertex trials (`Electron+[V]`, `Electron+[V]`) centre on the two protons separated by `steps_apart`."""
     places = proton_indices(cubical, np.array([steps_apart]))[0]              # [2]
     proton_places = positions.batch()[places]                                 # [2] SpacePoint-
     r_left = (positions - proton_places[0]).antinorm()                        # SpaceScalar+[V]
     r_right = (positions - proton_places[1]).antinorm()                       # SpaceScalar+[V]
     left_env = planar.ctx.include_from_algebra((-r_left / orbit_size).exp())  # Scalar+[V]
     right_env = planar.ctx.include_from_algebra((-r_right / orbit_size).exp())  # Scalar+[V]
-    return (left_env + right_env) * mv.scalar(), (left_env - right_env) * mv.scalar()
+    return (left_env + right_env) * planar.at_rest, (left_env - right_env) * planar.at_rest
 
 
 # --- math -----------------------------------------------------------------------------
@@ -76,7 +76,7 @@ def bond_levels(
     potentials = planar.proton_potentials(cubical, free_vertices(cubical), charges)  # [n_separations, 2] Scalar+[V]
     potential = potentials.sum(axis=1)                                        # [n_separations] Scalar+[V]
     repulsion = (potentials[:, 0] & charges[:, 1]).sites.sum()                # [n_separations] Scalar+
-    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Phase)
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
 
     level_rows, states_list, hamiltonians = [], [], []
     for index in range(len(steps_apart)):
@@ -131,8 +131,10 @@ def main() -> None:
     assert (energies[1:, 1] < energies[:-1, 1]).all()
     # The antibonding orbital has a midpoint node while the bonding orbital bridges the two protons.
     mid = int(np.ravel_multi_index(np.array(cubical.shape) // 2, cubical.shape))
-    assert antibonding_orbital[0].batch()[mid].scalar_norm_squared() < 1e-10
-    assert bonding_orbital[0].batch()[mid].scalar_norm_squared() > 1e-4
+    antibonding_mid = antibonding_orbital[0].batch()[mid]
+    bonding_mid = bonding_orbital[0].batch()[mid]
+    assert (planar.electron_metric(antibonding_mid) & antibonding_mid).select[0] < 1e-10
+    assert (planar.electron_metric(bonding_mid) & bonding_mid).select[0] > 1e-4
 
 
 if __name__ == "__main__":

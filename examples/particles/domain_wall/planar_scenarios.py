@@ -71,27 +71,27 @@ def walls(cubical: Cubical, positions: planar.SpacePoint) -> MultiChain:
     ))
 
 
-def pulses(cubical: Cubical, positions: planar.SpacePoint, wall_flip: ChainMap) -> MultiChain:
-    """This batched initial state (`[2] MultiChain(Fermion+)`) releases three round Gaussian pulses
+def pulses(cubical: Cubical, positions: planar.SpacePoint, wall_chirality: ChainMap) -> MultiChain:
+    """This batched initial state (`[2] MultiChain(Electron+)`) releases three round Gaussian pulses
     at rest on the lower wall, mid-slab bulk, and upper wall, placing bound chiral halves on each
     wall first and the opposite unbound halves second."""
     V, E, F = cubical.n_elements
     across = smv.x & positions                                                # SpaceScalar+[V]
     up = smv.y & positions                                                    # SpaceScalar+[V]
     middle_x = cubical.shape[0] * spacing / 2
-    zero_e = mv.scalar(np.zeros((E, 1))).cast(planar.Fermion).field()         # Fermion+[E]
-    zero_f = mv.scalar(np.zeros((F, 1))).cast(planar.Fermion).field()         # Fermion+[F]
+    zero_e = mv.scalar(np.zeros((E, 1))).cast(planar.Electron).field()        # Electron+[E]
+    zero_f = mv.scalar(np.zeros((F, 1))).cast(planar.Electron).field()        # Electron+[F]
     vertex_pulses = []
     for row in pulse_rows:
         gaussian = (-0.5 * (((across - middle_x) / pulse_width).squared() +
                             ((up - row * spacing) / pulse_width).squared())).exp()  # SpaceScalar+[V]
-        vertex_field = planar.ctx.include_from_algebra(gaussian).cast(planar.Fermion)  # Fermion+[V]
+        vertex_field = planar.ctx.include_from_algebra(gaussian).cast(planar.Electron)  # Electron+[V]
         vertex_pulses.append(MultiChain(vertex_field, zero_e, zero_f))
     lower, between, upper = vertex_pulses
     inv_sqrt2 = 1.0 / np.sqrt(2.0)
-    # Applying `wall_flip` projects a vertex pulse onto the `+1` lower-wall or `-1` upper-wall chiral half.
-    bound = (lower + wall_flip(lower)) * inv_sqrt2 + between + (upper - wall_flip(upper)) * inv_sqrt2
-    unbound = (lower - wall_flip(lower)) * inv_sqrt2 + between + (upper + wall_flip(upper)) * inv_sqrt2
+    # Applying `wall_chirality` projects a vertex pulse onto the `+1` lower-wall or `-1` upper-wall chiral half.
+    bound = (lower + wall_chirality(lower)) * inv_sqrt2 + between + (upper - wall_chirality(upper)) * inv_sqrt2
+    unbound = (lower - wall_chirality(lower)) * inv_sqrt2 + between + (upper + wall_chirality(upper)) * inv_sqrt2
     return MultiChain(*(stack((bound[k], unbound[k])) for k in range(len(bound))))
 
 
@@ -124,27 +124,28 @@ def bound_energies() -> planar.Scalar:
 
 def released_pulses() -> tuple[Cubical, planar.SpacePoint, ChainMap, Iterator[MultiChain]]:
     """The returned tuple holds the planar cubical torus, vertex places, wall-chirality reflection,
-    and stream of batched `[2] MultiChain(Fermion+)` states from release."""
+    and stream of batched `[2] MultiChain(Electron+)` states from release."""
     cubical = Cubical.torus((n_across, n_up))
     positions = plane_positions(cubical)
     box_span = (cubical.shape[0] * spacing, cubical.shape[1] * spacing)
     wall_flip = planar.wall_flip_map(cubical, positions, spacing, box_span)
-    rate = planar.fermion_rate(cubical, walls(cubical, positions), spacing)
-    initial = pulses(cubical, positions, wall_flip)
-    return cubical, positions, wall_flip, planar.fermion_states(rate, initial, step, n_steps, stride)
+    wall_chirality = planar.wall_chirality_map(cubical, wall_flip)
+    rate = planar.electron_rate(cubical, walls(cubical, positions), spacing)
+    initial = pulses(cubical, positions, wall_chirality)
+    return cubical, positions, wall_chirality, planar.electron_states(cubical, rate, initial, step, n_steps, stride)
 
 
 def main() -> None:
     from examples.particles.domain_wall import planar_render
     from examples.util.animation import save_animation, save_figure
 
-    cubical, positions, wall_flip, states = released_pulses()
+    cubical, positions, wall_chirality, states = released_pulses()
     wall_masses = walls(cubical, positions)
     drawn = []
 
     def recorded() -> Iterator[planar.Scalar]:
-        for fermion in states:
-            drawn.append(planar.half_strengths(cubical, wall_flip, fermion))
+        for electron in states:
+            drawn.append(planar.half_strengths(cubical, wall_chirality, electron))
             yield drawn[-1]
 
     save_figure(planar_render.mass_figure(cubical, positions, wall_masses[0], mass), "domain_wall_mass")

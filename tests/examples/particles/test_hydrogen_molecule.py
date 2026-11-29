@@ -143,8 +143,10 @@ def test_planar_bond_levels_and_pictures():
     bonding_orbital = planar.project_standing_orbital(states_list[0].map(lambda c: c[:planar.n_copies]), bonding_seed)
     antibonding_orbital = planar.project_standing_orbital(states_list[0].map(lambda c: c[planar.n_copies:]), antibonding_seed)
     mid = int(np.ravel_multi_index(np.array(cubical.shape) // 2, cubical.shape))
-    assert antibonding_orbital[0].batch()[mid].scalar_norm_squared() < 1e-10
-    assert bonding_orbital[0].batch()[mid].scalar_norm_squared() > 1e-4
+    antibonding_mid = antibonding_orbital[0].batch()[mid]
+    bonding_mid = bonding_orbital[0].batch()[mid]
+    assert (planar.electron_metric(antibonding_mid) & antibonding_mid).select[0] < 1e-10
+    assert (planar.electron_metric(bonding_mid) & bonding_mid).select[0] > 1e-4
 
     proton_places = positions.batch()[planar_scenarios.proton_indices(cubical, np.array([int(steps_apart[0])]))[0]]
     states = planar.orbital_states(hamiltonians[0], (bonding_orbital, antibonding_orbital), levels[0], 2, 1)
