@@ -43,7 +43,8 @@ drive_speeds = np.concatenate([np.zeros(n_still_frames), np.full(n_driven_frames
 
 # --- plumbing -------------------------------------------------------------------------
 def smoothed_noise(topology: Simplicial, n_rounds: int, noise_seed: int) -> core.Spin:
-    """Gaussian random spins (`Spin-[V]`) seeded by `noise_seed` relax across bonds for `n_rounds` Laplacian averaging steps before normalization."""
+    """Gaussian random spins seeded by `noise_seed` relax across bonds for `n_rounds` Laplacian
+    averaging steps before normalization."""
     V, E, F = topology.n_elements
     rng = np.random.default_rng(noise_seed)
     spins = mv.bivector(rng.normal(size=(V, 3))).dual().field()               # Spin-[V]
@@ -54,7 +55,8 @@ def smoothed_noise(topology: Simplicial, n_rounds: int, noise_seed: int) -> core
 
 # --- math -----------------------------------------------------------------------------
 def torus_lattice(n_axis_sites: int) -> tuple[Simplicial, core.Point, core.Point, core.Point, core.Rotor]:
-    """A flat-torus triangular lattice of `n_axis_sites` sites per period carries site positions (`Point-[V]`), bond steps (`Point-[E]`), periods (`[2] Point-`), and chiral bond rotors (`Rotor+[E]`)."""
+    """A flat-torus triangular lattice of `n_axis_sites` sites per period carries site positions,
+    bond steps, periods, and chiral bond rotors."""
     topology, coordinates, steps, spans = shapes.flat_torus(n_axis_sites, n_axis_sites)
     vertices = mv(Upright, coordinates).dual().field()                        # Point-[V]
     bonds = mv(Upright, steps).dual().field()                                 # Point-[E]
@@ -75,7 +77,8 @@ def trajectory(
     time_steps: np.ndarray,
     temperature: float,
 ) -> Iterator[core.Spin]:
-    """Yields lattice spins (`Spin-[V]`) across frames for scalar schedules of perpendicular `field_strengths`, current `speeds`, and `time_steps`."""
+    """Yields lattice spins across frames for scalar schedules of perpendicular field strengths,
+    current speeds, and time steps."""
     return core.dynamics(
         topology,
         bonds,
@@ -92,7 +95,7 @@ def trajectory(
 
 
 def crystallization(topology: Simplicial, bonds: core.Point, carriers: core.Rotor) -> Iterator[core.Spin]:
-    """Yields lattice spins (`Spin-[V]`) as smoothed random noise relaxes into a hexagonal skyrmion crystal."""
+    """Yields lattice spins as smoothed random noise relaxes into a hexagonal skyrmion crystal."""
     return trajectory(
         topology,
         bonds,
@@ -106,7 +109,7 @@ def crystallization(topology: Simplicial, bonds: core.Point, carriers: core.Roto
 
 
 def regime_comparison(topology: Simplicial, bonds: core.Point, carriers: core.Rotor) -> Iterator[tuple[core.Spin, ...]]:
-    """Yields synchronized spin triples (`Spin-[V]`) relaxing from identical noise at zero, crystal, and high fields."""
+    """Yields synchronized spin triples relaxing from identical noise at zero, crystal, and high fields."""
     initial_spins = smoothed_noise(topology, n_smoothing, seed)               # Spin-[V]
     return zip(*(
         trajectory(
@@ -114,17 +117,18 @@ def regime_comparison(topology: Simplicial, bonds: core.Point, carriers: core.Ro
             bonds,
             carriers,
             initial_spins,
-            np.full(n_crystal_frames, field_strength),
+            np.full(n_crystal_frames, magnetic),
             np.zeros(n_crystal_frames),
             crystal_time_steps,
             0.0,
         )
-        for field_strength in regime_fields
+        for magnetic in regime_fields
     ))
 
 
 def field_sweep(topology: Simplicial, bonds: core.Point, carriers: core.Rotor, crystal: core.Spin) -> Iterator[core.Spin]:
-    """Yields lattice spins (`Spin-[V]`) starting from `crystal` as the perpendicular field swells, collapses, and warms the texture into stripes."""
+    """Yields lattice spins starting from `crystal` as the perpendicular field swells, collapses,
+    and warms the texture into stripes."""
     return trajectory(
         topology,
         bonds,
@@ -138,7 +142,7 @@ def field_sweep(topology: Simplicial, bonds: core.Point, carriers: core.Rotor, c
 
 
 def current_drive(topology: Simplicial, bonds: core.Point, carriers: core.Rotor, crystal: core.Spin) -> Iterator[core.Spin]:
-    """Yields lattice spins (`Spin-[V]`) as a spin-polarized current sets `crystal` drifting at the skyrmion Hall angle."""
+    """Yields lattice spins as a spin-polarized current sets `crystal` drifting at the skyrmion Hall angle."""
     return trajectory(
         topology,
         bonds,
@@ -152,7 +156,8 @@ def current_drive(topology: Simplicial, bonds: core.Point, carriers: core.Rotor,
 
 
 def transient_preview(time_steps: np.ndarray, noise_seed: int) -> None:
-    """A crystallization preview run from `noise_seed` writes its spin animation alongside a transient chart of charge, energy, and step change."""
+    """Runs a crystallization preview from `noise_seed`, writing its spin animation alongside a
+    transient chart of charge, energy, and step change."""
     from examples.quantum.skyrmions import render
     from examples.util.animation import save_animation, save_figure
 
@@ -190,7 +195,8 @@ def transient_preview(time_steps: np.ndarray, noise_seed: int) -> None:
 
 
 def main() -> None:
-    """The scenario entry point writes the lattice figure and all four skyrmion animations before checking physical invariants on the streamed states."""
+    """Writes the lattice figure and all four skyrmion animations before checking physical
+    invariants on the streamed states."""
     from examples.quantum.skyrmions import render
     from examples.util.animation import save_animation, save_figure
 

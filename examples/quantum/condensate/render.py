@@ -1,7 +1,8 @@
-"""Rendering for a rotating Bose-Einstein condensate draws the wave across the triangulated disk inside a physically
-rotating octagonal vacuum-chamber viewport, with phase as hue and local density as brightness so each vortex core shows
-as a dark disc around which the colour wheel winds once, alongside a radial staircase chart comparing the enclosed
-vortex count against Feynman's areal density rule.
+"""Rendering for a rotating Bose–Einstein condensate draws the condensate across the triangulated disk
+inside a physically rotating octagonal vacuum-chamber viewport, with phase as hue and local density
+as brightness so each vortex core shows as a dark disc around which the colour wheel winds once,
+alongside a radial staircase chart comparing the enclosed vortex count against Feynman's areal
+density rule.
 """
 
 from __future__ import annotations
@@ -43,15 +44,14 @@ def smoothstep(low: float, high: float, values: np.ndarray) -> np.ndarray:
 
 
 def black_composite(picture: np.ndarray) -> np.ndarray:
-    """Alpha blending over black converts an RGBA image (`[n_pixels, n_pixels, 4]`) into `uint8` RGB bytes
-    (`[n_pixels, n_pixels, 3]`)."""
+    """Alpha blending over black converts an RGBA image into `uint8` RGB pixels."""
     blended = picture[..., :3] * picture[..., 3:]                             # [n_pixels, n_pixels, 3]
     return np.round(np.clip(blended, 0, 1) * 255).astype(np.uint8)            # [n_pixels, n_pixels, 3]
 
 
 def viewport_annulus() -> tuple[Simplicial, core.Point]:
-    """An annular topology of `2 * n_viewport_sides` triangles and its reference vertices (`[2 * n_viewport_sides]
-    Point-`) frame a regular octagonal aperture whose corners stay inside the square picture at every rotation."""
+    """An annular topology of triangles and its reference vertices frame a regular octagonal
+    aperture whose corners stay inside the square picture at every rotation."""
     angles = (np.arange(n_viewport_sides) + 0.5) * (2 * np.pi / n_viewport_sides)   # [n_viewport_sides]
     corner_rotors = (mv.xy * (-angles / 2)).exp()                             # [n_viewport_sides] Even+
     inner_corners = corner_rotors >> (viewport_share * half_width * core.horizontal)   # [n_viewport_sides] Point-
@@ -65,10 +65,10 @@ def viewport_annulus() -> tuple[Simplicial, core.Point]:
     return Simplicial(2 * n_viewport_sides, faces), concatenate((inner_corners, outer_corners))
 
 
-def wave_animation(topology: Simplicial, vertices: core.Point, rotation: float, frame_time: float,
-                   states: Iterable[core.Wave]) -> Iterator[np.ndarray]:
-    """Yields RGB frames (`[n_pixels, n_pixels, 3]`) of the condensate wave in the rotating trap frame inside a
-    physically counter-rotating octagonal laboratory viewport."""
+def condensate_animation(topology: Simplicial, vertices: core.Point, rotation: float, frame_time: float,
+                   states: Iterable[core.Condensate]) -> Iterator[np.ndarray]:
+    """Yields RGB frames of the condensate in the rotating trap frame inside a physically
+    counter-rotating octagonal laboratory viewport."""
     camera = Camera(mv.x, mv.y, 0 * mv.x, 0 * mv.x, 1.0, np.zeros(2), np.array([half_width, half_width]), n_pixels)
     points = vertices.batch()                                                 # [V] Point-
     viewport_topology, viewport_points = viewport_annulus()
@@ -77,7 +77,7 @@ def wave_animation(topology: Simplicial, vertices: core.Point, rotation: float, 
     # Three directions of the wave's plane a third of a turn apart; the unit wave read against each is a cosine of its
     # phase, so the three channels run once through the colour wheel as the wave turns once, with no angle.
     turns = (mv.ab * (-np.pi / 3 * np.arange(3))).exp()                       # [3] Even+
-    channels = turns >> mv.a                                                  # [3] Wave+
+    channels = turns >> mv.a                                                  # [3] Condensate+
     # Averaging each vertex with the mean of its neighbours along the topology's edges spreads the density over about
     # `smoothing_length` oscillator lengths.
     ends = topology.incidence[1, 0].sum(axis=0)                               # Scalar+[E <- V]
@@ -85,11 +85,11 @@ def wave_animation(topology: Simplicial, vertices: core.Point, rotation: float, 
     neighbourhoods = gathering(np.ones(topology.n_vertices))                  # [V]
     spacing = (topology.d[0] * vertices).antinorm().to_array().mean()
     n_smoothing_steps = round(2 * (smoothing_length / spacing) ** 2)
-    for frame_index, wave in enumerate(states):
-        density = wave.scalar_norm_squared()                                  # Scalar+[V]
+    for frame_index, condensate in enumerate(states):
+        density = condensate.scalar_norm_squared()                            # Scalar+[V]
         densities = backgrounds = density.to_array()                          # [V]
         amplitudes = np.sqrt(np.maximum(densities, 1e-30))                    # [V]
-        projections = wave.batch()[:, None].scalar_product(channels).to_array()   # [V, 3]
+        projections = condensate.batch()[:, None].scalar_product(channels).to_array()  # [V, 3]
         hues = np.clip(0.5 + swing * (projections / amplitudes[:, None]), 0, 1)   # [V, 3]
         for _ in range(n_smoothing_steps):
             backgrounds = gathering(backgrounds) / neighbourhoods             # [V]
@@ -110,8 +110,8 @@ def wave_animation(topology: Simplicial, vertices: core.Point, rotation: float, 
 
 @style()
 def count_figure(radii: np.ndarray, counts: np.ndarray, feynman_counts: np.ndarray) -> Figure:
-    """The radial chart compares the enclosed vortex staircase (`[n_radii]`) against Feynman's uniform-vorticity curve
-    (`[n_radii]`)."""
+    """Draws a radial chart comparing the enclosed vortex staircase against Feynman's
+    uniform-vorticity curve."""
     figure, ax = subplots(chart_width, chart_height)
     ax.plot(radii, feynman_counts, color=feynman_colour)
     ax.plot(radii, counts, color=count_colour, drawstyle="steps-post")

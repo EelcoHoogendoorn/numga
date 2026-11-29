@@ -21,7 +21,7 @@ def test_small_flake_spectrum_evolution_and_figures():
     energies, shares = scenarios.mass_sweep(flake, scenarios.sample_masses, 4)
     densities = scenarios.gap_edge_densities(flake, scenarios.sample_masses)
     spins = core.spin_evolution(
-        edge_states, in_gap, flake.start_site, scenarios.initial_spinor, np.array([0.0, 1.0]),
+        edge_states, in_gap, flake.start_site, scenarios.initial_electron, np.array([0.0, 1.0]),
     )
 
     plt.close(render.flake_figure(flake))

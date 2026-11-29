@@ -26,6 +26,7 @@ import numpy as np
 
 from numga import Algebra
 from numga.wgsl import Shader, device, samples_per_side
+from numga.wgsl.runner import turn
 
 
 class Draw(NamedTuple):
@@ -162,12 +163,13 @@ def drawn(draws: list[Draw], target: Target, side: int) -> list[np.ndarray]:
         averaging_pass.end()
         readbacks.append(buffer(("readback", index), n_bytes, wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ))
         encoder.copy_buffer_to_buffer(pixels, 0, readbacks[-1], 0, n_bytes)
-    gpu.queue.submit([encoder.finish()])
     pictures = []
-    for readback in readbacks:
-        readback.map_sync(wgpu.MapMode.READ, 0, n_bytes)
-        pictures.append(np.frombuffer(readback.read_mapped(0, n_bytes), dtype=np.float32).reshape(rows, columns, 4).copy())
-        readback.unmap()
+    with turn():
+        gpu.queue.submit([encoder.finish()])
+        for readback in readbacks:
+            readback.map_sync(wgpu.MapMode.READ, 0, n_bytes)
+            pictures.append(np.frombuffer(readback.read_mapped(0, n_bytes), dtype=np.float32).reshape(rows, columns, 4).copy())
+            readback.unmap()
     return pictures
 
 
