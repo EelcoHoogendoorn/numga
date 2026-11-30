@@ -10,7 +10,7 @@ import pytest
 from examples.relativity.gravitational_waves import coframe, coframe_render, coframe_scenarios, core, numerical, scenarios
 from numga import stack
 
-pytestmark = pytest.mark.memory(gb=2)
+pytestmark = pytest.mark.memory(gb=3)
 
 
 def test_round_sphere_curvature_and_static_equilibria():

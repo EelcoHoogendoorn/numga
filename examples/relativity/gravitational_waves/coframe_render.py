@@ -169,8 +169,8 @@ def coframe_waves_table(
     level_turns = []
     for state in states:
         cf_v = coframe.coframe_map(state.coframe_steps.batch(), state.lapse.batch())
-        metric_v = cf_v.adjugate()(coframe.flat_metric(cf_v))
-        strain_v = metric_v - coframe.flat_metric                               # [V] SpacetimePlane+ <- SpacetimeStep-
+        metric_v = cf_v.adjugate()(cf_v.dual_inverse())
+        strain_v = metric_v - coframe.SpacetimeStep.dual_inverse()              # [V] SpacetimePlane+ <- SpacetimeStep-
         # Read the 3x3 spatial strain and symmetric metric rate in the left-isoclinic frame.
         strain_arr = np.asarray(
             (strain_v[:, None, None](st_steps[None, None, :]) & st_steps[None, :, None]).to_array()

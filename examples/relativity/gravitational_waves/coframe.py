@@ -10,9 +10,9 @@ balancing the three-sphere's positive spatial curvature against a cosmological c
 the round 600-cell at an exact static equilibrium.
 
 All geometry and dynamics live in one five-dimensional Lorentzian algebra `x+ y+ z+ w+ t-`, where the 600-cell sits on
-the unit three-sphere in `x+ y+ z+ w+` and local spacetime tangent steps live in `x+ y+ z+ t-`. Pulling the flat
-Minkowski duality map back through the vertex coframe produces the Lorentzian metric and its determinant spacetime
-volume directly, pairing one harmonic spacetime momentum `(lapse * lapse_momentum) * t + shift_momentum` through the
+the unit three-sphere in `x+ y+ z+ w+` and local spacetime tangent steps live in `x+ y+ z+ t-`. Pulling the algebra's
+Lorentzian dual `coframe.dual_inverse()` back through `coframe.adjugate()` produces the spacetime metric and its
+determinant spacetime volume directly, pairing one harmonic spacetime momentum `(lapse * lapse_momentum) * t + shift_momentum` through the
 inverse metric gives opposite kinetic signs for clock rates and coordinate drift directly from `t * t == -1`, and
 Cartan's magic formula `L_shift e = (d e & shift) + d(e & shift)` carries the curved three-sphere background into shift
 advection automatically. A conservative tetrahedral De Donder restoration removes short-wavelength mismatch between
@@ -68,10 +68,7 @@ space_planes = stack((mv.x, mv.y, mv.z))                                        
 space_steps = space_planes.dual()                                               # [3] SpaceStep-
 unit_scalar = mv.scalar([1.0])                                                  # [] Scalar+
 
-# Flat Minkowski duality map (`+1` on space, `-1` on `t`) and spatial-slice projection identity.
-flat_space_metric = ((space_planes & SpacetimeStep) * space_planes).sum(axis=0)   # [] SpacePlane+ <- SpacetimeStep-
-flat_metric = flat_space_metric - (t & SpacetimeStep) * t                       # [] SpacetimePlane+ <- SpacetimeStep-
-flat_inverse = flat_metric.inverse()                                            # [] SpacetimeStep- <- SpacetimePlane+
+# Spatial-slice projection identity (`+1` on spatial planes, `0` on `t`).
 space_identity = (space_planes.cast(SpacetimePlane) * (SpacetimePlane & space_steps)).sum(axis=0)   # [] SpacetimePlane+ <- SpacetimePlane+
 # DeWitt supermetric trace coefficient `1 / (dimension - 1)` in three spatial dimensions.
 dewitt_trace_coeff = 0.5
@@ -152,17 +149,17 @@ def coframe_map(coframe_steps: SpaceStep, lapse: Scalar) -> Coframe:
     (leading axis `3`) with clock rate `lapse` along `time_step`."""
     planes = space_planes[(slice(None),) + (None,) * lapse.ndim]                # [3, ...] SpacePlane+
     raw_space = (coframe_steps.cast(SpacetimeStep) * (planes & SpacetimeStep)).sum(axis=0)
-    # Symmetrizing the spatial block relative to `flat_metric` fixes redundant local spatial frame rotations.
-    sym_space = 0.5 * (raw_space + flat_inverse(raw_space.adjugate()(flat_space_metric)))
+    # Symmetrizing the spatial block relative to the local Lorentzian dual fixes redundant local spatial frame rotations.
+    sym_space = 0.5 * (raw_space + raw_space.adjugate()(SpacetimeStep.dual_inverse()).dual())
     return sym_space + (lapse * time_step) * (t & SpacetimeStep)
 
 
 def spacetime_metric(coframe: Coframe, lapse: Scalar) -> tuple[Scalar, Scalar, Metric, InverseMetric]:
     """Spatial volume `Scalar+`, spacetime volume `lapse * volume`, Lorentzian metric `SpacetimePlane+ <- SpacetimeStep-`,
-    and its inverse pulled back from Minkowski `flat_metric`."""
+    and its inverse pulled back from the local Lorentzian dual `coframe.dual_inverse()`."""
     spacetime_volume = coframe.det().clip(1e-6, 1e6)                            # [...] Scalar+
     volume = (spacetime_volume / lapse).clip(1e-6, 1e6)                         # [...] Scalar+
-    metric = coframe.adjugate()(flat_metric(coframe))                           # [...] SpacetimePlane+ <- SpacetimeStep-
+    metric = coframe.adjugate()(coframe.dual_inverse())                         # [...] SpacetimePlane+ <- SpacetimeStep-
     return volume, spacetime_volume, metric, metric.inverse()
 
 
@@ -177,7 +174,7 @@ def shifted_momentum(
     steps = space_steps[(slice(None),) + (None,) * lapse.ndim]                  # [3, ...] SpaceStep-
     momentum_map = (coframe_momentum.cast(SpacetimePlane) * (SpacetimePlane & steps)).sum(axis=0)
     frame_momentum = momentum_map(coframe_adj)                                  # [...] SpacetimePlane+ <- SpacetimePlane+
-    sym_momentum = 0.5 * (frame_momentum + flat_metric(frame_momentum.adjugate()(flat_inverse)))
+    sym_momentum = 0.5 * (frame_momentum + frame_momentum.adjugate()(SpacetimePlane.dual()).dual_inverse())
     return sym_momentum + (lapse * lapse_momentum) * space_identity
 
 
@@ -511,10 +508,10 @@ def modulated_quadrupole_state(
 
 
 def spatial_strain(state: CoframeState) -> Metric:
-    """Metric perturbation `metric - flat_metric` (`[V] SpacetimePlane+ <- SpacetimeStep-`) in the left-isoclinic
-    frame at every vertex."""
+    """Metric perturbation `metric - SpacetimeStep.dual_inverse()` (`[V] SpacetimePlane+ <- SpacetimeStep-`) in the
+    left-isoclinic frame at every vertex."""
     cf_v = coframe_map(state.coframe_steps.batch(), state.lapse.batch())        # [V] SpacetimeStep- <- SpacetimeStep-
-    return cf_v.adjugate()(flat_metric(cf_v)) - flat_metric
+    return cf_v.adjugate()(cf_v.dual_inverse()) - SpacetimeStep.dual_inverse()
 
 
 def state_volume(geometry: SphereGeometry, state: CoframeState) -> Scalar:
@@ -555,7 +552,7 @@ def fibre_observables(
     (`[...] Scalar+`) interpolated at `places` inside `tetrahedra`."""
     site_steps, site_lapse = interpolate_state(geometry, state, tetrahedra, places)
     cf = coframe_map(site_steps, site_lapse)                                    # [...] SpacetimeStep- <- SpacetimeStep-
-    metric = cf.adjugate()(flat_metric(cf))                                     # [...] SpacetimePlane+ <- SpacetimeStep-
+    metric = cf.adjugate()(cf.dual_inverse())                                   # [...] SpacetimePlane+ <- SpacetimeStep-
     dir_st = directions.cast(SpacetimeStep)                                     # [...] SpacetimeStep-
-    proper_stretch = (metric(dir_st) & dir_st).square_root() / (flat_metric(dir_st) & dir_st).square_root() - 1
+    proper_stretch = (metric(dir_st) & dir_st).square_root() / (dir_st.dual_inverse() & dir_st).square_root() - 1
     return proper_stretch, site_lapse - 1

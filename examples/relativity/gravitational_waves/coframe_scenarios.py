@@ -144,7 +144,7 @@ def standing_comparison_run(
     scale_list = []
     for state in states:
         cf_v = coframe.coframe_map(state.coframe_steps.batch(), state.lapse.batch())
-        metric_v = cf_v.adjugate()(coframe.flat_metric(cf_v))
+        metric_v = cf_v.adjugate()(cf_v.dual_inverse())
         lx = (metric_v(x_step) & x_step).square_root().mean(axis=0)             # [] Scalar+
         ly = (metric_v(y_step) & y_step).square_root().mean(axis=0)             # [] Scalar+
         stretch_list.append(0.5 * (lx - ly))
