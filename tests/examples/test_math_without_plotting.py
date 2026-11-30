@@ -129,6 +129,8 @@ import examples.relativity.dirac.core
 import examples.relativity.dirac.scenarios
 import examples.relativity.gravitational_lensing.core
 import examples.relativity.gravitational_lensing.scenarios
+import examples.relativity.gravitational_waves.coframe
+import examples.relativity.gravitational_waves.coframe_scenarios
 import examples.relativity.impulse.core
 import examples.relativity.kerr.coframe
 import examples.relativity.kerr.core
