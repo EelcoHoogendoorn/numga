@@ -2,7 +2,7 @@
 
 This document presents general relativity through a coframe formulation in geometric algebra and extensors. Sharing the first-order action of teleparallel gravity, it yields the same Einstein field equations and physical observables as metric gravity while placing gravity on the same footing as the other fundamental forces.
 
-Building on that action, it introduces a purely local symplectic integrator for the full nonlinear equations. Adding a harmonic coordinate condition inside the Hamiltonian turns local clock rates and spatial coordinate drift into causal wave fields, so colliding gravitational waves and self-gravitating three-dimensional matter evolve forward through a small, fixed number of midpoint updates between immediate neighbours.
+Building on that action, it introduces a purely local symplectic integrator for the full nonlinear equations. Because every geometric degree of freedom propagates causally under one conservative Hamiltonian, spacetime and coupled matter evolve forward through a small, fixed number of midpoint updates between immediate neighbours, independent of domain size.
 
 ## Introduction
 
