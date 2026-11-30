@@ -1,8 +1,8 @@
 # Coframe gravity
 
-This document describes a coframe formulation of general relativity in geometric algebra and extensors. It yields the same Einstein field equations and physical observables as the conventional metric formulation, while placing gravity on the same first-order footing as the other fundamental forces.
+This document recasts general relativity in geometric algebra and extensors through a coframe. It yields the same Einstein field equations and physical observables as the conventional metric formulation, while placing gravity on the same first-order footing as the other fundamental forces.
 
-Pairing that first-order gravitational action with a harmonic coordinate condition turns local clock rates and spatial coordinate drift into causal wave fields inside one Hamiltonian. Colliding gravitational waves and self-gravitating three-dimensional matter then evolve forward in time under a local symplectic midpoint integrator through a small, fixed number of updates between immediate neighbours.
+Building on that first-order action, it introduces a purely local symplectic integrator for the full nonlinear equations. Adding a harmonic coordinate condition inside the Hamiltonian turns local clock rates and spatial coordinate drift into causal wave fields, allowing colliding gravitational waves and self-gravitating three-dimensional matter to evolve forward in time through a small, fixed number of midpoint updates between immediate neighbours.
 
 ## Introduction
 
