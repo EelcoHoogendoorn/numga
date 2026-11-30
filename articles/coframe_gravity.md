@@ -1,8 +1,8 @@
 # Coframe gravity
 
-General relativity describes gravity through the way local rulers stretch and local clocks slow from place to place. Writing that geometry directly in terms of a map from coordinate steps to local rulers and clocks, called a coframe, places gravity on the same first-order footing as electromagnetism in any spacetime dimension.
+This document models standard general relativity in real geometric algebra and extensors through a coframe, a linear map sending coordinate steps to local rulers and clocks. It describes the same Einstein field equations and physical observables as the conventional metric formulation, while placing gravity on the same first-order footing as electromagnetism in any spacetime dimension.
 
-This document describes the coframe formulation of general relativity and a local symplectic integrator for its full nonlinear equations. Treating local clock rates and spatial coordinate drift as causal wave fields inside one energy allows colliding gravitational waves and self-gravitating three-dimensional matter to evolve forward in time through a small, fixed number of updates between immediate neighbours.
+Pairing that first-order gravitational action with a harmonic coordinate condition turns local clock rates and spatial coordinate drift into causal wave fields inside one Hamiltonian. Colliding gravitational waves and self-gravitating three-dimensional matter then evolve forward in time under a local symplectic midpoint integrator through a small, fixed number of updates between immediate neighbours.
 
 ## Introduction
 
