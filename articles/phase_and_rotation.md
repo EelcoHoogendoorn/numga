@@ -1,4 +1,4 @@
-# Electromagnetic phase
+# Phase and rotation
 
 This document examines what it means for electric charge to generate a phase rotation in matter. For a single particle species, electric charge can enter the wave equation as a fixed number multiplying a phase turn. When an interaction converts one kind of particle into another, the response to the same electromagnetic field changes, and a single fixed turn can no longer represent electric charge on both sides of the conversion.
 
@@ -89,7 +89,7 @@ An [Aharonov–Bohm](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipyn
 
 When a charged weak interaction converts a left-handed electron into a neutrino, a single matter field must hold both a charged component and a neutral one while a dynamical charged weak field carries away the compensating charge, as in an [electron converting into a neutrino](../examples/standard_model/toy_universe/electron_to_neutrino.ipynb) example. Electric charge can then no longer be represented as a scalar multiplying an invertible quarter-turn.
 
-In the fourteen-dimensional algebra `x+ y+ z+ t- s+ a+ d+ e+ r+ g+ b+ u+ v+ w+` of [A map of the Standard Model in geometric algebra](standard_model.md#the-joined-fourteen-dimensional-algebra), one minimal left ideal with right-acting phase plane `sa` represents all sixteen matter states of one fermion generation ([one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb)). One internal bivector models electric charge across those states by combining four mutually orthogonal, commuting planes, the weak neutral plane `de` and the three colour-phase planes `ru`, `gv` and `bw`, turned in fixed proportions by one electromagnetic gauge angle:
+In the fourteen-dimensional algebra `x+ y+ z+ t- s+ a+ d+ e+ r+ g+ b+ u+ v+ w+` of [The Standard Model](standard_model.md#the-joined-fourteen-dimensional-algebra), one minimal left ideal with right-acting phase plane `sa` represents all sixteen matter states of one fermion generation ([one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb)). One internal bivector models electric charge across those states by combining four mutually orthogonal, commuting planes, the weak neutral plane `de` and the three colour-phase planes `ru`, `gv` and `bw`, turned in fixed proportions by one electromagnetic gauge angle:
 
 ```python
 electric_charge = 0.5 * de - (1 / 6) * (ru + gv + bw)   # [] Bivector+
@@ -103,7 +103,7 @@ In this joined algebra, the electromagnetic connection maps an intrinsic spaceti
 
 *In the left panel the cyan electron bends while the silver neutrino travels straight. In the middle panel a weak barrier converts a down quark into an up quark and reverses its magnetic bend, while on the right a red up quark turns green across a gluon barrier and keeps the same arc.*
 
-Because gluon planes commute with `electric_charge`, a colour rotation preserves a quark's electric charge and leaves its magnetic trajectory unchanged. Because charged weak planes fail to commute with `electric_charge`, a weak interaction connects states of different electric charge and bends the converted track the opposite way. Comparing the two barriers directly shows which internal rotations preserve electric charge and which alter it. Likewise, the spacetime rotation planes of `x+ y+ z+ t-` that model the gravitational connection commute with every internal direction and stay separate from `electric_charge` ([The coframe formulation of general relativity](coframe_gravity.md)).
+Because gluon planes commute with `electric_charge`, a colour rotation preserves a quark's electric charge and leaves its magnetic trajectory unchanged. Because charged weak planes fail to commute with `electric_charge`, a weak interaction connects states of different electric charge and bends the converted track the opposite way. Comparing the two barriers directly shows which internal rotations preserve electric charge and which alter it. Likewise, the spacetime rotation planes of `x+ y+ z+ t-` that model the gravitational connection commute with every internal direction and stay separate from `electric_charge` ([Coframe gravity](coframe_gravity.md)).
 
 ## Conclusion
 
@@ -117,12 +117,12 @@ In spacetime algebra, Hestenes formulates the real Dirac equation using right mu
 
 Premetric electrodynamics separates charge and flux conservation from the vacuum constitutive relation apart from any spacetime metric [[2, §2]](#references), while the orientation-aware treatment of spatial reflections and complementary pairings follows projective geometric algebra [[5]](#references), [[6]](#references).
 
-Realizing unitary Lie algebras as bivectors inside real Clifford algebras follows [[3, §§2–3]](#references). The charge assignments of one fermion generation together with their relation to Pati–Salam and Spin(10) representations are set out in [[7, §§1, 3–4]](#references), while joining Lorentz spacetime with internal Spin(10) inside one fourteen-dimensional spin group is examined in [[8]](#references). The full fourteen-dimensional internal construction, including weak symmetry breaking, colour dynamics and topological nuclei, is developed in [A map of the Standard Model in geometric algebra](standard_model.md#the-joined-fourteen-dimensional-algebra).
+Realizing unitary Lie algebras as bivectors inside real Clifford algebras follows [[3, §§2–3]](#references). The charge assignments of one fermion generation together with their relation to Pati–Salam and Spin(10) representations are set out in [[7, §§1, 3–4]](#references), while joining Lorentz spacetime with internal Spin(10) inside one fourteen-dimensional spin group is examined in [[8]](#references). The full fourteen-dimensional internal construction, including weak symmetry breaking, colour dynamics and topological nuclei, is developed in [The Standard Model](standard_model.md#the-joined-fourteen-dimensional-algebra).
 
 ## Companion documents
 
-- [A map of the Standard Model in geometric algebra](standard_model.md): the fourteen-dimensional algebra across electrons, nuclei, atoms, weak symmetry breaking, quark colour and the full bivector atlas.
-- [The coframe formulation of general relativity](coframe_gravity.md): modelling gravity through a spacetime coframe and its algebraically determined rotation connection, with a local symplectic integrator for its nonlinear dynamics.
+- [The Standard Model](standard_model.md): the fourteen-dimensional algebra across electrons, nuclei, atoms, weak symmetry breaking, quark colour and the full bivector atlas.
+- [Coframe gravity](coframe_gravity.md): modelling gravity through a spacetime coframe and its algebraically determined rotation connection, with a local symplectic integrator for its nonlinear dynamics.
 - [Why orientation](orientation.md): intrinsic and extrinsic orientation and how spatial reflections act on elements of every grade.
 - [Fourteen-dimensional Standard Model toy universe](../examples/standard_model/toy_universe/toy_universe_webgpu.html): an interactive browser simulation placing an electron, a proton and weak and colour fields in one model.
 
