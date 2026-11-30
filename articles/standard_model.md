@@ -1,8 +1,8 @@
 # The Standard Model
 
-This document walks through the fields and interactions of one generation of the Standard Model expressed in real geometric algebra and extensors, combining four-dimensional spacetime with ten orthogonal internal directions of positive square. Motion, spin, rest mass, electric charge, weak handedness, nuclear binding and quark colour then share one algebraic structure, with force carriers and matter interactions arising where spacetime meets the internal sector.
+This document walks through a wave-based model of the Standard Model in real geometric algebra and extensors, combining four-dimensional spacetime with ten orthogonal internal directions of positive square. Motion, spin, rest mass, electric charge, weak handedness, nuclear binding and quark colour then share one algebraic structure, with force carriers and matter interactions arising where spacetime meets the internal sector.
 
-Working outward from an isolated electron through two-way electromagnetism, electroweak symmetry breaking, non-abelian colour dynamics, topological nuclei and atoms, and a full generation of fermions, each slice of the algebra yields compact real field equations that run directly as simulations and pass quantitative physical checks across every sector.
+The entire treatment stays at the level of classical gauge fields and first-quantized wavefunctions, without entering second quantization. Within that scope, each slice of the algebra yields compact real wave equations that run directly as simulations and pass quantitative physical checks from an isolated electron through electroweak symmetry breaking, colour dynamics, topological nuclei, atoms and the joined fourteen-dimensional fermion sector.
 
 ## Introduction
 
@@ -233,7 +233,7 @@ Joining four-dimensional spacetime `x+ y+ z+ t-` with ten orthogonal internal di
 
 Across the entire map, keeping every equation real encounters no friction and invites no complex imaginary unit. Extending [Phase and rotation](phase_and_rotation.md) to the full Standard Model, there are no tacked-on scalar imaginary units and no unexplained generators of rotation anywhere in the formulation. Time oscillation at rest, spatial spin, electric–magnetic duality, electric charge, weak isospin and quark colour are each represented by their own geometric element inside one algebra, so their commutation relations and mirror transformations follow directly from the geometric product.
 
-In the linked notebooks, [discrete differential geometric algebra](ddga.md) writes these models directly as runnable simulations tested against observed physical phenomena across seventy-four physical unit tests in sixteen test suites. All models shown here solve classical or first-quantized real field equations for one generation at tree level, leaving multiple generations, dynamical colour confinement and radiative loop corrections outside this first map, while dynamical spacetime gravity in the spacetime half of `connection` is developed separately in [Coframe gravity](coframe_gravity.md).
+In the linked notebooks, [discrete differential geometric algebra](ddga.md) writes these models directly as runnable simulations tested against observed physical phenomena across eighty-five physical unit tests in sixteen examples. Companion examples extend the same real algebra to multiple chiral generations and mass hierarchies through [mass walls](../examples/standard_model/domain_wall/mass_from_distance.ipynb) and [internal torus flux](../examples/standard_model/three_generations/three_generations.ipynb), while dynamical spacetime gravity in the spacetime half of `connection` is developed in [Coframe gravity](coframe_gravity.md), leaving dynamical colour confinement and radiative loop corrections outside this tree-level scope.
 
 ## Related work
 
