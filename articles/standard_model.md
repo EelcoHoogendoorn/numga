@@ -93,7 +93,7 @@ Across free propagation, applied magnetic and Coulomb fields, and two-way electr
 | Two-way retarded scattering | Like-charge repulsion, opposite-charge attraction, discrete Gauss's law | [two charges and their field](../examples/standard_model/two_way_qed/two_way_qed.ipynb) |
 | Radiative decay and screening | Closed-box energy conservation, `2p` to `1s` decay, helium orbital screening | [two charges and their field](../examples/standard_model/two_way_qed/two_way_qed.ipynb) |
 
-In group-theoretic terms, phase rotations $\exp(\alpha\,sa)$ in the internal electric phase plane form the abelian gauge group $\mathrm{U}(1)$ of electromagnetism.
+In group-theoretic terms, phase rotations $\exp(\alpha\thinspace sa)$ in the internal electric phase plane form the abelian gauge group $\mathrm{U}(1)$ of electromagnetism.
 
 ## Weak forces and mirror asymmetry
 
