@@ -2,13 +2,38 @@
 
 This document collects the identities that define numga's operations. The [geometric algebra](tutorial/geometric-algebra/00-introduction.md) and [extensor](tutorial/extensors/00-introduction.md) tutorials motivate them, while [Orientation in numga](orientation.md) and [Extensor syntax and methods](extensor_syntax.md) give the full rules and interface.
 
+## Operators
+
+Each operator on an `Extensor` or `GAType` corresponds to one algebraic operation.
+
+| Operator | Method | Operation |
+| --- | --- | --- |
+| `a * b` | | geometric product |
+| `a ^ b` | `a.wedge(b)` | outer product |
+| `a & b` | `a.regressive(b)` | [regressive product](#products) |
+| `a \| b` | `a.inner(b)` | [inner product](#products) |
+| `a / b` | `a.divide(b)` | right quotient, `a * b.inverse()` |
+| `~a` | `a.reverse()` | [reverse](#grade-transforms) |
+| `V >> x` | `V.transform(x)` | [forward sandwich](#sandwich) |
+| `V << x` | `V.reverse_transform(x)` | [reverse sandwich](#sandwich) |
+
+## Grade transforms
+
+Reversal (`~a`, `a.reverse()`) reverses vector factors (`~(a * b) == ~b * ~a`), grade involution (`a.involute()`) negates them (`(a * b).involute() == a.involute() * b.involute()`), and Clifford conjugation (`a.clifford_conjugate()`) composes both (`a.reverse().involute()`). All three preserve orientation; signs repeat with period four for reverse and Clifford conjugate and period two for grade involution.
+
+| Transform | Method | 0 | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| reverse (`~a`) | `a.reverse()` | `+` | `+` | `-` | `-` | `+` | `+` |
+| grade involution | `a.involute()` | `+` | `-` | `+` | `-` | `+` | `-` |
+| Clifford conjugate | `a.clifford_conjugate()` | `+` | `-` | `-` | `+` | `+` | `-` |
+
 ## Orientation
 
-Every type is `intrinsic` or `extrinsic`. Writing `sign(x)` for `1` on an extrinsic `x` and `-1` on an intrinsic one, the geometric product and the reflection of `x` by a vector `n` satisfy
+Every type is `intrinsic` or `extrinsic`. Writing `sign(x)` for `1` on an extrinsic `x` and `-1` on an intrinsic one, the geometric product and reflection by a non-null vector `n` satisfy
 
 ```python
 sign(a * b) == sign(a) * sign(b)
-reflection(x) == sign(x) * n * x.involute() * n
+reflection(x) == sign(x) * n * x.involute() * n.inverse()
 ```
 
 ## Scalars
@@ -59,11 +84,17 @@ a | b == (a * b).select[abs(r - s)]
 
 **Commutator.** `a.commutator(b) == (a * b - b * a) / 2` and `a.anticommutator(b) == (a * b + b * a) / 2`.
 
-**Sandwich.** For a vector `n`, extended to every versor by multiplication, with `V << x` equal to `~V >> x`,
+## Sandwich
+
+The forward sandwich `V >> x` (`V.transform(x)`) and reverse sandwich `V << x` (`V.reverse_transform(x)`) take a definite-parity versor `V` on the left and the transformed element or type `x` on the right, preserving `x`'s orientation. For a vector `n` and versors `V`, `V1`, `V2`,
 
 ```python
 n >> x == sign(x) * n * x.involute() * n
+(V1 * V2) >> x == V1 >> (V2 >> x)
+V << x == ~V >> x
 ```
+
+Because `>>` and `<<` use `~V` rather than `V.inverse()`, they scale the normalized transformation by `V * ~V`, so `V <<` inverts `V >>` whenever `V * ~V == 1` (and `(t >> x) / (t * ~t)` normalizes a negative-square mirror `t * t == -1`). With a type or map on the right, `V >> Space` is the unary map `Space <- Space`, `V >> T` acts on `T`'s output, and `V >> T(V << In)` transports `T`.
 
 ## Norms
 
@@ -81,27 +112,7 @@ Each returns NaN where the squared measure under its root is negative, such as t
 
 ## Maps
 
-**Adjugate.** `T.adjugate()` is defined by the two regressive pairings it carries, each read with its extrinsic factor first:
-
-```python
-T.adjugate()(c) & x == c & T(x)    # intrinsic <- intrinsic
-x & T.adjugate()(c) == T(x) & c    # extrinsic <- extrinsic
-T.adjugate()(c) & x == T(x) & c    # extrinsic <- intrinsic
-x & T.adjugate()(c) == c & T(x)    # intrinsic <- extrinsic
-```
-
-Factor order matters in even dimensions. Swapping the factors of a complementary-grade pairing costs the sign of moving one across the pseudoscalar: nothing in an odd dimension, and the grade involute in an even one, where the complement of an odd grade is odd:
-
-```python
-b & a == a & b                  # n odd
-b & a == a.involute() & b       # n even
-```
-
-Read extrinsic first, `.adjugate()` satisfies four invariants in every dimension: it is its own inverse (`T.adjugate().adjugate() == T`), it reverses composition (`T(S).adjugate() == S.adjugate()(T.adjugate())`), a form symmetric under the reading is its own adjugate (such as `Vector.dual()`), and a positive form pulls back to a positive one (such as `G.adjugate()(Vector.dual()(G))` for a gradient `G` of type `Vector+ <- Scalar+`).
-
-A single-formula left-complement operator `L(c) & x == c & T(x)` reads the extrinsic factor first only when both spaces of `T` are intrinsic. In general, `T.adjugate()` equals `L` composed with the grade involute on every extrinsic side of `T` (on the output of `L` when `T`'s input is extrinsic, and on the input of `L` when `T`'s output is extrinsic). In even dimensions the two therefore differ by a sign whenever `T` has an odd number of odd-grade extrinsic sides: for a planar gradient `Vector+ <- Scalar+`, `L == -T.adjugate()`, making `Vector.dual()` minus its own `L` and pulling back a positive form to a negative one.
-
-The involute in the sandwich `n >> x` reflects the sign of moving a vector across `x` (`n ^ x == x.involute() ^ n`) in every dimension, whereas the pseudoscalar pays that involute only in even dimensions. A versor sandwich preserves `&` in either order (`(V >> a) & (V >> b) == a & b`) and preserves grades, so its adjugate is the reverse sandwich, `(V >> Space).adjugate()(c) == V << c`.
+**Adjugate.** `T.adjugate()` is the map on complementary spaces whose regressive pairing matches `T`'s when each pairing puts its extrinsic factor first (`T.adjugate()(c) & x == c & T(x)` on intrinsic spaces, reversing either pairing whose right factor is extrinsic). Because swapping a complementary pairing gives `b & a == a.involute() & b` in even dimensions (`b & a == a & b` in odd), this ordering keeps `T.adjugate().adjugate() == T`, `T(S).adjugate() == S.adjugate()(T.adjugate())`, symmetric forms self-adjugate, and `(V >> Space).adjugate()(c) == V << c` in every dimension.
 
 **Adjoint.** `T.adjoint()` is defined by the scalar product, which commutes in every grade and needs no side convention:
 
