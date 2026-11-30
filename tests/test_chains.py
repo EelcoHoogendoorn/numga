@@ -3,10 +3,11 @@ Betti zero modes via matrix-free `LinearOperator`, pure-real Kähler–Dirac lea
 JAX, chiral `Spin(3)` Skyrmion coupling, heterogeneous per-grade `GAType`s, and `SU(3) x U(1)`
 gauge-covariant coboundaries."""
 
+import importlib.util
+
 import numpy as np
 import pytest
 
-from examples.util import shapes
 from numga import Algebra, NumpyContext, concatenate, stack
 from numga.chains import ChainMap, MultiChain
 from numga.sparse import Sparse, SparseExtensor
@@ -45,12 +46,23 @@ def barycentric_hodge(topology, edge_steps, volumes):
     return MultiChain(m0, m1, m2, m3)
 
 
+def s3_16cell_geometry():
+    """Regular 16-cell (`S^3`) vertices `[8, 4]` and coherently outward-wound `Simplicial` topology."""
+    coords = np.vstack((np.eye(4), -np.eye(4)))
+    bits = ((np.arange(16)[:, None] >> np.arange(4)) & 1)
+    tets = np.arange(4)[None, :] + 4 * bits
+    # Flip odd-parity orthants so every tetrahedron has `det(coords[tet]) == +1` (coherent outward winding).
+    odd = (bits.sum(axis=1) % 2) == 1
+    tets[odd, 2:] = tets[odd, 3:1:-1]
+    return Simplicial(len(coords), tets), coords
+
+
 def build_s3_16cell():
     """Oriented regular 16-cell triangulation of `S^3` with vertices and barycentric Hodge `MultiChain`."""
     ga = Algebra("x+y+z+w+")
     ctx = NumpyContext(ga)
     mv = ctx.multivector
-    topology, coords = shapes.cell_16()
+    topology, coords = s3_16cell_geometry()
     vertices = mv.vector(coords).dual().field()                               # Point-[V]
     corners = topology.incidence[3, 0] * vertices                             # [4] Point-[T]
     facing = corners[topology.corners[3, 2]]                                  # [3, 4] Point-[T]
@@ -123,13 +135,17 @@ def assert_chain_zero(chain, atol=1e-14):
 def test_coboundary_squared_vanishes_on_t3_and_s3():
     loop = Simplicial.loops([3])
     t3 = loop.product(loop).product(loop)
-    s3_16, _ = shapes.cell_16()
-    s3_600, _ = shapes.cell_600()
+    s3_16, _ = s3_16cell_geometry()
+    topologies = [t3, s3_16]
+    if importlib.util.find_spec("scipy") is not None:
+        from examples.util import shapes
+        s3_600, _ = shapes.cell_600()
+        topologies.append(s3_600)
 
     ctx = NumpyContext(Algebra("x+y+z+w+"))
     Scalar = ctx.algebra.gatype.scalar()
 
-    for topology in (t3, s3_16, s3_600):
+    for topology in topologies:
         d = topology.coboundary
         assert d.n_grades == 4
         assert len(d * d) == 0
