@@ -14,7 +14,7 @@ from examples.util.animation import capture
 from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import offset_panel, overlay
-from examples.relativity.kerr import core
+from examples.relativity.kerr.core import Antivector, Scalar, mv, space
 from examples.relativity.kerr.plumbing import Image
 
 # The spin sweep's resolution: its thin rays need no more. The rays' width in pixels and how much they cover, and the
@@ -34,8 +34,8 @@ mid_grey = 0.5
 display_gamma = 1.6
 # Blackbody colours look pale on a display; their saturation is exaggerated to show the shift.
 colour_saturation = 2.5
-# The white balance: a blackbody at this temperature shows neutral, hotter ones blue, cooler ones red.
-white_temperature = 6500.0                                                     # K
+# The white balance in kelvin: a blackbody at this temperature shows neutral, hotter ones blue, cooler ones red.
+white_temperature = 6500.0
 # The disk's clumpy texture: how many random waves make it, their seed, and its contrast.
 n_clump_modes = 24
 clump_seed = 5
@@ -43,7 +43,7 @@ clump_contrast = 0.35
 
 
 # --- plumbing -------------------------------------------------------------------------
-def rays_and_horizon(paths: core.Antivector, outline: core.Antivector, camera: Camera) -> np.ndarray:
+def rays_and_horizon(paths: Antivector, outline: Antivector, camera: Camera) -> np.ndarray:
     """Composites equatorial light rays (`[n_steps, n_rays]`) in cool-to-warm colours underneath the filled horizon outline (`[n_sides]`)."""
     n_steps, n_rays = paths.shape
     # The events ray by ray, each ray's in its order along it.
@@ -59,7 +59,7 @@ def rays_and_horizon(paths: core.Antivector, outline: core.Antivector, camera: C
         contours.picture(disc, fan, np.zeros(n_sides + 1), horizon_shade, camera)])
 
 
-def ray_animation(paths: core.Antivector, horizons: core.Antivector,
+def ray_animation(paths: Antivector, horizons: Antivector,
                   extent: float) -> Iterator[np.ndarray]:
     """Yields frames sweeping stationary black-hole spins with fixed ray colours and spatial scales."""
     figure, ax = plt.subplots(figsize=(5, 5), dpi=sweep_dpi, layout="constrained")
@@ -67,7 +67,7 @@ def ray_animation(paths: core.Antivector, horizons: core.Antivector,
     ax.set_axis_off()
     figure.canvas.draw()
     figure.set_layout_engine("none")
-    camera = offset_panel(ax, core.mv.x, core.mv.y)
+    camera = offset_panel(ax, mv.x, mv.y)
     picture = overlay(ax, [np.zeros(camera.shape + (4,))])
 
     for spin_index in range(paths.shape[1]):
@@ -76,21 +76,22 @@ def ray_animation(paths: core.Antivector, horizons: core.Antivector,
     plt.close(figure)
 
 
-def ray_comparison_figure(paths: tuple[core.Antivector, core.Antivector], horizon: core.Antivector,
+def ray_comparison_figure(paths: tuple[Antivector, ...], horizon: Antivector,
                           extent: float) -> plt.Figure:
-    """Draws gauge and metric rays side by side with identical colours, horizon, and spatial scale."""
-    figure, axes = plt.subplots(1, 2, figsize=(10, 5), dpi=sweep_dpi, layout="constrained")
+    """Draws equatorial ray families side by side with identical colours, horizon, and spatial scale."""
+    n_panels = len(paths)
+    panel_inches = 5 if n_panels == 2 else 4
+    figure, axes = plt.subplots(1, n_panels, figsize=(panel_inches * n_panels, panel_inches), dpi=sweep_dpi, layout="constrained")
     for ax in axes:
         ax.set(xlim=(-extent, extent), ylim=(-extent, extent), aspect="equal")
         ax.set_axis_off()
     for ax, path in zip(axes, paths):
-        overlay(ax, [rays_and_horizon(path, horizon, offset_panel(ax, core.mv.x, core.mv.y))])
+        overlay(ax, [rays_and_horizon(path, horizon, offset_panel(ax, mv.x, mv.y))])
     return figure
 
 
 def star_texture(n_width: int, n_height: int, seed: int) -> np.ndarray:
     """Generates a seamless equirectangular sky image (`[n_height, n_width, 3]`) with unresolved stars and a dusty stellar band."""
-    mv = core.mv
     random = np.random.default_rng(seed)
     n_stars = n_width * n_height // 140
     longitude = (np.arange(n_width) + 0.5) * (2 * np.pi / n_width) - np.pi
@@ -131,10 +132,9 @@ def star_texture(n_width: int, n_height: int, seed: int) -> np.ndarray:
     return np.clip(texture, 0, 1)
 
 
-def sky_colour(direction: core.Antivector, texture: np.ndarray) -> np.ndarray:
+def sky_colour(direction: Antivector, texture: np.ndarray) -> np.ndarray:
     """Samples `texture` bilinearly at the equirectangular longitude and latitude of each escaped ray `direction`."""
-    mv = core.mv
-    spatial = core.space(direction)                                                         # [...] Antivector-
+    spatial = space(direction)                                                              # [...] Antivector-
     unit = spatial / spatial.antinorm()                                                     # [...] Antivector-
     n_height, n_width = texture.shape[:2]
     # The image's texture coordinates, longitude and latitude, from the direction's pairings with the planes x, y and z.
@@ -153,18 +153,17 @@ def sky_colour(direction: core.Antivector, texture: np.ndarray) -> np.ndarray:
     return upper * (1 - fraction_y) + lower * fraction_y
 
 
-def clump_waves(points: core.Antivector, radius: core.Scalar) -> np.ndarray:
+def clump_waves(points: Antivector, radius: Scalar) -> np.ndarray:
     """Sums `n_clump_modes` unit-variance azimuthal and radial waves (`[...]`) across disk `points`."""
-    mv = core.mv
     angle = np.arctan2((mv.y & points).to_array(), (mv.x & points).to_array())
     modes = wave_modes()
     waves = np.sin(modes["turns"] * angle[..., None] + modes["wavenumber"] * radius.to_array()[..., None]
-                   + modes["phase"])                                                        # [..., 24]
+                   + modes["phase"])                                                        # [..., n_clump_modes]
     return waves.sum(axis=-1) / np.sqrt(n_clump_modes / 2)
 
 
 def wave_modes() -> dict[str, np.ndarray]:
-    """Generates random integer azimuthal turn counts, radial wavenumbers, and phases (`[24]`) for disk clumps."""
+    """Random integer azimuthal turn counts, radial wavenumbers, and phases (`[n_clump_modes]`) for disk clumps."""
     generator = np.random.default_rng(clump_seed)
     turns = generator.integers(3, 18, n_clump_modes)
     wavenumbers = generator.uniform(0.8, 4.0, n_clump_modes)
@@ -194,7 +193,7 @@ def tone_mapped_frame(disk: np.ndarray, sky: np.ndarray, reference: float) -> np
     return np.round(np.clip(shown, 0, 1) * 255).astype(np.uint8)
 
 
-def disk_emissivity(radius: core.Scalar, waves: np.ndarray) -> np.ndarray:
+def disk_emissivity(radius: Scalar, waves: np.ndarray) -> np.ndarray:
     """Modulates disk emission with fine radial rings and log-normal clump contrast from `waves`."""
     radii = radius.to_array()
     rings = 0.90 + 0.045 * np.sin(11 * radii) + 0.025 * np.sin(19 * radii)
@@ -232,14 +231,14 @@ def tone_mapped_light(light: np.ndarray, reference: float) -> np.ndarray:
     return vivid / np.maximum(vivid.max(axis=-1, keepdims=True), 1)
 
 
-def disk_glow(image: Image, temperature: core.Scalar) -> np.ndarray:
+def disk_glow(image: Image, temperature: Scalar) -> np.ndarray:
     """Evaluates white-balanced linear blackbody light (`[..., 3]`) weighted by each crossing's pixel share."""
     white = blackbody(np.array(white_temperature))
     balanced = blackbody(temperature.to_array()) * (white @ luminance_weights) / white
     return balanced * image.disk_weights.to_array()[..., None]
 
 
-def disk_light(image: Image, temperature: core.Scalar, waves: np.ndarray) -> np.ndarray:
+def disk_light(image: Image, temperature: Scalar, waves: np.ndarray) -> np.ndarray:
     """Modulates each disk crossing's blackbody glow (`[..., 3]`) by its textured emissivity."""
     return disk_glow(image, temperature) * disk_emissivity(image.disk_radii, waves)[:, None]
 
@@ -251,7 +250,7 @@ def pixel_light(light: np.ndarray, pixels: np.ndarray, n_pixels: int) -> np.ndar
     return summed
 
 
-def camera_colours(image: Image, temperature: core.Scalar, image_shape: tuple[int, int],
+def camera_colours(image: Image, temperature: Scalar, image_shape: tuple[int, int],
                    sky_texture: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Accumulates linear disk light and escaped sky colour into `[n_pixels, 3]` arrays."""
     n_height, n_width = image_shape
@@ -261,7 +260,7 @@ def camera_colours(image: Image, temperature: core.Scalar, image_shape: tuple[in
             pixel_light(sky, image.sky_pixels, n_height * n_width))
 
 
-def camera_figure(image: Image, temperature: core.Scalar, reference: float, image_shape: tuple[int, int],
+def camera_figure(image: Image, temperature: Scalar, reference: float, image_shape: tuple[int, int],
                   sky_texture: np.ndarray) -> plt.Figure:
     """Draws the static camera view of the lensed glowing disk, horizon shadow, and background starlight."""
     n_height, n_width = image_shape
@@ -269,9 +268,9 @@ def camera_figure(image: Image, temperature: core.Scalar, reference: float, imag
     return frame_figure(np.clip(tone_mapped_light(disk, reference) + sky, 0, 1).reshape(n_height, n_width, 3))
 
 
-def camera_comparison_figure(images: tuple[Image, Image], temperatures: tuple[core.Scalar, core.Scalar],
+def camera_comparison_figure(images: tuple[Image, ...], temperatures: tuple[Scalar, ...],
                              reference: float, image_shape: tuple[int, int], sky_texture: np.ndarray) -> plt.Figure:
-    """Draws gauge and metric camera images side by side at identical resolution and exposure."""
+    """Draws camera images side by side at identical resolution and exposure."""
     n_height, n_width = image_shape
     frames = []
     for image, temperature in zip(images, temperatures):
@@ -280,7 +279,7 @@ def camera_comparison_figure(images: tuple[Image, Image], temperatures: tuple[co
     return frame_figure(np.concatenate(frames, axis=1))
 
 
-def polarizer_animation(image: Image, temperature: core.Scalar, reference: float, transmission: core.Scalar,
+def polarizer_animation(image: Image, temperature: Scalar, reference: float, transmission: Scalar,
                         image_shape: tuple[int, int], sky_texture: np.ndarray) -> Iterator[np.ndarray]:
     """Yields camera frames viewed through a rotating linear analyzer at doubled disk exposure."""
     n_height, n_width = image_shape
@@ -291,31 +290,17 @@ def polarizer_animation(image: Image, temperature: core.Scalar, reference: float
         yield np.round(np.clip(tone_mapped_light(disk, reference) + sky, 0, 1) * 255).astype(np.uint8).reshape(n_height, n_width, 3)
 
 
-def polarizer_comparison_animation(images: tuple[Image, Image], temperatures: tuple[core.Scalar, core.Scalar],
-                                   reference: float, transmissions: tuple[core.Scalar, core.Scalar],
+def polarizer_comparison_animation(images: tuple[Image, ...], temperatures: tuple[Scalar, ...],
+                                   reference: float, transmissions: tuple[Scalar, ...],
                                    image_shape: tuple[int, int], sky_texture: np.ndarray) -> Iterator[np.ndarray]:
-    """Yields side-by-side gauge and metric camera frames through a rotating linear analyzer."""
+    """Yields side-by-side camera frames through a rotating linear analyzer."""
     frames = (polarizer_animation(image, temperature, reference, transmission, image_shape, sky_texture)
               for image, temperature, transmission in zip(images, temperatures, transmissions))
-    for pair in zip(*frames):
-        yield np.concatenate(pair, axis=1)
+    for row in zip(*frames):
+        yield np.concatenate(row, axis=1)
 
 
-def comparison_readout(position: core.Antivector, momentum: core.Vector, screen: core.ScreenFrame,
-                       metric_residual: core.Vector) -> dict[str, float]:
-    """Reads maximum absolute coordinate residuals between gauge and metric ray states by basis pairing."""
-    mv = core.mv
-    planes = stack((mv.x, mv.y, mv.z, mv.t))                                                # [4] Vector+
-    directions = planes.dual()                                                              # [4] Antivector-
-    screen_directions = stack((core.camera_right, core.camera_up))                          # [2] Antivector-
-    readings = (("position", planes & position[..., None]),
-                ("momentum", momentum[..., None] & directions),
-                ("screen", planes & screen[..., None](screen_directions)[..., None]),
-                ("metric inverse", metric_residual[..., None] & directions))
-    return {name: float(np.abs(value.to_array()).max()) for name, value in readings}
-
-
-def disk_animation(image: Image, temperature: core.Scalar, reference: float, flows: Iterable[core.Antivector],
+def disk_animation(image: Image, temperature: Scalar, reference: float, flows: Iterable[Antivector],
                    n_loop_frames: int, image_shape: tuple[int, int], sky_texture: np.ndarray) -> Iterator[np.ndarray]:
     """Yields seamless looping frames of the orbiting disk texture cross-faded across two orbital periods."""
     n_height, n_width = image_shape
