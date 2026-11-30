@@ -9,18 +9,19 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from examples.relativity.kerr import core, render, scenarios
+from examples.relativity.kerr import core, disk, render, scenarios
 from numga.wgsl import Shader, sampled, supersampled
 
+GaugeField = core.ga.gatype((core.Antivector, core.Antivector))  # Antivector- <- Antivector-
 types = dict(Vector=core.Vector, Bivector=core.Bivector, Antivector=core.Antivector, Spin=core.Spin,
              Rotor=core.Rotor, Screen=core.Screen, ScreenSlice=core.ScreenSlice, ScreenFrame=core.ScreenFrame,
-             Coherency=core.Coherency, GaugeField=core.GaugeField)
+             Coherency=disk.Coherency, GaugeField=GaugeField)
 # The camera's own axes, which the shader takes as constants.
 constants = dict(camera_forward=core.camera_forward, camera_right=core.camera_right, camera_up=core.camera_up)
 mv = core.mv
 n_table_entries = 256
-# The colour table's entries, and its hottest temperature, past any the camera sees.
-hottest = 3 * scenarios.disk_temperature_scale                                  # K
+# The colour table's entries, and its hottest temperature in kelvin, past any the camera sees.
+hottest = 3 * scenarios.disk_temperature_scale
 
 
 # --- math -----------------------------------------------------------------------------
@@ -308,12 +309,8 @@ camera = "\n".join([
     "    return (1 - observer * time).normalized();",
     "}",
     "",
-    "// The camera's own right and up across a ray, as a map from the screen's two axes.",
-    "fn camera_screen(position: Antivector, momentum: Vector) -> ScreenFrame {",
-    "    let geometry = field(position);",
-    "    let boost = camera_boost(geometry);",
-    "    let heading = boost.reverse() >> local(geometry, momentum);",
-    "    let direction = space(heading) / -(mv.t & heading);",
+    "// The camera's own right and up across a ray, turned from forward onto the pixel sightline and boosted.",
+    "fn camera_screen(boost: Rotor, direction: Antivector) -> ScreenFrame {",
     "    // The turn carrying the camera's forward onto the direction it looks to see the ray: the reflection in the",
     "    // forward, then in the direction halfway between the two. It turns the camera's right and up with it.",
     "    let forward = orientation() >> camera_forward;",
@@ -338,10 +335,11 @@ camera = "\n".join([
     "    direction = direction / direction.squared().square_root();",
     "    let start = eye();",
     "    let geometry = field(start);",
-    "    let heading = camera_boost(geometry) >> (time - direction);",
+    "    let boost = camera_boost(geometry);",
+    "    let heading = boost >> (time - direction);",
     "    let future_momentum = -gauge_inverse(geometry)(heading).dual();",
     "    let momentum = -future_momentum / (future_momentum & time);",
-    "    var ray = Ray(start, momentum, camera_screen(start, momentum));",
+    "    var ray = Ray(start, momentum, camera_screen(boost, direction));",
     "    let inner = inner_radius();",
     "    let capture = capture_radius();",
     "",

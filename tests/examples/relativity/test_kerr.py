@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import stack
-from examples.relativity.kerr import core, render, scenarios
+from examples.relativity.kerr import core, disk, plumbing, render, scenarios
 
 
 round_off = 1e-11
@@ -16,12 +16,12 @@ slices = stack([mv.t, mv.x, mv.y, mv.z])                                # [4] Ve
 
 
 def events(coordinates) -> core.Antivector:
-    """Forms spacetime events or directions (`[...] Antivector-`) from `(t, x, y, z)` coordinates."""
+    """Spacetime events or directions (`[...] Antivector-`) from `(t, x, y, z)` coordinates."""
     return (directions * np.asarray(coordinates, dtype=float)).sum(axis=-1)
 
 
 def matrix(direction_map: core.DirectionGradient) -> np.ndarray:
-    """Reads coordinate matrices (`[..., 4, 4]`) of direction maps by pairing with `slices` and `directions`."""
+    """Coordinate matrices (`[..., 4, 4]`) of direction maps read by pairing with `slices` and `directions`."""
     return (slices[:, None] & direction_map[..., None, None](directions[None, :])).to_array()
 
 
@@ -29,8 +29,7 @@ def test_null_congruence_and_exact_inverse_gauge():
     positions = events([[0, 4, 2, 1], [3, -3, 1, 2], [-1, 2, -4, -1]])
     spin = (0.7 * mv.xy + 0.2 * mv.yz).dual()
     mass = 1.0
-    radius, profile, null, _, null_gradient, null_curl = core.field_components(positions, spin, mass)
-    del radius
+    _, profile, null, _, null_gradient, null_curl = core.field_components(positions, spin, mass)
     momentum = core.initial_momentum(positions, x_axis, spin, mass)
 
     # The null direction follows straight lines in the background geometry;
@@ -40,10 +39,13 @@ def test_null_congruence_and_exact_inverse_gauge():
     # The closed-form curl is the derivative of the null covector: a wedge and a trace.
     curl = -(core.Vector ^ null_gradient(core.Antivector).dual()).trace(1, 2)
     assert ((null_curl - curl).scalar_norm_squared() < round_off**2).all()
-    round_trip = core.gauge(profile, null)(core.gauge_inverse(profile, null)) - core.Antivector
+    null_dyad = profile * null * (-null.dual() & core.Antivector)
+    gauge = core.Antivector + null_dyad
+    gauge_inverse = core.Antivector - null_dyad
+    round_trip = gauge(gauge_inverse) - core.Antivector
     assert (round_trip[..., None](directions).scalar_norm_squared() < round_off**2).all()
     # A light ray's momentum, carried into the local frame, is flat null.
-    assert (core.local_direction(profile, null, momentum).squared().abs() < round_off).all()
+    assert (core.local_heading(positions, momentum, spin, mass).squared().abs() < round_off).all()
     assert (((momentum & time_axis) - 1).abs() < round_off).all()
 
     # With zero spin the profile is the mass divided by ordinary spatial distance.
@@ -59,17 +61,17 @@ def test_directional_derivatives_drive_hamiltonian_rates():
     spin = (0.7 * mv.xy + 0.2 * mv.yz).dual()
     mass = 1.0
     increment = 1e-4
-    _, profile, null, profile_gradient, null_gradient, _ = core.field_components(position, spin, mass)
+    _, _, _, profile_gradient, null_gradient, _ = core.field_components(position, spin, mass)
     _, ahead_profile, ahead_null, _, _, _ = core.field_components(position + increment * directions, spin, mass)
     _, behind_profile, behind_null, _, _, _ = core.field_components(position - increment * directions, spin, mass)
     tangent, force = core.rates(position, momentum, spin, mass)
 
     profile_change = (ahead_profile - behind_profile) / (2 * increment)
     null_change = (ahead_null - behind_null) / (2 * increment)
-    hamiltonian_change = (core.hamiltonian(ahead_profile, ahead_null, momentum)
-                          - core.hamiltonian(behind_profile, behind_null, momentum)) / (2 * increment)
-    velocity_change = (core.hamiltonian(profile, null, momentum + increment * slices)
-                       - core.hamiltonian(profile, null, momentum - increment * slices)) / (2 * increment)
+    hamiltonian_change = (core.hamiltonian(position + increment * directions, momentum, spin, mass)
+                          - core.hamiltonian(position - increment * directions, momentum, spin, mass)) / (2 * increment)
+    velocity_change = (core.hamiltonian(position, momentum + increment * slices, spin, mass)
+                       - core.hamiltonian(position, momentum - increment * slices, spin, mass)) / (2 * increment)
 
     assert ((profile_change - (profile_gradient & directions)).abs() < 2e-9).all()
     assert ((null_change - null_gradient(directions)).scalar_norm_squared() < 4e-18).all()
@@ -85,8 +87,8 @@ def test_camera_and_disk_geometry_rotate_with_the_black_hole():
     rotor = (0.23 * mv.yz).exp()
     n_width, n_height = 5, 3
     half_view = 0.4
-    position, momentum = core.camera_rays(eye, orientation, n_width, n_height, half_view, spin, mass)
-    rotated_position, rotated_momentum = core.camera_rays(
+    position, momentum, screen = core.camera_state(eye, orientation, n_width, n_height, half_view, spin, mass)
+    rotated_position, rotated_momentum, rotated_screen = core.camera_state(
         rotor >> eye, rotor * orientation, n_width, n_height, half_view, rotor >> spin, mass)
     tangent, _ = core.rates(position, momentum, spin, mass)
 
@@ -94,19 +96,23 @@ def test_camera_and_disk_geometry_rotate_with_the_black_hole():
     assert ((momentum & tangent).abs() < round_off).all()
     assert ((rotated_position - (rotor >> position)).scalar_norm_squared() < round_off**2).all()
     assert ((rotated_momentum - (rotor >> momentum)).scalar_norm_squared() < round_off**2).all()
+    assert (((rotated_screen - (rotor >> screen))(core.camera_right)).scalar_norm_squared() < round_off**2).all()
     assert ((mv.t & tangent) < 0).all()
     center = (n_width * n_height) // 2
-    _, camera_profile, camera_null, _, _, _ = core.field_components(position[center], spin, mass)
-    unboost = core.camera_boost(camera_profile, camera_null).reverse()
-    heading = core.space(unboost >> core.local_direction(camera_profile, camera_null, momentum[center]))
-    center_direction = heading / heading.antinorm()
+    # The center ray's local heading points directly toward the black hole when unboosted into the static observer's rest frame.
+    _, eye_profile, eye_null, _, _, _ = core.field_components(eye, spin, mass)
+    carried_time = time_axis - eye_profile * eye_null * (-eye_null.dual() & time_axis)
+    observer = carried_time / (-carried_time.squared()).square_root()
+    boost = (1 - observer * time_axis).normalized()
+    center_heading = boost.reverse() >> core.local_heading(eye, momentum[center], spin, mass)
+    center_sightline = core.space(center_heading) / -(mv.t & center_heading)
     toward_hole = -eye / eye.antinorm()
-    assert ((center_direction - toward_hole).scalar_norm_squared() < round_off**2).all()
+    assert ((center_sightline - toward_hole).scalar_norm_squared() < round_off**2).all()
 
     # Intersect a tilted disk between events whose heights have opposite signs.
     start = rotor >> events([1, 3, 4, 2])
     end = rotor >> events([6, 8, -1, -3])
-    (crossing,), radius = core.disk_crossing((start,), (end,), rotor >> mv.z, rotor >> spin, mass)
+    (crossing,), radius = plumbing.disk_crossing((start,), (end,), rotor >> mv.z, rotor >> spin)
     expected = rotor >> events([3, 5, 2, 0])
     assert ((crossing - expected).scalar_norm_squared() < round_off**2).all()
     assert ((radius - np.sqrt(29 - 0.7**2)).abs() < round_off).all()
@@ -123,12 +129,15 @@ def test_connection_matches_directional_metric_variation():
     _, behind_profile, behind_null, _, _, _ = core.field_components(position - increment * directions, spin, mass)
 
     def coordinate_metric(metric_profile, metric_null):
-        carried = core.gauge_inverse(metric_profile, metric_null)[..., None](directions)
+        inv = core.Antivector - metric_profile * metric_null * (-metric_null.dual() & core.Antivector)
+        carried = inv[..., None](directions)
         return -(carried[..., :, None] | carried[..., None, :]).to_array()
 
-    frame = matrix(core.gauge(profile, null))
-    frame_gradient = (matrix(core.dyad(ahead_profile, ahead_null))
-                      - matrix(core.dyad(behind_profile, behind_null))) / (2 * increment)
+    null_dyad = profile * null * (-null.dual() & core.Antivector)
+    ahead_dyad = ahead_profile * ahead_null * (-ahead_null.dual() & core.Antivector)
+    behind_dyad = behind_profile * behind_null * (-behind_null.dual() & core.Antivector)
+    frame = matrix(core.Antivector + null_dyad)
+    frame_gradient = (matrix(ahead_dyad) - matrix(behind_dyad)) / (2 * increment)
     metric_gradient = (coordinate_metric(ahead_profile, ahead_null)
                        - coordinate_metric(behind_profile, behind_null)) / (2 * increment)
     terms = metric_gradient.transpose(0, 2, 1) + metric_gradient.transpose(2, 0, 1) - metric_gradient.transpose(1, 2, 0)
@@ -137,7 +146,7 @@ def test_connection_matches_directional_metric_variation():
     expected = -np.linalg.solve(
         frame,
         np.einsum("b,bij->ij", components, frame_gradient) + np.einsum("abc,b,cd->ad", christoffel, components, frame))
-    local_velocity = core.gauge_inverse(profile, null)(velocity)
+    local_velocity = (core.Antivector - null_dyad)(velocity)
     connection = core.rotation(profile, null, profile_gradient, null_gradient, null_curl, local_velocity)
     transported = -connection.commutator(core.Antivector)
     _, flat_profile, flat_null, flat_profile_grad, flat_null_grad, flat_curl = core.field_components(position, spin, 0.0)
@@ -154,16 +163,15 @@ def test_disk_coherency_through_a_rotating_polarizer():
     orientation = mv.rotor()
     polarization_degrees = np.array([0.0, 0.6, 1.0])
     angles = np.linspace(0, np.pi, 17)
-    momentum = -core.initial_momentum(position, z_axis, spin, mass)
-    screen = core.camera_screen(position, momentum, orientation, spin, mass)
-    coherency = core.disk_coherency(
-        position, momentum, screen, mv.z, spin, mass, polarization_degrees[:, None])
+    _, momentum, screen = core.camera_state(position, orientation, 1, 1, 0.0, spin, mass)
+    heading = core.local_heading(position, momentum[0], spin, mass)
+    coherency = disk.coherency(position, heading, screen[0], mv.z, polarization_degrees[:, None])
     analyzer_rotors = (mv.xy * (angles / 2)).exp()
     opposite_rotors = (mv.xy * ((angles + np.pi) / 2)).exp()
     analyzer = analyzer_rotors >> mv.x
     opposite = opposite_rotors >> mv.x
-    transmitted = core.transmitted_power(coherency, analyzer)
-    repeated = core.transmitted_power(coherency, opposite)
+    transmitted = analyzer & coherency(analyzer)
+    repeated = opposite & coherency(opposite)
     expected = ((1 - polarization_degrees[:, None]) / 2
                 + polarization_degrees[:, None] * np.sin(angles) ** 2)
 
@@ -174,17 +182,17 @@ def test_disk_coherency_through_a_rotating_polarizer():
 
 
 def test_disk_opacity_face_on_and_where_its_gas_recedes():
-    mass, depth = 1.0, 0.7
+    mass, optical_depth = 1.0, 0.7
     spin = 0.8 * mv.xy.dual()
     far, near = 1e6, 6.0
     face_on = core.initial_momentum(x_axis * far, -z_axis, spin, mass)
     sides = stack([x_axis * near, -x_axis * near])
     slanted = core.initial_momentum(sides, (y_axis - z_axis) / np.sqrt(2), spin, mass)
 
-    straight = core.disk_opacity(x_axis * far, face_on, mv.scalar([depth]), mv.z, mv.xy, spin, mass)
-    approaching, receding = core.disk_opacity(sides, slanted, mv.scalar([depth]), mv.z, mv.xy, spin, mass)
+    straight = disk.opacity(x_axis * far, face_on, mv.scalar([optical_depth]), mv.z, mv.xy, spin, mass)
+    approaching, receding = disk.opacity(sides, slanted, mv.scalar([optical_depth]), mv.z, mv.xy, spin, mass)
 
-    assert ((straight - (1 - np.exp(-depth))).abs() < 1e-4).all()
+    assert ((straight - (1 - np.exp(-optical_depth))).abs() < 1e-4).all()
     assert (receding > approaching).all()
 
 
@@ -193,13 +201,13 @@ def test_frequency_ratio_of_orbiting_gas_seen_by_a_camera_at_rest():
     position = radius * x_axis
     no_spin = 0 * mv.xy.dual()
     radial = core.initial_momentum(position, x_axis, no_spin, mass)
-    schwarzschild = core.frequency_ratio(position, radial, distance * x_axis, mv.xy, no_spin, mass)
-    flat = core.frequency_ratio(position, radial, distance * x_axis, mv.xy, no_spin, 0.0)
+    schwarzschild = disk.frequency_ratio(position, radial, distance * x_axis, mv.xy, no_spin, mass)
+    flat = disk.frequency_ratio(position, radial, distance * x_axis, mv.xy, no_spin, 0.0)
     spin = 0.8 * mv.xy.dual()
     toward = core.initial_momentum(position, y_axis, spin, mass)
     away = core.initial_momentum(position, -y_axis, spin, mass)
-    approaching = core.frequency_ratio(position, toward, distance * y_axis, mv.xy, spin, mass)
-    receding = core.frequency_ratio(position, away, -distance * y_axis, mv.xy, spin, mass)
+    approaching = disk.frequency_ratio(position, toward, distance * y_axis, mv.xy, spin, mass)
+    receding = disk.frequency_ratio(position, away, -distance * y_axis, mv.xy, spin, mass)
 
     expected = np.sqrt(1 - 3 * mass / radius) / np.sqrt(1 - 2 * mass / distance)
     assert ((schwarzschild - expected).abs() < round_off).all()
@@ -211,25 +219,25 @@ def test_relativistic_thin_disk_temperature():
     mass, scale = 1.0, 1.0
     orbit = mv.xy
     radii = np.array([6.5, 8.0, 12.0, 40.0])
-    nearly_still = core.disk_temperature(mv.scalar(radii[:, None]), orbit, orbit.dual() * 1e-9, mass, scale)
+    nearly_still = disk.temperature(mv.scalar(radii[:, None]), orbit, orbit.dual() * 1e-9, mass, scale)
     root3, root6 = np.sqrt(3), np.sqrt(6)
     logarithm = np.log((np.sqrt(radii) + root3) * (root6 - root3) / ((np.sqrt(radii) - root3) * (root6 + root3)))
     schwarzschild = (3 / (8 * np.pi * radii**3) / (1 - 3 / radii)
                      * (1 - np.sqrt(6 / radii) + np.sqrt(3 / (4 * radii)) * logarithm)) ** 0.25
 
     assert ((nearly_still - schwarzschild).abs() < 1e-6).all()
-    edge = core.innermost_stable_orbit(orbit, orbit.dual() * 0.8, mass)
-    assert (core.disk_temperature(edge, orbit, orbit.dual() * 0.8, mass, scale) < 1e-3).all()
+    edge = disk.innermost_stable_orbit(orbit, orbit.dual() * 0.8, mass)
+    assert (disk.temperature(edge, orbit, orbit.dual() * 0.8, mass, scale) < 1e-3).all()
     sample_radii = mv.scalar(np.linspace(6.0, 20.0, 32)[:, None])
-    peak_low = core.disk_temperature(sample_radii, orbit, orbit.dual() * 0.5, mass, scale)
-    peak_high = core.disk_temperature(sample_radii, orbit, orbit.dual() * 0.8, mass, scale)
+    peak_low = disk.temperature(sample_radii, orbit, orbit.dual() * 0.5, mass, scale)
+    peak_high = disk.temperature(sample_radii, orbit, orbit.dual() * 0.8, mass, scale)
     assert (peak_high > peak_low).any()
 
 
 def test_innermost_stable_orbit():
     orbit = mv.xy
     with np.errstate(divide="ignore"):
-        radii = core.innermost_stable_orbit(orbit, orbit.dual() * np.array([0.0, 0.8, 1.0]), 1.0)
+        radii = disk.innermost_stable_orbit(orbit, orbit.dual() * np.array([0.0, 0.8, 1.0]), 1.0)
     assert ((radii - np.array([6.0, 2.9066, 1.0])).abs() < 1e-4).all()
     assert ((radii[[0, 2]] - np.array([6.0, 1.0])).abs() < round_off).all()
 
@@ -250,5 +258,7 @@ def test_the_scenes_trace_resolve_and_draw():
     assert len(list(render.polarizer_comparison_animation(
         (image, image), (temperature, temperature), scenarios.exposure_temperature,
         (transmission[:1], transmission[:1]), shape, sky))) == 1
-    assert len(list(render.disk_animation(image, temperature, scenarios.exposure_temperature,
-                                          scenarios.disk_flow_states(image, 1), 1, shape, sky))) == 1
+    spin = mv.xy.dual() * scenarios.camera_spin
+    flows = disk.flow_states(image.disk[0], image.disk_radii, mv.xy, spin, scenarios.mass,
+                             scenarios.camera_distance, scenarios.flow_time, 1)
+    assert len(list(render.disk_animation(image, temperature, scenarios.exposure_temperature, flows, 1, shape, sky))) == 1

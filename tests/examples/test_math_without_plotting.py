@@ -127,10 +127,18 @@ import examples.quadrics.spherical_quadrics.core
 import examples.relativity.curvature.core
 import examples.relativity.dirac.core
 import examples.relativity.dirac.scenarios
+import examples.relativity.dynamical_gravity.scenarios
+import examples.relativity.dynamical_gravity.skyrme_gpu
 import examples.relativity.gravitational_lensing.core
 import examples.relativity.gravitational_lensing.scenarios
+import examples.relativity.gravitational_waves.coframe
+import examples.relativity.gravitational_waves.coframe_scenarios
 import examples.relativity.impulse.core
+import examples.relativity.kerr.coframe
 import examples.relativity.kerr.core
+import examples.relativity.kerr.disk
+import examples.relativity.kerr.metric
+import examples.relativity.kerr.plumbing
 import examples.relativity.kerr.scenarios
 import examples.relativity.spinors.core
 import examples.relativity.spinors.scenarios
@@ -220,6 +228,7 @@ instantiate('examples.mechanics.tricycle.core', PGA2D)
 instantiate('examples.mechanics.modal_xpbd.core', PGA2D)
 instantiate('examples.mechanics.tennis_racket.core', Algebra.from_pqr(3, 0, 0))
 instantiate('examples.quadrics.elliptic_physics.core', Spherical3D)
+instantiate('examples.relativity.dynamical_gravity.core', Algebra('x+y+z+t-'))
 print([m for m in sys.modules if m.split('.')[0] in ('matplotlib', 'PIL')])
 """
 

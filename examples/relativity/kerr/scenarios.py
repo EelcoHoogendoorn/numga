@@ -1,10 +1,9 @@
 """Equatorial spin sweep and camera scenes above a rotating Kerr black hole's accretion disk."""
 
-from collections.abc import Iterator
-
 import numpy as np
 
-from examples.relativity.kerr import core
+from examples.relativity.kerr import core, disk, plumbing
+from examples.relativity.kerr.core import Antivector, Scalar, mv
 from examples.relativity.kerr.plumbing import Image
 
 mass = 1.0
@@ -46,7 +45,8 @@ n_polarizer_frames = n_frames
 polarizer_angles = np.linspace(0, np.pi, n_polarizer_frames, endpoint=False)
 polarization_degree = 0.8
 n_flow_frames = n_frames
-flow_time = 50.0 * mass                                         # coordinate time the disk turns through in one loop
+# Coordinate time the disk turns through in one orbital loop.
+flow_time = 50.0 * mass
 # The gallery's camera: its pixels across and down, the tangent of half its view, its frames and its colours.
 n_gallery_width = 400
 n_gallery_height = n_gallery_width * 2 // 3
@@ -56,59 +56,49 @@ n_gallery_colours = 64
 
 
 # --- math -----------------------------------------------------------------------------
-def spin_sweep_scene(n_trace_steps: int) -> tuple[core.Antivector, core.Antivector]:
-    """Traces equatorial light rays (`[n_trace_steps + 1, n_sweep_frames, n_rays] Antivector-`) and horizon outlines (`[n_sweep_frames, n_ring_samples] Antivector-`)."""
-    x, y = core.mv.x.dual(), core.mv.y.dual()
-    spin = core.mv.xy.dual() * spins[:, None]                                               # [n_sweep_frames, 1] Spin-
+def spin_sweep_scene(n_trace_steps: int) -> tuple[Antivector, Antivector]:
+    """Equatorial light rays (`[n_trace_steps + 1, n_sweep_frames, n_rays] Antivector-`) and horizon outlines (`[n_sweep_frames, n_ring_samples] Antivector-`)."""
+    x, y = mv.x.dual(), mv.y.dual()
+    spin = mv.xy.dual() * spins[:, None]                                                    # [n_sweep_frames, 1] Spin-
     position = -x * extent + y * offsets                                                    # [n_rays] Antivector-
     momentum = core.initial_momentum(position, x, spin, mass)                               # [n_sweep_frames, n_rays] Vector+
     position = position.broadcast_to(momentum.shape)                                        # [n_sweep_frames, n_rays] Antivector-
-    paths, _ = core.trace(position, momentum, spin, mass, step_size, n_trace_steps, stop_fraction, core.rates)
-
-    # A constant oblate radius cuts the equatorial plane in this circle.
+    paths, _ = plumbing.trace(position, momentum, spin, mass, step_size, n_trace_steps, stop_fraction, core.rates)
     horizon = mass + np.sqrt(mass**2 - spins**2)
-    radius = np.sqrt(horizon**2 + spins**2)
+    horizon_radius = np.sqrt(horizon**2 + spins**2)
     angles = np.linspace(0, 2 * np.pi, n_ring_samples, endpoint=False)
-    turns = (core.mv.xy * (-angles / 2)).exp()                                              # [n_ring_samples] Rotor+
-    horizons = (turns >> x) * radius[:, None]                                               # [n_sweep_frames, n_ring_samples] Antivector-
+    turns = (mv.xy * (-angles / 2)).exp()                                                   # [n_ring_samples] Rotor+
+    horizons = (turns >> x) * horizon_radius[:, None]                                       # [n_sweep_frames, n_ring_samples] Antivector-
     return paths, horizons
 
 
-def camera_scene(n_width: int, n_height: int, view: float, n_trace_steps: int) -> tuple[Image, core.Scalar, core.Scalar]:
-    """Resolves a `n_width` by `n_height` camera view, disk temperatures (`[...] Scalar+`), and analyzer transmissions (`[n_polarizer_frames, ...] Scalar+`)."""
-    orientation = (core.mv.zx * (-camera_inclination / 2)).exp()                            # [] Rotor+
-    eye = (orientation >> core.mv.z.dual()) * camera_distance                               # [] Antivector-
-    spin = core.mv.xy.dual() * camera_spin                                                  # [] Spin-
+def camera_scene(n_width: int, n_height: int, view: float, n_trace_steps: int) -> tuple[Image, Scalar, Scalar]:
+    """Resolved `n_width` by `n_height` camera view, shifted disk temperatures (`[...] Scalar+`), and analyzer transmissions (`[n_polarizer_frames, ...] Scalar+`)."""
+    orientation = (mv.zx * (-camera_inclination / 2)).exp()                                 # [] Rotor+
+    eye = (orientation >> mv.z.dual()) * camera_distance                                    # [] Antivector-
+    spin = mv.xy.dual() * camera_spin                                                       # [] Spin-
     # The thin disk ends at the innermost stable orbit of gas turning with the hole.
-    inner_radius = core.innermost_stable_orbit(core.mv.xy, spin, mass)                      # [] Scalar+
-    position, momentum = core.camera_rays(eye, orientation, n_width, n_height, view, spin, mass)
-    screen = core.camera_screen(position, momentum, orientation, spin, mass)
-
-    def opacity(event: core.Antivector, ray_momentum: core.Vector, radius: core.Scalar) -> core.Scalar:
-        depth = core.disk_depth(radius, inner_radius, disk_outer_radius, inner_depth)
-        return core.disk_opacity(event, ray_momentum, depth, core.mv.z, core.mv.xy, spin, mass)
-
-    image, _ = core.resolve((position, momentum, screen), spin, mass, camera_step_fraction, n_trace_steps,
-                            core.polarized_rates, core.mv.z, inner_radius, disk_outer_radius, opacity, escape_radius,
-                            capture_radius)
+    inner_radius = disk.innermost_stable_orbit(mv.xy, spin, mass)                           # [] Scalar+
+    position, momentum, screen = core.camera_state(eye, orientation, n_width, n_height, view, spin, mass)
+    image, _ = plumbing.resolve(
+        (position, momentum, screen), spin, mass, camera_step_fraction, n_trace_steps,
+        core.polarized_rates, mv.z, inner_radius, disk_outer_radius,
+        lambda event, ray_momentum, radius: disk.slant_opacity(
+            event, ray_momentum, radius, inner_radius, disk_outer_radius, inner_depth,
+            mv.z, mv.xy, spin, mass,
+        ),
+        escape_radius, capture_radius,
+    )
     points, momenta, screens = image.disk
-    # The gas orbits with the hole, in its equatorial plane.
-    shift = core.frequency_ratio(points, momenta, eye, core.mv.xy, spin, mass)              # [...] Scalar+
-    # A blackbody shifted in frequency is a blackbody at the shifted temperature.
-    temperature = shift * core.disk_temperature(image.disk_radii, core.mv.xy, spin, mass, disk_temperature_scale)
-    coherency = core.disk_coherency(points, momenta, screens, core.mv.z, spin, mass, polarization_degree)
-    analyzer_rotors = (core.mv.xy * (-polarizer_angles / 2)).exp()                          # [n_polarizer_frames] Rotor+
-    analyzers = analyzer_rotors >> core.mv.x                                                # [n_polarizer_frames] ScreenSlice+
-    return image, temperature, core.transmitted_power(coherency, analyzers[:, None])
-
-
-def disk_flow_states(image: Image, n_loop_frames: int) -> Iterator[core.Antivector]:
-    """Yields retrodicted disk crossing positions (`[2, ...] Antivector-`) for the current and preceding orbital loops."""
-    points, _, _ = image.disk
-    spin = core.mv.xy.dual() * camera_spin                                                  # [] Spin-
-    for elapsed in np.linspace(0, flow_time, n_loop_frames, endpoint=False):
-        yield core.orbital_origins(points, image.disk_radii, core.mv.xy, spin, mass, camera_distance,
-                                   np.array([elapsed, elapsed - flow_time]))
+    temperature = disk.emission_temperature(
+        points, image.disk_radii, momenta, eye, mv.xy, spin, mass, disk_temperature_scale,
+    )                                                                                       # [...] Scalar+
+    heading = core.local_heading(points, momenta, spin, mass)                               # [...] Antivector-
+    coherency = disk.coherency(points, heading, screens, mv.z, polarization_degree)         # [...] Screen- <- ScreenSlice+
+    analyzer_rotors = (mv.xy * (-polarizer_angles / 2)).exp()                               # [n_polarizer_frames] Rotor+
+    analyzers = analyzer_rotors >> mv.x                                                     # [n_polarizer_frames] ScreenSlice+
+    transmission = analyzers[:, None] & coherency(analyzers[:, None])                       # [n_polarizer_frames, ...] Scalar+
+    return image, temperature, transmission
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -125,7 +115,9 @@ def main() -> None:
     save_figure(render.camera_figure(image, temperature, exposure_temperature, shape, sky), "kerr_camera")
     save_animation(render.polarizer_animation(image, temperature, exposure_temperature, transmission, shape, sky),
                    "kerr_polarizer", frame_duration_ms)
-    flow_states = list(disk_flow_states(image, n_flow_frames))
+    spin = mv.xy.dual() * camera_spin                                                       # [] Spin-
+    flow_states = list(disk.flow_states(image.disk[0], image.disk_radii, mv.xy, spin, mass,
+                                        camera_distance, flow_time, n_flow_frames))
     save_animation(render.disk_animation(image, temperature, exposure_temperature, flow_states, n_flow_frames, shape, sky),
                    "kerr_disk", frame_duration_ms)
 
@@ -138,7 +130,7 @@ def main() -> None:
     assert np.all(disk_share + sky_share <= 1 + 1e-12)
     assert np.all(np.abs((disk_share + sky_share)[image.sky_pixels] - 1) < 1e-12)
     points, momenta, _ = image.disk
-    tangent, _ = core.rates(points, momenta, core.mv.xy.dual() * camera_spin, mass)
+    tangent, _ = core.rates(points, momenta, spin, mass)
     assert ((momenta & tangent).abs() < 7e-2).all()
     assert ((flow_states[0][0] - flow_states[0][1]).antinorm() > 0).all()
 
@@ -150,9 +142,11 @@ def pinned() -> None:
 
     sky = render.star_texture(n_sky_width, n_sky_height, sky_seed)
     gallery_image, gallery_temperature, _ = camera_scene(n_gallery_width, n_gallery_height, gallery_half_view, n_camera_steps)
+    spin = mv.xy.dual() * camera_spin                                                       # [] Spin-
+    flows = disk.flow_states(gallery_image.disk[0], gallery_image.disk_radii, mv.xy, spin, mass,
+                             camera_distance, flow_time, n_gallery_frames)
     pin_animation(render.disk_animation(gallery_image, gallery_temperature, exposure_temperature,
-                                        disk_flow_states(gallery_image, n_gallery_frames), n_gallery_frames,
-                                        (n_gallery_height, n_gallery_width), sky),
+                                        flows, n_gallery_frames, (n_gallery_height, n_gallery_width), sky),
                   "kerr", frame_duration_ms, colors=n_gallery_colours)
 
 
