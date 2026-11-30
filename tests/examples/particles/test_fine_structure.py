@@ -71,7 +71,7 @@ def test_sommerfeld_fine_structure_breit_g_and_spin_symmetry():
 
 def test_zeeman_paschen_back_crossover_precession_and_render_smoke():
     """The `n = 2` magnetic sweep resolves allowed parity crossings, the `m_j = -1/2` avoided
-    crossing, strong-field spin-orbit decoupling, live RK4 agreement, 3D GA spin-density parity,
+    crossing, strong-field spin-orbit decoupling, live unitary midpoint agreement, 3D GA spin-density parity,
     and native-pixel rendering without writing files."""
     mass = 1.0
     za = 0.30
@@ -90,8 +90,8 @@ def test_zeeman_paschen_back_crossover_precession_and_render_smoke():
     assert abs(cross["lz_m_12_lo"][-1]) < 0.12 and cross["sz2_m_12_lo"][-1] < -0.85
 
     electron0 = numerical.prepare_2px_spin_up(atom_odd)
-    err_rk4, norm_rk4, en_rk4 = numerical.rk4_verify(atom_odd, 0.20 * delta_fs / mu_b, electron0, duration=1.0, n_steps=20)
-    assert err_rk4 < 1e-6 and norm_rk4 < 1e-7 and en_rk4 < 1e-7
+    err_mid, norm_mid, en_mid = numerical.midpoint_verify(atom_odd, 0.20 * delta_fs / mu_b, electron0, duration=1.0, n_steps=20)
+    assert err_mid < 1e-7 and norm_mid < 1e-12 and en_mid < 1e-12
 
     # Exact consistency between direct 3D GA spin_densities(Electron) and fast grid evaluator.
     ev = numerical.make_grid_evaluator(atom_odd, half_width=24.0, n_grid=8)
@@ -139,7 +139,7 @@ def test_planar_multichain_well_binds_steps_and_draws():
     seed_v = planar.ctx.include_from_algebra((planar.smv.x & positions) * envelope) * planar.at_rest
     seed = MultiChain(seed_v, template[1], template[2])
     dumbbell = planar.within(electron_rows[0], seed)
-    states = list(planar.precession_states(hamiltonians, dumbbell, 0.1, 1, 2))
+    states = list(planar.precession_states(hamiltonians, well, dumbbell, 0.1, 1, 2))
     densities = (
         stack(tuple(planar.spin_densities(cubical, star, state) for state in pair), axis=1)
         for pair in states

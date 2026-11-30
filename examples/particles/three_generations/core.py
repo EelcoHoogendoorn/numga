@@ -30,7 +30,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.particles.three_generations import numerical
-from examples.util.integrators import evolve_rk4
+from examples.util.integrators import evolve_leapfrog
 from numga import Algebra, NumpyContext, stack, where
 from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical, Simplicial
@@ -55,6 +55,7 @@ Fermion = (
     fmv.scalar() + fmv.xt + fmv.ts + fmv.xs + fmv.de + fmv.xtde + fmv.tsde + fmv.xsde
 ).gatype                                                                      # Even+
 dirac_adjoint = fmv.t * Fermion.reverse() * fmv.t.inverse()                   # [] Fermion+ <- Fermion+
+temporal_parity = fmv.t * Fermion * fmv.t.inverse()                           # [] Fermion+ <- Fermion+
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -304,7 +305,7 @@ def evolve_three_generations(
     n_frames: int,
 ) -> Iterator[tuple[Fermion, Fermion]]:
     """Yields `n_frames` synchronized pairs `(mass_packets, flavour_mass_packets)` evolving under
-    the real relativistic Dirac rate on periodic `loop` via fourth-order Runge–Kutta stepping."""
+    the real relativistic Dirac rate on periodic `loop` via symplectic staggered leapfrog."""
     # Fourth-order central derivative along the ring from the forward edge shift and its adjugate.
     shift = loop.incidence[1, 0][1]                                           # Scalar+[V <- V]
     double_shift = shift * shift                                              # Scalar+[V <- V]
@@ -317,7 +318,18 @@ def evolve_three_generations(
     def pair_rates(pair: tuple[Fermion, Fermion]) -> tuple[Fermion, Fermion]:
         return dirac_rate(pair[0]), dirac_rate(pair[1])
 
-    return evolve_rk4((initial_mass, initial_flavour), pair_rates, step_dt, n_substeps, n_frames)
+    even = (
+        0.5 * (initial_mass + temporal_parity(initial_mass)),
+        0.5 * (initial_flavour + temporal_parity(initial_flavour)),
+    )
+    odd = (
+        0.5 * (initial_mass - temporal_parity(initial_mass)),
+        0.5 * (initial_flavour - temporal_parity(initial_flavour)),
+    )
+    for (even_mass, even_flavour), (odd_mass, odd_flavour) in evolve_leapfrog(
+        even, odd, pair_rates, pair_rates, step_dt, n_substeps, n_frames,
+    ):
+        yield even_mass + odd_mass, even_flavour + odd_flavour
 
 
 def flavour_densities(fermion_mass: Fermion, v_ckm: Phase) -> FermionScalar:

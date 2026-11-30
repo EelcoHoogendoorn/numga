@@ -286,11 +286,11 @@ def spectrum_figure(
     mol_3sig_g: core.Scalar,
     mol_2p_pi_g: core.Scalar,
     render_separation: float,
-    rk4_cycles: np.ndarray,
-    rk4_errors: core.Scalar,
+    phase_cycles: np.ndarray,
+    step_errors: core.Scalar,
     norm_drifts: core.Scalar,
 ) -> Figure:
-    """A three-panel verification chart plots single-nucleus spin-orbit and finite-size shifts, adiabatic diatomic molecular orbital levels across separation including the `2 sigma_g / 3 sigma_g` avoided crossing, and RK4 against eigenmode evolution accuracy with norm conservation."""
+    """A three-panel verification chart plots single-nucleus spin-orbit and finite-size shifts, adiabatic diatomic molecular orbital levels across separation including the `2 sigma_g / 3 sigma_g` avoided crossing, and staggered leapfrog against eigenmode evolution accuracy with norm conservation."""
     e_2p12 = np.asarray(single_2p12.to_array(), dtype=np.float64)             # [...]
     e_2s12 = np.asarray(single_2s12.to_array(), dtype=np.float64)             # [...]
     e_2p32 = np.asarray(single_2p32.to_array(), dtype=np.float64)             # [...]
@@ -303,7 +303,7 @@ def spectrum_figure(
     m_3sigg = np.asarray(mol_3sig_g.to_array(), dtype=np.float64)             # [...]
     m_pig = np.asarray(mol_2p_pi_g.to_array(), dtype=np.float64)              # [...]
 
-    err_rk4 = np.maximum(np.asarray(rk4_errors.to_array(), dtype=np.float64), 1e-16)     # [...]
+    err_step = np.maximum(np.asarray(step_errors.to_array(), dtype=np.float64), 1e-16)    # [...]
     err_norm = np.maximum(np.asarray(norm_drifts.to_array(), dtype=np.float64), 1e-16)   # [...]
 
     with charts.style():
@@ -344,10 +344,10 @@ def spectrum_figure(
         ax1.spines["top"].set_visible(False)
         ax1.spines["right"].set_visible(False)
 
-        # Panel 3: Live RK4 PDE evolution vs exact real-time phase-rotor evolution and norm drift.
+        # Panel 3: Live staggered leapfrog PDE evolution vs exact real-time phase-rotor evolution and norm drift.
         ax2 = axes[2]
-        ax2.semilogy(rk4_cycles, err_rk4, "-", color=color_2p_sig_g, label=r"$\|\phi_{\mathrm{RK4}} - \phi_{\mathrm{ex}}\|$")
-        ax2.semilogy(rk4_cycles, err_norm, "--", color=color_2p_pi_u, label=r"$|\,\|\phi\|^2 - 1\,|$")
+        ax2.semilogy(phase_cycles, err_step, "-", color=color_2p_sig_g, label=r"$\|\phi_{\mathrm{leap}} - \phi_{\mathrm{ex}}\|$")
+        ax2.semilogy(phase_cycles, err_norm, "--", color=color_2p_pi_u, label=r"$|\,\|\phi\|^2 - 1\,|$")
         ax2.set_xlabel("phase cycles")
         ax2.set_ylabel("error")
         ax2.set_title("Real-time PDE check")

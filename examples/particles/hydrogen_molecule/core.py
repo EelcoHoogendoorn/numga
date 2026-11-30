@@ -17,6 +17,7 @@ import jax.numpy as jnp
 import numpy as np
 
 from examples.particles.hydrogen_molecule import numerical
+from examples.util.integrators import leapfrog_step
 from examples.util.solvers import solve_self_consistent_ground_state
 from numga import Algebra, stack
 from numga.backend.jax import JaxContext, derivative
@@ -55,6 +56,7 @@ turning_axes = stack((mv.de, mv.ea, mv.ad))                                   # 
 electron_duality = (mv.t >> Electron).dual_inverse()                          # [] Electron- <- Electron+
 
 # Static linear projectors and molecular symmetry involutions on the 32-blade even electron space.
+temporal_parity = mv.t * Electron * mv.t.inverse()                            # [] Electron+ <- Electron+
 spin_projector = 0.5 * (Electron + Electron * mv.zt)                          # [] Electron+ <- Electron+
 chiral_projector = 0.5 * (Electron + spacetime_volume * Electron * charge_plane)  # [] Electron+ <- Electron+
 electron_sector = chiral_projector(spin_projector)                            # [] Electron+ <- Electron+
@@ -494,7 +496,8 @@ def coupled_rates(
     chiral_state, momentum, electron = state
     chiral = chiral_state.normalized()                                        # Chiral+[V]
     _, _, phi_nuclear, phi_electron = coupled_potentials(chiral, electron, params.nuclear_charge, cubical, lengths)
-    rate = skyrme_inertia(chiral, params, cubical, lengths).solve(momentum.batch()).field()   # Turning+[V]
+    inertia = skyrme_inertia(chiral, params, cubical, lengths)                # [V] Momentum- <- Turning+
+    rate = inertia.solve(momentum.batch()).field()                            # Turning+[V]
     dmomentum = skyrme_torque(chiral, rate, momentum, phi_electron, params, cubical, lengths) - damping * momentum
     delectron = electron_rate(electron, phi_nuclear, params, cubical, lengths)
     return chiral * rate, dmomentum, delectron
@@ -513,29 +516,38 @@ def advance_coupled(
     damping: float,
 ) -> tuple[Chiral, Momentum, Electron]:
     """Fourth-order Yoshida composition of a symplectic Strang-split step compiled inside
-    `jax.lax.fori_loop`: unitary implicit midpoint on the Dirac electron paired with generalized
-    symplectic Lie-Verlet on the `Spin(3)` Skyrmion protons."""
+    `jax.lax.fori_loop`: explicit Strang-split staggered leapfrog on the Dirac electron paired with
+    generalized symplectic Lie-Verlet on the `Spin(3)` Skyrmion protons."""
     w1 = 1.0 / (2.0 - 2.0 ** (1.0 / 3.0))
     w0 = -(2.0 ** (1.0 / 3.0)) / (2.0 - 2.0 ** (1.0 / 3.0))
     yoshida_weights = jnp.asarray([w1, w0, w1], dtype=jnp.float64)
+    partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
 
-    def electron_midpoint(psi0: Electron, phi_nuc: Scalar, h: Scalar) -> Electron:
-        # Fixed-point unitary implicit midpoint inside `fori_loop` avoids unrolling the spectral Dirac graph.
-        mid0 = psi0 + (0.5 * h) * electron_rate(psi0, phi_nuc, params, cubical, lengths)
-        mid = jax.lax.fori_loop(
-            0, 4,
-            lambda _, cur: psi0 + (0.5 * h) * electron_rate(cur, phi_nuc, params, cubical, lengths),
-            mid0,
-        )
-        return psi0 + h * electron_rate(mid, phi_nuc, params, cubical, lengths)
+    def free_dirac(state: Electron) -> Electron:
+        spatial_grad = numerical.spectral_derivative(state, spatial_axes, cubical, lengths)
+        return mv.t * (spatial_grad + state * (params.electron_mass * electron_mass_axis))
+
+    def potential_turn(state: Electron, phi_nuc: Scalar, half_h: Scalar) -> Electron:
+        rho_e = (electron_duality(state) & state).select[0]                   # Scalar+[V]
+        phi_e = -numerical.poisson(rho_e, cubical, lengths)                   # Scalar+[V]
+        eff_pot = -params.alpha_em * (phi_nuc + partner_weight * phi_e)       # Scalar+[V]
+        return (-half_h * eff_pot * charge_plane).exp() * state
+
+    def electron_leapfrog(electron_start: Electron, phi_nuc: Scalar, h: Scalar) -> Electron:
+        # Phase rotation preserves `rho_e` identically, so sandwiching explicit staggered leapfrog is time-reversible.
+        turned = potential_turn(electron_start, phi_nuc, 0.5 * h)
+        even = 0.5 * (turned + temporal_parity(turned))
+        odd = 0.5 * (turned - temporal_parity(turned))
+        next_even, next_odd = leapfrog_step(even, odd, free_dirac, free_dirac, h)
+        return potential_turn(next_even + next_odd, phi_nuc, 0.5 * h)
 
     def strang_step(carry: tuple[Chiral, Momentum, Electron], h: Scalar) -> tuple[Chiral, Momentum, Electron]:
         cur_chiral, cur_momentum, cur_electron = carry
-        # Opening half-step unitary midpoint on the electron at fixed nuclear potential.
+        # Opening half-step staggered leapfrog on the electron at fixed nuclear potential.
         phi_nuc_0 = numerical.poisson(
             nuclear_charge_density(cur_chiral, params.nuclear_charge, cubical, lengths), cubical, lengths,
         )
-        mid_electron = electron_midpoint(cur_electron, phi_nuc_0, 0.5 * h)
+        mid_electron = electron_leapfrog(cur_electron, phi_nuc_0, 0.5 * h)
 
         # Full-step generalized symplectic Lie-Verlet on `Spin(3)` protons at fixed electron potential.
         phi_elec_mid = -numerical.poisson((electron_duality(mid_electron) & mid_electron).select[0], cubical, lengths)
@@ -556,11 +568,11 @@ def advance_coupled(
             p_half + (0.5 * h) * skyrme_torque(next_chiral, rate_end, p_half, phi_elec_mid, params, cubical, lengths)
         )
 
-        # Closing half-step unitary midpoint on the electron at updated nuclear potential.
+        # Closing half-step staggered leapfrog on the electron at updated nuclear potential.
         phi_nuc_1 = numerical.poisson(
             nuclear_charge_density(next_chiral, params.nuclear_charge, cubical, lengths), cubical, lengths,
         )
-        next_electron = electron_midpoint(mid_electron, phi_nuc_1, 0.5 * h)
+        next_electron = electron_leapfrog(mid_electron, phi_nuc_1, 0.5 * h)
         return next_chiral, next_momentum, next_electron
 
     def substep(_, carry):
@@ -582,8 +594,8 @@ def coupled_evolution(
     damping: float,
 ) -> Iterator[tuple[Chiral, Momentum, Electron]]:
     """Each yielded tuple `(chiral, momentum, electron)` advances the coupled Skyrme-proton and
-    relativistic-electron system by `n_substeps` symplectic Strang-split Lie-Verlet / unitary
-    midpoint steps."""
+    relativistic-electron system by `n_substeps` symplectic Strang-split Lie-Verlet and staggered
+    leapfrog steps."""
     state = (initial_chiral.normalized(), initial_momentum, initial_electron)
     for frame in range(n_frames):
         yield state

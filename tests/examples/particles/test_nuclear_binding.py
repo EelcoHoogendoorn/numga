@@ -158,7 +158,7 @@ def test_algebraic_variational_coulomb_and_binding_physics():
     fit_coeffs, _ = scenarios.fit_bethe_weizsacker(baryons_syn, charges_syn, y_syn)
     np.testing.assert_allclose(fit_coeffs, true_coeffs, rtol=1e-12, atol=1e-12)
 
-    # Clear earlier relaxation XLA caches before compiling two-shell seeds and sextic RKMK4 dynamics so peak RAM stays under 1 GB.
+    # Clear earlier relaxation XLA caches before compiling two-shell seeds and sextic Lie-midpoint dynamics so peak RAM stays under 1 GB.
     jax.clear_caches()
     gc.collect()
 

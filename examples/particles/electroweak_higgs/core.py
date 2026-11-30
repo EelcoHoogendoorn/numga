@@ -32,7 +32,7 @@ from collections.abc import Iterator
 
 import numpy as np
 
-from examples.util.integrators import evolve_rk4, evolve_verlet
+from examples.util.integrators import evolve_leapfrog, evolve_strang_leapfrog, evolve_verlet
 from numga import Algebra, NumpyContext, stack, where
 from numga.sparse.numeric import Sparse
 from numga.topology import Cubical
@@ -50,6 +50,7 @@ MassVector = ga.gatype.vector().derive.within(mass_space)                     # 
 MassPlane = ga.gatype.bivector().derive.within(mass_space)                    # Bivector+
 MassCharge = MassPlane.derive.dual                                            # Antibivector-
 Fermion = ga.gatype.even()                                                    # Even+
+temporal_parity = mv.t * Fermion * mv.t.inverse()                             # [] Fermion+ <- Fermion+
 MassRotor = ga.gatype.even().derive.within(mass_space)                        # Even+
 GaugeMetric = ga.gatype((MassCharge, MassPlane))
 GaugeCompliance = ga.gatype((MassPlane, MassCharge))
@@ -273,19 +274,27 @@ def neutral_current_evolution(
     n_frames: int,
 ) -> Iterator[Fermion]:
     """Yields `n_frames` states of fermion packets of one `mass` in a static `Z` boson field
-    (`[n_species] Fermion+[V]`), turned on the right by the `Z` plane and on the left along `de`
-    by the hypercharge reading times `half_baryon_minus_lepton`, stepped by fourth-order
-    Runge–Kutta."""
+    (`[...] Fermion+[V]`), stepped by Strang-split staggered leapfrog pairing spatial motion and
+    mass with exact local `Z` and hypercharge rotors."""
     tail, head = topology.incidence[1, 0]                                     # Scalar+[E <- V], Scalar+[E <- V]
     slope = (tail.adjugate() * head - head.adjugate() * tail) / (2.0 * spacing)  # Scalar+[V <- V]
     hypercharge_reading = 2 * (z_boson & right_planes[2].dual())              # Scalar+[V]
+    # Commuting half-step rotors for the left hypercharge phase and right Z-boson rotation.
+    left_rotor = (0.5 * step_dt * half_baryon_minus_lepton * hypercharge_reading * charge_plane).exp()  # [...] Fermion+[V]
+    right_rotor = (0.25 * step_dt * z_boson).exp()                            # MassRotor+[V]
 
-    def rate(fermion: Fermion) -> Fermion:
-        motion = -mv.zt * (slope * fermion)                                   # [n_species] Fermion+[V]
-        z_turn = (half_baryon_minus_lepton * hypercharge_reading) * (charge_plane * fermion) + fermion * (z_boson / 2)
-        return motion + mass * (mv.t * fermion * vacuum_axis) + z_turn
+    def off_diagonal(fermion: Fermion) -> Fermion:
+        return -mv.zt * (slope * fermion) + mass * (mv.t * fermion * vacuum_axis)
 
-    yield from evolve_rk4(initial, rate, step_dt, n_substeps, n_frames)
+    def half_turn(fermion: Fermion) -> Fermion:
+        return left_rotor * fermion * right_rotor
+
+    even = 0.5 * (initial + temporal_parity(initial))                         # [...] Fermion+[V]
+    odd = 0.5 * (initial - temporal_parity(initial))                          # [...] Fermion+[V]
+    for even_state, odd_state in evolve_strang_leapfrog(
+        even, odd, off_diagonal, off_diagonal, half_turn, step_dt, n_substeps, n_frames,
+    ):
+        yield even_state + odd_state
 
 
 def free_rate(neutrino: Fermion, masses: np.ndarray, slope: Sparse) -> Fermion:
@@ -303,8 +312,14 @@ def massive_neutrino_evolution(
     n_frames: int,
 ) -> Iterator[Fermion]:
     """Yields `n_frames` states of neutrino packets with `masses` moving along the line
-    (`[n_masses] Fermion+[V]`), stepped by fourth-order Runge–Kutta."""
-    yield from evolve_rk4(initial, lambda neutrino: free_rate(neutrino, masses, slope), step_dt, n_substeps, n_frames)
+    (`[...] Fermion+[V]`), stepped by symplectic staggered leapfrog."""
+    def rate(neutrino: Fermion) -> Fermion:
+        return free_rate(neutrino, masses, slope)
+
+    even = 0.5 * (initial + temporal_parity(initial))                         # [...] Fermion+[V]
+    odd = 0.5 * (initial - temporal_parity(initial))                          # [...] Fermion+[V]
+    for even_state, odd_state in evolve_leapfrog(even, odd, rate, rate, step_dt, n_substeps, n_frames):
+        yield even_state + odd_state
 
 
 def positive_energy(fermion: Fermion, rate: Fermion, energies: np.ndarray) -> Fermion:
@@ -486,15 +501,27 @@ def chiral_barrier_evolution(
     n_frames: int,
 ) -> Iterator[tuple[Fermion, Fermion]]:
     """Yields `n_frames` pairs of left-handed and right-handed fermion packets crossing the
-    localized charged `W` boson barrier `w_boson`, stepped by fourth-order Runge–Kutta."""
+    localized charged `W` boson barrier `w_boson`, stepped by Strang-split staggered leapfrog
+    with exact local `W` rotors."""
     tail, head = topology.incidence[1, 0]                                     # Scalar+[E <- V], Scalar+[E <- V]
     slope = (tail.adjugate() * head - head.adjugate() * tail) / (2.0 * spacing)  # Scalar+[V <- V]
-    half_w = 0.5 * w_boson                                                    # MassPlane+[V]
+    right_rotor = (0.25 * step_dt * w_boson).exp()                            # MassRotor+[V]
 
-    def derivative(pair: tuple[Fermion, Fermion]) -> tuple[Fermion, Fermion]:
-        return (
-            -mv.zt * (slope * pair[0]) + pair[0] * half_w,
-            -mv.zt * (slope * pair[1]) + pair[1] * half_w,
-        )
+    def motion(pair: tuple[Fermion, Fermion]) -> tuple[Fermion, Fermion]:
+        return -mv.zt * (slope * pair[0]), -mv.zt * (slope * pair[1])
 
-    yield from evolve_rk4((initial_left, initial_right), derivative, step_dt, n_substeps, n_frames)
+    def half_turn(pair: tuple[Fermion, Fermion]) -> tuple[Fermion, Fermion]:
+        return pair[0] * right_rotor, pair[1] * right_rotor
+
+    even = (
+        0.5 * (initial_left + temporal_parity(initial_left)),
+        0.5 * (initial_right + temporal_parity(initial_right)),
+    )
+    odd = (
+        0.5 * (initial_left - temporal_parity(initial_left)),
+        0.5 * (initial_right - temporal_parity(initial_right)),
+    )
+    for (even_left, even_right), (odd_left, odd_right) in evolve_strang_leapfrog(
+        even, odd, motion, motion, half_turn, step_dt, n_substeps, n_frames,
+    ):
+        yield even_left + odd_left, even_right + odd_right

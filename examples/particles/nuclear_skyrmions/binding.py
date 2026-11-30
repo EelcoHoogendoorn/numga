@@ -17,14 +17,15 @@ live nuclear breakup dynamics.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import partial
 
 import jax
 import numpy as np
 
-from numga import Algebra, Extensor, stack, where
+from examples.util.integrators import left_lie_midpoint_step
+from numga import Algebra, stack, where
 from numga.backend.jax import JaxContext
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Simplicial
@@ -83,35 +84,6 @@ class SimplicialGeometry:
     magnetic_stiffness: SparseExtensor
     electric_mass: Antiscalar
     laplacian: SparseExtensor
-
-
-# --- plumbing -------------------------------------------------------------------------
-def left_rkmk4(
-    motor: Extensor,
-    momentum: Extensor,
-    step_time: float,
-    rates: Callable,
-    scan: Callable,
-) -> tuple[Extensor, Extensor]:
-    """Fourth-order Munthe–Kaas Lie stepping advances a chiral field and its conjugate momentum."""
-    xp = motor.context.xp
-    fractions = xp.asarray([0.0, 0.5, 0.5, 1.0])                     # [4]
-    weights = xp.asarray([1.0, 2.0, 2.0, 1.0])                       # [4]
-    zero_turn = motor.restrict[2] * 0                                # Rate+[V]
-    zero_load = momentum * 0                                         # Momentum-[V]
-
-    def stage(state, coefficients):
-        previous, previous_load, total, total_load = state
-        fraction, weight = coefficients
-        turn = previous * (step_time * fraction)                     # Rate+[V]
-        impulse = momentum + previous_load * (step_time * fraction)  # Momentum-[V]
-        generator, load = rates((turn.exp() * motor).normalized(), impulse)
-        change = generator - turn.commutator(generator) + turn.commutator(turn.commutator(generator)) / 3   # Rate+[V]
-        return (change, load, total + weight * change, total_load + weight * load), None
-
-    initial = (zero_turn, zero_load, zero_turn, zero_load)
-    (_, _, total, total_load), _ = scan(stage, initial, (fractions, weights))
-    return ((total * (step_time / 6)).exp() * motor).normalized(), momentum + total_load * (step_time / 6)
 
 
 # --- math -----------------------------------------------------------------------------
@@ -653,7 +625,7 @@ def advance_coulomb_dynamics(
     n_substeps: int,
     n_cg: int,
 ) -> tuple[Chiral, Momentum, Scalar]:
-    """Compiled Munthe–Kaas stepping evolves coupled Skyrme, sextic, and self-consistent Coulomb dynamics."""
+    """Compiled implicit Lie-midpoint stepping evolves coupled Skyrme, sextic, and self-consistent Coulomb dynamics."""
     chiral_coupling = charge_fraction * chiral_unit                  # [] SpacetimeHanded-
 
     def rates(current_field: Chiral, current_momentum: Momentum, potential_guess: Scalar) -> tuple[Rate, Momentum]:
@@ -670,9 +642,9 @@ def advance_coulomb_dynamics(
 
     def step(_, carry):
         current_field, current_momentum, current_potential = carry
-        next_field, next_momentum = left_rkmk4(
-            current_field, current_momentum, step_time,
-            lambda f, m: rates(f, m, current_potential), jax.lax.scan,
+        next_field, next_momentum = left_lie_midpoint_step(
+            current_field, current_momentum,
+            lambda f, m: rates(f, m, current_potential), step_time,
         )
         next_charge = spherical_baryon_charge(geom, next_field, chiral_coupling, mv.t)   # Antiscalar-[V]
         next_potential, _, _ = solve_coulomb_potential(geom, next_charge, current_potential, n_cg)

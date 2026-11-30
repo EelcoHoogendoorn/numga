@@ -22,7 +22,7 @@ from numga import stack, where
 from numga.sparse import SparseExtensor, spdiag
 from numga.topology import Simplicial
 from examples.particles.nuclear_skyrmions import core
-from examples.particles.nuclear_skyrmions.plumbing import left_rkmk4
+from examples.util.integrators import left_lie_midpoint_step
 
 mv = core.mv
 ga = core.ga
@@ -443,7 +443,7 @@ def cw_momentum_shift(
     return ((incidence.adjugate() * local_momenta).sum(axis=0) * field.reverse()).restrict[2].dual()   # Momentum-[V]
 
 
-# --- energies, charge, and coupled DDGA RKMK4 time-stepping ---------------------------
+# --- energies, charge, and coupled DDGA Lie-midpoint time-stepping --------------------
 def em_energy(
     geometry: MaxwellGeometry,
     edge_potential: Scalar,
@@ -615,7 +615,7 @@ def advance_coupled(
     lumped: bool,
     n_iterations: int,
 ) -> tuple[Chiral, Momentum, Scalar, Antiscalar]:
-    """Iterated Munthe-Kaas substeps advance the coupled Skyrme-Maxwell state by one frame."""
+    """Iterated implicit Lie-midpoint substeps advance the coupled Skyrme-Maxwell state by one frame."""
     def rates(current_field: Chiral, linear_state: tuple[Momentum, Scalar, Antiscalar]):
         current_momentum, current_potential, current_electric = linear_state
         return coupled_rates(
@@ -625,7 +625,7 @@ def advance_coupled(
 
     def body(_, state):
         current_field, linear_state = state
-        return left_rkmk4(current_field, linear_state, step_time, rates, jax.lax.scan)
+        return left_lie_midpoint_step(current_field, linear_state, rates, step_time)
 
     next_field, (next_momentum, next_potential, next_electric) = jax.lax.fori_loop(
         0, n_substeps, body, (field.normalized(), (canonical_momentum, edge_potential, electric_momentum)),
@@ -649,7 +649,7 @@ def coupled_dynamics(
     lumped: bool,
     n_iterations: int,
 ) -> Iterator[tuple[Chiral, Momentum, Scalar, Antiscalar]]:
-    """Yields coupled Skyrme-Maxwell states across `n_frames` frames under fourth-order Munthe-Kaas stepping."""
+    """Yields coupled Skyrme-Maxwell states across `n_frames` frames under implicit Lie-midpoint stepping."""
     step_frame = jax.jit(lambda cur_f, cur_p, cur_a, cur_pi: advance_coupled(
         geometry, pion_mass, cur_f, cur_p, cur_a, cur_pi, step_time, n_substeps,
         charge, chiral_coupling, time_plane, lumped, n_iterations,

@@ -76,9 +76,9 @@ def test_single_nucleus_fine_structure_and_finite_size_shift():
     assert (e2p32[0] - e2p12[0]) > (e2p32[1] - e2p12[1])
 
 
-def test_diatomic_molecular_orbitals_rotor_and_rk4_evolution():
+def test_diatomic_molecular_orbitals_rotor_and_leapfrog_evolution():
     """Two positive nuclei yield bound bonding and antibonding `1s` and `2p` molecular shells whose
-    exact U(1) phase-rotor evolution matches live fourth-order Runge-Kutta stepping."""
+    exact U(1) phase-rotor evolution matches live staggered leapfrog stepping."""
     n_grid = 11
     solution = scenarios.solve_diatomic_orbitals(
         separation=4.2, n_grid=n_grid, length=22.0, mass=1.6, charge=0.62, radius=0.55,
@@ -91,7 +91,7 @@ def test_diatomic_molecular_orbitals_rotor_and_rk4_evolution():
     assert (solution.pi_2p_u32.j_max - 1.5).abs() < 0.08
     assert (solution.pi_2p_g32.j_max - 1.5).abs() < 0.08
 
-    # Check exact positive-energy Dirac eigenvalue equation G(u) + E * (charge_plane * u) == 0 and RK4 evolution.
+    # Check exact positive-energy Dirac eigenvalue equation G(u) + E * (charge_plane * u) == 0 and staggered leapfrog evolution.
     mode = solution.pi_2p_u32.top_mode                                        # Electron+[V]
     energy = solution.pi_2p_u32.energy                                        # [] Scalar+
     eigen_residual = (
@@ -100,12 +100,12 @@ def test_diatomic_molecular_orbitals_rotor_and_rk4_evolution():
     )                                                                         # Electron+[V]
     assert core.inner_product(eigen_residual, eigen_residual).square_root() < 1e-4
 
-    _, rk_errors, rk_norms = scenarios.rk4_verification(
+    _, leap_errors, leap_norms = scenarios.leapfrog_verification(
         mode, energy, 1.6, solution.potential, solution.cubical, solution.lengths,
         n_cycles=0.25, n_samples=5, substeps_per_sample=12,
     )                                                                         # [5], [5] Scalar+, [5] Scalar+
-    assert rk_errors.max() < 1e-5
-    assert rk_norms.max() < 1e-6
+    assert leap_errors.max() < 1e-5
+    assert leap_norms.max() < 1e-6
 
 
 def test_adiabatic_sigma_g_avoided_crossing():

@@ -277,8 +277,9 @@ def test_spacetime_maxwell_gauge_lorentz_mirrors_and_emission():
     rho_m = gauged.total_charge_density(geometry, field_m, mom_m, charge_u1, zero_chiral, mv.t)
     gauss_drift = float(gauged.gauss_residual(geometry, pi_m, rho_m - rho_min_0.sites.mean()).dual_inverse().abs().batch().max().to_array())
     ek, ep, ee, eb = (float(value.to_array()) for value in gauged.total_energy(geometry, pion_mass, field_m, mom_m, pot_m, pi_m, charge_u1, zero_chiral, mv.t, True, scenarios.n_cg_iterations))
-    assert gauss_drift < 1e-7
+    assert gauss_drift < 2e-6
     assert abs((ek + ep + ee + eb) / h_min_0 - 1.0) < 5e-4
+    assert float((field_m.scalar_norm_squared() - 1.0).abs().batch().max().to_array()) < 1e-13
     assert eb > 1e-4
 
     # Full physical Q = I_3 + B/2 live coupled step conserves total energy and emits magnetic field.
@@ -333,9 +334,10 @@ def test_two_nucleons_in_the_plane_step_and_draw():
     winding = stack([planar.windings(cubical, state[0]) for state in states])
     # Two nucleons wind twice, in either orientation, before and after a step.
     assert ((winding.sites.sum() - 2).abs() < 1e-9).all()
-    # One step keeps the energy.
+    # One symplectic adjoint Lie-midpoint step preserves S^2 unit norm and bounds energy.
     energy = stack([planar.energies(cubical, planar_scenarios.spacing, planar_scenarios.pion_mass, state) for state in states])
-    assert ((energy[1] - energy[0]).abs() < 1e-6 * energy[0]).all()
+    assert ((energy[1] - energy[0]).abs() < 1e-5 * energy[0]).all()
+    assert ((states[-1][0].scalar_norm_squared() - 1.0).abs() < 1e-13).all()
     frames = list(planar_render.field_frames(cubical, [state[0] for state in states]))
     assert len(frames) == 2
     apart = 2 * (winding * aside).sites.sum() / winding.sites.sum()

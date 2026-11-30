@@ -23,7 +23,7 @@ charge = float(np.sqrt(2.0 * np.pi * orbit_speed / orbit_size))
 separations = np.array([2, 4, 6, 8, 10, 12, 16, 20])                          # [n_separations]
 shown = 3
 n_levels = 2
-# Animation frames over one full phase turn, RK4 substeps per frame, smooth 25 fps delay, and GIF palette.
+# Animation frames over one full phase turn, leapfrog substeps per frame, smooth 25 fps delay, and GIF palette.
 n_orbital_frames, n_orbital_substeps = 50, 8
 frame_duration_ms = 40
 n_animation_colours = 256
@@ -70,15 +70,15 @@ def standing_orbital_seeds(cubical: Cubical, positions: planar.SpacePoint, steps
 def bond_levels(
     cubical: Cubical,
     steps_apart: np.ndarray,
-) -> tuple[planar.Scalar, list[MultiChain], planar.Scalar, list[ChainMap]]:
-    """The separation sweep computes the lowest two bound electron energies (`[n_separations, 2] Scalar+`), their degenerate eigenstate multiplets, proton-proton electrostatic repulsions (`[n_separations] Scalar+`), and planar Hamiltonians across `steps_apart`."""
+) -> tuple[planar.Scalar, list[MultiChain], planar.Scalar, list[ChainMap], list[MultiChain]]:
+    """The separation sweep computes the lowest two bound electron energies (`[n_separations, 2] Scalar+`), their degenerate eigenstate multiplets, proton-proton electrostatic repulsions (`[n_separations] Scalar+`), planar Hamiltonians, and lifted cell potentials across `steps_apart`."""
     charges = proton_charges(cubical, steps_apart)                            # [n_separations, 2] Charge-[V]
     potentials = planar.proton_potentials(cubical, free_vertices(cubical), charges)  # [n_separations, 2] Scalar+[V]
     potential = potentials.sum(axis=1)                                        # [n_separations] Scalar+[V]
     repulsion = (potentials[:, 0] & charges[:, 1]).sites.sum()                # [n_separations] Scalar+
     template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
 
-    level_rows, states_list, hamiltonians = [], [], []
+    level_rows, states_list, hamiltonians, cell_potentials = [], [], [], []
     for index in range(len(steps_apart)):
         hamiltonian = planar.bond_hamiltonian(cubical, spacing, mass, charge, potential[index])
         floor = mass - charge * potential[index].batch().max()                # [] Scalar+
@@ -86,7 +86,8 @@ def bond_levels(
         level_rows.append(level_energies)
         states_list.append(level_states)
         hamiltonians.append(hamiltonian)
-    return stack(level_rows), states_list, repulsion, hamiltonians
+        cell_potentials.append(cubical.vertex_average(MultiChain(potential[index])))
+    return stack(level_rows), states_list, repulsion, hamiltonians, cell_potentials
 
 
 def main() -> None:
@@ -95,7 +96,7 @@ def main() -> None:
 
     cubical = Cubical.torus((n_sites, n_sites))
     positions = vertex_positions(cubical)                                     # SpacePoint-[V]
-    levels, states_list, repulsion, hamiltonians = bond_levels(cubical, separations)
+    levels, states_list, repulsion, hamiltonians, cell_potentials = bond_levels(cubical, separations)
     energies = levels + repulsion[:, None]                                    # [n_separations, 2] Scalar+
 
     shown_steps = int(separations[shown])
@@ -106,7 +107,7 @@ def main() -> None:
 
     proton_places = positions.batch()[proton_indices(cubical, np.array([shown_steps]))[0]]   # [2] SpacePoint-
     states = planar.orbital_states(
-        hamiltonians[shown], (bonding_orbital, antibonding_orbital), levels[shown],
+        hamiltonians[shown], cell_potentials[shown], charge, (bonding_orbital, antibonding_orbital), levels[shown],
         n_orbital_frames, n_orbital_substeps,
     )
     save_animation(

@@ -1,4 +1,4 @@
-"""This module provides real spectral eigensolvers, a fourth-order Runge–Kutta verifier, and a three-dimensional grid evaluator for relativistic fine structure, anomalous Zeeman splitting, and the Paschen–Back crossover.
+"""This module provides real spectral eigensolvers, a unitary implicit midpoint verifier, and a three-dimensional grid evaluator for relativistic fine structure, anomalous Zeeman splitting, and the Paschen–Back crossover.
 
 `chain_eigsh_near` extracts the lowest eigenstates of a symmetric `ChainMap` closest to a target energy `floor` on a `MultiChain` subspace through matrix-free Lanczos iteration followed by Rayleigh–Ritz diagonalization, returning typed `Scalar+` energies and unpacked `MultiChain` modes.
 
@@ -12,7 +12,7 @@ from functools import cache
 import math
 
 import numpy as np
-from scipy.linalg import eigh
+from scipy.linalg import eigh, lu_factor, lu_solve
 from scipy.sparse.linalg import eigsh
 from scipy.special import eval_genlaguerre, gammaln, lpmv, roots_genlaguerre, roots_legendre
 
@@ -686,19 +686,25 @@ def evolve_precession(
     }
 
 
-def rk4_verify(
+def midpoint_verify(
     atom_odd: RealDiracAtom,
     magnetic_strength: float,
     initial_coeffs: np.ndarray,
     duration: float,
     n_steps: int,
 ) -> tuple[float, float, float]:
-    """Direct fourth-order Runge–Kutta integration of `d_t c = (G0 + B * GB) c` over `n_steps` steps checks against unitary evolution and reports `(max_l2_err, max_norm_drift, max_energy_drift)`."""
+    """Unitary fourth-order Gauss–Legendre midpoint integration of `d_t c = (G0 + B * GB) c` over `n_steps` steps checks against spectral evolution and reports `(max_l2_err, max_norm_drift, max_energy_drift)`."""
     g_mat = atom_odd.g0 + magnetic_strength * atom_odd.gb
     h_mat = atom_odd.h0 + magnetic_strength * atom_odd.hb
     dt = duration / n_steps
     times = np.linspace(0.0, duration, n_steps + 1)
     exact = evolve_precession(atom_odd, magnetic_strength, initial_coeffs, times)["coeffs"]
+
+    eye = np.eye(g_mat.shape[0])
+    dt_g = dt * g_mat
+    dt_g2 = dt_g @ dt_g
+    rhs_op = eye + 0.5 * dt_g + (1.0 / 12.0) * dt_g2
+    lhs_lu = lu_factor(eye - 0.5 * dt_g + (1.0 / 12.0) * dt_g2)
 
     state = initial_coeffs.copy()
     e0 = float(state @ h_mat @ state)
@@ -706,11 +712,7 @@ def rk4_verify(
     max_norm = 0.0
     max_energy = 0.0
     for step_idx in range(1, n_steps + 1):
-        k1 = g_mat @ state
-        k2 = g_mat @ (state + 0.5 * dt * k1)
-        k3 = g_mat @ (state + 0.5 * dt * k2)
-        k4 = g_mat @ (state + dt * k3)
-        state = state + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+        state = lu_solve(lhs_lu, rhs_op @ state)
         max_err = max(max_err, float(np.linalg.norm(state - exact[step_idx])))
         max_norm = max(max_norm, abs(float(state @ state) - 1.0))
         max_energy = max(max_energy, abs(float(state @ h_mat @ state) - e0))

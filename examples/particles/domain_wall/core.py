@@ -33,6 +33,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from examples.util.integrators import evolve_midpoint
+
 from examples.particles.domain_wall import numerical
 from numga import Algebra, NumpyContext, stack
 from numga.extensor import Extensor
@@ -366,7 +368,7 @@ def evolve_domain_wall(
     n_frames: int,
 ) -> Iterator[Fermion]:
     """Yields `n_frames` synchronized `[2] Fermion+[V]` states advancing under the gauge-covariant
-    `2+1D` simplicial domain-wall Dirac equation by real fourth-order Runge–Kutta stepping."""
+    `2+1D` simplicial domain-wall Dirac equation by unitary implicit midpoint stepping."""
     links_rev = weak_links.reverse()                                          # WeakRotor+[E_x]
 
     def derivative(fermion: Fermion) -> Fermion:
@@ -383,19 +385,7 @@ def evolve_domain_wall(
         )                                                                     # [2] Fermion+[V]
         return -(mv.xt * dx_fermion) - (mv.st * (slab.diff_s * fermion)) - (mv.xs * mass_op_fermion)
 
-    def advance(fermion: Fermion) -> Fermion:
-        k1 = derivative(fermion)                                              # [2] Fermion+[V]
-        k2 = derivative(fermion + 0.5 * step_dt * k1)                         # [2] Fermion+[V]
-        k3 = derivative(fermion + 0.5 * step_dt * k2)                         # [2] Fermion+[V]
-        k4 = derivative(fermion + step_dt * k3)                               # [2] Fermion+[V]
-        return fermion + (step_dt / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
-
-    fermion = initial_fermion                                                 # [2] Fermion+[V]
-    for frame in range(n_frames):
-        yield fermion
-        if frame < n_frames - 1:
-            for _ in range(n_substeps):
-                fermion = advance(fermion)                                    # [2] Fermion+[V]
+    yield from evolve_midpoint(initial_fermion, derivative, step_dt, n_substeps, n_frames)
 
 
 def slab_observables(

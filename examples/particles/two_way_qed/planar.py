@@ -143,35 +143,42 @@ def coupled_states(
     n_frames: int,
 ) -> Iterator[State]:
     """Yields `n_frames` coupled electron and field states batched across all cases, advancing
-    `n_substeps` fourth-order Runge–Kutta steps between frames."""
+    `n_substeps` symplectic Strang-split Yee leapfrog and unitary implicit midpoint steps between frames."""
     mass_op = ChainMap.parity(cubical.n_elements) * (mv.tsa * Electron * (mass * mv.s))
     d1 = cubical.d[1]                                                         # Scalar+[F <- E]
     d1_t = d1.adjugate()                                                      # Scalar+[E <- F]
+    n_passes = 6
 
-    def rates(case_state: State, case_charges: np.ndarray) -> State:
-        first, second, potential, electric = case_state
-        first_h, first_current = electron_hamiltonian_and_current(
-            cubical, mass_op, spacing, case_charges[0], first, potential,
+    def advance_electron(
+        electron: MultiChain,
+        charge: float,
+        potential_half: Scalar,
+    ) -> tuple[MultiChain, Scalar]:
+        links = (charge * spacing * potential_half.batch() * mv.sa).exp()     # [E] Rotor+
+        transport = links * Electron                                          # [E] Electron+ <- Electron+
+        covariant = ChainMap.coboundary(cubical, transport)
+        codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
+        hamiltonian = mv.sa * ((covariant - codifferential) / spacing) - mass_op
+        mid = electron + (0.5 * step) * (mv.sa * hamiltonian(electron))
+        mid = jax.lax.fori_loop(
+            0, n_passes - 1,
+            lambda _, cur: electron + (0.5 * step) * (mv.sa * hamiltonian(cur)),
+            mid,
         )
-        second_h, second_current = electron_hamiltonian_and_current(
-            cubical, mass_op, spacing, case_charges[1], second, potential,
-        )
-        magnetic = (d1 * potential) / spacing                                 # Scalar+[F]
-        potential_rate = -electric                                            # Scalar+[E]
-        electric_rate = (d1_t * magnetic - (first_current + second_current)) / spacing   # Scalar+[E]
-        return mv.sa * first_h, mv.sa * second_h, potential_rate, electric_rate
+        next_electron = electron + step * (mv.sa * hamiltonian(mid))
+        edge_flux = ChainMap.coboundary_edge_pairing(cubical, electron_metric(mid), mid, transport).select[0]  # Scalar+[E]
+        return next_electron, (2.0 * charge / spacing) * edge_flux
 
     def advance_case(case_state: State, case_charges: np.ndarray) -> State:
         def body(cur: State, _) -> tuple[State, None]:
-            k1 = rates(cur, case_charges)
-            k2 = rates(tuple(a + (0.5 * step) * b for a, b in zip(cur, k1)), case_charges)
-            k3 = rates(tuple(a + (0.5 * step) * b for a, b in zip(cur, k2)), case_charges)
-            k4 = rates(tuple(a + step * b for a, b in zip(cur, k3)), case_charges)
-            nxt = tuple(
-                a + (step / 6.0) * (b1 + 2.0 * b2 + 2.0 * b3 + b4)
-                for a, b1, b2, b3, b4 in zip(cur, k1, k2, k3, k4)
-            )
-            return nxt, None
+            first, second, potential, electric = cur
+            potential_half = potential - (0.5 * step) * electric              # Scalar+[E]
+            next_first, first_current = advance_electron(first, case_charges[0], potential_half)
+            next_second, second_current = advance_electron(second, case_charges[1], potential_half)
+            magnetic_half = (d1 * potential_half) / spacing                   # Scalar+[F]
+            next_electric = electric + step * (d1_t * magnetic_half - (first_current + second_current)) / spacing  # Scalar+[E]
+            next_potential = potential_half - (0.5 * step) * next_electric    # Scalar+[E]
+            return (next_first, next_second, next_potential, next_electric), None
 
         return jax.lax.scan(body, case_state, None, length=n_substeps)[0]
 

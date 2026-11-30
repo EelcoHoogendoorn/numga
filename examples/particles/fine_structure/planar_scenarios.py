@@ -27,7 +27,7 @@ still_field_idx = 6
 # Ground level and the two first-circling levels, each holding `planar.n_copies` real states.
 n_levels = 3
 n_states = n_levels * planar.n_copies
-# Animation frames over one turn of the zero-field dumbbell, RK4 substeps per frame, and frame delay.
+# Animation frames over one turn of the zero-field dumbbell, leapfrog substeps per frame, and frame delay.
 n_frames, n_substeps = 60, 30
 frame_duration_ms = 40
 
@@ -99,7 +99,7 @@ def dumbbell_run(
 
     splitting = energies[0, 2 * planar.n_copies] - energies[0, planar.n_copies]   # [] Scalar+
     step = float((2 * np.pi / (splitting * n_frames * n_substeps)).to_array())
-    for pair in planar.precession_states(hamiltonians, dumbbell, step, n_substeps, n_frames):
+    for pair in planar.precession_states(hamiltonians, well, dumbbell, step, n_substeps, n_frames):
         yield stack(tuple(planar.spin_densities(cubical, star, state) for state in pair), axis=1)
 
 

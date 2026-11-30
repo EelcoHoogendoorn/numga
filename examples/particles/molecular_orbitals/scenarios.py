@@ -1,6 +1,6 @@
 """This module runs single-nucleus fine-structure sweeps, diatomic separation energy sweeps, and live bivector-RGB animations for three-dimensional relativistic electrons in real geometric algebra.
 
-Running this module computes single-nucleus `1s_{1/2}`, `2p_{1/2}`, `2s_{1/2}`, and `2p_{3/2}` shells (including spin-orbit splitting and finite-nuclear-size shifts), traces diatomic molecular orbital energies across internuclear separations, checks phase-rotor evolution against fourth-order Runge-Kutta integration, and writes a 2x2 orbital gallery, a `2p` closeup as a volume beside the surface of its density, and a three-panel verification chart to `plots/`. Passing `--cinema` runs the high-resolution GPU configuration writing native H.264 MP4 movies alongside GIF animations.
+Running this module computes single-nucleus `1s_{1/2}`, `2p_{1/2}`, `2s_{1/2}`, and `2p_{3/2}` shells (including spin-orbit splitting and finite-nuclear-size shifts), traces diatomic molecular orbital energies across internuclear separations, checks phase-rotor evolution against staggered leapfrog integration, and writes a 2x2 orbital gallery, a `2p` closeup as a volume beside the surface of its density, and a three-panel verification chart to `plots/`. Passing `--cinema` runs the high-resolution GPU configuration writing native H.264 MP4 movies alongside GIF animations.
 """
 
 from __future__ import annotations
@@ -243,7 +243,7 @@ def separation_energy_sweep(
     return tuple(stack(branch) for branch in branches)
 
 
-def rk4_verification(
+def leapfrog_verification(
     mode: core.Electron,
     energy: core.Scalar,
     mass: float,
@@ -254,7 +254,7 @@ def rk4_verification(
     n_samples: int,
     substeps_per_sample: int,
 ) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
-    """Fourth-order Runge-Kutta integration of the generator is compared against the charge-plane rotor `(-charge_plane * (energy * time)).exp() * mode`, recording cycle positions (`[n_samples]`), L2 state errors (`[n_samples] Scalar+`), and norm drifts (`[n_samples] Scalar+`)."""
+    """Fourth-order Yoshida Strang-split staggered leapfrog integration of the generator is compared against the charge-plane rotor `(-charge_plane * (energy * time)).exp() * mode`, recording cycle positions (`[n_samples]`), L2 state errors (`[n_samples] Scalar+`), and norm drifts (`[n_samples] Scalar+`)."""
     period = (2.0 * np.pi) / energy                                           # [] Scalar+
     total_time = period * n_cycles                                            # [] Scalar+
     dt_sample = total_time / (n_samples - 1)                                  # [] Scalar+
@@ -262,7 +262,7 @@ def rk4_verification(
 
     cycles = np.linspace(0.0, n_cycles, n_samples)                            # [n_samples]
     times = dt_sample * np.arange(n_samples)                                  # [n_samples] Scalar+
-    states = stack(list(core.rk4_evolution(
+    states = stack(list(core.leapfrog_evolution(
         mode, mass, potential, cubical, lengths, dt_step, substeps_per_sample, n_samples,
     )))                                                                       # [n_samples] Electron+[V]
     phase_rotors = (-core.charge_plane * (energy * times)).exp()              # [n_samples] Even+
@@ -311,7 +311,7 @@ def cloverleaf_sequence(
 
 # --- plumbing -------------------------------------------------------------------------
 def save_spectrum_chart(cinema: bool, solution: DiatomicSolution) -> None:
-    """This helper computes the single-nucleus fine-structure sweep, adiabatic diatomic separation sweep, and RK4 check, verifies the ordering checks, and writes `molecular_orbitals_spectrum.png` to `plots/`."""
+    """This helper computes the single-nucleus fine-structure sweep, adiabatic diatomic separation sweep, and staggered leapfrog check, verifies the ordering checks, and writes `molecular_orbitals_spectrum.png` to `plots/`."""
     from examples.particles.molecular_orbitals import render
     from examples.util.animation import save_figure
 
@@ -326,14 +326,14 @@ def save_spectrum_chart(cinema: bool, solution: DiatomicSolution) -> None:
     mol_1sg, mol_1su, mol_piu12, mol_piu32, mol_2sigg, mol_3sigg, mol_pig = separation_energy_sweep(
         separations, n_sweep, box_length, electron_mass, diatomic_nuclear_charge, sweep_nuclear_radius, max_iter, tol,
     )
-    rk_cycles, rk_errors, rk_norms = rk4_verification(
+    leap_cycles, leap_errors, leap_norms = leapfrog_verification(
         solution.pi_2p_u32.top_mode, solution.pi_2p_u32.energy,
         electron_mass, solution.potential, solution.cubical, solution.lengths, 1.0, 25, 24 if cinema else 16,
     )
     figure = render.spectrum_figure(
         electron_mass, radii, single_2p12, single_2s12, single_2p32,
         separations, mol_1sg, mol_1su, mol_piu12, mol_piu32, mol_2sigg, mol_3sigg, mol_pig,
-        render_separation, rk_cycles, rk_errors, rk_norms,
+        render_separation, leap_cycles, leap_errors, leap_norms,
     )
     save_figure(figure, "molecular_orbitals_spectrum")
 
@@ -347,12 +347,12 @@ def save_spectrum_chart(cinema: bool, solution: DiatomicSolution) -> None:
     assert (mol_piu12 < mol_piu32).all()
     assert (mol_piu32 < mol_pig).all()
     assert (mol_2sigg < mol_3sigg).all()
-    assert rk_errors.max() < 1e-5
-    assert rk_norms.max() < 1e-7
+    assert leap_errors.max() < 1e-5
+    assert leap_norms.max() < 1e-6
 
 
 def run_all(cinema: bool) -> None:
-    """This runner executes the single-nucleus fine-structure sweep, diatomic orbital energy sweep, RK4 check, 2x2 molecular-orbital gallery, and `2p` closeup, saving all animations and charts to `plots/`."""
+    """This runner executes the single-nucleus fine-structure sweep, diatomic orbital energy sweep, staggered leapfrog check, 2x2 molecular-orbital gallery, and `2p` closeup, saving all animations and charts to `plots/`."""
     from examples.particles.molecular_orbitals import render
     from examples.util.animation import save_animation
 

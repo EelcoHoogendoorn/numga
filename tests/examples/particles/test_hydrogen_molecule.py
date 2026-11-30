@@ -75,7 +75,7 @@ def test_skyrme_duality_baryon_winding_and_coupled_conservation():
     assert res_antibonding < 5e-2
     assert core.upper_electron_density(antibonding).batch()[cubical.n_vertices // 2] < 1e-24
 
-    # Live zero-damping coupled RK4 conserves total energy, electron norm, and baryon winding.
+    # Live zero-damping coupled symplectic evolution conserves total energy, electron norm, and baryon winding.
     states = list(core.coupled_evolution(proton_pair, initial_momentum, bonding, params_h2, cubical, lengths, 0.04, 2, 3, 0.0))
     energy_start, _, _, _ = core.total_energy(*states[0], params_h2, cubical, lengths)
     energy_end, _, _, _ = core.total_energy(*states[-1], params_h2, cubical, lengths)
@@ -136,7 +136,7 @@ def test_planar_bond_levels_and_pictures():
     cubical = Cubical.torus((10, 10))
     positions = planar_scenarios.vertex_positions(cubical)
     steps_apart = np.array([2, 4])
-    levels, states_list, repulsion, hamiltonians = planar_scenarios.bond_levels(cubical, steps_apart)
+    levels, states_list, repulsion, hamiltonians, cell_potentials = planar_scenarios.bond_levels(cubical, steps_apart)
     assert (levels[:, 0] < levels[:, 1]).all()
 
     bonding_seed, antibonding_seed = planar_scenarios.standing_orbital_seeds(cubical, positions, int(steps_apart[0]))
@@ -149,7 +149,9 @@ def test_planar_bond_levels_and_pictures():
     assert (planar.electron_metric(bonding_mid) & bonding_mid).select[0] > 1e-4
 
     proton_places = positions.batch()[planar_scenarios.proton_indices(cubical, np.array([int(steps_apart[0])]))[0]]
-    states = planar.orbital_states(hamiltonians[0], (bonding_orbital, antibonding_orbital), levels[0], 2, 1)
+    states = planar.orbital_states(
+        hamiltonians[0], cell_potentials[0], planar_scenarios.charge, (bonding_orbital, antibonding_orbital), levels[0], 2, 1,
+    )
     frames = list(planar_render.orbital_frames(cubical, positions, proton_places, states))
     assert len(frames) == 2
     assert frames[0].dtype == np.uint8

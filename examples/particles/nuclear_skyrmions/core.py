@@ -18,7 +18,7 @@ from numga import Algebra, stack, where
 from numga.backend.jax import JaxContext
 from numga.topology import Simplicial
 from examples.particles.nuclear_skyrmions.numerics import profile_at
-from examples.particles.nuclear_skyrmions.plumbing import left_rkmk4
+from examples.util.integrators import left_lie_midpoint_step
 
 jax.config.update("jax_enable_x64", True)
 
@@ -416,8 +416,7 @@ def advance(
     step_time: float,
     n_substeps: int,
 ) -> tuple[Chiral, Momentum]:
-    """One compiled frame advances the chiral field and momentum under fourth-order Munthe-Kaas stepping."""
-    @jax.jit
+    """One compiled frame advances the chiral field and momentum under implicit Lie-midpoint stepping."""
     def rates(current_field: Chiral, current_momentum: Momentum) -> tuple[Rate, Momentum]:
         mass = inertia(topology, coframe, volumes, radius, current_field)   # (Momentum- <- Rate+)[V]
         rate = mass.batch().solve(current_momentum.batch()).field()  # Rate+[V]
@@ -426,7 +425,7 @@ def advance(
 
     def step(_, state):
         current_field, current_momentum = state
-        return left_rkmk4(current_field, current_momentum, step_time, rates, jax.lax.scan)
+        return left_lie_midpoint_step(current_field, current_momentum, rates, step_time)
 
     return jax.lax.fori_loop(0, n_substeps, step, (field.normalized(), momentum))
 

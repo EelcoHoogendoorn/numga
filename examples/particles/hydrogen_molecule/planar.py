@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.particles.hydrogen_molecule import numerical
-from examples.util.integrators import evolve_rk4
+from examples.util.integrators import evolve_strang_leapfrog
 from numga import Algebra, NumpyContext
 from numga.chains import ChainMap, MultiChain
 from numga.sparse import Sparse
@@ -89,22 +89,38 @@ def project_standing_orbital(level_states: MultiChain, vertex_seed: Electron) ->
 
 def orbital_states(
     hamiltonian: ChainMap,
+    cell_potential: MultiChain,
+    charge: float,
     orbitals: tuple[MultiChain, MultiChain],
     levels: Scalar,
     n_frames: int,
     n_substeps: int,
 ) -> Iterator[tuple[MultiChain, MultiChain]]:
-    """Each yielded `(bonding, antibonding)` cochain pair advances one frame of real-time phase evolution under `hamiltonian`, spanning one full phase turn of each orbital."""
+    """Each yielded `(bonding, antibonding)` cochain pair advances one frame of real-time phase
+    evolution under `hamiltonian` via explicit Strang-split staggered leapfrog, spanning one full
+    phase turn of each orbital."""
     steps = 2.0 * np.pi * levels.inverse() / (n_frames * n_substeps)          # [2] Scalar+
+    n_elements = tuple(len(chain.batch()) for chain in orbitals[0])
+    split = ChainMap.parity(n_elements) * (mv.t * Electron * mv.t.inverse())
+    well = ChainMap.diagonal(tuple((-charge * cell_potential[grade]) * Electron for grade in range(3)))
+    free_rate = -mv.sa * (hamiltonian - well)
+    rotors = tuple(
+        cell_potential.map(lambda pot, h=steps[i]: (0.5 * h * charge * pot * mv.sa).exp())
+        for i in range(2)
+    )
+    start_even = tuple(0.5 * (orbital + split(orbital)) for orbital in orbitals)
+    start_odd = tuple(0.5 * (orbital - split(orbital)) for orbital in orbitals)
 
     def rates(pair: tuple[MultiChain, MultiChain]) -> tuple[MultiChain, MultiChain]:
-        # Multiplying by `-sa` turns the kinetic term into `dirac` and rest mass into `-grade_parity * (t * Electron * (mass * s))`.
-        return (
-            steps[0] * (-mv.sa * hamiltonian(pair[0])),
-            steps[1] * (-mv.sa * hamiltonian(pair[1])),
-        )
+        return steps[0] * free_rate(pair[0]), steps[1] * free_rate(pair[1])
 
-    return evolve_rk4(orbitals, rates, 1.0, n_substeps, n_frames)
+    def turn(pair: tuple[MultiChain, MultiChain]) -> tuple[MultiChain, MultiChain]:
+        return rotors[0] * pair[0], rotors[1] * pair[1]
+
+    for cur_even, cur_odd in evolve_strang_leapfrog(
+        start_even, start_odd, rates, rates, turn, 1.0, n_substeps, n_frames,
+    ):
+        yield cur_even[0] + cur_odd[0], cur_even[1] + cur_odd[1]
 
 
 def vertex_densities(cubical: Cubical, electron: MultiChain) -> Scalar:

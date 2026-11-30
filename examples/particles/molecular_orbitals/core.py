@@ -2,7 +2,7 @@
 
 An even-grade electron field `electron` in the spacetime algebra `x+ y+ z+ t-` joined with `s+ a+` satisfies `(spacetime_derivative - potential * sa) electron + electron * (m * s) == 0`. Left multiplication by `t` isolates a real-time evolution generator `compactified_generator` that is skew-adjoint under the positive-definite complementary duality map `(t >> Electron).dual_inverse()`, so its negated square is symmetric positive definite. Bound atomic shells (`1s_{1/2}`, `2p_{1/2}`, `2s_{1/2}`, `2p_{3/2}`) and diatomic molecular orbitals (`1s sigma_g`, `1s sigma_u*`, `2p pi_u`, `2p sigma_g`, `2p pi_g*`) sit inside the mass gap `0 < E^2 < m^2` as the lowest eigenmodes of the negated squared generator.
 
-Spatial vertex displacements and nuclear centres are modelled as intrinsic antivectors (`Position-`) on a periodic `Cubical` torus, while potentials are extrinsic spacetime vectors (`SpacetimeVector+`) and magnetic fields are extrinsic spatial bivectors (`MagneticField+`), so symmetric-gauge magnetic potentials arise directly from the regressive pairing `magnetic_field & positions`. Real cosine-sine spectral derivatives preserve the free relativistic dispersion `E^2 = k^2 + m^2` at every wavenumber. The static projector `electron_projector` isolates one eight-dimensional irreducible electron sector inside the 32-component even subalgebra, and every positive-energy bound eigenmode evolves in real time by a single charge-plane rotor `(-charge_plane * (energy * time)).exp() * mode` matching fourth-order Runge-Kutta integration.
+Spatial vertex displacements and nuclear centres are modelled as intrinsic antivectors (`Position-`) on a periodic `Cubical` torus, while potentials are extrinsic spacetime vectors (`SpacetimeVector+`) and magnetic fields are extrinsic spatial bivectors (`MagneticField+`), so symmetric-gauge magnetic potentials arise directly from the regressive pairing `magnetic_field & positions`. Real cosine-sine spectral derivatives preserve the free relativistic dispersion `E^2 = k^2 + m^2` at every wavenumber. The static projector `electron_projector` isolates one eight-dimensional irreducible electron sector inside the 32-component even subalgebra, and every positive-energy bound eigenmode evolves in real time by a single charge-plane rotor `(-charge_plane * (energy * time)).exp() * mode` matching explicit Strang-split staggered leapfrog integration.
 """
 
 from __future__ import annotations
@@ -50,7 +50,8 @@ spatial_axes = stack((mv.x, mv.y, mv.z))                                      # 
 rgb_phase_planes = stack((mv.xt, mv.yt, mv.sa))                               # [3] Bivector+
 ideal_seeds = stack((mv.scalar(), mv.xz, mv.ts, mv.xs))                       # [4] Electron+
 
-# Static maps isolating one electron sector, reflecting spatial parity, and measuring axial spin.
+# Static maps isolating one electron sector, reflecting spatial parity, temporal parity, and measuring axial spin.
+temporal_parity = mv.t * Electron * mv.t.inverse()                            # [] Electron+ <- Electron+
 spin_projector = 0.5 * (Electron + Electron * ideal_plane)                    # [] Electron+ <- Electron+
 electron_projector = 0.5 * (spin_projector + spacetime_volume * spin_projector * charge_plane)   # [] Electron+ <- Electron+
 parity_reflection = mv.sat * Electron * mass_axis                             # [] Electron+ <- Electron+
@@ -248,7 +249,7 @@ def solve_bound_modes(
     return eigenvalues.clip(0.0, None).square_root(), modes, relative_residuals
 
 
-def rk4_evolution(
+def leapfrog_evolution(
     initial: Electron,
     mass: float,
     potential: SpacetimeVector,
@@ -258,23 +259,35 @@ def rk4_evolution(
     n_substeps: int,
     n_frames: int,
 ) -> Iterator[Electron]:
-    """Each yielded electron state (`[...] Electron+[V]`) advances `initial` by `n_substeps` compiled fourth-order Runge-Kutta steps of the evolution generator."""
-    def derivative(electron: Electron) -> Electron:
-        return compactified_generator(electron, mass, potential, cubical, lengths)
+    """Each yielded electron state (`[...] Electron+[V]`) advances `initial` by `n_substeps` compiled
+    fourth-order Yoshida Strang-split staggered leapfrog steps of the evolution generator."""
+    time_potential = -(potential | mv.t)                                      # [...] Scalar+[V]
+    space_potential = potential - time_potential * mv.t                       # [...] SpacetimeVector+[V]
 
-    @jax.jit
-    def advance_frame(electron: Electron) -> Electron:
-        return jax.lax.fori_loop(
-            0, n_substeps,
-            lambda _, current: integrators.rk4_step(current, derivative, dt),
-            electron,
+    def off_diagonal(electron: Electron) -> Electron:
+        return compactified_generator(electron, mass, space_potential, cubical, lengths)
+
+    def substep(pair: tuple[Electron, Electron], h: Scalar) -> tuple[Electron, Electron]:
+        half_rotor = (0.5 * h * time_potential * charge_plane).exp()          # [...] Even+[V]
+        return integrators.strang_leapfrog_step(
+            pair[0], pair[1], off_diagonal, off_diagonal, lambda cur: half_rotor * cur, h,
         )
 
-    electron = initial                                                        # [...] Electron+[V]
-    yield electron
+    @jax.jit
+    def advance_frame(pair: tuple[Electron, Electron]) -> tuple[Electron, Electron]:
+        return jax.lax.fori_loop(
+            0, n_substeps,
+            lambda _, current: integrators.yoshida_step(current, substep, dt),
+            pair,
+        )
+
+    even = 0.5 * (initial + temporal_parity(initial))                         # [...] Electron+[V]
+    odd = 0.5 * (initial - temporal_parity(initial))                          # [...] Electron+[V]
+    pair = (even, odd)
+    yield even + odd
     for _ in range(1, n_frames):
-        electron = advance_frame(electron)                                    # [...] Electron+[V]
-        yield electron
+        pair = advance_frame(pair)
+        yield pair[0] + pair[1]
 
 
 def diagonalize_axial_subspace(

@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.particles.fine_structure import numerical
-from examples.util.integrators import evolve_rk4
+from examples.util.integrators import evolve_strang_leapfrog
 from numga import Algebra, NumpyContext, stack, where
 from numga.chains import ChainMap, MultiChain
 from numga.sparse import Sparse
@@ -168,18 +168,35 @@ def within(shell: MultiChain, seed: MultiChain) -> MultiChain:
 
 def precession_states(
     hamiltonians: tuple[ChainMap, ...],
+    well: MultiChain,
     initial: MultiChain,
     step: float,
     n_substeps: int,
     n_frames: int,
 ) -> Iterator[tuple[MultiChain, ...]]:
-    """Each yielded tuple holds synchronized planar electron cochains turning under `-sa * hamiltonian`, spaced by `n_substeps` RK4 steps of size `step`."""
-    start = tuple(initial for _ in hamiltonians)
+    """Each yielded tuple holds synchronized planar electron cochains turning under `-sa * hamiltonian`,
+    spaced by `n_substeps` explicit Strang-split staggered leapfrog steps of size `step`."""
+    n_elements = tuple(len(chain.batch()) for chain in initial)
+    split = ChainMap.parity(n_elements) * (mv.t * Electron * mv.t.inverse())
+    # Subtract the diagonal scalar well from `-sa * hamiltonian` so the remaining kinetic+magnetic+mass rate is strictly off-diagonal under `split`.
+    free_rates = tuple(-mv.sa * (hamiltonian - well) for hamiltonian in hamiltonians)
+    half_rotor = well.map(lambda pot: (-0.5 * step * pot * mv.sa).exp())
 
-    def rates(states: tuple[MultiChain, ...]) -> tuple[MultiChain, ...]:
-        return tuple(-mv.sa * hamiltonian(state) for hamiltonian, state in zip(hamiltonians, states))
+    even = 0.5 * (initial + split(initial))
+    odd = 0.5 * (initial - split(initial))
+    start_even = tuple(even for _ in free_rates)
+    start_odd = tuple(odd for _ in free_rates)
 
-    return evolve_rk4(start, rates, step, n_substeps, n_frames)
+    def pair_rates(states: tuple[MultiChain, ...]) -> tuple[MultiChain, ...]:
+        return tuple(rate(state) for rate, state in zip(free_rates, states))
+
+    def pair_turn(states: tuple[MultiChain, ...]) -> tuple[MultiChain, ...]:
+        return tuple(half_rotor * state for state in states)
+
+    for cur_even, cur_odd in evolve_strang_leapfrog(
+        start_even, start_odd, pair_rates, pair_rates, pair_turn, step, n_substeps, n_frames,
+    ):
+        yield tuple(first + second for first, second in zip(cur_even, cur_odd))
 
 
 def vertex_densities(cubical: Cubical, electron: MultiChain) -> Scalar:

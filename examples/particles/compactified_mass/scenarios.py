@@ -51,7 +51,7 @@ baryon_number_scene = 2
 # Animation pacing: 75 frames at 40 ms/frame (3.0 s smooth 25 fps forward loop) at 604x300 px.
 n_frames = 75
 total_time = 17.7
-n_rk4_substeps = 4
+n_substeps = 4
 panel_px = 300
 n_animation_colours = 240
 
@@ -411,7 +411,7 @@ def unitary_comparison_run(
     n_substeps: int,
 ) -> Iterator[core.Fermion]:
     """Yields batched `[2] Fermion+[V]` states evolved side by side through the compactified-mass
-    RK4 propagator for the bound electron (`n = s`) and the `B = +2` chiral quark."""
+    staggered leapfrog propagator for the bound electron (`n = s`) and the `B = +2` chiral quark."""
     zero_pot_3d = 0.0 * electron_potential                                    # SpacetimeVector+[V]
     paired_states = stack((initial_electron, initial_quark), axis=0)          # [2] Fermion+[V]
     paired_mass = stack((electron_mass_field, baryon_mass_field), axis=0)     # [2] MassVector+[V]
@@ -476,7 +476,7 @@ def film() -> None:
     def recorded() -> Iterator[core.Fermion]:
         for pair in unitary_comparison_run(
             cubical, box_lengths, fermion_mass, e_mass, e_pot, e_init, b_mass, q_init,
-            n_frames, total_time, n_rk4_substeps,
+            n_frames, total_time, n_substeps,
         ):
             drawn.append(pair)
             yield pair

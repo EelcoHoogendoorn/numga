@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator
 import jax
 import numpy as np
 
-from examples.util.integrators import evolve_rk4
+from examples.util.integrators import evolve_adjoint_lie_midpoint
 from numga import Algebra
 from numga.backend.jax import JaxContext, derivative
 from numga.extensor import Extensor
@@ -90,11 +90,10 @@ def inertias(cubical: Cubical, spacing: float, pion: Pion) -> Extensor:
     return 2 * spacing ** 2 * (Rate.dual() + swept)
 
 
-def state_rates(cubical: Cubical, spacing: float, pion_mass: float) -> Callable[[State], State]:
-    """The rates of change of the field and its momentum (`([...] Pion+[V], [...] Momentum-[V])`), as
-    a function of that state."""
-    def rates(state: State) -> State:
-        pion, momentum = state[0].normalized(), state[1]
+def state_rates(cubical: Cubical, spacing: float, pion_mass: float) -> Callable[[Pion, Momentum], tuple[Rate, Momentum]]:
+    """The turning rate and momentum rate (`[...] Rate+[V], [...] Momentum-[V]`) as a function of
+    the unit pion field and its conjugate momentum."""
+    def rates(pion: Pion, momentum: Momentum) -> tuple[Rate, Momentum]:
         inertia = inertias(cubical, spacing, pion)                            # [...] (Momentum- <- Rate+)[V]
         rate = inertia.batch().solve(momentum.batch()).field()                # [...] Rate+[V]
 
@@ -106,7 +105,7 @@ def state_rates(cubical: Cubical, spacing: float, pion_mass: float) -> Callable[
         # The torque on each vertex is the change of the Lagrangian for each turn of that vertex at a fixed rate.
         torque = derivative(lagrangian)(rate * 0).adjugate()(mv.scalar().dual())   # [...] Momentum-[V]
         # A rate carries the momentum round with the field, as it carries the field.
-        return rate.commutator(pion), torque + rate.commutator(momentum)
+        return rate, torque + rate.commutator(momentum)
     return rates
 
 
@@ -128,7 +127,6 @@ def field_states(
     n_frames: int,
 ) -> Iterator[State]:
     """The field and its momentum (`([...] Pion+[V], [...] Momentum-[V])`) at each of `n_frames`
-    moments, `n_substeps` steps of `step` apart."""
-    rates = jax.jit(state_rates(cubical, spacing, pion_mass))
-    for pion, momentum in evolve_rk4(initial, rates, step, n_substeps, n_frames):
-        yield pion.normalized(), momentum
+    moments, `n_substeps` symplectic adjoint Lie-midpoint steps of `step` apart."""
+    rates = state_rates(cubical, spacing, pion_mass)
+    yield from evolve_adjoint_lie_midpoint(initial[0], initial[1], rates, step, n_substeps, n_frames)

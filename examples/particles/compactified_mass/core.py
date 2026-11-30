@@ -52,6 +52,8 @@ MassVector = ga.gatype.vector().derive.within(mass_space)                     # 
 fermion_duality = (mv.t >> Fermion).dual_inverse()                            # [] Fermion- <- Fermion+
 # Canonical skew-adjoint phase commuting with spacetime transport and right-acting compact mass.
 chiral_phase = mv.xyzt * Fermion * mv.sade                                    # [] Fermion+ <- Fermion+
+# Temporal parity involution anticommuting with spatial derivatives, magnetic potentials, and compact mass.
+temporal_parity = mv.t * Fermion * mv.t.inverse()                             # [] Fermion+ <- Fermion+
 # Symmetric spin operator in the xy plane carrying eigenvalues +1/2 and -1/2.
 spin_z = -0.5 * chiral_phase(mv.xy * Fermion)                                 # [] Fermion+ <- Fermion+
 
@@ -192,7 +194,14 @@ def _apply_precond(
     return project_sector(filtered, *sector_signs)
 
 
-def rk4_step(
+def _split_potential(potential: SpacetimeVector) -> tuple[Scalar, SpacetimeVector]:
+    """Splits spacetime `potential` into its scalar voltage component `-(potential | t)` and purely
+    spatial magnetic vector potential."""
+    time_potential = -(potential | mv.t)                                      # [...] Scalar+[V]
+    return time_potential, potential - time_potential * mv.t
+
+
+def leapfrog_step(
     state: Fermion,
     mass_direction: MassVector,
     mass: float,
@@ -201,13 +210,18 @@ def rk4_step(
     lengths: tuple[float, ...],
     dt: float,
 ) -> Fermion:
-    """One fourth-order Runge-Kutta step advances `state` by `dt` under `compactified_generator`."""
-    solvers.clear_caches(("rk4", state.shape, cubical.shape))
-    return integrators.rk4_step(
-        state,
-        lambda current: _apply_generator(current, mass_direction, mass, potential, cubical, lengths),
-        dt,
+    """One time-reversible Strang-split staggered leapfrog step advances `state` by `dt` under
+    `compactified_generator`, applying the temporal potential as an exact local phase rotor in `sa`."""
+    solvers.clear_caches(("leapfrog", state.shape, cubical.shape))
+    time_potential, space_potential = _split_potential(potential)
+    half_rotor = (0.5 * dt * time_potential * charge_plane).exp()             # [...] Even+[V]
+    off_diagonal = lambda current: _apply_generator(current, mass_direction, mass, space_potential, cubical, lengths)
+    even = 0.5 * (state + temporal_parity(state))
+    odd = 0.5 * (state - temporal_parity(state))
+    next_even, next_odd = integrators.strang_leapfrog_step(
+        even, odd, off_diagonal, off_diagonal, lambda current: half_rotor * current, dt,
     )
+    return next_even + next_odd
 
 
 def evolve_states(
@@ -222,16 +236,18 @@ def evolve_states(
     n_substeps: int,
 ) -> Iterator[Fermion]:
     """Yields `n_frames` typed `Fermion+[V]` states integrated directly under the pure-real
-    `compactified_generator` by fourth-order Runge-Kutta stepping."""
+    `compactified_generator` by explicit Strang-split staggered leapfrog stepping."""
     sub_dt = (duration / max(n_frames - 1, 1)) / n_substeps
-    solvers.clear_caches(("rk4", initial.shape, cubical.shape))
-    return integrators.evolve_rk4(
-        initial,
-        lambda current: _apply_generator(current, mass_direction, mass, potential, cubical, lengths),
-        sub_dt,
-        n_substeps,
-        n_frames,
-    )
+    solvers.clear_caches(("leapfrog", initial.shape, cubical.shape))
+    time_potential, space_potential = _split_potential(potential)
+    half_rotor = (0.5 * sub_dt * time_potential * charge_plane).exp()         # [...] Even+[V]
+    off_diagonal = lambda current: _apply_generator(current, mass_direction, mass, space_potential, cubical, lengths)
+    even = 0.5 * (initial + temporal_parity(initial))
+    odd = 0.5 * (initial - temporal_parity(initial))
+    for cur_even, cur_odd in integrators.evolve_strang_leapfrog(
+        even, odd, off_diagonal, off_diagonal, lambda current: half_rotor * current, sub_dt, n_substeps, n_frames,
+    ):
+        yield cur_even + cur_odd
 
 
 def solve_compactified_modes(

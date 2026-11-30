@@ -1,6 +1,6 @@
 """This module defines the scenarios and entry point for relativistic hydrogen fine structure, anomalous Zeeman splitting, the Paschen–Back crossover, and live real-time spin-orbit precession.
 
-Running `python -m examples.particles.fine_structure.scenarios` computes high-rapidity hydrogen fine structure and relativistic Breit Landé factors across `Z alpha in [0.15, 0.55]`, checks spin symmetry (`V = S`) in a three-dimensional Gaussian well, traces the eight-level `n = 2` Zeeman to Paschen–Back crossover with intermediate avoided crossings and spin-orbit decoupling, verifies fourth-order Runge–Kutta stepping and beat frequencies against eigenvalue differences, and writes the animation and benchmark charts.
+Running `python -m examples.particles.fine_structure.scenarios` computes high-rapidity hydrogen fine structure and relativistic Breit Landé factors across `Z alpha in [0.15, 0.55]`, checks spin symmetry (`V = S`) in a three-dimensional Gaussian well, traces the eight-level `n = 2` Zeeman to Paschen–Back crossover with intermediate avoided crossings and spin-orbit decoupling, verifies fourth-order unitary midpoint stepping and beat frequencies against eigenvalue differences, and writes the animation and benchmark charts.
 """
 
 from __future__ import annotations
@@ -142,8 +142,10 @@ def main() -> None:
     weak_evo = numerical.evolve_precession(atom_odd, b_weak, electron_2px_up, anim_times)
     strong_evo = numerical.evolve_precession(atom_odd, b_strong, electron_2px_up, anim_times)
 
-    # Direct RK4 integration of d_t electron = G(B) electron over one relativistic Compton cycle and beat spectrum.
-    rk4_err, rk4_norm, rk4_energy = numerical.rk4_verify(atom_odd, b_weak, electron_2px_up, duration=6.0, n_steps=120)
+    # Direct unitary midpoint integration of d_t electron = G(B) electron over one relativistic Compton cycle and beat spectrum.
+    midpoint_err, midpoint_norm, midpoint_energy = numerical.midpoint_verify(
+        atom_odd, b_weak, electron_2px_up, duration=6.0, n_steps=120,
+    )
 
     spec_times = np.linspace(0.0, n_spectrum_cycles * t_fs_period, n_spectrum_samples, endpoint=False)
     weak_long = numerical.evolve_precession(atom_odd, b_weak, electron_2px_up, spec_times)
@@ -225,11 +227,11 @@ def main() -> None:
     # Strong-field spin-orbit decoupling on m_j = -1/2 branches.
     assert crossover["lz_m_12_hi"][-1] < -0.92 and crossover["sz2_m_12_hi"][-1] > 0.90
     assert abs(crossover["lz_m_12_lo"][-1]) < 0.08 and crossover["sz2_m_12_lo"][-1] < -0.90
-    # Live precession regime contrast, exact beat frequencies, and RK4 accuracy.
+    # Live precession regime contrast, exact beat frequencies, and unitary midpoint accuracy.
     assert float(weak_evo["sz2"].min()) < 0.10 and float(strong_evo["sz2"].min()) > 0.86
     assert abs(peak_weak_beat - exact_weak_beat) < 0.08
     assert abs(peak_strong_beat - exact_strong_beat) < 0.08
-    assert rk4_err < 1e-5 and rk4_norm < 1e-6 and rk4_energy < 1e-6
+    assert midpoint_err < 1e-6 and midpoint_norm < 1e-12 and midpoint_energy < 1e-12
     assert np.max(np.abs(weak_evo["norm"] - 1.0)) < 1e-10
     assert np.max(np.abs(strong_evo["norm"] - 1.0)) < 1e-10
 
