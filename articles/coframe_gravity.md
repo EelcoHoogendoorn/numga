@@ -26,37 +26,31 @@ This document models spacetime in a Lorentzian real geometric algebra (`x+ y+ t-
 
 Near a heavy mass or inside a passing gravitational wave, a step of one coordinate unit covers a stretched or sheared local ruler length and a slowed local clock tick. The ***coframe*** represents that distortion as a linear map at each place sending each coordinate displacement to the corresponding displacement measured by local rulers and clocks. Taking its [adjugate](complementarity.md#claims) yields `coframe.adjugate()`, which pulls each local ruler or clock plane back to coordinate space.
 
-The algebra's own Lorentzian dual `dual_inverse()` acts as the flat Minkowski [duality map](complementarity.md) on the local frame, assigning plus one along every spatial ruler and minus one along the local clock `t`. Pulling `coframe.dual_inverse()` back through `coframe.adjugate()` defines the curved spacetime `metric` directly from the algebra without introducing a separate flat-metric object. That factored form implies symmetry under the metric-free adjugate (`metric == metric.adjugate()`), gives the local spacetime volume factor as `spacetime_volume = coframe.det()`, and yields `inverse_metric` by inversion in every dimension:
+The algebra's own Lorentzian dual `dual_inverse()` acts as the flat Minkowski [duality map](complementarity.md) on the local frame, assigning plus one along every spatial ruler and minus one along the local clock `t`. Pulling `coframe.dual_inverse()` back through `coframe.adjugate()` defines the curved spacetime `metric` directly from the algebra without introducing a separate flat-metric object:
 
 ```python
-spacetime_volume = coframe.det()                                    # [] Scalar+
 metric = coframe.adjugate()(coframe.dual_inverse())                 # [] Vector+ <- Antivector-
-inverse_metric = metric.inverse()                                   # [] Antivector- <- Vector+
 ```
+
+That factored form implies symmetry under the metric-free adjugate (`metric == metric.adjugate()`), sets the local spacetime volume factor to `coframe.det()`, and yields `inverse_metric` by inversion in every dimension.
 
 Two observers at the same event can rotate their local spatial rulers relative to one another without changing any physical length or clock rate. In nonlinear time evolution, leaving that local spatial rotation unconstrained allows neighbouring frames to drift out of alignment and tangle unless extra constraints pin them down. Fixing the spatial part of `coframe` to the unique symmetric square root of the spatial metric removes that redundant local rotation at every place while keeping every physical degree of freedom of `metric`.
 
 ## Neighbour mismatch and the connection
 
-In flat empty space, identical rulers and clocks sit everywhere and `coframe` stays constant from one place to the next. Where gravity acts, neighbouring rulers stretch differently and neighbouring clocks tick at different rates. Taking the exterior derivative of `coframe.adjugate()` across neighbours and pulling the result back to coordinate space through `coframe.inverse().adjugate()` defines the first-order gravitational `field`, mapping each coordinate plane to a two-plane in direct analogy with `field = -gradient ^ potential` in electromagnetism. Scaling the time component of `coframe` by a local clock rate `lapse` brings the spatial slope of clock speed directly into the temporal component of `field`, placing Newtonian gravitational pull and spatial curvature inside one object.
+In flat empty space, identical rulers and clocks sit everywhere and `coframe` stays constant from one place to the next. Where gravity acts, neighbouring rulers stretch differently and neighbouring clocks tick at different rates. Taking the exterior derivative of `coframe.adjugate()` across neighbours and pulling the result back to coordinate space through `coframe.inverse().adjugate()` defines the first-order gravitational `field`, mapping each coordinate plane to a two-plane in direct analogy with `field = -gradient ^ potential` in electromagnetism:
 
-A light ray or an observer moving from one place to the next sees those neighbouring local frames tilted and boosted relative to each other. Requiring local rulers and clocks to be carried smoothly without slipping determines a unique rotation-and-boost plane per spacetime step, the Levi-Civita `connection`, algebraically from `field` in one line.
+```python
+field = (gradient ^ coframe.adjugate())(coframe.inverse().adjugate())   # [] Bivector+ <- Vector+
+```
+
+Scaling the time component of `coframe` by a local clock rate `lapse` brings the spatial slope of clock speed directly into the temporal component of `field`, placing Newtonian gravitational pull and spatial curvature inside one object.
+
+A light ray or an observer moving from one place to the next sees those neighbouring local frames tilted and boosted relative to each other. Requiring local rulers and clocks to be carried smoothly without slipping determines a unique rotation-and-boost plane per spacetime step, the Levi-Civita `connection`, algebraically from `field`.
 
 Factoring the quadratic `metric` into the linear `coframe` parallels passing from the second-order Klein–Gordon wave equation to the first-order Dirac equation. Taking the algebraic square root of the quadratic wave operator inside a real geometric algebra reveals local spin rotations that a scalar wave hides; factoring `metric` into `coframe` exposes the local orthonormal frame and its rotation-and-boost `connection`, reducing the gravitational action from second derivatives of `metric` to a quadratic expression in first derivatives of `coframe`. In curved spacetime the two factorizations meet directly, because a relativistic Dirac matter field cannot couple to `metric` alone and requires the local frame `coframe` together with `connection`, the same spacetime map that sits beside internal gauge fields in [The Standard Model](standard_model.md).
 
-Separating out an exact boundary divergence reduces the Einstein curvature action to two quadratic contractions of `connection`, with no second spatial derivatives and no separate clock-rate boundary term. The resulting energy density `curvature_density` takes identical coordinate-free lines in every spacetime dimension:
-
-```python
-lowered_field = field(metric(Antivector))                                                   # [] Bivector+ <- Antivector-
-connection = 0.5 * (lowered_field + (Vector ^ (lowered_field & Antivector)).trace(1, 2))    # [] Bivector+ <- Antivector-
-connection_step = inverse_metric(connection & Antivector)                                   # [] Antivector- <- Antivector-, Antivector-
-connection_trace = connection_step.trace(0, 1)                                              # [] Scalar+ <- Antivector-
-raised_connection = connection_step(Antivector, inverse_metric(Vector))                     # [] Antivector- <- Antivector-, Vector+
-curvature_density = -0.5 * spacetime_volume * (
-    (connection_trace(inverse_metric) * connection_trace).trace()
-    + connection_step(Antivector, raised_connection).trace(0, 2).trace(1, 2)
-)                                                                                           # [] Scalar+
-```
+Separating out an exact boundary divergence reduces the Einstein curvature action to two quadratic contractions of `connection`, with no second spatial derivatives and no separate clock-rate boundary term, identically in every spacetime dimension.
 
 Around a spinning black hole, that same algebraic `connection` governs how light bends and how its polarization rotates. In a [Kerr formulation comparison](../examples/relativity/kerr/kerr_comparison.ipynb) example and its standalone [coframe Kerr](../examples/relativity/kerr/kerr_coframe.ipynb) notebook, gauge theory gravity, metric gravity, and coframe gravity all start from the same curved geometry around a rotating hole. In coframe gravity, the local turning plane built from `connection` rotates both a ray's local direction and its transverse polarization screen together by Lorentz rotors, reproducing the identical lensed accretion disk, gravitational redshift, and rotating polarizer image across all three formulations.
 
@@ -84,18 +78,21 @@ Adding a quadratic harmonic gauge term to the gravitational action promotes `lap
 
 Summing the kinetic, curvature, and drift densities across space gives one scalar `hamiltonian` of the canonical fields `(coframe, coframe_momentum, lapse, lapse_momentum, shift, shift_momentum)`. Pairing complementary intrinsic and extrinsic elements implies that differentiating `hamiltonian` with respect to any field lands directly in the space of its canonical partner, so Hamilton's equations turn gradients into time rates with no extra metric conversion. On discrete cells, averaging forward and backward neighbour differences in `field` keeps the coupling compact and reflection-symmetric.
 
-In electromagnetism, kinetic energy depends only on momenta and potential energy depends only on fields, so an explicit leapfrog step alternates cleanly between the two. In nonlinear gravity, geometry multiplies momentum throughout `hamiltonian`, and `shift` couples coordinates directly to momenta. Preserving the symplectic Hamiltonian structure of this coupled system requires evaluating those rates halfway between the current state and the next state using the implicit midpoint rule:
+In electromagnetism, kinetic energy depends only on momenta and potential energy depends only on fields, so an explicit leapfrog step alternates cleanly between the two. In nonlinear gravity, geometry multiplies momentum throughout `hamiltonian`, and `shift` couples coordinates directly to momenta. Preserving the symplectic Hamiltonian structure of this coupled system evaluates those rates halfway between the current state and the next state using the implicit midpoint rule, solved locally by iterating across immediate neighbours for a fixed number of passes `n_passes`:
 
 ```python
-coframe_rate = momentum_gradient / cell_volume                      # [] Antivector- <- Antivector-
-momentum_rate = -coframe_gradient / cell_volume                     # [] Vector+ <- Vector+
-midpoint_coframe = coframe + 0.5 * time_step * coframe_rate         # [] Antivector- <- Antivector-
-next_coframe = 2 * midpoint_coframe - coframe                       # [] Antivector- <- Antivector-
+mid_coframe, mid_momentum = coframe, momentum
+for _ in range(n_passes):
+    grad_coframe, grad_momentum = derivative(hamiltonian)(mid_coframe, mid_momentum)
+    mid_coframe = coframe + 0.5 * time_step * (grad_momentum / cell_volume)     # [] Antivector- <- Antivector-
+    mid_momentum = momentum - 0.5 * time_step * (grad_coframe / cell_volume)    # [] Vector+ <- Vector+
+next_coframe = 2 * mid_coframe - coframe                                        # [] Antivector- <- Antivector-
+next_momentum = 2 * mid_momentum - momentum                                     # [] Vector+ <- Vector+
 ```
 
 The same symmetric midpoint step advances all six geometric fields together in lockstep. Solved exactly, the implicit midpoint map is second-order accurate, time-reversible, and strictly symplectic even where geometry and momentum multiply throughout `hamiltonian`.
 
-An implicit rule ordinarily suggests a global linear solve across all of space. Because every geometric field here propagates causally at the speed of light, stepping below the light-cone bound means each cell influences only its immediate neighbours during a single time step. Iterating the midpoint update for a small, fixed number of local neighbour passes therefore contracts exponentially at a rate determined only by the step-to-spacing ratio, independent of domain size, and each pass updates every cell in parallel from its immediate neighbours alone. Even pass counts cancel the leading odd-order truncation error in pairs, so four to six local passes reach single-precision symplecticity for GPU runs and twelve to fourteen reach double-precision machine roundoff ([Canonical momenta and finite-pass convergence](#appendix-canonical-momenta-and-finite-pass-convergence)).
+An implicit rule ordinarily suggests a global linear solve across all of space. Because every geometric field here propagates causally at the speed of light, stepping below the light-cone bound means each cell influences only its immediate neighbours during a single time step. Those local neighbour passes therefore contract exponentially at a rate determined only by the step-to-spacing ratio, independent of domain size, and each pass updates every cell in parallel from its immediate neighbours alone. Even pass counts cancel the leading odd-order truncation error in pairs, so four to six local passes reach single-precision symplecticity for GPU runs and twelve to fourteen reach double-precision machine roundoff ([Canonical momenta and finite-pass convergence](#appendix-canonical-momenta-and-finite-pass-convergence)).
 
 Because the coframe equations, the quadratic connection energy, and the local midpoint step rely only on neighbours and local cell volumes rather than Cartesian coordinate stencils, both the formulation and its symplectic integrator apply across cubical grids and curved simplicial topologies alike, including a closed three-sphere tiled by tetrahedra ([coframe gravitational waves on the 600-cell](../examples/relativity/gravitational_waves/coframe_waves.ipynb)).
 
@@ -119,15 +116,15 @@ Because a closed three-sphere has positive spatial curvature everywhere, adding 
 
 *Figure: contracting (left) and expanding (right) closed universes on the 600-cell three-sphere, initialized on opposite sides of Einstein's static balance between positive curvature, uniform dust, and the cosmological constant while carrying a live quadrupole gravitational wave, drawn against a fixed unit equatorial reference ring ([coframe gravitational waves](../examples/relativity/gravitational_waves/coframe_waves.ipynb)).*
 
-Because the full spacetime geometry evolves from one scalar `hamiltonian`, coupling dynamical matter requires only adding the matter energy density and advancing the enlarged canonical state with the same local midpoint step. For a minimally coupled scalar field `scalar_field` of rest mass `mass`, conjugate momentum `scalar_momentum`, and spatial gradient `scalar_gradient`, `inverse_metric` and `shift` pair with `scalar_gradient` through the regressive product identically in any dimension:
+Because the full spacetime geometry evolves from one scalar `hamiltonian`, coupling dynamical matter requires only adding the matter energy density and advancing the enlarged canonical state with the same local midpoint step. For a scalar field `scalar_field` of rest mass `mass` and spacetime gradient `slope`, pairing `slope` through `inverse_metric` gives the covariant action density directly in any dimension, while reflecting `slope` across the time plane `t` turns that Lorentzian pairing into the positive energy density:
 
 ```python
-matter_density = (
-    0.5 * (lapse / volume) * (scalar_momentum ** 2)
-    + 0.5 * spacetime_volume * (scalar_gradient & inverse_metric(scalar_gradient))
-    + 0.5 * spacetime_volume * (mass * scalar_field) ** 2
-    + scalar_momentum * (scalar_gradient & shift)
-)                                                                                      # [] Scalar+
+matter_lagrangian = -0.5 * spacetime_volume * (
+    (slope & inverse_metric(slope)) + (mass * scalar_field) ** 2
+)                                                                           # [] Scalar+
+matter_density = 0.5 * spacetime_volume * (
+    (-(t >> slope) & inverse_metric(slope)) + (mass * scalar_field) ** 2
+)                                                                           # [] Scalar+
 ```
 
 Matter with internal symmetries is modelled by extending spacetime `x+ y+ z+ t-` with orthogonal internal directions of positive square, so internal rotations commute with physical space. In the [dynamical gravity](../examples/relativity/dynamical_gravity/dynamical_gravity.ipynb) example, adjoining an orthogonal three-dimensional pion isospin space `a+ d+ e+` represents each baryon as a topological winding of an even pion rotor stabilized against collapse by its quartic Skyrme energy. Surrounding the binary with a wider outer vacuum wave region and a spherical absorbing boundary layer lets outgoing radiation escape across many light-crossing times.
