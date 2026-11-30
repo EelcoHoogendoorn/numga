@@ -2,7 +2,7 @@
 
 This document walks through a wave-based model of the Standard Model in real geometric algebra and extensors, combining four-dimensional spacetime with ten orthogonal internal directions of positive square. Motion, spin, rest mass, electric charge, weak handedness, nuclear binding and quark colour then share one algebraic structure, with force carriers and matter interactions arising where spacetime meets the internal sector.
 
-The entire treatment stays at the level of classical gauge fields and first-quantized wavefunctions, without entering second quantization. Within that scope, each slice of the algebra yields compact real wave equations that run directly as simulations and pass quantitative physical checks from an isolated electron through electroweak symmetry breaking, colour dynamics, topological nuclei, atoms and the joined fourteen-dimensional fermion sector.
+With matter represented by first-quantized wavefunctions coupled to classical gauge fields, each slice of the algebra yields compact real wave equations that run directly as simulations and pass quantitative physical checks from an isolated electron through electroweak symmetry breaking, colour dynamics, topological nuclei, atoms and the joined fourteen-dimensional fermion sector.
 
 ## Introduction
 
