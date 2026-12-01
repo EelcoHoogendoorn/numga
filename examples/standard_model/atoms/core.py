@@ -12,9 +12,12 @@ from dataclasses import dataclass
 import itertools
 
 import numpy as np
-from scipy.sparse import bmat, coo_matrix
-from scipy.sparse.linalg import eigsh
 
+from examples.standard_model.atoms.numerical import (
+    HydrogenicShells,
+    classify_hydrogenic_shells,
+    solve_chain_eigh,
+)
 from examples.util import shapes
 from numga import Algebra, NumpyContext, stack, where
 from numga.chains import ChainMap, MultiChain
@@ -40,6 +43,7 @@ SpacetimeHanded = (mv.xyzw ^ mv.t).dual_inverse().gatype                      # 
 Motor = ga.gatype.rotor().derive.within(space)                                # Rotor+
 Chiral = ga.gatype.rotor().derive.within(internal)                            # Rotor+
 Rate = ga.gatype.bivector().derive.within(internal)                           # Bivector+
+TemporalCurrent = ga.gatype(mv.t.gatype ^ Rate)                               # Trivector+
 
 origin = mv.w.dual()                                                          # [] Point-
 chiral_unit = -(mv.xyzw ^ mv.t).dual_inverse()                                # [] SpacetimeHanded-
@@ -120,33 +124,6 @@ class ElectronOperators:
     hodge_map: ChainMap
     hodge_inverse: ChainMap
     edge_transport: ElectronTransport                                         # [E] Electron- <- Electron-
-
-
-# --- numeric escape -------------------------------------------------------------------
-def solve_chain_eigh(
-    operator: ChainMap,
-    metric: ChainMap,
-    template: MultiChain,
-    shift: float,
-    n_modes: int,
-) -> tuple[Scalar, MultiChain]:
-    """Shift-invert generalized diagonalization extracts `n_modes` eigenvalues (`[n_modes] Scalar+`) and eigenmodes (`MultiChain([n_modes])`) of symmetric scalar `ChainMap` `operator` under positive-definite `metric` near `shift`."""
-    counts = tuple(len(template[grade].batch()) for grade in range(len(template)))
-    unit = mv.scalar()                                                        # [] Scalar+
-
-    def to_csc(chain_map: ChainMap):
-        n_grades = len(counts)
-        grid = [[None] * n_grades for _ in range(n_grades)]
-        for grade, count in enumerate(counts):
-            grid[grade][grade] = coo_matrix((count, count))
-        for (dst, src), block in chain_map.blocks.items():
-            raw = (block.cells(unit) & unit).to_array() if isinstance(block, SparseExtensor) else block.cells
-            grid[dst][src] = coo_matrix((np.asarray(raw, dtype=float).ravel(), (block.rows, block.columns)), shape=block.shape)
-        return bmat(grid, format="csc")
-
-    values, vectors = eigsh(to_csc(operator), k=n_modes, M=to_csc(metric), sigma=shift)
-    order = np.argsort(values)
-    return mv.scalar(values[order, None]), template.unpack(vectors[:, order].T)
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -328,11 +305,9 @@ def maxwell_operators(domain: AtomDomain) -> MaxwellOperators:
     magnetic_stiffness = magnetic_op.adjugate()(spdiag(phys_vol * vacuum)(magnetic_op))   # (Antiscalar- <- Scalar+)[E <- E]
 
     # A bivector through time pairs negatively with its dual, so the sign makes the electric weights positive.
-    electric_mass = None
-    for q_idx in range(4):
-        e_op = (spdiag(edge_electric_q[q_idx] * Scalar) * topology.oriented[3, 1]).sum(axis=0)   # (Field+ <- Scalar+)[T <- E]
-        term = -e_op.adjugate()(spdiag((phys_vol / 4) * vacuum)(e_op))        # (Antiscalar- <- Scalar+)[E <- E]
-        electric_mass = term if electric_mass is None else (electric_mass + term)
+    oriented = topology.oriented[3, 1]                                        # [6] Scalar+[T <- E]
+    local_electric = -(phys_vol / 4) * (edge_electric_q[:, :, None] & vacuum(edge_electric_q[:, None, :])).sum(axis=0)   # [6, 6] Scalar+[T]
+    electric_mass = (oriented[:, None].adjugate() * spdiag(local_electric * Scalar.dual()) * oriented[None, :]).sum(axis=0).sum(axis=0)   # (Antiscalar- <- Scalar+)[E <- E]
 
     d0 = topology.d[0] * Scalar                                               # (Scalar+ <- Scalar+)[E <- V]
     laplacian = d0.adjugate()(electric_mass(d0))                              # (Antiscalar- <- Scalar+)[V <- V]
@@ -527,20 +502,17 @@ def proton_charge_density(
     corners = topology.incidence[3, 0] * field                                # [4] Chiral+[T]
     derivative = (domain.coframe * corners).sum(axis=0) / domain.radius       # SpatialGradient+[T]
     current = (derivative * corners.reverse()).restrict[3]                    # [4] SpatialCurrent+[T]
-    temporal = mv.t ^ Rate                                                    # [] Current+ <- Rate+
+    temporal = mv.t ^ Rate                                                    # [] TemporalCurrent+ <- Rate+
     cross = temporal.anticommutator(current).restrict[4]                      # [4] (Quadrivector+ <- Rate+)[T]
-    response = 2 * (-temporal + current.anticommutator(cross).cast(temporal.gatype.output_subspace))   # [4] (Current+ <- Rate+)[T]
+    response = 2 * (-temporal + current.anticommutator(cross).cast(TemporalCurrent))   # [4] (TemporalCurrent+ <- Rate+)[T]
     local_inertia = Rate.dual()((mv.t | response).cast(Rate))                 # [4] (Momentum- <- Rate+)[T]
     inertia_v = (topology.incidence[3, 0].adjugate() * (domain.volumes * local_inertia / 4)).sum(axis=0)   # (Momentum- <- Rate+)[V]
 
     # Averaging `I_3 = +1/2` over the three orthogonal isospin planes enforces the zero quadrupole moment of spin 1/2.
-    rho_i3_raw = None
-    for iso_plane in (0.5 * mv.de, 0.5 * mv.ea, 0.5 * mv.ad):
-        unit_rate = iso_plane - (field >> iso_plane)                          # Rate+[V]
-        unit_mom = inertia_v(unit_rate)                                       # Momentum-[V]
-        unit_i3 = -(unit_rate & unit_mom).sites.sum()                         # [] Scalar+
-        term = -(unit_rate & inertia_v((0.5 / unit_i3) * unit_rate)) / 3.0    # Scalar+[V]
-        rho_i3_raw = term if rho_i3_raw is None else (rho_i3_raw + term)
+    iso_planes = stack((0.5 * mv.de, 0.5 * mv.ea, 0.5 * mv.ad))               # [3] Rate+
+    unit_rates = iso_planes - (field >> iso_planes)                           # [3] Rate+[V]
+    unit_i3 = -(unit_rates & inertia_v(unit_rates)).sites.sum()               # [3] Scalar+
+    rho_i3_raw = -(unit_rates & inertia_v((0.5 / unit_i3) * unit_rates)).mean(axis=0)   # Scalar+[V]
 
     rho_b_raw = baryon_charge_density(domain, field, 0.5 * chiral_unit).dual_inverse()   # Scalar+[V]
     # Match the discrete quadrature baryon sum to exact `B / 2 = +1/2` so proton neutrality holds to machine precision.
@@ -790,73 +762,16 @@ def identify_hydrogenic_shells(
     high_shift_fraction: float,
     n_low_modes: int,
     n_high_modes: int,
-) -> dict[str, object]:
+) -> HydrogenicShells:
     """Shell classification identifies the nodeless `1s` ground state, the three-fold degenerate `(2p_x, 2p_y, 2p_z)` dipole triplet, and the radially noded `2s` shell by `MultiChain` Hodge norms, central values, and dipole pairings."""
-    north = domain.north_index
-    m_op = ChainMap.diagonal(domain.hodge * Scalar.dual())
-    w_v = domain.hodge[0].batch()                                             # [V] Scalar+
-
-    def classify_batch(modes: MultiChain):
-        verts_m = modes[0].batch()                                            # [...] Scalar+
-        total_sq = m_op(modes) & modes                                        # [...] Scalar+
-        g0_share = (m_op(modes.grade(0)) & modes.grade(0)) / total_sq         # [...] Scalar+
-        v_max = verts_m.abs().max(axis=-1)                                    # [...] Scalar+
-        center_ratio = verts_m[:, north].abs() / v_max                        # [...] Scalar+
-        center_sign = where(verts_m[:, north] >= 0, verts_m[:, north] * 0 + 1, verts_m[:, north] * 0 - 1)   # [...] Scalar+
-        same_sign = (w_v * verts_m * center_sign[:, None]).sum(axis=-1) / (w_v * verts_m.abs()).sum(axis=-1)   # [...] Scalar+
-        return g0_share, center_ratio, same_sign
-
-    def normalize_mode(mode: MultiChain, fix_center_sign: bool) -> MultiChain:
-        unit_mode = mode / (m_op(mode) & mode).square_root()
-        if fix_center_sign and unit_mode[0].batch()[north] < 0:
-            unit_mode = -unit_mode
-        return unit_mode
-
-    ev_lo, modes_lo = bound_electron_modes(domain, phi_vertex, charge, mass, low_shift_fraction, n_low_modes)
-    g0_lo, c_lo, s_lo = classify_batch(modes_lo)
-    idx_1s = int(np.flatnonzero((ev_lo < mass) & (g0_lo > 0.70) & (c_lo > 0.50) & (s_lo > 0.70))[0])
-    e_1s = ev_lo[idx_1s]                                                      # [] Scalar+
-    psi_1s = normalize_mode(modes_lo.map(lambda c: c[idx_1s]), True)
-
-    ev_hi, modes_hi = bound_electron_modes(domain, phi_vertex, charge, mass, high_shift_fraction, n_high_modes)
-    g0_hi, c_hi, s_hi = classify_batch(modes_hi)
-    cand_2s = np.flatnonzero((ev_hi < mass) & (ev_hi > e_1s + 1e-4) & (g0_hi > 0.70) & (c_hi > 0.25) & (s_hi < 0.65))
-    idx_2s = int(cand_2s[0])
-    e_2s = ev_hi[idx_2s]                                                      # [] Scalar+
-    psi_2s = normalize_mode(modes_hi.map(lambda c: c[idx_2s]), True)
-
-    # Select the lowest-energy three-fold 2p multiplet below the electron rest mass.
-    cand_2p = np.flatnonzero((ev_hi < mass) & (ev_hi > e_1s + 1e-4) & (g0_hi > 0.30) & (c_hi < 0.05))
-    idx_2p = cand_2p[:3]
-    e_2p_triplet = ev_hi[idx_2p]                                              # [3] Scalar+
-    p_raw = modes_hi.map(lambda c: c[idx_2p])
-    p_raw = p_raw / (m_op(p_raw) & p_raw).square_root()
-
-    # Align the three degenerate 2p eigenmodes directly onto the `(x, y, z)` dipole directions via plane pairings.
-    dip_coords = tangent_planes[:, None] & domain.vertices.batch()[None, :]   # [3, V] Scalar+
-    overlaps = (w_v[None, None, :] * p_raw[0].batch()[:, None, :] * dip_coords[None, :, :]).sum(axis=-1)   # [3, 3] Scalar+
-    aligned_2p = tuple(
-        normalize_mode(p_raw.map(lambda c, ax=axis_i: (overlaps[:, ax, None] * c.batch()).sum(axis=0).field()), False)
-        for axis_i in range(3)
-    )
-
-    r_v = ((mv.w & domain.vertices).clip(-1.0, 1.0).arccos() * domain.radius).batch()   # [V] Scalar+
-
-    def mean_radius(mode: MultiChain) -> Scalar:
-        dens = w_v * mode[0].batch().squared()                                # [V] Scalar+
-        return (dens * r_v).sum() / dens.sum()
-
-    return dict(
-        e_1s=e_1s,
-        e_2p_triplet=e_2p_triplet,
-        e_2p=e_2p_triplet.mean(),
-        e_2s=e_2s,
-        psi_1s=psi_1s,
-        psi_2p=aligned_2p,
-        psi_2s=psi_2s,
-        r_1s=mean_radius(psi_1s),
-        r_2p=mean_radius(aligned_2p[0]),
-        r_2s=mean_radius(psi_2s),
+    return classify_hydrogenic_shells(
+        domain,
+        lambda shift_fraction, n_modes: bound_electron_modes(domain, phi_vertex, charge, mass, shift_fraction, n_modes),
+        mass,
+        low_shift_fraction,
+        high_shift_fraction,
+        n_low_modes,
+        n_high_modes,
     )
 
 

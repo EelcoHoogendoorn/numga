@@ -160,12 +160,12 @@ def test_real_electron_multichain_phase_covariance_and_noether():
 def test_hydrogen_bound_shells_and_finite_nuclear_size_shift(fns_result):
     """Bound hydrogenic shells order as `1s < 2p (3-fold) < 2s < m_e` and finite-nuclear-size
     lifting `E(2s) - E(2p)` stays strictly positive and rises monotonically with nuclear radius."""
-    shifts = fns_result["e_2s"] - fns_result["e_2p"]
-    assert np.all(fns_result["e_1s"] < fns_result["e_2p"])
-    assert np.all(fns_result["e_2p"] < fns_result["e_2s"])
-    assert np.all(fns_result["e_2s"] < scenarios.electron_mass)
-    assert fns_result["e_2p_split"].max() < 1e-12
-    assert np.all(fns_result["r_rms"][1:] > fns_result["r_rms"][:-1])
+    shifts = fns_result.e_2s - fns_result.e_2p
+    assert np.all(fns_result.e_1s < fns_result.e_2p)
+    assert np.all(fns_result.e_2p < fns_result.e_2s)
+    assert np.all(fns_result.e_2s < scenarios.electron_mass)
+    assert fns_result.e_2p_split.max() < 1e-12
+    assert np.all(fns_result.r_rms[1:] > fns_result.r_rms[:-1])
     assert np.all(shifts > 0)
     assert np.all(shifts[1:] > shifts[:-1])
 
@@ -175,13 +175,13 @@ def test_neutral_helium_atom_dipole_emission_and_conservation(helium_emission):
     magnetic and transverse electric energy from its orbiting `1s + 2p` dipole, and conserves
     discrete Gauss's law and Noether continuity to machine precision."""
     atom, emission = helium_emission
-    assert atom["net_charge"].abs() < 1e-12
-    assert emission["gauss_residuals"].max() < 1e-12
-    assert emission["continuity_residuals"].max() < 1e-12
-    assert emission["e_mag"].max() > 1e-4
-    assert emission["e_elec_dyn"].max() > 1e-4
+    assert atom.net_charge.abs() < 1e-12
+    assert emission.gauss_residuals.max() < 1e-12
+    assert emission.continuity_residuals.max() < 1e-12
+    assert emission.e_mag.max() > 1e-4
+    assert emission.e_elec_dyn.max() > 1e-4
     # Orbiting dipole rotates cleanly away from its initial orientation.
-    d0, d_end = emission["dipoles"][0], emission["dipoles"][-1]
+    d0, d_end = emission.dipoles[0], emission.dipoles[-1]
     assert (d_end - d0).squared().sum().square_root() > 0.15
 
 
@@ -192,12 +192,15 @@ def test_render_shader_and_chart_smoke(atom_domain, fns_result, helium_emission)
     atom, emission = helium_emission
     # Two frames: the fields of the first are zero, and a recording's exposure is its own.
     rgb = next(render.render_atom_frames(
-        domain, atom["skyrmion"], emission["frame_fields"][:2], out_shape=(64, 64),
+        domain, atom.skyrmion, emission.frame_fields[:2], out_shape=(64, 64),
     ))
     assert rgb.shape == (64, 64 * 2 + render.panel_gap, 3)
     assert rgb.dtype == np.uint8
     assert int(rgb.max()) > 40 and int(rgb.min()) < int(rgb.max())
 
-    fig = render.physics_tests_figure(scenarios.electron_mass, fns_result, emission)
+    fig = render.physics_tests_figure(
+        scenarios.electron_mass, fns_result.r_rms, fns_result.e_1s, fns_result.e_2p, fns_result.e_2s,
+        emission.times, emission.e_mag, emission.e_elec_dyn, emission.gauss_residuals, emission.continuity_residuals,
+    )
     fig.canvas.draw()
     plt.close(fig)

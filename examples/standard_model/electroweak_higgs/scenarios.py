@@ -10,7 +10,7 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.standard_model.electroweak_higgs import core
-from numga import stack
+from numga import Extensor, stack
 from numga.topology import Cubical
 
 # Physical Standard Model couplings in 100 GeV units: v = 246.22 GeV, m_W = 80.39 GeV, m_Z = 91.69 GeV, m_H = 125.06 GeV.
@@ -178,6 +178,22 @@ def chiral_barrier_setup(
     w_profile = w_peak * (-0.5 * (z_coords / sigma_barrier).squared()).exp()  # Scalar+[V]
     w_boson = g_coupling * w_profile * core.left_planes[0]                    # MassPlane+[V]
     return initial_left, initial_right, w_boson, w_profile
+
+
+def measure_dispersion(
+    channel_history: Extensor,
+    positions: Extensor,
+    wavenumbers: np.ndarray,
+    frame_dt: float,
+) -> Extensor:
+    """Oscillation rates `omega(k)` (`[..., n_modes] Scalar+`) read from three successive frames of spatial cosine projections of `channel_history` (`[..., n_frames] Scalar+[V]`)."""
+    mv = positions.context.multivector
+    cosines = (wavenumbers * (mv.z & positions)).cos()                        # [n_modes] Scalar+[V]
+    modes = (channel_history[..., None] * cosines).sites.sum()                # [..., n_frames, n_modes] Scalar+
+    middle = modes[..., 1:-1, :]                                              # [..., n_frames - 2, n_modes] Scalar+
+    average_neighbours = 0.5 * (modes[..., 2:, :] + modes[..., :-2, :])       # [..., n_frames - 2, n_modes] Scalar+
+    cos_step = (middle * average_neighbours).sum(axis=-2) / (middle * middle).sum(axis=-2)   # [..., n_modes] Scalar+
+    return cos_step.clip(-1.0, 1.0).arccos() / frame_dt
 
 
 # --- math -----------------------------------------------------------------------------

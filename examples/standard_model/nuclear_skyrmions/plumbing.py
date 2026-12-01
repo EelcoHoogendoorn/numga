@@ -3,12 +3,48 @@
 from __future__ import annotations
 
 from functools import cache
+from typing import NamedTuple
 
 import numpy as np
 
 from examples.util import shapes
 from numga import Extensor, GAType
 from numga.topology import Simplicial
+
+
+class ReferenceTetTables(NamedTuple):
+    """Combinatorial incidence and face-quadrature tables for one reference tetrahedron."""
+
+    pair_from_edge: np.ndarray
+    face_corners: np.ndarray
+    face_to_corner: np.ndarray
+    face_parity: np.ndarray
+    face_quadrature: np.ndarray
+    face_weights: np.ndarray
+
+
+@cache
+def reference_tet_tables() -> ReferenceTetTables:
+    """Pairwise edge-to-corner signs and three-point face-quadrature tables on one reference tetrahedron."""
+    reference_tet = Simplicial(4, [[0, 1, 2, 3]])
+    ref_tails, ref_heads = reference_tet.corners[3, 1]
+    tail_basis, head_basis = np.eye(4)[ref_tails], np.eye(4)[ref_heads]
+    pair_from_edge = (
+        tail_basis[:, :, None] * head_basis[:, None, :] - head_basis[:, :, None] * tail_basis[:, None, :]
+    ).transpose(1, 2, 0)                                             # [4, 4, 6]
+    face_corners = reference_tet.corners[3, 2]                       # [3, 4]
+    face_to_corner = (face_corners[None, :, :] == np.array([0, 1, 2, 3])[:, None, None]).astype(float)   # [4, 3, 4]
+    face_parity = reference_tet.orientation[2][0]                    # [4]
+    face_quadrature = np.array([[0.5, 0.5, 0.0], [0.5, 0.0, 0.5], [0.0, 0.5, 0.5]])   # [3, 3]
+    face_weights = np.full(3, 1 / 6)                                 # [3]
+    return ReferenceTetTables(
+        pair_from_edge=pair_from_edge,
+        face_corners=face_corners,
+        face_to_corner=face_to_corner,
+        face_parity=face_parity,
+        face_quadrature=face_quadrature,
+        face_weights=face_weights,
+    )
 
 
 # --- plumbing -------------------------------------------------------------------------

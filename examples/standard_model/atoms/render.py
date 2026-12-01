@@ -148,6 +148,12 @@ def atom_frame_figure(rgb: np.ndarray) -> Figure:
     return image_figure(rgb)
 
 
+def draw_nucleus(domain: core.AtomDomain, skyrmion: core.Chiral) -> Figure:
+    """A locked-viewpoint still figure draws `skyrmion` at the north pole as the baryon-density surface coloured by its pion planes."""
+    view = view_of(1.18, 0.58, 0.50, np.radians(72.0), panel_shape, fisheye=False)
+    return atom_frame_figure(nucleus_panel(domain, skyrmion, view))
+
+
 # --- shared-style three-panel atomic verification figure ------------------------------
 blue = "#0072B2"
 orange = "#D55E00"
@@ -156,13 +162,21 @@ purple = "#882255"
 muted = "#6E7681"
 
 
-def _draw_levels(ax_spec, ax_fns, mass: float, fns_sweep: dict[str, object]) -> None:
+def _draw_levels(
+    ax_spec,
+    ax_fns,
+    mass: float,
+    r_rms_values: core.Scalar,
+    e_1s_values: core.Scalar,
+    e_2p_values: core.Scalar,
+    e_2s_values: core.Scalar,
+) -> None:
     """This helper plots bound levels around a compact and a wide proton beside the `2s - 2p` gap against squared nuclear charge radius."""
-    r_rms = _as_array(fns_sweep["r_rms"])
+    r_rms = _as_array(r_rms_values)
     r_sq = r_rms ** 2
-    e_1s = _as_array(fns_sweep["e_1s"])
-    e_2p = _as_array(fns_sweep["e_2p"])
-    e_2s = _as_array(fns_sweep["e_2s"])
+    e_1s = _as_array(e_1s_values)
+    e_2p = _as_array(e_2p_values)
+    e_2s = _as_array(e_2s_values)
     shift_mev = (e_2s - e_2p) * 1e3
 
     # Panel (a): Relativistic 1H bound-state energy levels for compact vs wide B = 1 proton Skyrmion.
@@ -203,12 +217,20 @@ def _draw_levels(ax_spec, ax_fns, mass: float, fns_sweep: dict[str, object]) -> 
         ax.spines["right"].set_visible(False)
 
 
-def _draw_emission(ax_em, ax_cons, emission: dict[str, object]) -> None:
+def _draw_emission(
+    ax_em,
+    ax_cons,
+    times_values: core.Scalar,
+    e_mag_values: core.Scalar,
+    e_elec_dyn_values: core.Scalar,
+    gauss_values: core.Scalar,
+    continuity_values: core.Scalar,
+) -> None:
     """This helper plots emitted photon field energies against time above the Gauss and Noether charge-conservation residuals."""
     # Panel (c, top): Live 1s + 2p dipole magnetic energy E_B(t) and transverse electric energy E_{E,perp}(t).
-    times = _as_array(emission["times"])
-    e_mag = _as_array(emission["e_mag"]) * 1e3
-    e_dyn = _as_array(emission["e_elec_dyn"]) * 1e3
+    times = _as_array(times_values)
+    e_mag = _as_array(e_mag_values) * 1e3
+    e_dyn = _as_array(e_elec_dyn_values) * 1e3
     ax_em.plot(times, e_mag, color=teal, label=r"$E_B$")
     ax_em.plot(times, e_dyn, color=orange, linestyle="--", label=r"$E_{E,\perp}$")
     peak_em = max(float(e_mag.max()), float(e_dyn.max()), 1e-6)
@@ -219,8 +241,8 @@ def _draw_emission(ax_em, ax_cons, emission: dict[str, object]) -> None:
     ax_em.tick_params(labelbottom=False)
 
     # Panel (c, bottom): Machine-precision discrete Gauss's law and Noether current continuity residuals.
-    gauss = np.maximum(_as_array(emission["gauss_residuals"]), 1e-17)
-    cont = np.maximum(_as_array(emission["continuity_residuals"]), 1e-17)
+    gauss = np.maximum(_as_array(gauss_values), 1e-17)
+    cont = np.maximum(_as_array(continuity_values), 1e-17)
     ax_cons.semilogy(times, gauss, color=blue, label="Gauss")
     ax_cons.semilogy(times[1:], cont[1:], color=purple, linestyle=":", label="Noether")
     ax_cons.set_xlabel("Time $t$")
@@ -238,26 +260,45 @@ def _draw_emission(ax_em, ax_cons, emission: dict[str, object]) -> None:
 
 
 @charts.style()
-def levels_figure(mass: float, fns_sweep: dict[str, object]) -> Figure:
+def levels_figure(
+    mass: float,
+    r_rms: core.Scalar,
+    e_1s: core.Scalar,
+    e_2p: core.Scalar,
+    e_2s: core.Scalar,
+) -> Figure:
     """A two-panel chart compares bound electron levels around a compact and a wide proton beside the `2s - 2p` gap against squared nuclear charge radius."""
     fig, (ax_spec, ax_fns) = charts.subplots(540, 310, nrows=1, ncols=2, layout="constrained")
-    _draw_levels(ax_spec, ax_fns, mass, fns_sweep)
+    _draw_levels(ax_spec, ax_fns, mass, r_rms, e_1s, e_2p, e_2s)
     return fig
 
 
 @charts.style()
-def emission_figure(emission: dict[str, object]) -> Figure:
+def emission_figure(
+    times: core.Scalar,
+    e_mag: core.Scalar,
+    e_elec_dyn: core.Scalar,
+    gauss_residuals: core.Scalar,
+    continuity_residuals: core.Scalar,
+) -> Figure:
     """A stacked chart plots emitted photon field energies against time above the Gauss and Noether charge-conservation residuals."""
     fig, (ax_em, ax_cons) = charts.subplots(320, 310, nrows=2, ncols=1, sharex=True, layout="constrained", height_ratios=[1.2, 1.0])
-    _draw_emission(ax_em, ax_cons, emission)
+    _draw_emission(ax_em, ax_cons, times, e_mag, e_elec_dyn, gauss_residuals, continuity_residuals)
     return fig
 
 
 @charts.style()
 def physics_tests_figure(
     mass: float,
-    fns_sweep: dict[str, object],
-    emission: dict[str, object],
+    r_rms: core.Scalar,
+    e_1s: core.Scalar,
+    e_2p: core.Scalar,
+    e_2s: core.Scalar,
+    times: core.Scalar,
+    e_mag: core.Scalar,
+    e_elec_dyn: core.Scalar,
+    gauss_residuals: core.Scalar,
+    continuity_residuals: core.Scalar,
 ) -> Figure:
     """A three-panel verification figure shows hydrogenic bound shells, monotonic finite-nuclear-size `E(2s) - E(2p)` shifts, and live dipole photon emission with Gauss's law and Noether current conservation."""
     fig, axes = charts.subplots(800, 310, nrows=1, ncols=3, layout="constrained")
@@ -266,6 +307,6 @@ def physics_tests_figure(
     ax_em_panel.remove()
     ax_em = fig.add_subplot(spec_grid[0])
     ax_cons = fig.add_subplot(spec_grid[1], sharex=ax_em)
-    _draw_levels(ax_spec, ax_fns, mass, fns_sweep)
-    _draw_emission(ax_em, ax_cons, emission)
+    _draw_levels(ax_spec, ax_fns, mass, r_rms, e_1s, e_2p, e_2s)
+    _draw_emission(ax_em, ax_cons, times, e_mag, e_elec_dyn, gauss_residuals, continuity_residuals)
     return fig
