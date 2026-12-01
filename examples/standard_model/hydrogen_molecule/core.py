@@ -112,29 +112,21 @@ def reflection_operator(cubical: Cubical, axes: tuple[int, ...]) -> Sparse:
     for ax in axes:
         coords[:, ax] = cubical.shape[ax] - 1 - coords[:, ax]
     perm = np.ravel_multi_index(coords.T, cubical.shape)                      # [V]
-    return Sparse.selection(perm, cubical.n_vertices)
-
-
-@cache
-def roll_operator(cubical: Cubical, shift: int, axis: int) -> Sparse:
-    """A periodic vertex shift `Sparse` operator rolls `cubical` by `shift` steps along `axis`."""
-    coords = cubical.coordinates.copy()                                       # [V, 3]
-    coords[:, axis] = (coords[:, axis] - shift) % cubical.shape[axis]
-    perm = np.ravel_multi_index(coords.T, cubical.shape)                      # [V]
-    return Sparse.selection(perm, cubical.n_vertices)
+    return cubical.reading(perm, 0)
 
 
 @cache
 def central_difference_operators(cubical: Cubical, lengths: tuple[float, float, float]) -> tuple[Sparse, Sparse, Sparse]:
-    """Three skew-adjoint centered-difference `Sparse` operators `(dx, dy, dz)` (`Scalar+[V <- V]`) differentiate vertex fields along the directed edges of `cubical`."""
-    V = cubical.n_vertices
-    edges = cubical.elements[1]                                               # [E, 2]
+    """Three skew-adjoint centered-difference `Sparse` operators `(dx, dy, dz)` (`Scalar+[V <- V]`)
+    average forward and backward edge differences of `cubical.d[0]` at every vertex along each axis."""
+    d0 = cubical.d[0]                                                         # Scalar+[E <- V]
+    average_adj = cubical.incidence[1, 0].mean(axis=0).adjugate()             # Scalar+[V <- E]
+    edge_steps = np.rint(d0(cubical.coordinates.T)).astype(int) % np.asarray(cubical.shape)[:, None]   # [3, E]
     operators = []
     for axis, (n_axis, length) in enumerate(zip(cubical.shape, lengths)):
         spacing = length / n_axis
-        forward_heads = edges[axis * V : (axis + 1) * V, 1]                   # [V]
-        forward_shift = Sparse.selection(forward_heads, V)                    # Scalar+[V <- V]
-        operators.append((forward_shift - forward_shift.adjugate()) / (2.0 * spacing))
+        select_axis = cubical.reading(np.flatnonzero(edge_steps[axis]), 1)    # Scalar+[V <- E]
+        operators.append((average_adj * select_axis.adjugate()) * (select_axis * d0) / spacing)
     return tuple(operators)
 
 

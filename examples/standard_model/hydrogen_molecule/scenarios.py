@@ -12,6 +12,7 @@ import numpy as np
 
 from examples.standard_model.hydrogen_molecule import core, numerical
 from numga import stack
+from numga.sparse import Sparse
 from numga.topology import Cubical
 
 # Three-dimensional runs: 31 vertices per axis over a box of 16 (`c4 = 0.75` compact rock-solid Skyrmion protons
@@ -87,6 +88,14 @@ def local_parameters(n_electrons: float, nuclear_charge: float) -> core.Molecule
 
 
 # --- plumbing -------------------------------------------------------------------------
+def shift_vertices(cubical: Cubical, shift: int, axis: int) -> Sparse:
+    """A periodic vertex permutation `Sparse` operator shifts `cubical` by `shift` grid steps along `axis`."""
+    coords = cubical.coordinates.copy()                                       # [V, 3]
+    coords[:, axis] = (coords[:, axis] - shift) % cubical.shape[axis]
+    perm = np.ravel_multi_index(coords.T, cubical.shape)                      # [V]
+    return cubical.reading(perm, 0)
+
+
 def hedgehog_profile(
     center: tuple[float, float, float],
     radius: float,
@@ -202,8 +211,8 @@ def proton_pair_from_single(
     """Shifting a relaxed `B = 1` proton by `+/- n_shift_cells` along the bond axis and multiplying
     in a zero-twist repulsive channel yields a shock-free `B = 2` pair and its boosted intrinsic
     Skyrme momentum."""
-    left = core.roll_operator(cubical, -n_shift_cells, 0) * single_proton     # Chiral+[V]
-    right = core.roll_operator(cubical, n_shift_cells, 0) * single_proton     # Chiral+[V]
+    left = shift_vertices(cubical, -n_shift_cells, 0) * single_proton         # Chiral+[V]
+    right = shift_vertices(cubical, n_shift_cells, 0) * single_proton         # Chiral+[V]
     chiral = (left * right).normalized()                                      # Chiral+[V]
     dx_left = numerical.spectral_partial(left, cubical, lengths, 0)           # Chiral+[V]
     dx_right = numerical.spectral_partial(right, cubical, lengths, 0)         # Chiral+[V]

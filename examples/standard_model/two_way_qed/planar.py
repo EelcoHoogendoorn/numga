@@ -25,7 +25,6 @@ import numpy as np
 from numga import Algebra, NumpyContext
 from numga.backend.jax import JaxContext
 from numga.chains import ChainMap, MultiChain
-from numga.sparse import Sparse
 from numga.topology import Cubical
 
 jax.config.update("jax_enable_x64", True)
@@ -97,7 +96,7 @@ def initial_electric(cubical: Cubical, spacing: float, density: Scalar) -> Scala
     charge density with vertex `0` held at zero."""
     V = cubical.n_vertices
     d0 = cubical.d[0]                                                         # Scalar+[E <- V]
-    held = Sparse.selection(np.arange(1, V), V).adjugate() * Scalar           # (Scalar+ <- Scalar+)[V <- V_free]
+    held = cubical.reading(np.arange(1, V), 0).adjugate() * Scalar            # (Scalar+ <- Scalar+)[V <- V_free]
     laplacian = Scalar.dual()((d0.adjugate() * Scalar)(d0 * Scalar))          # (Antiscalar- <- Scalar+)[V <- V]
     net_charge = (spacing ** 2) * (density - density.sites.sum() / V)         # [n_cases] Scalar+[V]
     level = held(held.adjugate()(laplacian(held)).solve(held.adjugate()(net_charge.dual())))   # [n_cases] Scalar+[V]

@@ -87,6 +87,15 @@ cinema_gif_panel_size = (300, 300)
 
 
 # --- math -----------------------------------------------------------------------------
+def central_difference(topology: Cubical, axis: int, spacing: float) -> Sparse:
+    """Skew-adjoint centered-difference `Sparse` operator along `axis` averaging forward and backward
+    edge differences of `topology.d[0]` at every vertex."""
+    d0 = topology.d[0]                                                        # Scalar+[E <- V]
+    edge_steps = np.rint(d0(topology.coordinates[:, axis])).astype(int) % topology.shape[axis]   # [E]
+    select_axis = topology.reading(np.flatnonzero(edge_steps), 1)             # Scalar+[V <- E]
+    return (topology.incidence[1, 0].mean(axis=0).adjugate() * select_axis.adjugate()) * (select_axis * d0) / spacing
+
+
 def compact_bump(
     grid_x: np.ndarray,
     grid_y: np.ndarray,
@@ -117,8 +126,7 @@ def gluon_collision_setup(
     V, E, F, C = topology.n_elements
     spacing = box_length / n_grid
     grid_x, grid_y, grid_z = ((topology.coordinates - 0.5 * n_grid + 0.5) * spacing).T   # [V], [V], [V]
-    shift_x = Sparse.selection(topology.elements[1][:V, 1], V)                # Scalar+[V <- V]
-    central_x = (shift_x - shift_x.adjugate()) / (2.0 * spacing)              # Scalar+[V <- V]
+    central_x = central_difference(topology, 0, spacing)                      # Scalar+[V <- V]
 
     # Orthogonal y/z polarizations maximize the commutator between rg and gb right at collision center.
     radii = (collision_longitudinal_radius, collision_transverse_radius, collision_transverse_radius)
@@ -193,8 +201,7 @@ def quark_gluon_setup(
     V, E, F, C = topology.n_elements
     spacing = box_length / n_grid
     grid_x, grid_y, grid_z = ((topology.coordinates - 0.5 * n_grid + 0.5) * spacing).T   # [V], [V], [V]
-    shift_z = Sparse.selection(topology.elements[1][2 * V:3 * V, 1], V)       # Scalar+[V <- V]
-    central_z = (shift_z - shift_z.adjugate()) / (2.0 * spacing)              # Scalar+[V <- V]
+    central_z = central_difference(topology, 2, spacing)                      # Scalar+[V <- V]
 
     # Neutral Ruby quark (+x) and charge-conjugated Anti-Ruby antiquark (-x) ensure exact zero net colour on the box.
     forward_quark, forward_momentum = quark_packet(
@@ -253,8 +260,7 @@ def three_quark_setup(
     V, E, F, C = topology.n_elements
     spacing = box_length / n_grid
     grid_x, grid_y, grid_z = ((topology.coordinates - 0.5 * n_grid + 0.5) * spacing).T   # [V], [V], [V]
-    shift_z = Sparse.selection(topology.elements[1][2 * V:3 * V, 1], V)       # Scalar+[V <- V]
-    central_z = (shift_z - shift_z.adjugate()) / (2.0 * spacing)              # Scalar+[V <- V]
+    central_z = central_difference(topology, 2, spacing)                      # Scalar+[V <- V]
 
     envelope = baryon_quark_amplitude * compact_bump(grid_x, grid_y, grid_z, (0.0, 0.0, 0.0), (baryon_quark_radius,) * 3)
     # A quark at rest turns between its colour and that colour's phase partner at the rate of its mass.

@@ -12,6 +12,7 @@ import numpy as np
 from examples.standard_model.two_way_qed import planar
 from numga import stack
 from numga.chains import MultiChain
+from numga.sparse import Sparse
 from numga.topology import Cubical
 
 mv = planar.mv
@@ -32,6 +33,11 @@ times = step * n_substeps * np.arange(n_frames)                               # 
 
 
 # --- plumbing -------------------------------------------------------------------------
+def free_vertices(cubical: Cubical) -> Sparse:
+    """The inclusion map (`Scalar[V <- V_free]`) omits vertex `0` held at zero potential."""
+    return cubical.reading(np.arange(1, cubical.n_vertices), 0).adjugate()
+
+
 def torus_positions(cubical: Cubical, spacing: float) -> planar.SpacePoint:
     """The torus positions place every vertex on the planar torus at uniform spacing."""
     coords = cubical.coordinates.astype(float) * spacing                      # [V, 2]
@@ -63,7 +69,7 @@ def released() -> tuple[Cubical, planar.SpacePoint, planar.Scalar, planar.State,
     """The released scenario pairs the cubical torus, vertex positions, horizontal coordinates, and
     starting state with the stream of coupled electron and field states."""
     cubical = Cubical.torus((n_across, n_up))
-    _, E, _ = cubical.n_elements
+    V, E, F = cubical.n_elements
     positions = torus_positions(cubical, spacing)                             # SpacePoint-[V]
     first, second, places = two_electrons(cubical, spacing)
     density = planar.charge_density(cubical, spacing, first, second, charges)  # [3] Scalar+[V]

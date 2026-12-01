@@ -19,8 +19,9 @@ import jax
 import numpy as np
 
 from examples.standard_model.toy_universe import core
-from numga import stack, where
-from numga.chains import ChainMap, MultiChain
+from numga import stack
+from numga.chains import MultiChain
+from numga.extensor import Extensor
 
 # Focused hypercube-boundary three-sphere geometry (`n_axis = 4`: 240 vertices, 1,296 tets, 5,664 simplices).
 sphere_n_axis = 4
@@ -74,10 +75,9 @@ n_animation_colours = 192
 n_bench_steps = 8
 n_ym_gauss_steps = 20
 
-# Re-export setup plumbing and numeric escape helpers for the notebooks.
-focused_box_sphere = core.focused_box_sphere
-scalar_gradient = core.scalar_gradient
-solve_chain_eigh = core.solve_chain_eigh
+# Re-export scoped solver and Lie-exponential escapes for the notebooks.
+solve_closed_poisson = core.solve_maxwell_electrostatic
+su3_exp = core.su3_exp
 
 
 class UniverseSetup(NamedTuple):
@@ -130,86 +130,55 @@ class UnifiedAtomResult(NamedTuple):
     ym_gauss: core.YangMillsGaussCheck
 
 
+class WFrameReadout(NamedTuple):
+    """Per-frame vertex densities and scalar conservation readouts for one `W^+` scattering state."""
+
+    densities: tuple[core.SpaceScalar, core.SpaceScalar, core.SpaceScalar]
+    q_lepton: core.Scalar                                                     # [] Scalar+
+    q_w: core.Scalar                                                          # [] Scalar+
+    p_nu: core.SpaceScalar                                                    # [] SpaceScalar+
+    gauss_error: core.SpaceScalar                                             # [] SpaceScalar+
+
+
+class AtomFrameReadout(NamedTuple):
+    """Per-frame vertex densities and colour/winding readouts for one unified-atom state."""
+
+    densities: tuple[core.SpaceScalar, core.SpaceScalar, core.SpaceScalar, core.SpaceScalar, core.SpaceScalar, core.SpaceScalar]
+    p_red: core.SpaceScalar                                                   # [] SpaceScalar+
+    p_green: core.SpaceScalar                                                 # [] SpaceScalar+
+    p_blue: core.SpaceScalar                                                  # [] SpaceScalar+
+    winding: core.SadeScalar                                                  # [] SadeScalar+
+
+
 # --- plumbing -------------------------------------------------------------------------
-def skyrmion_seed(sphere: core.SphereDomain, core_scale: float) -> core.SadeVector:
-    """Initial conformal `B = +1` Skyrmion hedgehog field in `s+a+d+e+` (`SadeVector+[V]`)."""
-    return core.skyrmion_mass_direction(sphere, core_scale)
+def proton_baryon_charge(sphere: core.SphereDomain, mass_direction: core.SadeVector) -> core.SpaceScalar:
+    """Topological proton baryon charge per vertex (`SpaceScalar+[V]`), summing to one."""
+    q_vert, _ = core.skyrmion_baryon_charge(sphere, mass_direction)
+    return q_vert
 
 
-def skyrmion_breathing_seed(sphere: core.SphereDomain, mass_direction: core.SadeVector) -> core.SadeVector:
-    """Initial radial tangent breathing velocity orthogonal to `mass_direction` (`SadeVector+[V]`)."""
-    return core.skyrmion_breathing_velocity(
-        sphere, mass_direction, proton_core_scale, skyrme_breath_delta, skyrme_breath_scale,
+def skyrme_dynamics(sphere: core.SphereDomain) -> core.SkyrmeDynamics:
+    """Compiled Skyrme geodesic Verlet stepper and energy for the proton on `sphere`."""
+    return core.skyrme_dynamics(sphere, skyrme_c4, skyrme_pion_mass)
+
+
+def loop_curvature_density(sphere: core.SphereDomain, u_edge: core.ColorRotor) -> core.SpaceScalar:
+    """Gauge-invariant Wilson plaquette curvature averaged from faces onto vertices (`SpaceScalar+[V]`)."""
+    return core.wilson_curvature_density(sphere, u_edge)
+
+
+def initial_orbiting_electron(setup: UniverseSetup, sector: Extensor) -> tuple[MultiChain, MultiChain]:
+    """Orbiting `1s + 2p` Dirac electron state `(a0, b0)` embedded into `sector`."""
+    return core.embed_orbiting_electron(
+        setup.shells.electron_1s, setup.shells.electron_2p, core.e_dirac, sector, electron_p_weight,
     )
 
 
-def select_electron_shells(
-    sphere: core.SphereDomain,
-    hodge_op: ChainMap,
-    evals: core.SpaceScalar,
-    modes: MultiChain,
-    mass_e: float,
-) -> core.ElectronShells:
-    """Sorts bound eigenmodes into the `1s` ground state, `(2p_x, 2p_y, 2p_z)` dipole
-    triplet aligned to `tangent_planes`, and `2s` shell."""
-    radii = sphere.radii.batch()                                              # [V] SpaceScalar+
-    inner_idx = np.flatnonzero(radii <= (radii.min() + 1e-4))
-    w_v = sphere.hodge[0].batch()                                             # [V] SpaceScalar+
-    verts_m = modes[0].batch()                                                # [n_modes, V] SpaceScalar+
-    total_sq = hodge_op(modes) & modes                                        # [n_modes] SpaceScalar+
-    g0_share = (hodge_op(modes.grade(0)) & modes.grade(0)) / total_sq         # [n_modes] SpaceScalar+
-    center_val = verts_m[:, inner_idx].mean(axis=-1)                          # [n_modes] SpaceScalar+
-    center_ratio = center_val.abs() / verts_m.abs().max(axis=-1)              # [n_modes] SpaceScalar+
-    center_sign = where(center_val >= 0, center_val * 0 + 1, center_val * 0 - 1)   # [n_modes] SpaceScalar+
-    same_sign = (w_v * verts_m * center_sign[:, None]).sum(axis=-1) / (w_v * verts_m.abs()).sum(axis=-1)
-
-    def normalize(mode: MultiChain, fix_sign: bool) -> MultiChain:
-        unit = mode / (hodge_op(mode) & mode).square_root()
-        return -unit if (fix_sign and unit[0].batch()[inner_idx].mean() < 0) else unit
-
-    idx_1s = int(np.flatnonzero((evals < mass_e) & (g0_share > 0.70) & (center_ratio > 0.45) & (same_sign > 0.70))[0])
-    e_1s = evals[idx_1s]                                                      # [] SpaceScalar+
-    electron_1s = normalize(modes.map(lambda c: c[idx_1s]), True)
-
-    idx_2p = np.flatnonzero((evals < mass_e) & (evals > e_1s + 1e-4) & (g0_share > 0.50) & (center_ratio < 0.05))[:3]
-    e_2p_triplet = evals[idx_2p]                                              # [3] SpaceScalar+
-    dipole_modes = modes.map(lambda c: c[idx_2p])
-    dipole_modes = dipole_modes / (hodge_op(dipole_modes) & dipole_modes).square_root()
-    dip_coords = core.tangent_planes[:, None] & sphere.vertices.batch()[None, :]   # [3, V] SpaceScalar+
-    overlaps = (w_v[None, None, :] * dipole_modes[0].batch()[:, None, :] * dip_coords[None, :, :]).sum(axis=-1)
-    aligned_2p = tuple(
-        normalize(dipole_modes.map(lambda c, ax=axis_i: (overlaps[:, ax, None] * c.batch()).sum(axis=0).field()), False)
-        for axis_i in range(3)
-    )
-
-    cand_2s = np.flatnonzero((evals < mass_e) & (evals > e_1s + 1e-4) & (g0_share > 0.70) & (center_ratio > 0.25) & (same_sign < 0.65))
-    e_2s = evals[int(cand_2s[0])] if len(cand_2s) else evals[idx_2p[-1]]      # [] SpaceScalar+
-    return core.ElectronShells(
-        e_1s=e_1s,
-        e_2p_triplet=e_2p_triplet,
-        e_2p=e_2p_triplet.mean(),
-        e_2s=e_2s,
-        electron_1s=electron_1s,
-        electron_2p=aligned_2p,
-    )
-
-
-def select_quark_mode(
-    sphere: core.SphereDomain,
-    hodge_op: ChainMap,
-    evals: core.SpaceScalar,
-    modes: MultiChain,
-) -> tuple[core.SpaceScalar, MultiChain]:
-    """Selects and normalizes the lowest grade-0-dominated bound quark eigenmode inside the proton core."""
-    radii = sphere.radii.batch()                                              # [V] SpaceScalar+
-    inner_idx = np.flatnonzero(radii <= (radii.min() + 1e-4))
-    g0_share = (hodge_op(modes.grade(0)) & modes.grade(0)) / (hodge_op(modes) & modes)
-    idx = int(np.flatnonzero(g0_share > 0.50)[0])
-    mode = modes.map(lambda c: c[idx])
-    mode = mode / (hodge_op(mode) & mode).square_root()
-    if mode[0].batch()[inner_idx].mean() < 0:
-        mode = -mode
-    return evals[idx], mode
+def initial_unified_atom_state(setup: UniverseSetup) -> tuple[MultiChain, MultiChain]:
+    """Unified 160-blade initial state `(a0, b0)` combining the core up-quark mode and orbiting electron."""
+    a_q0, b_q0 = core.embed_core_quark(setup.quark_mode, core.u_red_left, core.unified_atom_sector)
+    a_e0, b_e0 = initial_orbiting_electron(setup, core.unified_atom_sector)
+    return a_q0 + a_e0, b_q0 + b_e0
 
 
 def initial_w_packet(sphere: core.SphereDomain) -> tuple[core.WField, core.WField]:
@@ -223,6 +192,69 @@ def initial_gluon_packet(sphere: core.SphereDomain) -> tuple[core.ColorRotor, co
     """Initial non-abelian magnetic gluon packet `(U_edge, E_gluon)` around the proton core."""
     return core.seed_su3_gluon_packet(
         sphere, gluon_r_center, gluon_width, gluon_scale_rg, gluon_scale_gb, gluon_scale_rb,
+    )
+
+
+def w_frame_readout(
+    sphere: core.SphereDomain,
+    q_proton_v: core.SpaceScalar,
+    rho_bg: core.SpaceScalar,
+    e_charge: float,
+    a_state: MultiChain,
+    b_state: MultiChain,
+    w_field: core.WField,
+    w_momentum: core.WField,
+    pi_em: core.Scalar,
+) -> WFrameReadout:
+    """Vertex densities and charge/Gauss readouts extracted from one yielded `W^+` scattering state."""
+    rho_e = (
+        core.species_density_vertices(sphere, a_state, b_state, core.e_left)
+        + core.species_density_vertices(sphere, a_state, b_state, core.e_right)
+    )                                                                         # SpaceScalar+[V]
+    rho_nu = core.species_density_vertices(sphere, a_state, b_state, core.nu_left)   # SpaceScalar+[V]
+    rho_w = core.space_ctx.include_from_algebra(w_field.scalar_norm_squared())       # SpaceScalar+[V]
+    q_lep_v = core.lepton_vertex_charge(sphere, a_state, b_state)             # Scalar+[V]
+    q_w_v = (w_field * core.weak_charge_plane).scalar_product(w_momentum.reverse())  # Scalar+[V]
+    rho_tot = e_charge * (q_proton_v + core.space_ctx.include_from_algebra(q_lep_v + q_w_v))   # SpaceScalar+[V]
+    pi_em_space = core.space_ctx.include_from_algebra(pi_em)                  # SpaceScalar+[E]
+    gauss_err = core.maxwell_gauss_residual(sphere, pi_em_space, rho_tot, rho_bg).abs().max()  # [] SpaceScalar+
+    p_nu, _ = core.species_probability_and_radius(sphere, a_state, b_state, core.nu_left)
+    return WFrameReadout(
+        densities=(rho_e, rho_nu, rho_w),
+        q_lepton=q_lep_v.sites.sum(),
+        q_w=q_w_v.sites.sum(),
+        p_nu=p_nu,
+        gauss_error=gauss_err,
+    )
+
+
+def atom_frame_readout(
+    sphere: core.SphereDomain,
+    mass_direction: core.SadeVector,
+    u_edge: core.ColorRotor,
+    e_gluon: core.ColorBivector,
+    a_state: MultiChain,
+    b_state: MultiChain,
+) -> AtomFrameReadout:
+    """Vertex densities, colour shares, and proton winding extracted from one yielded unified-atom state."""
+    rho_r = core.species_density_vertices(sphere, a_state, b_state, core.u_red_left)     # SpaceScalar+[V]
+    rho_g = core.species_density_vertices(sphere, a_state, b_state, core.u_green_left)   # SpaceScalar+[V]
+    rho_b = core.species_density_vertices(sphere, a_state, b_state, core.u_blue_left)    # SpaceScalar+[V]
+    rho_e = (
+        core.species_density_vertices(sphere, a_state, b_state, core.e_left)
+        + core.species_density_vertices(sphere, a_state, b_state, core.e_right)
+    )                                                                         # SpaceScalar+[V]
+    gluon_rho = core.gluon_energy_density(sphere, u_edge, e_gluon, g_ym)      # SpaceScalar+[V]
+    core_radius = core.skyrmion_core_radius(sphere, mass_direction)           # [] SpaceScalar+
+    p_r, _ = core.species_probability_and_radius(sphere, a_state, b_state, core.u_red_left)
+    p_g, _ = core.species_probability_and_radius(sphere, a_state, b_state, core.u_green_left)
+    p_b, _ = core.species_probability_and_radius(sphere, a_state, b_state, core.u_blue_left)
+    return AtomFrameReadout(
+        densities=(rho_r, rho_g, rho_b, rho_e, gluon_rho, core_radius),
+        p_red=p_r,
+        p_green=p_g,
+        p_blue=p_b,
+        winding=core.skyrmion_winding(sphere, mass_direction),
     )
 
 

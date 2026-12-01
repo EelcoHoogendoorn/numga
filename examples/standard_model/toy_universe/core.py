@@ -199,10 +199,13 @@ generation_states = (
     ("d_bR", d_blue_right, "R"),
 )
 
-# Closed minimal-ideal subspaces: Higgs-coupled lepton sector (96 blades), quark triplet (96), unified atom (160).
-lepton_higgs_sector = (
+# Closed minimal-ideal subspaces: charged leptons (64 blades), Higgs-coupled leptons (96), quark triplet (96), unified atom (160).
+charged_lepton_sector = (
     e_left + e_left * phase_plane
     + e_right + e_right * phase_plane
+)                                                                             # [] Multivector+
+lepton_higgs_sector = (
+    charged_lepton_sector
     + nu_left + nu_left * phase_plane
 )                                                                             # [] Multivector+
 quark_triplet_sector = (
@@ -212,10 +215,10 @@ quark_triplet_sector = (
 )                                                                             # [] Even+
 unified_atom_sector = (
     quark_triplet_sector
-    + e_left + e_left * phase_plane
-    + e_right + e_right * phase_plane
+    + charged_lepton_sector
 )                                                                             # [] Multivector+
 
+ChargedLepton = charged_lepton_sector.gatype                                  # Multivector+
 LeptonHiggs = lepton_higgs_sector.gatype                                      # Multivector+
 UnifiedAtom = unified_atom_sector.gatype                                      # Multivector+
 
@@ -1048,8 +1051,9 @@ def evolve_w_boson_scattering(
     a_em0 = pi_em0 * 0                                                        # SpaceScalar+[E]
 
     hodge_j = sphere.hodge.map(lambda h: ctx.include_from_algebra(h).materialize(jax_ctx))
+    m_hodge = ChainMap.diagonal(hodge_j)
     d_plain = topology.coboundary
-    skew_j = d_plain - ChainMap.diagonal(1 / hodge_j) * d_plain.adjugate() * ChainMap.diagonal(hodge_j)
+    skew_j = d_plain - ChainMap.diagonal(1 / hodge_j) * d_plain.adjugate() * m_hodge
     anchor, anchor_adj = topology.anchor, topology.anchor.adjugate()
     d0, d0_adj, d1, d1_adj = topology.d[0], topology.d[0].adjugate(), topology.d[1], topology.d[1].adjugate()
     inc10 = topology.incidence[1, 0]
@@ -1124,15 +1128,15 @@ def evolve_w_boson_scattering(
 
     def lepton_edge_current(a_mid: MultiChain, b_mid: MultiChain) -> Scalar:
         """Exact midpoint Noether electric edge current satisfying `d_t rho_lep + d0^* j_lep == 0`."""
-        return reduce(add, [
-            gather * (
-                2.0 * hodge_j[g + 1].batch()[rows] * (
-                    ((-q_j * a_mid[g].batch()[cols]) * j_j).scalar_product(b_mid[g + 1].batch()[rows].reverse())
-                    + ((-q_j * b_mid[g].batch()[cols]) * j_j).scalar_product(a_mid[g + 1].batch()[rows].reverse())
-                )
-            ).field()
-            for g, (rows, cols, _, gather) in enumerate(topology.shifted_coboundary)
-        ])
+        # Neutrinos carry zero electric charge, so projecting onto `ChargedLepton` drops the neutral sector.
+        qa = ((-q_j * a_mid) * j_j).map(lambda x: x.cast(ChargedLepton))
+        qb = ((-q_j * b_mid) * j_j).map(lambda x: x.cast(ChargedLepton))
+        a_dual = (jmv.t >> m_hodge(a_mid.map(lambda x: x.cast(ChargedLepton)))).dual_inverse()
+        b_dual = (jmv.t >> m_hodge(b_mid.map(lambda x: x.cast(ChargedLepton)))).dual_inverse()
+        return 2.0 * (
+            ChainMap.coboundary_edge_pairing(topology, b_dual, qa).select[0]
+            + ChainMap.coboundary_edge_pairing(topology, a_dual, qb).select[0]
+        )
 
     def w_edge_current(w: WField) -> Scalar:
         """Exact discrete Noether electric edge current of the charged `W` field (`Scalar+[E]`)."""
