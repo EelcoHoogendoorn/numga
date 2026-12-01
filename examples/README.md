@@ -184,7 +184,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how examples and notebooks are orga
 - [Thin lenses](optics/thin_lens/) — Maps on rays compose into optical trains and determine their imaging properties.
 - [Lens camera](optics/lens_camera/) — A lens train carries aperture cones to image cones to produce zoom and depth of field.
 - [Optical coatings](optics/coating/) — Constitutive maps determine coupled polarization propagation through layered materials.
-- [Photoelasticity](optics/photoelasticity/) — Polarized light reveals the stress around a circular hole in a loaded plate.
+- [Photoelasticity](optics/photoelasticity/) — Polarized light reveals the stress around a circular hole in a loaded plate as fringes of colour in white light; the scenarios add a squeezed disk and a box of beads pressed by a lid, its force chains lit bead by bead.
 - [Crystal diffraction](optics/crystal_diffraction/) — Deformation carries atoms and diffraction peaks through paired maps that preserve phase.
 - [Black polarization sandwiches](optics/black_sandwich/) — A wave plate between crossed polarizers produces a nonzero optical map whose square vanishes.
 - [Rainbow](optics/rainbow/) — Refraction and internal reflection in a raindrop concentrate sunlight into rainbow angles.

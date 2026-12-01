@@ -1,15 +1,18 @@
-"""Polarized light transmitted through a loaded transparent plate reveals the stress concentration around a circular hole.
+"""Polarized light transmitted through a loaded transparent plate reveals its stress as fringes of colour.
 
 In-plane stress in a thin isotropic plate is modelled as a linear map `Traction- <- Cut+` from extrinsic cut planes to
-intrinsic traction directions. Each dyad `radial * (Cut & radial)` weights a traction direction by how far a direction
-crosses a cut plane without invoking a metric; the spatial metric enters when converting a direction to the cut plane
-across it and when solving the generalized eigenproblem `(Cut & stress(Cut)).eigh(Cut | Cut)` for the principal
-stresses and principal cuts.
+intrinsic traction directions. A point load pressing on the plate spreads into it as one dyad per direction, Flamant's
+`(force & radial) / distance * radial * (Cut & radial)`: each direction away from the load carries a traction along
+itself, in proportion to the work `force & radial` the force does along it. A disk pressed at its rim by loads in
+balance is the sum of their spreads and an isotropic tension `Cut.dual()` that frees its rim; a plate with a hole is
+Kirsch's sum of radial, tangential and shear dyads. The spatial metric enters where the principal stresses are found,
+as the pencil `(Cut & stress(Cut)).eigh(Cut | Cut)`.
 
-Light propagation normal to the plate is modelled in spacetime with complex phasor coefficients holding the electric
-field oscillation at zero and quarter-period phases. Each electric field is an extrinsic bivector paired against the
-worldsheet plane `axis & time` of a polarizer or principal stress axis via `field & (axis & time)`. Under the weak
-stress-optic law, each principal direction delays its field component proportionally to its principal stress.
+Light crossing the plate is modelled in spacetime, with complex coefficients holding the field now and a quarter period
+later. The electric field is an extrinsic bivector, read through the worldsheet `axis & time` that a polarizer's axis
+sweeps, `field & (axis & time)`. The plate splits the light over its two principal directions and delays each in
+proportion to its principal stress; the analyser adds the two paths again, so only their difference of delay, set by
+the difference of the principal stresses, reaches the transmitted intensity.
 """
 
 from __future__ import annotations
@@ -39,6 +42,22 @@ polarizer = axis_field * ((Planar & time) & Field)         # [] Field+ <- (Plana
 
 
 # --- math -----------------------------------------------------------------------------
+def disk_stress(positions: Planar, radius: np.ndarray, contacts: Planar, forces: Cut) -> Stress:
+    """Point loads `forces` (`[..., n_loads] Cut+`) in balance, pressing at the rim points `contacts` (`[...,
+    n_loads] Planar-`) of a disk of `radius` (`[...]`) centred at the origin, stress the disk at `positions` (`[...]
+    Planar-`) by the sum of Flamant's radial spreads and an isotropic tension (`[...] Traction- <- Cut+`)."""
+    offsets = positions[..., None] - contacts                                     # [..., n_loads] Planar-
+    distances = offsets.antinorm()                                                # [..., n_loads] Scalar+
+    radial = offsets / distances                                                  # [..., n_loads] Planar-
+    # Each direction away from a load carries a traction along itself, in proportion to the work the force does
+    # along it and falling off as the distance.
+    spreads = -(2 / np.pi) * (forces & radial) / distances * radial * (Cut & radial)  # [..., n_loads] Traction- <- Cut+
+    # On the rim each spread presses in proportion to the chord from its load, so balanced loads leave a uniform
+    # pressure there, which an isotropic tension takes away.
+    tension = -(forces & contacts).sum(axis=-1) / (2 * np.pi * radius**2)         # [...] Scalar+
+    return spreads.sum(axis=-1) + tension * Cut.dual()                            # [...] Traction- <- Cut+
+
+
 def kirsch_stress(positions: Planar, radius: float, remote: Stress) -> Stress:
     """Kirsch's exterior solution maps `positions` (`[...] Planar-`) outside a traction-free hole of `radius` under
     `remote` load to the local stress (`[...] Traction- <- Cut+`)."""
@@ -72,36 +91,30 @@ def principal_stresses(stress: Stress) -> tuple[Scalar, Planar]:
     return principal, cuts.dual()                                                 # [..., 2] Scalar+, Planar-
 
 
-def retarder(stress: Stress, delay_per_stress: float) -> OpticalMap:
-    """Delaying each principal axis projection by `delay_per_stress` times its principal stress gives the stressed
-    plate's optical map (`[...] Field+ <- Field+`)."""
-    principal, directions = principal_stresses(stress)                            # [..., 2] Scalar+, Planar-
-    delays = (principal * (1j * delay_per_stress)).exp()                          # [..., 2] Scalar+
-    return (delays * polarizer(directions, directions)).sum(axis=-1)              # [...] Field+ <- Field+
-
-
-def intensity(field: Field, axis: Planar) -> Scalar:
-    """Pairing `field` (`[...] Field+`) with the worldsheet `axis & time` and summing the squared real and
-    quarter-period amplitudes gives the transmitted intensity (`[...] Scalar+`)."""
-    component = field & (axis & time)                                             # [...] Scalar+
-    return component.real().squared() + (-1j * component).real().squared()        # [...] Scalar+
-
-
-def linear_polariscope(plate: OpticalMap, axis: Planar) -> Scalar:
-    """Crossed linear polarizers with entrance along `axis` (`[...] Planar-`) transmit the intensity fraction
-    (`[...] Scalar+`) passed by `plate`."""
-    return intensity(plate(axis_field(axis)), quarter_turn >> axis)               # [...] Scalar+
-
-
-def circular_polariscope(plate: OpticalMap, axis: Planar) -> Scalar:
-    """Crossed quarter-wave plates at an eighth turn to crossed linear polarizers along `axis` (`[...] Planar-`)
-    transmit the circular-polariscope intensity (`[...] Scalar+`) of `plate`. Without stress, the two quarter-wave
-    plates cancel and the field is dark."""
+def quarter_wave_plates(axis: Planar) -> tuple[OpticalMap, OpticalMap]:
+    """Crossed quarter-wave plates at an eighth turn to a polarizer along `axis` (`[...] Planar-`): the entrance plate
+    turns its light circular and the exit plate, with fast and slow axes swapped, undoes that (`[...] Field+ <-
+    Field+` each)."""
     fast_axis = eighth_turn >> axis                                               # [...] Planar-
     slow_axis = quarter_turn >> fast_axis                                         # [...] Planar-
-    # Crossed quarter-wave plates swap their fast and slow axes between entrance and exit.
-    entrance_plate = polarizer(fast_axis, fast_axis) + 1j * polarizer(slow_axis, slow_axis)   # [...] Field+ <- Field+
-    exit_plate = polarizer(slow_axis, slow_axis) + 1j * polarizer(fast_axis, fast_axis)       # [...] Field+ <- Field+
-    incident_field = entrance_plate(axis_field(axis))                             # [...] Field+
-    transmitted_field = exit_plate(plate(incident_field))                         # [...] Field+
-    return intensity(transmitted_field, quarter_turn >> axis)                     # [...] Scalar+
+    entrance = polarizer(fast_axis, fast_axis) + 1j * polarizer(slow_axis, slow_axis)   # [...] Field+ <- Field+
+    exit = polarizer(slow_axis, slow_axis) + 1j * polarizer(fast_axis, fast_axis)       # [...] Field+ <- Field+
+    return entrance, exit
+
+
+def principal_paths(directions: Planar, incident: Field, exit_optics: OpticalMap, analyser: Planar) -> Scalar:
+    """The `incident` field (`[...] Field+`) splits over the plate's two principal `directions` (`[..., 2] Planar-`);
+    `exit_optics` carries each part to the `analyser` (`[...] Planar-`), which reads the amplitude of each path
+    (`[..., 2] Scalar+`)."""
+    principal_fields = axis_field(directions) * ((directions & time) & incident[..., None])   # [..., 2] Field+
+    return exit_optics(principal_fields) & (analyser[..., None] & time)           # [..., 2] Scalar+
+
+
+def transmitted(principal: Scalar, paths: Scalar, delay_per_stress: np.ndarray) -> Scalar:
+    """Delaying each path's amplitude (`[..., 2] Scalar+`) by `delay_per_stress` (`[n_wavelengths]`, a phase per
+    unit stress at each wavelength) times its principal stress (`[..., 2] Scalar+`), and adding the two, transmits
+    the intensity at each wavelength (`[..., n_wavelengths] Scalar+`)."""
+    delays = (principal[..., None, :] * (1j * delay_per_stress[:, None])).exp()   # [..., n_wavelengths, 2] Scalar+
+    amplitude = (delays * paths[..., None, :]).sum(axis=-1)                       # [..., n_wavelengths] Scalar+
+    # The intensity adds the squares of the field now and a quarter period later.
+    return amplitude.real().squared() + (-1j * amplitude).real().squared()        # [..., n_wavelengths] Scalar+

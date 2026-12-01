@@ -32,6 +32,7 @@ from typing import Any
 import numpy as np
 
 from numga.backend.context import binding_context
+from numga.backend.numpy import NumpyContext
 from numga.extensor import Extensor
 from numga.gatype import GATypeError, MetricKind
 from numga.gatype.metric import classify
@@ -68,8 +69,9 @@ def _classified(shape: tuple[int, int], coefficients: bytes) -> tuple[MetricKind
 def _partner_kind(form: Extensor, partner: Extensor) -> tuple[MetricKind, np.ndarray, np.ndarray, np.ndarray]:
     if not partner.context.is_exact:
         return MetricKind.POSITIVE, np.array([]), np.array([]), np.array([])
-    # Exact symbolic partners carry no batch axes and have real coefficients even in complex contexts.
-    lowered = binding_context(form.context, (partner.context,)).lower(partner)
+    # Exact symbolic partners carry no batch axes and have real coefficients even in complex contexts. They are read in
+    # a NumPy context of their own, never the form's, so that a form traced by JAX classifies its partner all the same.
+    lowered = NumpyContext(form.algebra).lower(partner)
     coefficients = np.real(np.asarray(_on_second_axis(form, lowered)._kernel)).astype(np.float64)
     matrix = np.ascontiguousarray(coefficients.reshape(coefficients.shape[-2:]))
     return _classified(matrix.shape, matrix.tobytes())
