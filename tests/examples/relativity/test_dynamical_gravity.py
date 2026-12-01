@@ -10,23 +10,55 @@ from examples.relativity.dynamical_gravity import render, scenarios, skyrme_gpu
 pytestmark = pytest.mark.memory(gb=4)
 
 
-def test_vacuum_step_across_dimensions() -> None:
-    """The same duality-map core steps cleanly in 2+1D, 3+1D, and 4+1D."""
+def test_cubical_gradients_across_dimensions() -> None:
+    """Sparse `Cubical` forward, backward, and centered gradients match exact periodic finite differences
+    in both 2+1D and 4+1D."""
     for sig, shape, lengths in (
-        ("x+y+t-", (4, 4), (4.0, 4.0)),
-        ("x+y+z+t-", (4, 4, 4), (4.0, 4.0, 4.0)),
-        ("x+y+z+w+t-", (4, 1, 1, 4), (4.0, 4.0, 4.0, 2.0)),
+        ("x+y+t-", (4, 5), (4.0, 5.0)),
+        ("x+y+z+w+t-", (4, 3, 2, 4), (4.0, 3.0, 2.0, 2.0)),
     ):
         core = scenarios.core_for(sig)
-        spacing, state0 = core.colliding_waves(shape, lengths, 0.05)
+        lattice = core.torus_lattice(shape, lengths, core.basis_planes)
+        assert float(np.max(np.abs(((lattice.edge_planes & lattice.edge_steps) - 1.0).to_array()))) < 1e-14
+        wavenumbers = np.array([2.0 * np.pi / length for length in lengths], dtype=np.float64)
+        wave_plane = (wavenumbers * core.basis_planes).sum(axis=0)
+        phase = wave_plane & lattice.positions                                  # Scalar+[V]
+        field = phase.cos()                                                     # Scalar+[V]
+
+        g_fwd = (lattice.grad_forward * field).batch()                          # [V] Vector+
+        g_bwd = (lattice.grad_backward * field).batch()                         # [V] Vector+
+        g_cent = (lattice.grad_centered * field).batch()                        # [V] Vector+
+        assert float(np.max(np.abs((g_cent - 0.5 * (g_fwd + g_bwd)).kernel))) < 1e-14
+
+        spacings = np.asarray(lengths, dtype=np.float64) / np.asarray(shape, dtype=np.float64)
+        for axis, (k_a, h_a) in enumerate(zip(wavenumbers, spacings)):
+            direction = core.basis_directions[axis]
+            expected_fwd = (((phase + k_a * h_a).cos() - phase.cos()) / h_a).batch()
+            expected_bwd = ((phase.cos() - (phase - k_a * h_a).cos()) / h_a).batch()
+            expected_cent = (-phase.sin() * (np.sin(k_a * h_a) / h_a)).batch()
+            assert float(np.max(np.abs(((g_fwd & direction) - expected_fwd).to_array()))) < 1e-13
+            assert float(np.max(np.abs(((g_bwd & direction) - expected_bwd).to_array()))) < 1e-13
+            assert float(np.max(np.abs(((g_cent & direction) - expected_cent).to_array()))) < 1e-13
+
+
+def test_vacuum_step_across_dimensions() -> None:
+    """The same `Cubical` duality-map core steps cleanly in 2+1D, 3+1D, and 4+1D."""
+    cases = (
+        ("x+y+t-", lambda c: c.colliding_waves((4, 4), (4.0, 4.0), 0.05)),
+        ("x+y+z+t-", lambda c: c.colliding_waves((4, 4, 4), (4.0, 4.0, 4.0), 0.05)),
+        ("x+y+z+w+t-", lambda c: c.plane_wave((4, 4), (4.0, 2.0), (1, 1), 0.05, (0, 3))),
+    )
+    for sig, build in cases:
+        core = scenarios.core_for(sig)
+        lattice, state0 = build(core)
         states = list(
-            core.evolve(state0, spacing, 0.04, 1, 2, 4, 0.0, 0.0, core.zero_scalar, None, 0.0, 0.0)
+            core.evolve(lattice, state0, 0.04, 1, 2, 4, 0.0, 0.0, core.zero_scalar, None, 0.0, 0.0)
         )
-        d0 = core.diagnostics(states[0], spacing, 0.0, 0.0, core.zero_scalar)
-        d1 = core.diagnostics(states[1], spacing, 0.0, 0.0, core.zero_scalar)
+        d0 = core.diagnostics(lattice, states[0], 0.0, 0.0, core.zero_scalar)
+        d1 = core.diagnostics(lattice, states[1], 0.0, 0.0, core.zero_scalar)
         assert np.isfinite(float(np.asarray(d0.hamiltonian.to_array())))
         assert np.isfinite(float(np.asarray(d1.hamiltonian.to_array())))
-        assert float(np.asarray(d1.volume.min().to_array())) > 0.0
+        assert float(np.asarray(d1.volume.batch().min().to_array())) > 0.0
 
 
 def test_cartan_torsion_free_identity_across_dimensions() -> None:
@@ -39,12 +71,11 @@ def test_cartan_torsion_free_identity_across_dimensions() -> None:
         ("x+y+z+w+t-", (4, 3, 2, 4), (4.0, 3.0, 2.0, 2.0)),
     ):
         core = scenarios.core_for(sig)
-        spacing, state0 = core.colliding_waves(shape, lengths, 0.12)
-        lapse = core._scalar_array(1.0 + 0.08 * rng.standard_normal(shape))
+        lattice, state0 = core.colliding_waves(shape, lengths, 0.12)
+        lapse = core.scalar_field(1.0 + 0.08 * rng.standard_normal(lattice.topology.n_vertices))
         coframe = core.coframe_map(state0.coframe_steps, lapse)
         _, _, metric, _ = core.spacetime_metric(coframe, lapse)
-        d_cf_adj = core._diff_forward(coframe.adjugate(), spacing, 0)
-        field = (core._grid_planes() ^ d_cf_adj).sum(axis=0)(coframe.inverse().adjugate())
+        field = (lattice.grad_forward ^ coframe.adjugate().field()).batch()(coframe.inverse().adjugate())
         lowered_field = field(metric(core.Antivector))
         connection = 0.5 * (lowered_field + (core.Vector ^ (lowered_field & core.Antivector)).trace(1, 2))
         directions = (*core.basis_directions, core.time_direction)
@@ -58,9 +89,9 @@ def test_cartan_torsion_free_identity_across_dimensions() -> None:
 def test_gpu_coframe_curvature_matches_core() -> None:
     """The 3+1D WebGPU `coframe_curvature_vjp` midpoint step in `EinsteinSkyrmeGPU` matches `core`."""
     core3 = scenarios.core_for("x+y+z+t-")
-    spacing, state0 = core3.colliding_waves((6, 6, 6), (6.0, 6.0, 6.0), 0.10)
+    lattice, state0 = core3.colliding_waves((6, 6, 6), (6.0, 6.0, 6.0), 0.10)
     state_ref = list(
-        core3.evolve(state0, spacing, 0.04, 1, 2, 6, 0.0, 0.0, core3.zero_scalar, None, 0.0, 0.0)
+        core3.evolve(lattice, state0, 0.04, 1, 2, 6, 0.0, 0.0, core3.zero_scalar, None, 0.0, 0.0)
     )[1]
     eng = skyrme_gpu.EinsteinSkyrmeGPU(
         n_grid=6, length=6.0, c2=0.0, c4=0.0, m_pi=0.0, kappa_gh=0.0, use_sponge=False,
@@ -75,20 +106,20 @@ def test_gpu_coframe_curvature_matches_core() -> None:
 def test_coupled_scalar_step_and_render_smoke() -> None:
     """Symmetric coupled two-species 3+1D boson-star state steps one midpoint frame and renders one curved frame."""
     core3 = scenarios.core_for("x+y+z+t-")
-    spacing, state0, profiles = core3.binary_boson_stars(
+    lattice, state0, profiles = core3.binary_boson_stars(
         n_grid=6, length=36.0, separation=12.0, u0_pair=(0.06, 0.06),
         mass=1.0, quartic=40.0, orbit_factor=0.8, infall_fraction=0.0,
         two_species=True, outer_sponge=True, r_in_frac=0.68, r_out_frac=0.98,
     )
-    sponge = core3.spherical_sponge(6, 36.0, profiles, 0.68, 0.98, 0.25)
+    sponge = core3.spherical_sponge(lattice, 36.0, profiles, 0.68, 0.98, 0.25)
     states = list(
-        core3.evolve(state0, spacing, 0.05, 1, 2, 3, 1.0, 40.0, core3.zero_scalar, sponge, 0.0, 0.0)
+        core3.evolve(lattice, state0, 0.05, 1, 2, 3, 1.0, 40.0, core3.zero_scalar, sponge, 0.0, 0.0)
     )
-    d1 = core3.diagnostics(states[1], spacing, 1.0, 40.0, core3.zero_scalar)
+    d1 = core3.diagnostics(lattice, states[1], 1.0, 40.0, core3.zero_scalar)
     assert np.isfinite(float(np.asarray(d1.hamiltonian.to_array())))
     view = render.locked_view((18.0, 18.0, 18.0), 32.0, 0.4, 0.3, 0.4, 60.0, (24, 24))
     frames = render.render_binary_frames(
-        core3, [d1], 36.0, profiles[0].mass_adm + profiles[1].mass_adm, 0.68, view,
+        core3, lattice.topology.shape, [d1], 36.0, profiles[0].mass_adm + profiles[1].mass_adm, 0.68, view,
         n_steps=20, supersample=1,
     )
     assert len(frames) == 1 and frames[0].shape == (24, 24, 3)

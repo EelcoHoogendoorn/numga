@@ -34,6 +34,32 @@ def core_for(signature: str, single_precision: bool = False):
     return instantiate("examples.relativity.dynamical_gravity.core", Algebra(signature), context)
 
 
+def colliding_waves_2d_setup(
+    n_grid: int,
+    length: float,
+    amplitude: float,
+):
+    """Scene data for 2+1D colliding vacuum gravitational waves on a periodic `Cubical` torus:
+    returns `(topology, edge_steps, cell_volume, initial_state)` as typed GA vertex fields."""
+    core2 = core_for("x+y+t-")
+    lattice, state0 = core2.colliding_waves((n_grid, n_grid), (length, length), amplitude)
+    return lattice.topology, lattice.edge_steps, lattice.cell_volume, state0[:6]
+
+
+def plane_wave_4d_setup(
+    nx: int,
+    nw: int,
+    lx: float,
+    lw: float,
+    amplitude: float,
+):
+    """Scene data for a 4+1D Kaluza–Klein graviton plane wave on a periodic `(x, w)` `Cubical` torus:
+    returns `(topology, edge_steps, cell_volume, initial_state)` as typed GA vertex fields."""
+    core4 = core_for("x+y+z+w+t-")
+    lattice, state0 = core4.plane_wave((nx, nw), (lx, lw), (1, 1), amplitude, (0, 3))
+    return lattice.topology, lattice.edge_steps, lattice.cell_volume, state0[:6]
+
+
 def vacuum_waves_2d(
     n_grid: int = 24,
     length: float = 8.0,
@@ -42,17 +68,17 @@ def vacuum_waves_2d(
     stride: int = 4,
     n_frames: int = 48,
 ):
-    """2+1D nonlinear colliding gravitational waves on a periodic square lattice."""
+    """2+1D nonlinear colliding gravitational waves on a periodic `Cubical` square torus."""
     core2 = core_for("x+y+t-")
-    spacing, state0 = core2.colliding_waves((n_grid, n_grid), (length, length), amplitude)
+    lattice, state0 = core2.colliding_waves((n_grid, n_grid), (length, length), amplitude)
     states = list(
         core2.evolve(
-            state0, spacing, time_step, stride, n_frames, 6,
+            lattice, state0, time_step, stride, n_frames, 6,
             0.0, 0.0, core2.zero_scalar, None, 0.0, 0.0,
         )
     )
-    diags = [core2.diagnostics(st, spacing, 0.0, 0.0, core2.zero_scalar) for st in states]
-    return core2, states, diags
+    diags = [core2.diagnostics(lattice, st, 0.0, 0.0, core2.zero_scalar) for st in states]
+    return core2, lattice, states, diags
 
 
 def vacuum_waves_3d(
@@ -63,17 +89,17 @@ def vacuum_waves_3d(
     stride: int = 5,
     n_frames: int = 48,
 ):
-    """3+1D nonlinear colliding gravitational waves across three orthogonal slices."""
+    """3+1D nonlinear colliding gravitational waves across three orthogonal slices on a `Cubical` torus."""
     core3 = core_for("x+y+z+t-")
-    spacing, state0 = core3.colliding_waves((n_grid, n_grid, n_grid), (length, length, length), amplitude)
+    lattice, state0 = core3.colliding_waves((n_grid, n_grid, n_grid), (length, length, length), amplitude)
     states = list(
         core3.evolve(
-            state0, spacing, time_step, stride, n_frames, 6,
+            lattice, state0, time_step, stride, n_frames, 6,
             0.0, 0.0, core3.zero_scalar, None, 0.0, 0.0,
         )
     )
-    diags = [core3.diagnostics(st, spacing, 0.0, 0.0, core3.zero_scalar) for st in states]
-    return core3, states, diags
+    diags = [core3.diagnostics(lattice, st, 0.0, 0.0, core3.zero_scalar) for st in states]
+    return core3, lattice, states, diags
 
 
 def dispersion_4d(
@@ -88,27 +114,27 @@ def dispersion_4d(
 ) -> tuple[float, float]:
     """Measures the 4+1D Kaluza–Klein graviton oscillation frequency against the discrete relativistic shell."""
     core4 = core_for("x+y+z+w+t-")
-    shape = (nx, 1, 1, nw)
-    lengths = (lx, lx, lx, lw)
-    spacing, state0 = core4.plane_wave(shape, lengths, (n_x, 0, 0, n_w), 1e-4)
+    lattice, state0 = core4.plane_wave((nx, nw), (lx, lw), (n_x, n_w), 1e-4, (0, 3))
     states = list(
         core4.evolve(
-            state0, spacing, time_step, 1, n_steps + 1, 6,
+            lattice, state0, time_step, 1, n_steps + 1, 6,
             0.0, 0.0, core4.zero_scalar, None, 0.0, 0.0,
         )
     )
+    center = (nx // 2) * nw + (nw // 2)
     signal = np.array([
-        float(np.asarray((core4.basis_planes[1] & st.coframe_steps[1]).to_array())[0, 0, 0, 0]) - 1.0
+        float(np.asarray((core4.basis_planes[1] & st.coframe_steps[1]).to_array())[center]) - 1.0
         for st in states
     ])
     ts = np.arange(len(signal), dtype=np.float64) * time_step
     crossings = np.where(signal[:-1] * signal[1:] < 0.0)[0]
     t_zero = [ts[i] - signal[i] * time_step / (signal[i + 1] - signal[i]) for i in crossings]
     omega_measured = float(np.pi / np.mean(np.diff(t_zero))) if len(t_zero) >= 2 else 0.0
+    hx, hw = lx / nx, lw / nw
     kx = 2.0 * np.pi * n_x / lx
     kw = 2.0 * np.pi * n_w / lw
-    omega_exact = float(np.sqrt((2.0 * np.sin(0.5 * kx * spacing[0]) / spacing[0]) ** 2
-                                + (2.0 * np.sin(0.5 * kw * spacing[3]) / spacing[3]) ** 2))
+    omega_exact = float(np.sqrt((2.0 * np.sin(0.5 * kx * hx) / hx) ** 2
+                                + (2.0 * np.sin(0.5 * kw * hw) / hw) ** 2))
     return omega_measured, omega_exact
 
 
@@ -141,7 +167,7 @@ def binary_inspiral_3d(
     """
     t0 = time.perf_counter()
     core3 = core_for("x+y+z+t-", single_precision=True)
-    spacing, state0, profiles = core3.binary_boson_stars(
+    lattice, state0, profiles = core3.binary_boson_stars(
         n_grid=n_grid, length=length, separation=separation, u0_pair=u0_pair,
         mass=mass, quartic=quartic, orbit_factor=orbit_factor, infall_fraction=infall_fraction,
         two_species=True, outer_sponge=True, r_in_frac=r_in_frac, r_out_frac=r_out_frac,
@@ -154,21 +180,21 @@ def binary_inspiral_3d(
         f"M_tot={m_tot:.3f}, sep={separation:.1f}, L={length:.1f}",
         flush=True,
     )
-    sponge_data = core3.spherical_sponge(n_grid, length, profiles, r_in_frac, r_out_frac, sigma_max)
+    sponge_data = core3.spherical_sponge(lattice, length, profiles, r_in_frac, r_out_frac, sigma_max)
 
     diags = []
     t_sim = time.perf_counter()
     for idx, st in enumerate(
         core3.evolve(
-            state0, spacing, time_step, stride, n_frames, 6,
+            lattice, state0, time_step, stride, n_frames, 6,
             mass, quartic, core3.zero_scalar, sponge_data, eps_ko, eps_ko_matter,
         )
     ):
-        dg = core3.diagnostics(st, spacing, mass, quartic, core3.zero_scalar)
+        dg = core3.diagnostics(lattice, st, mass, quartic, core3.zero_scalar)
         jax.block_until_ready(dg.lapse.kernel)
         diags.append(dg)
         if idx > 0 and (idx % 20 == 0 or idx == n_frames - 1):
-            n_min = float(np.asarray(dg.lapse.min().to_array()))
+            n_min = float(np.asarray(dg.lapse.batch().min().to_array()))
             hc_rms = float(np.sqrt(np.mean(np.asarray(dg.hamiltonian_constraint.to_array()) ** 2)))
             print(
                 f"  frame {idx + 1:3d}/{n_frames} (t={idx * time_step * stride:5.1f}, "
@@ -189,12 +215,12 @@ def binary_inspiral_3d(
         shape=(pixels, pixels),
     )
     t_ren = time.perf_counter()
-    frames = render.render_binary_frames(core3, diags, length, m_tot, r_in_frac, view)
+    frames = render.render_binary_frames(core3, lattice.topology.shape, diags, length, m_tot, r_in_frac, view)
     print(f"  rendered {len(frames)} frames ({pixels}x{pixels}, 2x2 SS + 2x cubic) in {time.perf_counter() - t_ren:.1f}s", flush=True)
 
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation
     gif_path = save_animation(frames, name, duration_ms=SMOOTH_DURATION_MS, colors=128)
-    diag_path = render.save_binary_diagnostics(diags, length, time_step * stride, r_in_frac, f"{name}_diag")
+    diag_path = render.save_binary_diagnostics(lattice.topology.shape, diags, length, time_step * stride, r_in_frac, f"{name}_diag")
     print(f"Saved {gif_path} and {diag_path} (total {time.perf_counter() - t0:.1f}s)", flush=True)
     del diags, frames
     gc.collect()
@@ -617,23 +643,24 @@ def crop_skyrme_left_panel(source_name: str, out_name: str, panel_width: int = 3
 
 def _curved_wave_all_fields(core2, n_grid: int, length: float, amplitude: float):
     """Curved 2+1D Lorentzian wave activating all six canonical gravity pairs (coframe, lapse, shift)."""
-    spacing, state0 = core2.colliding_waves((n_grid, n_grid), (length, length), amplitude)
-    h = spacing[0]
-    axes = [np.arange(n_grid, dtype=np.float64) * h for _ in range(2)]
-    xg, yg = np.meshgrid(*axes, indexing="ij")
+    lattice, state0 = core2.colliding_waves((n_grid, n_grid), (length, length), amplitude)
+    x = core2.basis_planes[0] & lattice.positions                               # Scalar+[V]
+    y = core2.basis_planes[1] & lattice.positions                               # Scalar+[V]
     k_w = 2.0 * np.pi / 4.0
-    sh_x = 0.04 * np.sin(k_w * xg) * np.cos(k_w * yg)
-    sh_y = -0.04 * np.cos(k_w * xg) * np.sin(k_w * yg)
-    psh_x = 0.03 * np.cos(k_w * (xg + yg))
-    psh_y = 0.03 * np.sin(k_w * (xg - yg))
-    plap = 0.04 * np.sin(k_w * xg + k_w * yg)
-    shift = (core2._scalar_array(np.stack((sh_x, sh_y), axis=0)) * core2._grid_directions()).sum(axis=0).retyped(core2.Antivector)
-    shift_mom = (core2._scalar_array(np.stack((psh_x, psh_y), axis=0)) * core2._grid_planes()).sum(axis=0).retyped(core2.Vector)
-    return spacing, state0._replace(
-        lapse_momentum=core2._scalar_array(plap),
+    dx, dy = core2.basis_directions[0], core2.basis_directions[1]
+    bx, by = core2.basis_planes[0], core2.basis_planes[1]
+    sh_x = 0.04 * (k_w * x).sin() * (k_w * y).cos()                             # Scalar+[V]
+    sh_y = -0.04 * (k_w * x).cos() * (k_w * y).sin()                            # Scalar+[V]
+    psh_x = 0.03 * (k_w * (x + y)).cos()                                        # Scalar+[V]
+    psh_y = 0.03 * (k_w * (x - y)).sin()                                        # Scalar+[V]
+    plap = 0.04 * (k_w * (x + y)).sin()                                         # Scalar+[V]
+    shift = sh_x * dx + sh_y * dy                                               # Antivector-[V]
+    shift_mom = psh_x * bx + psh_y * by                                         # Vector+[V]
+    return lattice, core2.carry_typed(state0._replace(
+        lapse_momentum=plap,
         shift=shift,
         shift_momentum=shift_mom,
-    )
+    ))
 
 
 def fixed_point_convergence(
@@ -657,7 +684,7 @@ def fixed_point_convergence(
     inv_sq2 = 1.0 / sq2
 
     # Pack/unpack the 6 symmetric canonical coordinate-momentum pairs per site for exact Jacobian checks.
-    def make_codecs(n_grid: int):
+    def make_codecs(n_sites: int):
         def pack(state):
             s_xx = (bx & state.coframe_steps[0]).to_array()
             s_yy = (by & state.coframe_steps[1]).to_array()
@@ -677,34 +704,34 @@ def fixed_point_convergence(
 
         def unpack(z):
             half = z.shape[0] // 2
-            q = z[:half].reshape(n_grid, n_grid, 6)
-            p = z[half:].reshape(n_grid, n_grid, 6)
+            q = z[:half].reshape(n_sites, 6)
+            p = z[half:].reshape(n_sites, 6)
             s_xx, s_yy, s_xy = q[..., 0], q[..., 1], q[..., 2] * inv_sq2
             p_xx, p_yy, p_xy = p[..., 0], p[..., 1], p[..., 2] * inv_sq2
 
             def sc(arr):
-                return core2.ctx.extensor(core2.Scalar, arr[..., None])
+                return core2.ctx.extensor(core2.Scalar, arr[..., None]).field()
 
-            cf0 = (sc(s_xx) * dx + sc(s_xy) * dy).retyped(core2.Antivector)
-            cf1 = (sc(s_xy) * dx + sc(s_yy) * dy).retyped(core2.Antivector)
-            pm0 = (sc(p_xx) * bx + sc(p_xy) * by).retyped(core2.Vector)
-            pm1 = (sc(p_xy) * bx + sc(p_yy) * by).retyped(core2.Vector)
-            sh = (sc(q[..., 4]) * dx + sc(q[..., 5]) * dy).retyped(core2.Antivector)
-            psh = (sc(p[..., 4]) * bx + sc(p[..., 5]) * by).retyped(core2.Vector)
-            return core2.GravityState(
-                stack((cf0, cf1), axis=0).retyped(core2.Antivector),
-                stack((pm0, pm1), axis=0).retyped(core2.Vector),
+            cf0 = (sc(s_xx) * dx + sc(s_xy) * dy).batch()
+            cf1 = (sc(s_xy) * dx + sc(s_yy) * dy).batch()
+            pm0 = (sc(p_xx) * bx + sc(p_xy) * by).batch()
+            pm1 = (sc(p_xy) * bx + sc(p_yy) * by).batch()
+            sh = sc(q[..., 4]) * dx + sc(q[..., 5]) * dy
+            psh = sc(p[..., 4]) * bx + sc(p[..., 5]) * by
+            return core2.carry_typed(core2.GravityState(
+                stack((cf0, cf1), axis=0).field(),
+                stack((pm0, pm1), axis=0).field(),
                 sc(q[..., 3]), sc(p[..., 3]), sh, psh, None, None,
-            )
+            ))
 
         return pack, unpack
 
     # Single compiled Hamiltonian vector field and its exact Jacobian on the 4x4 (192-D) canonical state.
     n_jac = 4
-    spacing_jac, st_jac = _curved_wave_all_fields(core2, n_jac, float(n_jac), amplitude)
-    dt_jac = cfl * spacing_jac[0]
-    pack_jac, unpack_jac = make_codecs(n_jac)
-    adv_one = core2.compiled_stepper(spacing_jac, dt_jac, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
+    lattice_jac, st_jac = _curved_wave_all_fields(core2, n_jac, float(n_jac), amplitude)
+    dt_jac = cfl * float(np.sqrt(lattice_jac.cell_volume))
+    pack_jac, unpack_jac = make_codecs(lattice_jac.topology.n_vertices)
+    adv_one = core2.compiled_stepper(lattice_jac, dt_jac, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
 
     def rhs_z(z):
         # One fixed-point pass returns `z + dt * f(z)` because `m_1 = z + 0.5*dt*f(z)` and `z_1 = 2*m_1 - z`.
@@ -731,10 +758,10 @@ def fixed_point_convergence(
     # Time-reversibility defect `max |Phi_{-dt}(Phi_{+dt}(z)) - z|` across lattice sizes at fixed `h = 1, dt = cfl`.
     rev_errors: dict[int, np.ndarray] = {}
     for n_grid in (4, 16, 32):
-        spacing_n, st_n = _curved_wave_all_fields(core2, n_grid, float(n_grid), amplitude)
-        dt_n = cfl * spacing_n[0]
-        pack_n, unpack_n = make_codecs(n_grid)
-        adv_n = core2.compiled_stepper(spacing_n, dt_n, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
+        lattice_n, st_n = _curved_wave_all_fields(core2, n_grid, float(n_grid), amplitude)
+        dt_n = cfl * float(np.sqrt(lattice_n.cell_volume))
+        pack_n, unpack_n = make_codecs(lattice_n.topology.n_vertices)
+        adv_n = core2.compiled_stepper(lattice_n, dt_n, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
         rhs_n = jax.jit(lambda z, adv=adv_n, pk=pack_n, up=unpack_n, dt=dt_n: (pk(adv(up(z), core2.zero_scalar)) - z) / dt)
         z_init = pack_n(st_n)
         errs = np.zeros(max_passes, dtype=np.float64)
@@ -759,17 +786,17 @@ def fixed_point_convergence(
         )
 
     # Long-time nonlinear Hamiltonian drift across pass counts on 16x16 colliding waves (zero damping, zero sponge).
-    spacing_d, st_d0 = core2.colliding_waves((n_grid_drift, n_grid_drift), (8.0, 8.0), 0.06)
-    torus_bal = core2.torus_zero_mode(st_d0, spacing_d, 0.0, 0.0)
-    dt_d = cfl * spacing_d[0]
-    pack_d, unpack_d = make_codecs(n_grid_drift)
-    adv_d1 = core2.compiled_stepper(spacing_d, dt_d, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
+    lattice_d, st_d0 = core2.colliding_waves((n_grid_drift, n_grid_drift), (8.0, 8.0), 0.06)
+    torus_bal = core2.torus_zero_mode(lattice_d, st_d0, 0.0, 0.0)
+    dt_d = cfl * float(np.sqrt(lattice_d.cell_volume))
+    pack_d, unpack_d = make_codecs(lattice_d.topology.n_vertices)
+    adv_d1 = core2.compiled_stepper(lattice_d, dt_d, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
 
     def rhs_d(z):
         return (pack_d(adv_d1(unpack_d(z), torus_bal)) - z) / dt_d
 
     def ham_d(z):
-        return core2.total_hamiltonian(unpack_d(z), spacing_d, 0.0, 0.0, torus_bal, True).to_array()
+        return core2.total_hamiltonian(lattice_d, unpack_d(z), 0.0, 0.0, torus_bal, True).to_array()
 
     @jax.jit
     def rollout_k(z_init, k_pass):
@@ -814,13 +841,13 @@ def fixed_point_convergence(
     # Save the genuine animation from the `k = 6` run alongside the convergence chart.
     z_frames = np.asarray(rollout_states(z_d0, 6), dtype=np.float64)
     anim_states = [st_d0] + [unpack_d(jnp.asarray(zf)) for zf in z_frames]
-    anim_diags = [core2.diagnostics(st, spacing_d, 0.0, 0.0, torus_bal) for st in anim_states]
-    min_vol = min(float(np.asarray(dg.volume.min().to_array())) for dg in anim_diags)
+    anim_diags = [core2.diagnostics(lattice_d, st, 0.0, 0.0, torus_bal) for st in anim_states]
+    min_vol = min(float(np.asarray(dg.volume.batch().min().to_array())) for dg in anim_diags)
     print(f"  16x16 k=6 animation min(volume)={min_vol:.3f}", flush=True)
 
     fig_path = render.save_fixed_point_convergence(passes, symp_defect, rev_errors, times, ham_drift, name)
     anim_path = render.save_wave_animation(
-        render.wave_frames_2d(core2, anim_states, anim_diags),
+        render.wave_frames_2d(core2, lattice_d.topology.shape, anim_states, anim_diags),
         "symplectic_gravity_fp_waves",
     )
     print(f"Saved {fig_path} and {anim_path} (total {time.perf_counter() - t0:.1f}s)", flush=True)
@@ -945,12 +972,18 @@ def main() -> None:
         )
         return
 
-    core2, states2, diags2 = vacuum_waves_2d()
-    path2 = render.save_wave_animation(render.wave_frames_2d(core2, states2, diags2), "symplectic_gravity_waves_2d")
+    core2, lattice2, states2, diags2 = vacuum_waves_2d()
+    path2 = render.save_wave_animation(
+        render.wave_frames_2d(core2, lattice2.topology.shape, states2, diags2),
+        "symplectic_gravity_waves_2d",
+    )
     print(f"Saved {path2}")
 
-    core3, states3, diags3 = vacuum_waves_3d()
-    path3 = render.save_wave_animation(render.wave_frames_3d(core3, states3, diags3), "symplectic_gravity_waves_3d")
+    core3, lattice3, states3, diags3 = vacuum_waves_3d()
+    path3 = render.save_wave_animation(
+        render.wave_frames_3d(core3, lattice3.topology.shape, states3, diags3),
+        "symplectic_gravity_waves_3d",
+    )
     print(f"Saved {path3}")
 
     om_m, om_e = dispersion_4d()

@@ -7,6 +7,7 @@ exterior gravitational-wave panels. All array extraction (`.to_array()`) lives s
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Iterator
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -84,20 +85,20 @@ def _arr(ext) -> np.ndarray:
     return arr[..., 0] if (arr.ndim > 0 and arr.shape[-1] == 1) else arr
 
 
-def extract_metric_components(core_mod, optical_metric) -> np.ndarray:
+def extract_metric_components(core_mod, optical_metric, shape: tuple[int, ...]) -> np.ndarray:
     """Reads symmetric 3x3 spatial optical metric `[nx, ny, nz, 3, 3] float32` by pairing basis blades."""
-    bp = core_mod.basis_planes                                                  # [3] Plane+
-    # Apply `optical_metric: Direction- <- Plane+` to each basis plane and pair with `basis_planes`.
-    cols = optical_metric[..., None](bp)                                        # [nx, ny, nz, 3] Direction-
-    mat = bp[None, None, None, :, None] & cols[..., None, :]                    # [nx, ny, nz, 3, 3] Scalar+
-    return _arr(mat).astype(np.float32)
+    bp = core_mod.basis_planes                                                  # [3] Vector+
+    # Apply `optical_metric: [V] Antivector- <- Vector+` to each basis plane and pair with `basis_planes`.
+    cols = optical_metric[:, None](bp)                                          # [V, 3] Antivector-
+    mat = bp[None, :, None] & cols[:, None, :]                                  # [V, 3, 3] Scalar+
+    return _arr(mat).reshape(shape + (3, 3)).astype(np.float32)
 
 
-def extract_tidal_strain(core_mod, state) -> np.ndarray:
-    """Reads trace-free diagonal tidal strain `log(s_xx / s_yy)` (`[...]` float64) from `coframe_steps`."""
+def extract_tidal_strain(core_mod, state, shape: tuple[int, ...]) -> np.ndarray:
+    """Reads trace-free diagonal tidal strain `log(s_xx / s_yy)` (`shape` float64) from vertex `coframe_steps`."""
     bp = core_mod.basis_planes
-    s_xx = _arr(bp[0] & state.coframe_steps[0])
-    s_yy = _arr(bp[1] & state.coframe_steps[1])
+    s_xx = _arr(bp[0] & state.coframe_steps[0]).reshape(shape)
+    s_yy = _arr(bp[1] & state.coframe_steps[1]).reshape(shape)
     return np.log(np.clip(s_xx, 1e-4, 1e4) / np.clip(s_yy, 1e-4, 1e4))
 
 
@@ -152,15 +153,20 @@ def _render_contour_panel(
     return np.round(np.clip(shown, 0.0, 1.0) * 255).astype(np.uint8)
 
 
-def wave_slice_frames_2d(coframe_steps_seq, volumes_seq, pixels: int = 220) -> list[np.ndarray]:
-    """Side-by-side 2+1D panels from raw GA `Direction-` coframe steps and `Scalar+` volumes."""
+def wave_slice_frames_2d(
+    shape: tuple[int, int],
+    coframe_steps_seq,
+    volumes_seq,
+    pixels: int = 220,
+) -> list[np.ndarray]:
+    """Side-by-side 2+1D panels from vertex `Antivector-[V]` coframe steps and `Scalar+[V]` volumes."""
     mv2 = coframe_steps_seq[0].context.multivector
     strains = []
     for steps in coframe_steps_seq:
-        s_xx = _arr(mv2.x & steps[0])
-        s_yy = _arr(mv2.y & steps[1])
+        s_xx = _arr(mv2.x & steps[0]).reshape(shape)
+        s_yy = _arr(mv2.y & steps[1]).reshape(shape)
         strains.append(np.log(np.clip(s_xx, 1e-4, 1e4) / np.clip(s_yy, 1e-4, 1e4)))
-    vols = [np.log2(np.clip(_arr(v), 1e-3, 1e3)) for v in volumes_seq]
+    vols = [np.log2(np.clip(_arr(v).reshape(shape), 1e-3, 1e3)) for v in volumes_seq]
     s_lim = max(0.05, float(np.percentile(np.abs(np.asarray(strains)), 99.5)) * 1.15)
     v_lim = max(0.03, float(np.percentile(np.abs(np.asarray(vols)), 99.5)) * 1.15)
     gap = np.full((pixels, 8, 3), 255, dtype=np.uint8)
@@ -172,19 +178,35 @@ def wave_slice_frames_2d(coframe_steps_seq, volumes_seq, pixels: int = 220) -> l
     return frames
 
 
-def wave_frames_2d(core_mod, states, diags, pixels: int = 220) -> list[np.ndarray]:
+def wave_states_2d(
+    shape: tuple[int, int],
+    volume_of: Callable,
+    states: Iterable,
+    pixels: int = 220,
+) -> Iterator[np.ndarray]:
+    """Yields side-by-side 2+1D tidal-shear and volume frames from a stream of canonical states."""
+    steps_seq = []
+    volumes_seq = []
+    for state in states:
+        steps_seq.append(state[0])
+        volumes_seq.append(volume_of(state))
+    yield from wave_slice_frames_2d(shape, steps_seq, volumes_seq, pixels=pixels)
+
+
+def wave_frames_2d(core_mod, shape: tuple[int, int], states, diags, pixels: int = 220) -> list[np.ndarray]:
     """Side-by-side 2+1D panels: tidal shear (left) and local volume curvature `log2(det)` (right)."""
-    return wave_slice_frames_2d([st.coframe_steps for st in states], [dg.volume for dg in diags], pixels=pixels)
+    del core_mod
+    return wave_slice_frames_2d(shape, [st.coframe_steps for st in states], [dg.volume for dg in diags], pixels=pixels)
 
 
-def wave_frames_3d(core_mod, states, diags, pixels: int = 180) -> list[np.ndarray]:
+def wave_frames_3d(core_mod, shape: tuple[int, int, int], states, diags, pixels: int = 180) -> list[np.ndarray]:
     """2x3 orthogonal slice panels (`xy | xz | yz`): tidal shear (top) and local volume contrast `log2(det / mean)` (bottom)."""
-    strains = [extract_tidal_strain(core_mod, st) for st in states]
+    strains = [extract_tidal_strain(core_mod, st, shape) for st in states]
     vols = []
     for dg in diags:
-        v = np.clip(_arr(dg.volume), 1e-3, 1e3)
+        v = np.clip(_arr(dg.volume).reshape(shape), 1e-3, 1e3)
         vols.append(np.log2(v / max(float(np.mean(v)), 1e-3)))
-    mid = tuple(n // 2 for n in strains[0].shape)
+    mid = tuple(n // 2 for n in shape)
     s_lim = max(0.05, float(np.percentile(np.abs(np.asarray(strains)), 99.5)) * 1.15)
     v_lim = max(0.03, float(np.percentile(np.abs(np.asarray(vols)), 99.5)) * 1.15)
     vgap = np.full((pixels, 6, 3), 255, dtype=np.uint8)
@@ -421,6 +443,7 @@ def _compiled_curved_tracer(n_steps: int):
 
 def render_binary_frames(
     core_mod,
+    shape: tuple[int, int, int],
     diags: list,
     length: float,
     m_tot: float,
@@ -451,7 +474,7 @@ def render_binary_frames(
         dtype=jnp.float32,
     )
 
-    first_sp = _arr(diags[0].species_density)                                   # [n_species, nx, ny, nz]
+    first_sp = _arr(diags[0].species_density).reshape((-1,) + shape)            # [n_species, nx, ny, nz]
     peak_scale = max(float(np.max(first_sp)), 1e-8)
     n_hi = first_sp.shape[-1] * 2
     slope_h = float(length / n_hi)
@@ -473,11 +496,11 @@ def render_binary_frames(
     n_rays = int(aim_xy.shape[0])
     frames = []
     for dg in diags:
-        sp = _arr(dg.species_density)                                           # [n_species, nx, ny, nz]
+        sp = _arr(dg.species_density).reshape((-1,) + shape)                    # [n_species, nx, ny, nz]
         ch0 = np.clip(sp[0] / peak_scale, 0.0, 2.0) ** 0.55
         ch1 = (np.clip(sp[1] / peak_scale, 0.0, 2.0) ** 0.55) if sp.shape[0] > 1 else np.zeros_like(ch0)
         readings = jnp.asarray(np.stack((ch0, ch1), axis=-1), dtype=jnp.float32)
-        opt_mat = jnp.asarray(extract_metric_components(core_mod, dg.optical_metric), dtype=jnp.float32)
+        opt_mat = jnp.asarray(extract_metric_components(core_mod, dg.optical_metric, shape), dtype=jnp.float32)
 
         readings_hi = _upsample_periodic_2x(readings)
         opt_mat_hi = _upsample_periodic_2x(opt_mat)
@@ -503,6 +526,7 @@ def render_binary_frames(
 
 @charts.style()
 def save_binary_diagnostics(
+    shape: tuple[int, int, int],
     diags: list,
     length: float,
     dt_frame: float,
@@ -511,7 +535,7 @@ def save_binary_diagnostics(
 ) -> Path:
     """Saves a 4-panel verification chart (orbital angle, separation & lapse, constraints, energy)."""
     ts = np.arange(len(diags), dtype=np.float64) * dt_frame
-    n_grid = _arr(diags[0].lapse).shape[0]
+    n_grid = shape[0]
     h = length / n_grid
     mid = 0.5 * length
     xs = np.arange(n_grid, dtype=np.float64) * h
@@ -521,10 +545,10 @@ def save_binary_diagnostics(
 
     seps, angles, n_mins, h_rms, c0_rms, hams = [], [], [], [], [], []
     for dg in diags:
-        sp = _arr(dg.species_density)
-        lap = _arr(dg.lapse)
-        hc = _arr(dg.hamiltonian_constraint)
-        hr = _arr(dg.harmonic_residual)
+        sp = _arr(dg.species_density).reshape((-1,) + shape)
+        lap = _arr(dg.lapse).reshape(shape)
+        hc = _arr(dg.hamiltonian_constraint).reshape(shape)
+        hr = _arr(dg.harmonic_residual).reshape(shape)
         if sp.shape[0] >= 2:
             c1 = np.array([(sp[0] * xg).sum(), (sp[0] * yg).sum(), (sp[0] * zg).sum()]) / max(sp[0].sum(), 1e-12)
             c2 = np.array([(sp[1] * xg).sum(), (sp[1] * yg).sum(), (sp[1] * zg).sum()]) / max(sp[1].sum(), 1e-12)
@@ -567,29 +591,6 @@ def save_binary_diagnostics(
     path = save_figure(fig, name)
     plt.close(fig)
     return path
-
-
-def _catmull_rom_upsample_2d(field: np.ndarray, factor: int) -> np.ndarray:
-    """Separable local Catmull–Rom cubic upsampling of a periodic 2D `(n, n)` slice (zero global Gibbs ringing)."""
-    out = np.asarray(field, dtype=np.float64)
-    steps = int(round(np.log2(max(factor, 1))))
-    for _ in range(steps):
-        for axis in (0, 1):
-            a_m1 = np.roll(out, +1, axis=axis)
-            a_p1 = np.roll(out, -1, axis=axis)
-            a_p2 = np.roll(out, -2, axis=axis)
-            mid = 0.5625 * (out + a_p1) - 0.0625 * (a_m1 + a_p2)
-            shape = list(out.shape)
-            shape[axis] *= 2
-            nxt = np.empty(shape, dtype=np.float64)
-            if axis == 0:
-                nxt[0::2, :] = out
-                nxt[1::2, :] = mid
-            else:
-                nxt[:, 0::2] = out
-                nxt[:, 1::2] = mid
-            out = nxt
-    return out
 
 
 @cache
@@ -673,7 +674,7 @@ def compose_skyrme_3d_quadrupole_frames(
     if panel_mode == "3d":
         return [np.asarray(f, dtype=np.uint8) for f in frames_3d]
     import gc
-    from scipy.ndimage import gaussian_filter, map_coordinates
+    from scipy.ndimage import correlate1d, gaussian_filter, map_coordinates
     from numga.render import Camera, contours, drawing, flow, simplices
 
     mode = "hsv_disk" if panel_mode in ("both", "hsv_disk") else panel_mode
@@ -782,8 +783,8 @@ def compose_skyrme_3d_quadrupole_frames(
         c_lines = (contours.Lines(0.18, 0.14, line_ink, 0.90),) if float(np.max(w_norm)) >= 0.16 else ()
         layers = [contours.picture(disk_pts, disk_topo, w_norm, disk_rgb, camera, lines=c_lines, levels=())]
         if use_streaks:
-            gx_l = (np.roll(lg, -1, axis=0) - np.roll(lg, +1, axis=0)) * 0.5
-            gy_l = (np.roll(lg, -1, axis=1) - np.roll(lg, +1, axis=1)) * 0.5
+            gx_l = correlate1d(lg, (-0.5, 0.0, 0.5), axis=0, mode="wrap")
+            gy_l = correlate1d(lg, (-0.5, 0.0, 0.5), axis=1, mode="wrap")
             fx = -map_coordinates(gx_l, sample_coords, order=3, mode="wrap")
             fy = -map_coordinates(gy_l, sample_coords, order=3, mode="wrap")
             f_mag = np.sqrt(fx * fx + fy * fy)

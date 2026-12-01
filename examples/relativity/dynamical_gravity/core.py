@@ -2,20 +2,26 @@
 
 Spacetime is modelled in a Lorentzian real geometric algebra (`x+ y+ t-` in 2+1D, `x+ y+ z+ t-` in 3+1D,
 `x+ y+ z+ w+ t-` in 4+1D, or higher) instantiated via `examples.instantiate`. Spacetime displacements are
-intrinsic antivectors (`Antivector-`), spacetime gradients and coordinate planes are extrinsic vectors
-(`Vector+`), and the spacetime metric is a symmetric duality map (`Vector+ <- Antivector-`) formed by pulling
-the algebra's Lorentzian dual `coframe.dual_inverse()` (`t^2 = -1`) back through the slice coframe
-(`Antivector- <- Antivector-`) combining the symmetric spatial frame and clock-rate `lapse` along `t`.
+represented as intrinsic antivectors (`Antivector-`), spacetime gradients and coordinate planes as extrinsic
+vectors (`Vector+`), and the curved spacetime metric as a symmetric duality map (`Vector+ <- Antivector-`)
+formed by pulling the algebra's Lorentzian dual `coframe.dual_inverse()` (`t * t == -1`) back through the
+slice `coframe` (`Antivector- <- Antivector-`) combining the symmetric spatial frame and clock-rate `lapse`
+along `time_direction`.
 
 Treating `coframe` as a vector-valued gravitational potential (`coframe.adjugate()`) places gravity on the
-same first-order footing as electromagnetism: its spatial exterior difference `field` determines the
-torsion-free Levi-Civita `connection` (`Bivector+ <- Antivector-`) algebraically in one line and turns the
-curvature energy into a purely quadratic two-term connection action (algebraically equivalent to Einstein's
-first-order action) with automatic lapse-gradient coupling and no separate boundary term. Pairing one
-spacetime harmonic momentum `harmonic_momentum = (lapse * lapse_momentum) * t + shift_momentum` against
-`inverse_metric` yields the opposite kinetic signs of harmonic clock-rate and frame-dragging momenta directly
-from `t * t == -1`, and advancing the non-separable canonical state by the implicit symplectic midpoint rule
-converges in a fixed handful of purely local fixed-point passes independent of lattice size.
+same first-order footing as electromagnetism. Spatial fields live on the vertices of a periodic `Cubical`
+topology (`shapes.cubical_torus`), where the coboundary `d0 = topology.d[0]` and edge incidences build sparse
+forward, backward, and centered gradient maps (`Vector+[V <- V]`) identically in every spatial dimension.
+Wedging those sparse gradient maps with `coframe.adjugate()` forms `field`, which determines the torsion-free
+Levi-Civita `connection` (`Bivector+ <- Antivector-`) algebraically in one line and reduces gravitational
+curvature energy to a two-term quadratic contraction over `connection` with automatic clock-rate gradient
+coupling. Pairing one spacetime `harmonic_momentum = (lapse * lapse_momentum) * t + shift_momentum` against
+`inverse_metric` yields opposite kinetic signs for clock rate and coordinate shift directly from `t * t == -1`,
+and the non-separable canonical state advances via the local fixed-point implicit symplectic midpoint rule.
+
+This module is the clean, topology-native didactic prototype. For high-resolution 3+1D gravitating chiral
+Skyrmion binaries (deuteron fusion and baryon–antibaryon annihilation with curved ray tracing), the companion
+optimized WebGPU implementation lives side by side in `skyrme_gpu.py` (`scenarios.py --skyrme-gpu`).
 """
 
 from __future__ import annotations
@@ -28,9 +34,12 @@ import jax
 import numpy as np
 from scipy.integrate import solve_ivp
 
+from examples.util import shapes
 from numga import Algebra, stack
 from numga.backend.context import Context
 from numga.backend.jax import derivative
+from numga.sparse import SparseExtensor, spdiag
+from numga.topology import Cubical
 
 # Supplied by `examples.instantiate` (or set explicitly before import for custom dtypes).
 ga: Algebra
@@ -38,159 +47,128 @@ ctx: Context
 mv = ctx.multivector
 
 Scalar = ga.gatype.scalar()                                                     # Scalar+
-Vector = ga.gatype.vector()                                                      # Vector+
-Antivector = ga.gatype.antivector()                                              # Antivector-
-Bivector = ga.gatype.bivector()                                                 # Bivector+
-Coframe = ga.gatype((Antivector, Antivector))                                   # Antivector- <- Antivector-
-Metric = ga.gatype((Vector, Antivector))                                        # Vector+ <- Antivector-
-InverseMetric = ga.gatype((Antivector, Vector))                                 # Antivector- <- Vector+
+Vector = ga.gatype.vector()                                                     # Vector+
+Antivector = ga.gatype.antivector()                                             # Antivector-
+Coframe = ga.gatype((Antivector, Antivector))
+Metric = ga.gatype((Vector, Antivector))
+InverseMetric = ga.gatype((Antivector, Vector))
 
 space_names = tuple(name for name in ga.basis_names if name != "t")
 dimension = len(space_names)
 dewitt_trace_coeff = 1.0 / (dimension - 1)
 unit_scalar = mv.scalar(np.array([1.0], dtype=ctx.dtype))                       # [] Scalar+
 zero_scalar = mv.scalar(np.array([0.0], dtype=ctx.dtype))                       # [] Scalar+
-basis_planes = stack([getattr(mv, name) for name in space_names])               # [n_dim] Vector+
-basis_directions = basis_planes.dual()                                          # [n_dim] Antivector-
+basis_planes = stack([getattr(mv, name) for name in space_names])               # [dimension] Vector+
+basis_directions = basis_planes.dual()                                          # [dimension] Antivector-
 t = mv.t                                                                        # [] Vector+
 time_direction = -mv.t.dual()                                                   # [] Antivector-
 space_identity = (basis_planes * (Vector & basis_directions)).sum(axis=0)       # [] Vector+ <- Vector+
+space_direction_identity = (basis_directions * (basis_planes & Antivector)).sum(axis=0)   # [] Antivector- <- Antivector-
+
+
+class TorusLattice(NamedTuple):
+    """Periodic `Cubical` topology with vertex positions, unwrapped edge steps, reciprocal edge planes,
+    cell volume, and sparse forward, backward, centered, directional, and Laplacian operators."""
+
+    topology: Cubical
+    positions: Antivector                                                       # Antivector-[V]
+    edge_steps: Antivector                                                      # Antivector-[E]
+    edge_planes: Vector                                                         # Vector+[E]
+    cell_volume: float
+    grad_forward: SparseExtensor                                                # Vector+[V <- V]
+    grad_backward: SparseExtensor                                               # Vector+[V <- V]
+    grad_centered: SparseExtensor                                               # Vector+[V <- V]
+    directional: SparseExtensor                                                 # (Scalar+ <- Antivector-)[V <- V]
+    laplacian: SparseExtensor                                                   # Scalar+[V <- V]
 
 
 class GravityState(NamedTuple):
-    """Canonical Generalized Harmonic spacetime state paired with optional real scalar matter fields."""
+    """Canonical Generalized Harmonic spacetime vertex fields paired with optional real scalar matter fields."""
 
-    coframe_steps: Antivector                                                   # [n_dim, ...] Antivector-
-    coframe_momentum: Vector                                                    # [n_dim, ...] Vector+
-    lapse: Scalar                                                               # [...] Scalar+
-    lapse_momentum: Scalar                                                      # [...] Scalar+
-    shift: Antivector                                                           # [...] Antivector-
-    shift_momentum: Vector                                                      # [...] Vector+
-    matter_field: Scalar | None                                                 # [n_components, ...] Scalar+
-    matter_momentum: Scalar | None                                              # [n_components, ...] Scalar+
+    coframe_steps: Antivector                                                   # [dimension] Antivector-[V]
+    coframe_momentum: Vector                                                    # [dimension] Vector+[V]
+    lapse: Scalar                                                               # Scalar+[V]
+    lapse_momentum: Scalar                                                      # Scalar+[V]
+    shift: Antivector                                                           # Antivector-[V]
+    shift_momentum: Vector                                                      # Vector+[V]
+    matter_field: Scalar | None                                                 # [n_components] Scalar+[V]
+    matter_momentum: Scalar | None                                              # [n_components] Scalar+[V]
 
 
 class GravityDiagnostics(NamedTuple):
     """Pure-GA observables read from a `GravityState` outside the stepping loop."""
 
     hamiltonian: Scalar                                                         # [] Scalar+
-    volume: Scalar                                                              # [...] Scalar+
-    lapse: Scalar                                                               # [...] Scalar+
-    optical_metric: InverseMetric                                               # [...] Antivector- <- Vector+
-    hamiltonian_constraint: Scalar                                              # [...] Scalar+
-    harmonic_residual: Scalar                                                   # [...] Scalar+
-    energy_density: Scalar | None                                               # [...] Scalar+
-    species_density: Scalar | None                                              # [n_species, ...] Scalar+
+    volume: Scalar                                                              # Scalar+[V]
+    lapse: Scalar                                                               # Scalar+[V]
+    optical_metric: InverseMetric                                               # [V] Antivector- <- Vector+
+    hamiltonian_constraint: Scalar                                              # Scalar+[V]
+    harmonic_residual: Scalar                                                   # Scalar+[V]
+    energy_density: Scalar | None                                               # Scalar+[V]
+    species_density: Scalar | None                                              # [n_species] Scalar+[V]
 
 
 class BosonStarProfile(NamedTuple):
     """Spherical 3+1D Colpi–Shapiro–Wasserman boson star radial equilibrium."""
 
-    r: np.ndarray                                                               # [n_radii] radial coordinate
-    u: np.ndarray                                                               # [n_radii] scalar amplitude
-    a: np.ndarray                                                               # [n_radii] log conformal factor
-    nu: np.ndarray                                                              # [n_radii] log lapse
-    mass: float                                                                 # scalar field rest mass
-    quartic: float                                                              # quartic self-interaction
-    omega: float                                                                # bound oscillation frequency
-    mass_adm: float                                                             # asymptotic ADM mass
-    r_half: float                                                               # half-amplitude radius
-    u0: float                                                                   # central scalar amplitude
-
-
-# --- plumbing -------------------------------------------------------------------------
-def _grid_planes() -> Vector:
-    return basis_planes[(slice(None),) + (None,) * dimension]
-
-
-def _grid_directions() -> Antivector:
-    return basis_directions[(slice(None),) + (None,) * dimension]
-
-
-def _roll_axis(field, shift: int, axis: int):
-    """Periodic lattice shift along `axis` (`shift = -1` reads `x + h`, `shift = +1` reads `x - h`)."""
-    size = field.shape[axis]
-    if size == 1:
-        return field
-    indices = (np.arange(size) - shift) % size
-    slices = [slice(None)] * field.ndim
-    slices[axis] = indices
-    return field[tuple(slices)]
-
-
-def _diff_forward(field, spacing: tuple[float, ...], spatial_start: int):
-    return stack(
-        [(_roll_axis(field, -1, spatial_start + axis) - field) / spacing[axis] for axis in range(dimension)],
-        axis=0,
-    )
-
-
-def _diff_backward(field, spacing: tuple[float, ...], spatial_start: int):
-    return stack(
-        [(field - _roll_axis(field, +1, spatial_start + axis)) / spacing[axis] for axis in range(dimension)],
-        axis=0,
-    )
-
-
-def _diff_centered(field, spacing: tuple[float, ...], spatial_start: int):
-    return stack(
-        [
-            (_roll_axis(field, -1, spatial_start + axis) - _roll_axis(field, +1, spatial_start + axis))
-            / (2.0 * spacing[axis])
-            for axis in range(dimension)
-        ],
-        axis=0,
-    )
-
-
-def _kreiss_oliger_6(field, spacing: tuple[float, ...], spatial_start: int):
-    """Sixth-order grid-scale filter targeting Nyquist checkerboards while sparing resolved waves."""
-    total = None
-    for axis in range(dimension):
-        idx = spatial_start + axis
-        if field.shape[idx] < 7:
-            continue
-        p1 = _roll_axis(field, -1, idx) + _roll_axis(field, +1, idx)
-        p2 = _roll_axis(field, -2, idx) + _roll_axis(field, +2, idx)
-        p3 = _roll_axis(field, -3, idx) + _roll_axis(field, +3, idx)
-        term = (20.0 * field - 15.0 * p1 + 6.0 * p2 - p3) / (64.0 * spacing[axis])
-        total = term if total is None else (total + term)
-    return (0.0 * field) if total is None else total
-
-
-def _form_to_vector(form) -> Vector:
-    """Identifies a scalar linear form `Scalar+ <- Antivector-` with its extrinsic `Vector+` element."""
-    return (form[..., None](basis_directions) * basis_planes).sum(axis=-1).retyped(Vector)
-
-
-def _form_to_antivector(form) -> Antivector:
-    """Identifies a scalar linear form `Scalar+ <- Vector+` with its intrinsic `Antivector-` element."""
-    return (form[..., None](basis_planes) * basis_directions).sum(axis=-1).retyped(Antivector)
-
-
-def _cell_volume(spacing: tuple[float, ...]) -> float:
-    volume = 1.0
-    for step in spacing:
-        volume *= step
-    return volume
+    r: np.ndarray                                                               # [n_radii]
+    u: np.ndarray                                                               # [n_radii]
+    a: np.ndarray                                                               # [n_radii]
+    nu: np.ndarray                                                              # [n_radii]
+    mass: float
+    quartic: float
+    omega: float
+    mass_adm: float
+    r_half: float
+    u0: float
 
 
 # --- math -----------------------------------------------------------------------------
+def torus_lattice(
+    shape: tuple[int, ...],
+    lengths: tuple[float, ...],
+    active_planes: Vector,
+) -> TorusLattice:
+    """Origin-centred periodic `Cubical` torus over `shape` and `lengths` embedded along `active_planes`
+    (`[len(shape)] Vector+`), with its sparse `Vector+[V <- V]` difference and gradient operators."""
+    topology, coordinates, steps, _ = shapes.cubical_torus(shape, lengths)
+    positions = (active_planes * coordinates).sum(axis=-1).dual().field()       # Antivector-[V]
+    edge_steps = (active_planes * steps).sum(axis=-1).dual().field()            # Antivector-[E]
+    # Reciprocal edge planes satisfy `edge_planes & edge_steps == 1` in every spacetime dimension.
+    edge_duals = edge_steps.dual_inverse()                                      # Vector+[E]
+    edge_planes = edge_duals / (edge_duals & edge_steps)                        # Vector+[E]
+    d0 = topology.d[0]                                                          # Scalar+[E <- V]
+    tail_op, head_op = topology.incidence[1, 0]                                 # Scalar+[E <- V], Scalar+[E <- V]
+    grad_forward = tail_op.adjugate() * spdiag(edge_planes) * d0                # Vector+[V <- V]
+    grad_backward = head_op.adjugate() * spdiag(edge_planes) * d0               # Vector+[V <- V]
+    grad_centered = 0.5 * (grad_forward + grad_backward)                        # Vector+[V <- V]
+    directional = grad_centered & Antivector                                    # (Scalar+ <- Antivector-)[V <- V]
+    laplacian = d0.adjugate() * d0                                              # Scalar+[V <- V]
+    spacings = np.asarray(lengths, dtype=float) / np.asarray(shape, dtype=float)
+    cell_volume = float(np.prod(spacings))
+    return TorusLattice(
+        topology, positions, edge_steps, edge_planes, cell_volume,
+        grad_forward, grad_backward, grad_centered, directional, laplacian,
+    )
+
+
 def coframe_map(coframe_steps: Antivector, lapse: Scalar) -> Coframe:
-    """Symmetric Lorentzian spacetime slice coframe `Antivector- <- Antivector-` combining spatial
-    `coframe_steps` with clock rate `lapse` along `time_direction`."""
-    raw_space = (coframe_steps * (_grid_planes() & Antivector)).sum(axis=0)     # [...] Antivector- <- Antivector-
+    """Symmetric Lorentzian spacetime slice coframe `[V] Antivector- <- Antivector-` combining spatial
+    `coframe_steps` (`[dimension] Antivector-[V]`) with clock rate `lapse` (`Scalar+[V]`)."""
+    raw_space = (coframe_steps.batch() * (basis_planes[:, None] & Antivector)).sum(axis=0)
     # Symmetrizing the spatial block relative to the local Lorentzian dual removes redundant spatial rotations.
     sym_space = 0.5 * (raw_space + raw_space.adjugate()(Antivector.dual_inverse()).dual())
-    return sym_space + (lapse * time_direction) * (t & Antivector)              # [...] Antivector- <- Antivector-
+    return sym_space + (lapse.batch() * time_direction) * (t & Antivector)
 
 
 def spacetime_metric(coframe: Coframe, lapse: Scalar) -> tuple[Scalar, Scalar, Metric, InverseMetric]:
-    """Spatial volume `Scalar+`, spacetime volume `lapse * volume`, Lorentzian metric `Vector+ <- Antivector-`,
-    and inverse `Antivector- <- Vector+` pulled back from `coframe.dual_inverse()`."""
-    spacetime_volume = coframe.det().clip(1e-6, 1e6).retyped(Scalar)            # [...] Scalar+
-    volume = (spacetime_volume / lapse).clip(1e-6, 1e6).retyped(Scalar)         # [...] Scalar+
-    metric = coframe.adjugate()(coframe.dual_inverse())                         # [...] Vector+ <- Antivector-
+    """Spatial volume (`[V] Scalar+`), spacetime volume `lapse * volume`, Lorentzian metric
+    (`[V] Vector+ <- Antivector-`), and inverse (`[V] Antivector- <- Vector+`) pulled back from
+    `coframe.dual_inverse()`."""
+    lapse_b = lapse.batch()                                                     # [V] Scalar+
+    spacetime_volume = coframe.det().clip(1e-6, 1e6)                            # [V] Scalar+
+    volume = (spacetime_volume / lapse_b).clip(1e-6, 1e6)                       # [V] Scalar+
+    metric = coframe.adjugate()(coframe.dual_inverse())                         # [V] Vector+ <- Antivector-
     return volume, spacetime_volume, metric, metric.inverse()
 
 
@@ -199,168 +177,187 @@ def curvature_density(
     metric: Metric,
     inverse_metric: InverseMetric,
     spacetime_volume: Scalar,
-    d_coframe_adj,
+    grad_op: SparseExtensor,
 ) -> Scalar:
-    """Two-term quadratic Levi-Civita connection curvature energy density (`-0.5 * spacetime_volume * R`)
-    in any Lorentzian dimension; the lapse-gradient coupling enters `field` automatically through `coframe`."""
-    planes = _grid_planes()                                                                     # [n_dim, ...] Vector+
+    """Two-term quadratic Levi-Civita connection curvature energy density (`[V] Scalar+`) in any
+    Lorentzian dimension; the lapse-gradient coupling enters `field` automatically through `coframe`."""
     # Spatial exterior difference of the coframe one-forms determines `field` and Levi-Civita `connection`.
-    field = (planes ^ d_coframe_adj).sum(axis=0)(coframe.inverse().adjugate())                  # [...] Bivector+ <- Vector+
-    lowered_field = field(metric(Antivector))                                                   # [...] Bivector+ <- Antivector-
-    connection = 0.5 * (lowered_field + (Vector ^ (lowered_field & Antivector)).trace(1, 2))    # [...] Bivector+ <- Antivector-
-    connection_step = inverse_metric(connection & Antivector)                                   # [...] Antivector- <- Antivector-, Antivector-
-    connection_trace = connection_step.trace(0, 1)                                              # [...] Scalar+ <- Antivector-
-    raised_connection = connection_step(Antivector, inverse_metric(Vector))                     # [...] Antivector- <- Antivector-, Vector+
-    density = -0.5 * spacetime_volume * (
+    field = (grad_op ^ coframe.adjugate().field()).batch()(coframe.inverse().adjugate())        # [V] Bivector+ <- Vector+
+    lowered_field = field(metric(Antivector))                                                   # [V] Bivector+ <- Antivector-
+    connection = 0.5 * (lowered_field + (Vector ^ (lowered_field & Antivector)).trace(1, 2))    # [V] Bivector+ <- Antivector-
+    connection_step = inverse_metric(connection & Antivector)                                   # [V] Antivector- <- (Antivector-, Antivector-)
+    connection_trace = connection_step.trace(0, 1)                                              # [V] Scalar+ <- Antivector-
+    raised_connection = connection_step(Antivector, inverse_metric(Vector))                     # [V] Antivector- <- (Antivector-, Vector+)
+    return -0.5 * spacetime_volume * (
         (connection_trace(inverse_metric) * connection_trace).trace()
         + connection_step(Antivector, raised_connection).trace(0, 2).trace(1, 2)
-    )                                                                                           # [...] Scalar+
-    return density.retyped(Scalar)
+    )
 
 
 def scalar_matter_density(
+    lattice: TorusLattice,
     matter_field: Scalar,
     matter_momentum: Scalar,
     inverse_metric: InverseMetric,
     volume: Scalar,
     lapse: Scalar,
     shift: Antivector,
-    spacing: tuple[float, ...],
     mass: float,
     quartic: float,
 ) -> Scalar:
-    """Minimally coupled real multi-component scalar Hamiltonian density with shared quartic self-interaction."""
-    planes = _grid_planes()[:, None]                                            # [n_dim, 1, ...] Vector+
-    inv_volume = volume.inverse()                                               # [...] Scalar+
-    kinetic = 0.5 * (lapse * inv_volume) * matter_momentum.squared().sum(axis=0)  # [...] Scalar+
+    """Minimally coupled real multi-component scalar Hamiltonian density (`[V] Scalar+`) with shared
+    quartic self-interaction."""
+    inv_volume = volume.inverse()                                               # [V] Scalar+
+    kinetic = 0.5 * (lapse * inv_volume) * matter_momentum.batch().squared().sum(axis=0)  # [V] Scalar+
 
-    # Compact parity-symmetric forward/backward gradient energy paired through `inverse_metric`.
-    df_fwd = (_diff_forward(matter_field, spacing, 1) * planes).sum(axis=0)     # [n_components, ...] Vector+
-    df_bwd = (_diff_backward(matter_field, spacing, 1) * planes).sum(axis=0)    # [n_components, ...] Vector+
-    df_cent = 0.5 * (df_fwd + df_bwd)                                           # [n_components, ...] Vector+
+    # Compact parity-symmetric forward and backward gradient energy paired through `inverse_metric`.
+    df_fwd = (lattice.grad_forward * matter_field).batch()                      # [n_components, V] Vector+
+    df_bwd = (lattice.grad_backward * matter_field).batch()                     # [n_components, V] Vector+
+    df_cent = 0.5 * (df_fwd + df_bwd)                                           # [n_components, V] Vector+
     gradient_energy = 0.25 * (lapse * volume) * (
         (df_fwd & inverse_metric[None](df_fwd)).sum(axis=0)
         + (df_bwd & inverse_metric[None](df_bwd)).sum(axis=0)
-    )                                                                           # [...] Scalar+
+    )                                                                           # [V] Scalar+
 
-    norm_sq = matter_field.squared().sum(axis=0)                                # [...] Scalar+
+    norm_sq = matter_field.batch().squared().sum(axis=0)                        # [V] Scalar+
     potential = (lapse * volume) * (
         0.5 * (mass ** 2) * norm_sq + 0.25 * quartic * (mass ** 2) * norm_sq.squared()
-    )                                                                           # [...] Scalar+
-    advection = (matter_momentum * (df_cent & shift[None])).sum(axis=0)         # [...] Scalar+
-    return (kinetic + gradient_energy + potential + advection).retyped(Scalar)
+    )                                                                           # [V] Scalar+
+    advection = (matter_momentum.batch() * (df_cent & shift.batch()[None])).sum(axis=0)   # [V] Scalar+
+    return kinetic + gradient_energy + potential + advection
 
 
 def hamiltonian_density(
+    lattice: TorusLattice,
     state: GravityState,
-    spacing: tuple[float, ...],
     mass: float,
     quartic: float,
     torus_balance: Scalar,
     include_harmonic: bool,
 ) -> Scalar:
-    """Pointwise canonical Generalized Harmonic gravity plus optional scalar matter density (`[...] Scalar+`)."""
-    planes = _grid_planes()                                                     # [n_dim, ...] Vector+
-    directions = _grid_directions()                                             # [n_dim, ...] Antivector-
-    lapse = state.lapse.clip(1e-6, 1e6).retyped(Scalar)                         # [...] Scalar+
-    coframe = coframe_map(state.coframe_steps, lapse)                           # [...] Antivector- <- Antivector-
-    coframe_adj = coframe.adjugate()                                            # [...] Vector+ <- Vector+
-    coframe_inv_adj = coframe.inverse().adjugate()                              # [...] Vector+ <- Vector+
-    volume, spacetime_volume, metric, inverse_metric = spacetime_metric(coframe, lapse)
-    inv_volume = volume.inverse()                                               # [...] Scalar+
+    """Pointwise canonical Generalized Harmonic gravity plus optional scalar matter density (`Scalar+[V]`)."""
+    lapse_field = state.lapse.clip(1e-6, 1e6)                                   # Scalar+[V]
+    lapse = lapse_field.batch()                                                 # [V] Scalar+
+    coframe = coframe_map(state.coframe_steps, lapse_field)                     # [V] Antivector- <- Antivector-
+    coframe_adj = coframe.adjugate()                                            # [V] Vector+ <- Vector+
+    coframe_inv_adj = coframe.inverse().adjugate()                              # [V] Vector+ <- Vector+
+    volume, spacetime_volume, metric, inverse_metric = spacetime_metric(coframe, lapse_field)
+    inv_volume = volume.inverse()                                               # [V] Scalar+
 
     # Assemble spatial canonical momentum map (`Vector+ <- Vector+`) using extrinsic-first pairing in every dimension.
-    momentum_map = (state.coframe_momentum * (Vector & directions)).sum(axis=0)  # [...] Vector+ <- Vector+
-    frame_momentum = momentum_map(coframe_adj)                                  # [...] Vector+ <- Vector+
+    momentum_map = (state.coframe_momentum.batch() * (Vector & basis_directions[:, None])).sum(axis=0)
+    frame_momentum = momentum_map(coframe_adj)                                  # [V] Vector+ <- Vector+
     sym_momentum = 0.5 * (frame_momentum + frame_momentum.adjugate()(Vector.dual()).dual_inverse())
     shifted_momentum = (
-        sym_momentum + (lapse * state.lapse_momentum) * space_identity if include_harmonic else sym_momentum
-    )                                                                           # [...] Vector+ <- Vector+
+        sym_momentum + (lapse * state.lapse_momentum.batch()) * space_identity
+        if include_harmonic else sym_momentum
+    )                                                                           # [V] Vector+ <- Vector+
     kinetic_metric = 0.5 * (lapse * inv_volume) * (
         shifted_momentum(shifted_momentum).trace()
         - dewitt_trace_coeff * shifted_momentum.trace().squared()
-    )                                                                           # [...] Scalar+
+    )                                                                           # [V] Scalar+
 
-    # Parity-symmetric compact forward/backward quadratic Levi-Civita connection curvature density.
-    d_cf_fwd = _diff_forward(coframe_adj, spacing, 0)                           # [n_dim, ...] Vector+ <- Vector+
-    d_cf_bwd = _diff_backward(coframe_adj, spacing, 0)                          # [n_dim, ...] Vector+ <- Vector+
+    # Parity-symmetric compact forward and backward quadratic Levi-Civita connection curvature density.
     curvature = 0.5 * (
-        curvature_density(coframe, metric, inverse_metric, spacetime_volume, d_cf_fwd)
-        + curvature_density(coframe, metric, inverse_metric, spacetime_volume, d_cf_bwd)
-    )                                                                           # [...] Scalar+
+        curvature_density(coframe, metric, inverse_metric, spacetime_volume, lattice.grad_forward)
+        + curvature_density(coframe, metric, inverse_metric, spacetime_volume, lattice.grad_backward)
+    )                                                                           # [V] Scalar+
 
     # Lie advection of the spatial coframe along `shift` (`shifted_momentum` annihilates the time column).
-    shift_gradient = (_diff_centered(state.shift, spacing, 0) * (planes & Antivector)).sum(axis=0)
-    d_coframe_c = _diff_centered(coframe, spacing, 0)                           # [n_dim, ...] Antivector- <- Antivector-
-    lie_coframe = (d_coframe_c * (planes & state.shift)).sum(axis=0) + coframe(shift_gradient)
-    adv_coframe = shifted_momentum(lie_coframe.adjugate()(coframe_inv_adj)).trace()  # [...] Scalar+
+    shift = state.shift.batch()                                                 # [V] Antivector-
+    shift_gradient = (lattice.directional * state.shift).batch()                # [V] Antivector- <- Antivector-
+    lie_coframe = (lattice.directional * coframe.field()).batch()(shift, Antivector) + coframe(shift_gradient)
+    adv_coframe = shifted_momentum(lie_coframe.adjugate()(coframe_inv_adj)).trace()  # [V] Scalar+
 
-    total = kinetic_metric + curvature + adv_coframe - torus_balance * lapse    # [...] Scalar+
+    total = kinetic_metric + curvature + adv_coframe - torus_balance * lapse    # [V] Scalar+
 
     if state.matter_field is not None and state.matter_momentum is not None:
         total = total + scalar_matter_density(
-            state.matter_field, state.matter_momentum, inverse_metric, volume,
-            lapse, state.shift, spacing, mass, quartic,
+            lattice, state.matter_field, state.matter_momentum, inverse_metric, volume,
+            lapse, state.shift, mass, quartic,
         )
 
     if include_harmonic:
-        # One spacetime harmonic momentum paired through Lorentzian `inverse_metric` yields `+pi_lapse^2 - |pi_shift|^2`.
-        harmonic_momentum = (lapse * state.lapse_momentum) * t + state.shift_momentum  # [...] Vector+
-        kinetic_harmonic = -(lapse * lapse * lapse * inv_volume) * (
+        # One spacetime harmonic momentum paired through Lorentzian `inverse_metric` gives opposite signs from `t^2 == -1`.
+        harmonic_momentum = (lapse * state.lapse_momentum.batch()) * t + state.shift_momentum.batch()  # [V] Vector+
+        kinetic_harmonic = -(lapse ** 3 * inv_volume) * (
             harmonic_momentum & inverse_metric(harmonic_momentum)
-        )                                                                       # [...] Scalar+
+        )                                                                       # [V] Scalar+
 
-        lapse_flux = (volume / lapse) * state.shift                             # [...] Antivector-
-        adv_lapse = -(lapse * lapse * state.lapse_momentum * inv_volume) * (
-            planes & _diff_centered(lapse_flux, spacing, 0)
-        ).sum(axis=0)                                                           # [...] Scalar+
+        lapse_flux = ((volume / lapse) * shift).field()                         # Antivector-[V]
+        adv_lapse = -(lapse ** 2 * state.lapse_momentum.batch() * inv_volume) * (
+            lattice.grad_centered & lapse_flux
+        ).batch()                                                               # [V] Scalar+
 
-        flux_metric = spacetime_volume * inverse_metric                         # [...] Antivector- <- Vector+
-        dq_fwd = _diff_forward(flux_metric, spacing, 0)                         # [n_dim, ...] Antivector- <- Vector+
-        dq_bwd = _diff_backward(flux_metric, spacing, 0)                        # [n_dim, ...] Antivector- <- Vector+
-        div_flux = (0.5 * (dq_fwd + dq_bwd))(planes).sum(axis=0)                # [...] Antivector-
-        adv_shift = state.shift_momentum & (shift_gradient(state.shift) - (lapse * inv_volume) * div_flux)
+        flux_metric = (spacetime_volume * inverse_metric).field()               # (Antivector- <- Vector+)[V]
+        d0 = lattice.topology.d[0]                                              # Scalar+[E <- V]
+        tail_op, head_op = lattice.topology.incidence[1, 0]                     # Scalar+[E <- V], Scalar+[E <- V]
+        edge_flux = (d0 * flux_metric)(lattice.edge_planes)                     # Antivector-[E]
+        div_fwd = (tail_op.adjugate() * edge_flux).batch()                      # [V] Antivector-
+        div_bwd = (head_op.adjugate() * edge_flux).batch()                      # [V] Antivector-
+        div_flux = 0.5 * (div_fwd + div_bwd)                                    # [V] Antivector-
+        adv_shift = state.shift_momentum.batch() & (shift_gradient(shift) - (lapse * inv_volume) * div_flux)
 
         # Compact conservative `O(h^4)` De Donder Nyquist restoration.
-        div_diff = (dq_fwd - dq_bwd)(planes).sum(axis=0)                        # [...] Antivector-
-        nyquist = (0.0625 / spacetime_volume) * (metric(div_diff) & div_diff)   # [...] Scalar+
+        div_diff = div_fwd - div_bwd                                            # [V] Antivector-
+        nyquist = (0.0625 / spacetime_volume) * (metric(div_diff) & div_diff)   # [V] Scalar+
         total = total + kinetic_harmonic + adv_lapse + adv_shift + nyquist
 
-    return total.retyped(Scalar)
+    return total.field()
 
 
 def total_hamiltonian(
+    lattice: TorusLattice,
     state: GravityState,
-    spacing: tuple[float, ...],
     mass: float,
     quartic: float,
     torus_balance: Scalar,
     include_harmonic: bool,
 ) -> Scalar:
-    """Integrated scalar Hamiltonian `[] Scalar+` over the periodic spatial lattice."""
-    density = hamiltonian_density(state, spacing, mass, quartic, torus_balance, include_harmonic)
-    return (density.sum() * _cell_volume(spacing)).retyped(Scalar)
+    """Integrated scalar Hamiltonian `[] Scalar+` over the periodic `Cubical` lattice."""
+    density = hamiltonian_density(lattice, state, mass, quartic, torus_balance, include_harmonic)
+    return density.sites.sum() * lattice.cell_volume
 
 
 def torus_zero_mode(
+    lattice: TorusLattice,
     state: GravityState,
-    spacing: tuple[float, ...],
     mass: float,
     quartic: float,
 ) -> Scalar:
     """Constant spatial average of the unmodified Hamiltonian constraint balancing `k = 0` lapse drift."""
-    cell_vol = _cell_volume(spacing)
     dh_dlapse = derivative(
         lambda lap: total_hamiltonian(
-            state._replace(lapse=lap), spacing, mass, quartic, zero_scalar, False,
+            lattice, state._replace(lapse=lap), mass, quartic, zero_scalar, False,
         )
     )(state.lapse)
-    return (dh_dlapse(unit_scalar) / cell_vol).mean().retyped(Scalar)
+    return (dh_dlapse.batch()(unit_scalar) / lattice.cell_volume).mean()
 
 
-@cache
+def carry_typed(state: GravityState) -> GravityState:
+    """Canonical state with every vertex field widened to its full layout for a JAX `lax.scan` carry."""
+    return GravityState(
+        state.coframe_steps.batch().retyped(Antivector).field(),
+        state.coframe_momentum.batch().retyped(Vector).field(),
+        state.lapse.batch().retyped(Scalar).field(),
+        state.lapse_momentum.batch().retyped(Scalar).field(),
+        state.shift.batch().retyped(Antivector).field(),
+        state.shift_momentum.batch().retyped(Vector).field(),
+        state.matter_field.batch().retyped(Scalar).field() if state.matter_field is not None else None,
+        state.matter_momentum.batch().retyped(Scalar).field() if state.matter_momentum is not None else None,
+    )
+
+
+def sixth_order_filter(lattice: TorusLattice, field):
+    """Sixth-order grid-scale hyper-diffusion from three applications of the combinatorial Laplacian `d0^T d0`."""
+    lap = lattice.laplacian                                                     # Scalar+[V <- V]
+    step_scale = lattice.cell_volume ** (1.0 / lattice.topology.n_dim)
+    scale = 64.0 * step_scale * (lattice.topology.n_dim ** 2)
+    return (lap * (lap * (lap * field))) / scale
+
+
 def compiled_stepper(
-    spacing: tuple[float, ...],
+    lattice: TorusLattice,
     time_step: float,
     stride: int,
     n_fixed_point: int,
@@ -372,7 +369,7 @@ def compiled_stepper(
     eps_ko_matter: float,
 ):
     """Compiles the local fixed-point implicit symplectic midpoint stepper under `jax.jit`."""
-    cell_vol = _cell_volume(spacing)
+    cell_vol = lattice.cell_volume
 
     def rates(
         state: GravityState,
@@ -391,12 +388,12 @@ def compiled_stepper(
 
             def energy(leaves):
                 return total_hamiltonian(
-                    GravityState(*leaves), spacing, mass, quartic, torus_balance, True,
+                    lattice, GravityState(*leaves), mass, quartic, torus_balance, True,
                 )
 
             grads = derivative(energy)(active)
-            d_matter_field = (grads[7](unit_scalar) / cell_vol).retyped(Scalar)
-            d_matter_mom = (-grads[6](unit_scalar) / cell_vol).retyped(Scalar)
+            d_matter_field = (grads[7].batch()(unit_scalar) / cell_vol).field()
+            d_matter_mom = (-grads[6].batch()(unit_scalar) / cell_vol).field()
         else:
             active = (
                 state.coframe_steps, state.coframe_momentum,
@@ -406,35 +403,35 @@ def compiled_stepper(
 
             def energy(leaves):
                 return total_hamiltonian(
-                    GravityState(*leaves, None, None), spacing, mass, quartic, torus_balance, True,
+                    lattice, GravityState(*leaves, None, None), mass, quartic, torus_balance, True,
                 )
 
             grads = derivative(energy)(active)
             d_matter_field, d_matter_mom = None, None
 
         # Complementary derivatives map directly into each canonical partner's space.
-        d_coframe = (_form_to_antivector(grads[1]) / cell_vol).retyped(Antivector)
-        d_coframe_mom = (-_form_to_vector(grads[0]) / cell_vol).retyped(Vector)
-        d_lapse = (grads[3](unit_scalar) / cell_vol).retyped(Scalar)
-        d_lapse_mom = (-grads[2](unit_scalar) / cell_vol).retyped(Scalar)
-        d_shift = (_form_to_antivector(grads[5]) / cell_vol).retyped(Antivector)
-        d_shift_mom = (-_form_to_vector(grads[4]) / cell_vol).retyped(Vector)
+        d_coframe = ((grads[1].batch()[..., None](basis_planes) * basis_directions).sum(axis=-1) / cell_vol).field()
+        d_coframe_mom = (-(grads[0].batch()[..., None](basis_directions) * basis_planes).sum(axis=-1) / cell_vol).field()
+        d_lapse = (grads[3].batch()(unit_scalar) / cell_vol).field()
+        d_lapse_mom = (-grads[2].batch()(unit_scalar) / cell_vol).field()
+        d_shift = ((grads[5].batch()[..., None](basis_planes) * basis_directions).sum(axis=-1) / cell_vol).field()
+        d_shift_mom = (-(grads[4].batch()[..., None](basis_directions) * basis_planes).sum(axis=-1) / cell_vol).field()
 
         if use_sponge and sponge_sigma is not None and coframe_ref is not None and lapse_ref is not None:
-            d_coframe = (d_coframe - sponge_sigma[None] * (state.coframe_steps - coframe_ref)).retyped(Antivector)
-            d_coframe_mom = (d_coframe_mom - sponge_sigma[None] * state.coframe_momentum).retyped(Vector)
-            d_lapse = (d_lapse - sponge_sigma * (state.lapse - lapse_ref)).retyped(Scalar)
-            d_lapse_mom = (d_lapse_mom - sponge_sigma * state.lapse_momentum).retyped(Scalar)
-            d_shift = (d_shift - sponge_sigma * state.shift).retyped(Antivector)
-            d_shift_mom = (d_shift_mom - sponge_sigma * state.shift_momentum).retyped(Vector)
+            d_coframe = d_coframe - sponge_sigma * (state.coframe_steps - coframe_ref)
+            d_coframe_mom = d_coframe_mom - sponge_sigma * state.coframe_momentum
+            d_lapse = d_lapse - sponge_sigma * (state.lapse - lapse_ref)
+            d_lapse_mom = d_lapse_mom - sponge_sigma * state.lapse_momentum
+            d_shift = d_shift - sponge_sigma * state.shift
+            d_shift_mom = d_shift_mom - sponge_sigma * state.shift_momentum
             if has_matter and d_matter_field is not None and d_matter_mom is not None:
-                d_matter_field = (d_matter_field - sponge_sigma[None] * state.matter_field).retyped(Scalar)
-                d_matter_mom = (d_matter_mom - sponge_sigma[None] * state.matter_momentum).retyped(Scalar)
+                d_matter_field = d_matter_field - sponge_sigma * state.matter_field
+                d_matter_mom = d_matter_mom - sponge_sigma * state.matter_momentum
 
-        return GravityState(
+        return carry_typed(GravityState(
             d_coframe, d_coframe_mom, d_lapse, d_lapse_mom, d_shift, d_shift_mom,
             d_matter_field, d_matter_mom,
-        )
+        ))
 
     def one_step(
         state: GravityState,
@@ -447,48 +444,48 @@ def compiled_stepper(
 
         def fp_pass(midpoint: GravityState, _):
             rate = rates(midpoint, torus_balance, sponge_sigma, coframe_ref, lapse_ref)
-            nxt = GravityState(
-                (state.coframe_steps + half_dt * rate.coframe_steps).retyped(Antivector),
-                (state.coframe_momentum + half_dt * rate.coframe_momentum).retyped(Vector),
-                (state.lapse + half_dt * rate.lapse).retyped(Scalar),
-                (state.lapse_momentum + half_dt * rate.lapse_momentum).retyped(Scalar),
-                (state.shift + half_dt * rate.shift).retyped(Antivector),
-                (state.shift_momentum + half_dt * rate.shift_momentum).retyped(Vector),
-                (state.matter_field + half_dt * rate.matter_field).retyped(Scalar) if has_matter else None,
-                (state.matter_momentum + half_dt * rate.matter_momentum).retyped(Scalar) if has_matter else None,
+            updated = GravityState(
+                state.coframe_steps + half_dt * rate.coframe_steps,
+                state.coframe_momentum + half_dt * rate.coframe_momentum,
+                state.lapse + half_dt * rate.lapse,
+                state.lapse_momentum + half_dt * rate.lapse_momentum,
+                state.shift + half_dt * rate.shift,
+                state.shift_momentum + half_dt * rate.shift_momentum,
+                state.matter_field + half_dt * rate.matter_field if has_matter else None,
+                state.matter_momentum + half_dt * rate.matter_momentum if has_matter else None,
             )
-            return nxt, None
+            return carry_typed(updated), None
 
-        mid, _ = jax.lax.scan(fp_pass, state, None, length=n_fixed_point)
-        nxt_state = GravityState(
-            (2.0 * mid.coframe_steps - state.coframe_steps).retyped(Antivector),
-            (2.0 * mid.coframe_momentum - state.coframe_momentum).retyped(Vector),
-            (2.0 * mid.lapse - state.lapse).retyped(Scalar),
-            (2.0 * mid.lapse_momentum - state.lapse_momentum).retyped(Scalar),
-            (2.0 * mid.shift - state.shift).retyped(Antivector),
-            (2.0 * mid.shift_momentum - state.shift_momentum).retyped(Vector),
-            (2.0 * mid.matter_field - state.matter_field).retyped(Scalar) if has_matter else None,
-            (2.0 * mid.matter_momentum - state.matter_momentum).retyped(Scalar) if has_matter else None,
-        )
+        mid, _ = jax.lax.scan(fp_pass, carry_typed(state), None, length=n_fixed_point)
+        nxt_state = carry_typed(GravityState(
+            2.0 * mid.coframe_steps - state.coframe_steps,
+            2.0 * mid.coframe_momentum - state.coframe_momentum,
+            2.0 * mid.lapse - state.lapse,
+            2.0 * mid.lapse_momentum - state.lapse_momentum,
+            2.0 * mid.shift - state.shift,
+            2.0 * mid.shift_momentum - state.shift_momentum,
+            2.0 * mid.matter_field - state.matter_field if has_matter else None,
+            2.0 * mid.matter_momentum - state.matter_momentum if has_matter else None,
+        ))
         if eps_ko > 0.0:
             coeff = time_step * eps_ko
             c_mat = time_step * eps_ko_matter
-            nxt_state = GravityState(
-                (nxt_state.coframe_steps - coeff * _kreiss_oliger_6(nxt_state.coframe_steps, spacing, 1)).retyped(Antivector),
-                (nxt_state.coframe_momentum - coeff * _kreiss_oliger_6(nxt_state.coframe_momentum, spacing, 1)).retyped(Vector),
-                (nxt_state.lapse - coeff * _kreiss_oliger_6(nxt_state.lapse, spacing, 0)).retyped(Scalar),
-                (nxt_state.lapse_momentum - coeff * _kreiss_oliger_6(nxt_state.lapse_momentum, spacing, 0)).retyped(Scalar),
-                (nxt_state.shift - coeff * _kreiss_oliger_6(nxt_state.shift, spacing, 0)).retyped(Antivector),
-                (nxt_state.shift_momentum - coeff * _kreiss_oliger_6(nxt_state.shift_momentum, spacing, 0)).retyped(Vector),
+            nxt_state = carry_typed(GravityState(
+                nxt_state.coframe_steps - coeff * sixth_order_filter(lattice, nxt_state.coframe_steps),
+                nxt_state.coframe_momentum - coeff * sixth_order_filter(lattice, nxt_state.coframe_momentum),
+                nxt_state.lapse - coeff * sixth_order_filter(lattice, nxt_state.lapse),
+                nxt_state.lapse_momentum - coeff * sixth_order_filter(lattice, nxt_state.lapse_momentum),
+                nxt_state.shift - coeff * sixth_order_filter(lattice, nxt_state.shift),
+                nxt_state.shift_momentum - coeff * sixth_order_filter(lattice, nxt_state.shift_momentum),
                 (
-                    (nxt_state.matter_field - c_mat * _kreiss_oliger_6(nxt_state.matter_field, spacing, 1)).retyped(Scalar)
+                    nxt_state.matter_field - c_mat * sixth_order_filter(lattice, nxt_state.matter_field)
                     if (has_matter and eps_ko_matter > 0.0) else nxt_state.matter_field
                 ),
                 (
-                    (nxt_state.matter_momentum - c_mat * _kreiss_oliger_6(nxt_state.matter_momentum, spacing, 1)).retyped(Scalar)
+                    nxt_state.matter_momentum - c_mat * sixth_order_filter(lattice, nxt_state.matter_momentum)
                     if (has_matter and eps_ko_matter > 0.0) else nxt_state.matter_momentum
                 ),
-            )
+            ))
         return nxt_state
 
     if use_sponge:
@@ -502,22 +499,22 @@ def compiled_stepper(
         ) -> GravityState:
             return jax.lax.scan(
                 lambda cur, _: (one_step(cur, torus_balance, sponge_sigma, coframe_ref, lapse_ref), None),
-                state, None, length=stride,
+                carry_typed(state), None, length=stride,
             )[0]
     else:
         @jax.jit
         def advance(state: GravityState, torus_balance: Scalar) -> GravityState:
             return jax.lax.scan(
                 lambda cur, _: (one_step(cur, torus_balance, None, None, None), None),
-                state, None, length=stride,
+                carry_typed(state), None, length=stride,
             )[0]
 
     return advance
 
 
 def evolve(
+    lattice: TorusLattice,
     initial_state: GravityState,
-    spacing: tuple[float, ...],
     time_step: float,
     stride: int,
     n_frames: int,
@@ -533,10 +530,10 @@ def evolve(
     has_matter = initial_state.matter_field is not None
     use_sponge = sponge_data is not None
     advance = compiled_stepper(
-        spacing, time_step, stride, n_fixed_point, mass, quartic,
+        lattice, time_step, stride, n_fixed_point, mass, quartic,
         has_matter, use_sponge, eps_ko, eps_ko_matter,
     )
-    state = initial_state
+    state = carry_typed(initial_state)
     yield state
     for _ in range(n_frames - 1):
         if use_sponge and sponge_data is not None:
@@ -548,51 +545,50 @@ def evolve(
 
 
 def diagnostics(
+    lattice: TorusLattice,
     state: GravityState,
-    spacing: tuple[float, ...],
     mass: float,
     quartic: float,
     torus_balance: Scalar,
 ) -> GravityDiagnostics:
     """Reads conserved Hamiltonian, optical metric, Einstein constraint, and matter energy from one state."""
-    cell_vol = _cell_volume(spacing)
-    lapse = state.lapse.clip(1e-6, 1e6).retyped(Scalar)
-    coframe = coframe_map(state.coframe_steps, lapse)
-    volume, _, _, inverse_metric = spacetime_metric(coframe, lapse)
-    optical_metric = (lapse * lapse) * inverse_metric                           # [...] Antivector- <- Vector+
+    lapse_field = state.lapse.clip(1e-6, 1e6)                                   # Scalar+[V]
+    lapse = lapse_field.batch()                                                 # [V] Scalar+
+    coframe = coframe_map(state.coframe_steps, lapse_field)                     # [V] Antivector- <- Antivector-
+    volume, _, _, inverse_metric = spacetime_metric(coframe, lapse_field)
+    optical_metric = (lapse * lapse) * inverse_metric                           # [V] Antivector- <- Vector+
 
-    ham_val = total_hamiltonian(state, spacing, mass, quartic, torus_balance, True)
+    ham_val = total_hamiltonian(lattice, state, mass, quartic, torus_balance, True)
     dh_dlapse = derivative(
         lambda lap: total_hamiltonian(
-            state._replace(lapse=lap), spacing, mass, quartic, torus_balance, False,
+            lattice, state._replace(lapse=lap), mass, quartic, torus_balance, False,
         )
     )(state.lapse)
-    ham_cons = (dh_dlapse(unit_scalar) / cell_vol).retyped(Scalar)
-    harm_res = (2.0 * lapse * state.lapse_momentum.abs()).retyped(Scalar)
+    ham_cons = (dh_dlapse.batch()(unit_scalar) / lattice.cell_volume).field()   # Scalar+[V]
+    harm_res = 2.0 * lapse_field * state.lapse_momentum.abs()                   # Scalar+[V]
 
     if state.matter_field is not None and state.matter_momentum is not None:
-        planes = _grid_planes()[:, None]
-        inv_vol = volume.inverse()
-        kin_comp = 0.5 * inv_vol.squared() * state.matter_momentum.squared()    # [n_components, ...] Scalar+
-        df_c = (_diff_centered(state.matter_field, spacing, 1) * planes).sum(axis=0)
-        grad_comp = 0.5 * (df_c & inverse_metric[None](df_c))                   # [n_components, ...] Scalar+
-        norm_sq = state.matter_field.squared().sum(axis=0)
-        pot_scale = 0.5 * (mass ** 2) * (1.0 + 0.5 * quartic * norm_sq)
-        comp_energy = kin_comp + grad_comp + pot_scale[None] * state.matter_field.squared()
+        inv_vol = volume.inverse()                                              # [V] Scalar+
+        kin_comp = 0.5 * inv_vol.squared() * state.matter_momentum.batch().squared()  # [n_components, V] Scalar+
+        df_c = (lattice.grad_centered * state.matter_field).batch()             # [n_components, V] Vector+
+        grad_comp = 0.5 * (df_c & inverse_metric[None](df_c))                   # [n_components, V] Scalar+
+        norm_sq = state.matter_field.batch().squared().sum(axis=0)              # [V] Scalar+
+        pot_scale = 0.5 * (mass ** 2) * (1.0 + 0.5 * quartic * norm_sq)         # [V] Scalar+
+        comp_energy = kin_comp + grad_comp + pot_scale[None] * state.matter_field.batch().squared()
         n_comp = state.matter_field.shape[0]
         n_species = max(1, n_comp // 2)
         species = stack(
             [comp_energy[2 * idx:2 * idx + 2].sum(axis=0) for idx in range(n_species)],
             axis=0,
-        ).retyped(Scalar)                                                       # [n_species, ...] Scalar+
-        energy_density = species.sum(axis=0).retyped(Scalar)
+        ).field()                                                               # [n_species] Scalar+[V]
+        energy_density = species.batch().sum(axis=0).field()                    # Scalar+[V]
     else:
         energy_density, species = None, None
 
     return GravityDiagnostics(
         hamiltonian=ham_val,
-        volume=volume,
-        lapse=lapse,
+        volume=volume.field(),
+        lapse=lapse_field,
         optical_metric=optical_metric,
         hamiltonian_constraint=ham_cons,
         harmonic_residual=harm_res,
@@ -601,69 +597,81 @@ def diagnostics(
     )
 
 
-# --- plumbing: initial data & radial equilibria ---------------------------------------
-def _scalar_array(values: np.ndarray) -> Scalar:
-    return mv.scalar(np.asarray(values, dtype=ctx.dtype)[..., None])
+# --- plumbing -------------------------------------------------------------------------
+def scalar_field(values: np.ndarray) -> Scalar:
+    """Plain scalar vertex array `[..., V]` wrapped as an extrinsic `[...] Scalar+[V]` field."""
+    return mv.scalar(np.asarray(values, dtype=ctx.dtype)[..., None]).field()
 
 
-def flat_state(shape: tuple[int, ...]) -> GravityState:
-    """Flat Minkowski spatial slice at rest on a periodic lattice of `shape`."""
-    ones = _scalar_array(np.ones(shape, dtype=ctx.dtype))
-    zeros = _scalar_array(np.zeros(shape, dtype=ctx.dtype))
-    coframe_steps = (ones[None] * _grid_directions()).retyped(Antivector)
-    coframe_momentum = (zeros[None] * _grid_planes()).retyped(Vector)
-    shift = (zeros * basis_directions[0]).retyped(Antivector)
-    shift_momentum = (zeros * basis_planes[0]).retyped(Vector)
-    return GravityState(coframe_steps, coframe_momentum, ones, zeros, shift, shift_momentum, None, None)
+def flat_state(lattice: TorusLattice) -> GravityState:
+    """Flat Minkowski spatial slice at rest on `lattice`."""
+    V = lattice.topology.n_vertices
+    ones = scalar_field(np.ones(V, dtype=ctx.dtype))                            # Scalar+[V]
+    zeros = scalar_field(np.zeros(V, dtype=ctx.dtype))                          # Scalar+[V]
+    coframe_steps = basis_directions * ones                                     # [dimension] Antivector-[V]
+    coframe_momentum = basis_planes * zeros                                     # [dimension] Vector+[V]
+    shift = zeros * basis_directions[0]                                         # Antivector-[V]
+    shift_momentum = zeros * basis_planes[0]                                    # Vector+[V]
+    return carry_typed(GravityState(coframe_steps, coframe_momentum, ones, zeros, shift, shift_momentum, None, None))
 
 
 def colliding_waves(
     shape: tuple[int, ...],
     lengths: tuple[float, ...],
     amplitude: float,
-) -> tuple[tuple[float, ...], GravityState]:
-    """Nonlinear colliding vacuum gravitational waves in any spatial dimension (`n_dim >= 2`)."""
-    spacing = tuple(length / size for length, size in zip(lengths, shape))
-    axes = [np.arange(size, dtype=np.float64) * step for size, step in zip(shape, spacing)]
-    grids = np.meshgrid(*axes, indexing="ij")
+) -> tuple[TorusLattice, GravityState]:
+    """Nonlinear colliding vacuum gravitational waves on a full `dimension`-D `Cubical` torus (`dimension >= 2`)."""
+    lattice = torus_lattice(shape, lengths, basis_planes)
+    V = lattice.topology.n_vertices
+    ones = scalar_field(np.ones(V, dtype=ctx.dtype))                            # Scalar+[V]
+    zeros = scalar_field(np.zeros(V, dtype=ctx.dtype))                          # Scalar+[V]
     k0 = 2.0 * np.pi / lengths[0]
     k1 = 2.0 * np.pi / lengths[1]
-
-    s_mat = np.broadcast_to(np.eye(dimension, dtype=np.float64), shape + (dimension, dimension)).copy()
-    p_mat = np.zeros(shape + (dimension, dimension), dtype=np.float64)
+    x = basis_planes[0] & lattice.positions                                     # Scalar+[V]
+    y = basis_planes[1] & lattice.positions                                     # Scalar+[V]
 
     if dimension == 2:
         # Travelling conformal-shear wavepackets along x and y in 2+1D.
-        w_x = amplitude * np.cos(k0 * grids[0])
-        w_y = amplitude * np.cos(k1 * grids[1])
-        s_mat[..., 0, 0] = np.exp(w_y)
-        s_mat[..., 1, 1] = np.exp(-w_y + w_x)
-        s_mat[..., 0, 1] = s_mat[..., 1, 0] = 0.5 * amplitude * np.sin(k0 * grids[0] + k1 * grids[1])
+        w_x = amplitude * (k0 * x).cos()                                        # Scalar+[V]
+        w_y = amplitude * (k1 * y).cos()                                        # Scalar+[V]
+        s_xy = 0.5 * amplitude * (k0 * x + k1 * y).sin()                        # Scalar+[V]
+        dx, dy = basis_directions[0], basis_directions[1]
+        cf0 = (w_y - w_x).exp() * dx + s_xy * dy                                # Antivector-[V]
+        cf1 = s_xy * dx + (-w_y + w_x).exp() * dy                               # Antivector-[V]
+        coframe_steps = stack((cf0.batch(), cf1.batch()), axis=0).retyped(Antivector).field()   # [2] Antivector-[V]
+        coframe_momentum = (basis_planes * zeros).batch().retyped(Vector).field()               # [2] Vector+[V]
     else:
-        # Two orthogonal `+` and `x` tidal wavepackets travelling along z and x in 3+1D / 4+1D.
+        # Orthogonal `+` and `x` tidal wavepackets travelling along z and x in 3+1D / 4+1D.
         k2 = 2.0 * np.pi / lengths[2]
-        h_plus = amplitude * np.cos(k2 * grids[2])
-        h_cross = amplitude * np.cos(k0 * grids[0])
-        s_mat[..., 0, 0] = np.exp(h_plus)
-        s_mat[..., 1, 1] = np.exp(-h_plus)
-        s_mat[..., 1, 2] = s_mat[..., 2, 1] = h_cross
-        # Counter-propagating velocities along z and x.
-        p_mat[..., 0, 0] = -k2 * amplitude * np.sin(k2 * grids[2])
-        p_mat[..., 1, 1] = +k2 * amplitude * np.sin(k2 * grids[2])
-        p_mat[..., 1, 2] = p_mat[..., 2, 1] = -k0 * amplitude * np.sin(k0 * grids[0])
+        z = basis_planes[2] & lattice.positions                                 # Scalar+[V]
+        h_plus = amplitude * (k2 * z).cos()                                     # Scalar+[V]
+        h_cross = amplitude * (k0 * x).cos()                                    # Scalar+[V]
+        p_plus = -k2 * amplitude * (k2 * z).sin()                               # Scalar+[V]
+        p_cross = -k0 * amplitude * (k0 * x).sin()                              # Scalar+[V]
+        dx, dy, dz = basis_directions[0], basis_directions[1], basis_directions[2]
+        px, py, pz = basis_planes[0], basis_planes[1], basis_planes[2]
+        steps_list = [
+            (h_plus.exp() * dx).batch(),
+            ((-h_plus).exp() * dy + h_cross * dz).batch(),
+            (h_cross * dy + ones * dz).batch(),
+            *[(ones * basis_directions[a]).batch() for a in range(3, dimension)],
+        ]
+        moms_list = [
+            (p_plus * px).batch(),
+            (-p_plus * py + p_cross * pz).batch(),
+            (p_cross * py + zeros * pz).batch(),
+            *[(zeros * basis_planes[a]).batch() for a in range(3, dimension)],
+        ]
+        coframe_steps = stack(steps_list, axis=0).retyped(Antivector).field()   # [dimension] Antivector-[V]
+        coframe_momentum = stack(moms_list, axis=0).retyped(Vector).field()     # [dimension] Vector+[V]
 
-    det_s = np.linalg.det(s_mat)
-    s_t = np.moveaxis(s_mat, (-2, -1), (0, 1))                                  # [frame, coord, *shape]
-    p_t = np.moveaxis(p_mat, (-2, -1), (0, 1))
-    b_dir = basis_directions[:, None][(slice(None), slice(None)) + (None,) * dimension]
-    b_pln = basis_planes[:, None][(slice(None), slice(None)) + (None,) * dimension]
-    coframe_steps = (_scalar_array(s_t) * b_dir).sum(axis=0).retyped(Antivector)
-    coframe_momentum = (_scalar_array(p_t) * b_pln).sum(axis=0).retyped(Vector)
-    lapse = _scalar_array(np.maximum(det_s, 0.25))
-    zeros = _scalar_array(np.zeros(shape, dtype=ctx.dtype))
-    shift = (zeros * basis_directions[0]).retyped(Antivector)
-    shift_momentum = (zeros * basis_planes[0]).retyped(Vector)
-    return spacing, GravityState(coframe_steps, coframe_momentum, lapse, zeros, shift, shift_momentum, None, None)
+    det_s = coframe_map(coframe_steps, ones).det().clip(0.25, 1e6).field()      # Scalar+[V]
+    shift = zeros * basis_directions[0]                                         # Antivector-[V]
+    shift_momentum = zeros * basis_planes[0]                                    # Vector+[V]
+    state = carry_typed(GravityState(
+        coframe_steps, coframe_momentum, det_s, zeros, shift, shift_momentum, None, None,
+    ))
+    return lattice, state
 
 
 def plane_wave(
@@ -671,27 +679,33 @@ def plane_wave(
     lengths: tuple[float, ...],
     mode: tuple[int, ...],
     amplitude: float,
-) -> tuple[tuple[float, ...], GravityState]:
-    """Small-amplitude transverse-traceless plane wave along `mode` in any dimension (`n_dim >= 3`)."""
-    spacing = tuple(length / size for length, size in zip(lengths, shape))
-    axes = [np.arange(size, dtype=np.float64) * step for size, step in zip(shape, spacing)]
-    grids = np.meshgrid(*axes, indexing="ij")
-    phase = sum(2.0 * np.pi * m * g / length for m, g, length in zip(mode, grids, lengths))
-    strain = amplitude * np.cos(phase)
+    active_axes: tuple[int, ...],
+) -> tuple[TorusLattice, GravityState]:
+    """Small-amplitude transverse-traceless plane wave along `active_axes` on a `Cubical` torus (`dimension >= 3`)."""
+    active_planes = stack([basis_planes[a] for a in active_axes])               # [...] Vector+
+    lattice = torus_lattice(shape, lengths, active_planes)
+    V = lattice.topology.n_vertices
+    ones = scalar_field(np.ones(V, dtype=ctx.dtype))                            # Scalar+[V]
+    zeros = scalar_field(np.zeros(V, dtype=ctx.dtype))                          # Scalar+[V]
+    wavenumbers = np.array([2.0 * np.pi * m / length for m, length in zip(mode, lengths)], dtype=ctx.dtype)
+    wave_plane = (wavenumbers * active_planes).sum(axis=0)                      # [] Vector+
+    strain = amplitude * (wave_plane & lattice.positions).cos()                 # Scalar+[V]
 
-    s_mat = np.broadcast_to(np.eye(dimension, dtype=np.float64), shape + (dimension, dimension)).copy()
-    # Transverse polarizations orthogonal to axis 0 (axis 1 vs axis 2).
-    s_mat[..., 1, 1] = np.exp(strain)
-    s_mat[..., 2, 2] = np.exp(-strain)
-    s_t = np.moveaxis(s_mat, (-2, -1), (0, 1))
-    b_dir = basis_directions[:, None][(slice(None), slice(None)) + (None,) * dimension]
-    coframe_steps = (_scalar_array(s_t) * b_dir).sum(axis=0).retyped(Antivector)
-    zeros = _scalar_array(np.zeros(shape, dtype=ctx.dtype))
-    ones = _scalar_array(np.ones(shape, dtype=ctx.dtype))
-    coframe_momentum = (zeros[None] * _grid_planes()).retyped(Vector)
-    shift = (zeros * basis_directions[0]).retyped(Antivector)
-    shift_momentum = (zeros * basis_planes[0]).retyped(Vector)
-    return spacing, GravityState(coframe_steps, coframe_momentum, ones, zeros, shift, shift_momentum, None, None)
+    # Transverse polarizations orthogonal to axis 0 (axis 1 stretched, axis 2 squeezed).
+    steps_list = [
+        (strain.exp() * basis_directions[a] if a == 1
+         else (-strain).exp() * basis_directions[a] if a == 2
+         else ones * basis_directions[a]).batch()
+        for a in range(dimension)
+    ]
+    coframe_steps = stack(steps_list, axis=0).field()                           # [dimension] Antivector-[V]
+    coframe_momentum = basis_planes * zeros                                     # [dimension] Vector+[V]
+    shift = zeros * basis_directions[0]                                         # Antivector-[V]
+    shift_momentum = zeros * basis_planes[0]                                    # Vector+[V]
+    state = carry_typed(GravityState(
+        coframe_steps, coframe_momentum, ones, zeros, shift, shift_momentum, None, None,
+    ))
+    return lattice, state
 
 
 def _integrate_boson_star_ode(u0: float, omega_raw: float, quartic: float, r_max: float):
@@ -773,7 +787,7 @@ def boson_star_profile(u0: float, mass: float, quartic: float, r_max: float) -> 
 
 
 def spherical_sponge(
-    n_grid: int,
+    lattice: TorusLattice,
     length: float,
     profiles: tuple[BosonStarProfile, ...],
     r_in_frac: float,
@@ -781,14 +795,9 @@ def spherical_sponge(
     sigma_max: float,
 ) -> tuple[Scalar, Antivector, Scalar]:
     """Spherical outgoing radiative outer layer relaxing exterior fields to the total monopole."""
-    h = length / n_grid
     mid = 0.5 * length
-    xs = np.arange(n_grid, dtype=np.float64) * h
-    xg, yg, zg = np.meshgrid(xs, xs, xs, indexing="ij")
-    dx = ((xg - mid + mid) % length) - mid
-    dy = ((yg - mid + mid) % length) - mid
-    dz = ((zg - mid + mid) % length) - mid
-    r_box = np.sqrt(dx ** 2 + dy ** 2 + dz ** 2)
+    _, coords, _, _ = shapes.cubical_torus(lattice.topology.shape, (length,) * dimension)
+    r_box = np.sqrt(np.sum(coords ** 2, axis=-1))                               # [V]
 
     r_in, r_out = r_in_frac * mid, r_out_frac * mid
     t_w = np.clip((r_box - r_in) / max(r_out - r_in, 1e-6), 0.0, 1.0)
@@ -798,10 +807,10 @@ def spherical_sponge(
     r_safe = np.maximum(r_box, 0.25 * mid)
     a_mono = sum(np.interp(r_safe, p.r, p.a) for p in profiles)
     nu_mono = sum(np.interp(r_safe, p.r, p.nu) for p in profiles)
-    psi_ref = _scalar_array(np.exp(a_mono))
-    coframe_ref = (psi_ref[None] * _grid_directions()).retyped(Antivector)
-    lapse_ref = _scalar_array(np.exp(nu_mono))
-    return _scalar_array(sigma_arr), coframe_ref, lapse_ref
+    psi_ref = scalar_field(np.exp(a_mono))                                      # Scalar+[V]
+    coframe_ref = (basis_directions * psi_ref).batch().retyped(Antivector).field()
+    lapse_ref = scalar_field(np.exp(nu_mono))                                   # Scalar+[V]
+    return scalar_field(sigma_arr), coframe_ref, lapse_ref
 
 
 def binary_boson_stars(
@@ -817,10 +826,13 @@ def binary_boson_stars(
     outer_sponge: bool,
     r_in_frac: float,
     r_out_frac: float,
-) -> tuple[tuple[float, float, float], GravityState, tuple[BosonStarProfile, BosonStarProfile]]:
-    """Stamps two boosted 3+1D boson stars with harmonic shift and Bowen–York extrinsic curvature."""
-    h = length / n_grid
-    spacing = (h, h, h)
+) -> tuple[TorusLattice, GravityState, tuple[BosonStarProfile, BosonStarProfile]]:
+    """Stamps two boosted 3+1D boson stars with harmonic shift and extrinsic curvature on a `Cubical` torus."""
+    shape = (n_grid, n_grid, n_grid)
+    lengths = (length, length, length)
+    lattice = torus_lattice(shape, lengths, basis_planes)
+    _, coords, _, _ = shapes.cubical_torus(shape, lengths)                      # [V, 3]
+    V = lattice.topology.n_vertices
     prof_1 = boson_star_profile(u0_pair[0], mass, quartic, 48.0)
     prof_2 = boson_star_profile(u0_pair[1], mass, quartic, 48.0)
     m1, m2 = prof_1.mass_adm, prof_2.mass_adm
@@ -828,7 +840,7 @@ def binary_boson_stars(
 
     mid = 0.5 * length
     w1, w2 = m2 / m_tot, m1 / m_tot
-    centers = [(mid - w1 * separation, mid, mid), (mid + w2 * separation, mid, mid)]
+    centers = [(-w1 * separation, 0.0, 0.0), (w2 * separation, 0.0, 0.0)]
 
     v_kepler = float(np.sqrt(m_tot / max(separation, 1e-6)))
     v_rel = min(orbit_factor * v_kepler, 0.45)
@@ -838,20 +850,16 @@ def binary_boson_stars(
     vx_1 = -(m2 / max(m1, 1e-6)) * vx_2
     velocities = [(vx_1, vy_1, 0.0), (vx_2, vy_2, 0.0)]
 
-    xs = np.arange(n_grid, dtype=np.float64) * h
-    xg, yg, zg = np.meshgrid(xs, xs, xs, indexing="ij")
-
-    def wrap(delta: np.ndarray) -> np.ndarray:
-        return ((delta + mid) % length) - mid
+    xg, yg, zg = coords[:, 0], coords[:, 1], coords[:, 2]                       # [V], [V], [V]
 
     def disp(coord: np.ndarray, center: float) -> np.ndarray:
-        return (coord - center) if outer_sponge else wrap(coord - center)
+        delta = coord - center
+        return delta if outer_sponge else ((delta + mid) % length) - mid
 
-    shape = (n_grid, n_grid, n_grid)
-    a_tot = np.zeros(shape, dtype=np.float64)
-    nu_tot = np.zeros(shape, dtype=np.float64)
-    da_dt = np.zeros(shape, dtype=np.float64)
-    beta_tot = np.zeros((3,) + shape, dtype=np.float64)
+    a_tot = np.zeros(V, dtype=np.float64)
+    nu_tot = np.zeros(V, dtype=np.float64)
+    da_dt = np.zeros(V, dtype=np.float64)
+    beta_tot = np.zeros((3, V), dtype=np.float64)
 
     for (cx, cy, cz), (vx, vy, vz), prof in zip(centers, velocities, (prof_1, prof_2)):
         dx, dy, dz = disp(xg, cx), disp(yg, cy), disp(zg, cz)
@@ -883,7 +891,7 @@ def binary_boson_stars(
 
     w_int = None
     if outer_sponge:
-        r_box = np.sqrt(wrap(xg - mid) ** 2 + wrap(yg - mid) ** 2 + wrap(zg - mid) ** 2)
+        r_box = np.sqrt(xg ** 2 + yg ** 2 + zg ** 2)
         r_in, r_out = r_in_frac * mid, r_out_frac * mid
         t_w = np.clip((r_box - r_in) / max(r_out - r_in, 1e-6), 0.0, 1.0)
         w_int = 1.0 - t_w * t_w * (3.0 - 2.0 * t_w)
@@ -895,13 +903,9 @@ def binary_boson_stars(
         da_dt = w_int * da_dt
         beta_tot = w_int[None] * beta_tot
 
-    psi = np.exp(a_tot)
-    lapse_arr = np.exp(nu_tot)
-    det_s = psi ** 3
-
     n_comp = 4 if two_species else 2
-    phi_arr = np.zeros((n_comp,) + shape, dtype=np.float64)
-    dphi_arr = np.zeros((n_comp,) + shape, dtype=np.float64)
+    phi_arr = np.zeros((n_comp, V), dtype=np.float64)
+    dphi_arr = np.zeros((n_comp, V), dtype=np.float64)
     phases = (0.0, 0.0) if two_species else (0.0, 0.5 * np.pi)
 
     for idx, ((cx, cy, cz), (vx, vy, vz), prof, ph0) in enumerate(zip(centers, velocities, (prof_1, prof_2), phases)):
@@ -936,41 +940,35 @@ def binary_boson_stars(
         phi_arr = w_int[None] * phi_arr
         dphi_arr = w_int[None] * dphi_arr
 
-    def d_cent(arr: np.ndarray, axis: int) -> np.ndarray:
-        return (np.roll(arr, -1, axis=axis) - np.roll(arr, +1, axis=axis)) / (2.0 * h)
+    # Build canonical momenta directly from the `Cubical` centered gradient and directional derivative operators.
+    psi_field = scalar_field(np.exp(a_tot))                                     # Scalar+[V]
+    lapse_field = scalar_field(np.exp(nu_tot))                                  # Scalar+[V]
+    da_dt_field = scalar_field(da_dt)                                           # Scalar+[V]
+    shift_field = (basis_planes[:, None] * beta_tot).sum(axis=0).dual().retyped(Antivector).field()  # Antivector-[V]
+    matter_field = scalar_field(phi_arr)                                        # [n_comp] Scalar+[V]
+    dphi_field = scalar_field(dphi_arr)                                         # [n_comp] Scalar+[V]
 
-    dpsi = [d_cent(psi, a) for a in range(3)]
-    dbeta = [[d_cent(beta_tot[b], a) for a in range(3)] for b in range(3)]
-    adv_psi = sum(beta_tot[a] * dpsi[a] for a in range(3)) / np.maximum(psi, 1e-6)
-    diag_adv = da_dt - adv_psi
+    psi_b = psi_field.batch()                                                   # [V] Scalar+
+    lapse_b = lapse_field.batch()                                               # [V] Scalar+
+    shift_b = shift_field.batch()                                               # [V] Antivector-
+    det_s = psi_b ** 3                                                          # [V] Scalar+
 
-    a_rem = np.zeros(shape + (3, 3), dtype=np.float64)
-    for i in range(3):
-        a_rem[..., i, i] = diag_adv
-        for j in range(3):
-            a_rem[..., i, j] -= 0.5 * (dbeta[j][i] + dbeta[i][j])
-    tr_a = a_rem[..., 0, 0] + a_rem[..., 1, 1] + a_rem[..., 2, 2]
-    scale = (det_s / np.maximum(lapse_arr * psi, 1e-6))[..., None, None]
-    p_mat = scale * (a_rem - tr_a[..., None, None] * np.eye(3))
+    adv_psi = ((lattice.grad_centered * psi_field).batch() & shift_b) / psi_b.clip(1e-6, 1e6)
+    shift_grad = (lattice.directional * shift_field).batch()                    # [V] Antivector- <- Antivector-
+    sym_shift_grad = 0.5 * (shift_grad + shift_grad.adjugate()(Antivector.dual_inverse()).dual())
+    a_rem = (da_dt_field.batch() - adv_psi) * space_direction_identity - sym_shift_grad
+    p_scale = det_s / (lapse_b * psi_b).clip(1e-6, 1e6)                         # [V] Scalar+
+    p_map = p_scale * (a_rem - a_rem.trace() * space_direction_identity)        # [V] Antivector- <- Antivector-
+    coframe_steps = basis_directions * psi_field                                # [3] Antivector-[V]
+    coframe_momentum = p_map[None](basis_directions[:, None]).dual_inverse().field()   # [3] Vector+[V]
 
-    pi_phi_arr = np.zeros_like(phi_arr)
-    inv_lapse_det = det_s / np.maximum(lapse_arr, 1e-6)
-    for c in range(n_comp):
-        adv_c = sum(beta_tot[a] * d_cent(phi_arr[c], a) for a in range(3))
-        pi_phi_arr[c] = inv_lapse_det * (dphi_arr[c] - adv_c)
+    adv_matter = (lattice.grad_centered * matter_field).batch() & shift_b[None]
+    matter_momentum = ((det_s / lapse_b.clip(1e-6, 1e6))[None] * (dphi_field.batch() - adv_matter)).field()
 
-    p_t = np.moveaxis(p_mat, (-2, -1), (0, 1))
-    b_pln = basis_planes[:, None][(slice(None), slice(None)) + (None,) * 3]
-    coframe_steps = (_scalar_array(psi)[None] * _grid_directions()).retyped(Antivector)
-    coframe_momentum = (_scalar_array(p_t) * b_pln).sum(axis=0).retyped(Vector)
-    lapse_ext = _scalar_array(lapse_arr)
-    zeros = _scalar_array(np.zeros(shape, dtype=ctx.dtype))
-    shift_ext = (_scalar_array(beta_tot) * _grid_directions()).sum(axis=0).retyped(Antivector)
-    shift_mom = (zeros * basis_planes[0]).retyped(Vector)
-    matter_field = _scalar_array(phi_arr)
-    matter_momentum = _scalar_array(pi_phi_arr)
-    state = GravityState(
-        coframe_steps, coframe_momentum, lapse_ext, zeros,
-        shift_ext, shift_mom, matter_field, matter_momentum,
-    )
-    return spacing, state, (prof_1, prof_2)
+    zeros = scalar_field(np.zeros(V, dtype=ctx.dtype))                          # Scalar+[V]
+    shift_mom = zeros * basis_planes[0]                                         # Vector+[V]
+    state = carry_typed(GravityState(
+        coframe_steps, coframe_momentum, lapse_field, zeros,
+        shift_field, shift_mom, matter_field, matter_momentum,
+    ))
+    return lattice, state, (prof_1, prof_2)
