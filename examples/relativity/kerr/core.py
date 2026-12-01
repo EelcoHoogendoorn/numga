@@ -1,6 +1,6 @@
 """Light rays and polarization in the Kerr geometry are traced in gauge theory gravity from a position gauge field and a rotation gauge bivector.
 
-Events and directions are intrinsic antivectors, while momenta and spatial gradients are extrinsic vectors that pair with directions via `momentum & direction`. Gauge theory gravity writes the curved geometry on a flat background through a position gauge field `Antivector + null_dyad` that maps local-frame directions to Kerr directions; because the null dyad squares to zero, `Antivector - null_dyad` is its exact inverse. Raising a momentum flat and carrying it through the position gauge field gives its local direction, whose negative half-square is the ray Hamiltonian. Differentiating with respect to momentum applies the gauge field once more to give the ray tangent, while pulling the momentum back through `null_gradient.adjugate()(momentum)` combines with the profile gradient to drive the momentum rate. Along each ray, a rotation gauge bivector turns and boosts the local frame per step, parallel-transporting the camera screen via `-connection.commutator(screen)`.
+Events and directions are intrinsic antivectors, while momenta, planes, and spatial gradients are extrinsic vectors that pair with directions via `momentum & direction`. Gauge theory gravity writes the curved geometry on a flat background through a position gauge field `Antivector + null_dyad` that maps local-frame directions to Kerr directions; because the null dyad squares to zero, `Antivector - null_dyad` is its exact inverse. Dualizing a momentum via `-momentum.dual()` and carrying it through the position gauge field gives its local direction, whose negative half-square is the ray Hamiltonian. Differentiating with respect to momentum applies the gauge field once more to give the ray tangent, while pulling the momentum back through `null_gradient.adjugate()(momentum)` combines with the profile gradient to drive the momentum rate. Along each ray, a rotation gauge bivector turns and boosts the local frame per step, parallel-transporting the camera screen via `-connection.commutator(screen)`.
 
 Ingoing Cartesian Kerr–Schild coordinates cover the future horizon on the positive radial branch away from the singular ring, in units with gravitational constant and speed of light set to one. The hole's spin per unit mass is an intrinsic spatial patch whose dual inverse is the turning plane, following Pelle et al., Skylight (2022), equations 24–26, https://arxiv.org/abs/2206.06429.
 """
@@ -63,7 +63,7 @@ def field_components(position: Antivector, spin: Spin, mass: float) -> tuple[Sca
     profile = mass * radius**3 / denominator                                                # [...] Scalar+
     profile_gradient = profile * (3 * radius_gradient / radius
         - (4 * radius**3 * radius_gradient - 2 * height.dual()) / denominator)              # [...] Vector+
-    # Exterior curl of the null covector, `-(Vector ^ null_gradient(Antivector).dual()).trace(1, 2)`.
+    # Exterior curl of the null plane, `-(Vector ^ null_gradient(Antivector).dual()).trace(1, 2)`.
     null_curl = ((radius_gradient ^ lever.dual()) - 2 * turning) / (radius_squared + spin_squared)  # [...] Bivector+
     return radius, profile, time - direction, profile_gradient, -direction_gradient, null_curl
 
@@ -116,7 +116,7 @@ def initial_momentum(position: Antivector, direction: Antivector, spin: Spin, ma
     """Future-directed null momentum (`[...] Vector+`) with unit spatial `direction` in the local frame and unit coordinate energy."""
     _, profile, null, _, _, _ = field_components(position, spin, mass)
     local_null = time + direction                                                           # [...] Antivector-
-    # Carried back out of the local frame by the inverse position gauge field and lowered flat.
+    # Carried back out of the local frame by the inverse position gauge field and dualized to a momentum.
     carried = local_null - profile * null * (-null.dual() & local_null)                     # [...] Antivector-
     momentum = -carried.dual()                                                              # [...] Vector+
     return momentum / (momentum & time)                                                     # [...] Vector+
@@ -135,7 +135,7 @@ def camera_state(eye: Antivector, orientation: Rotor, n_width: int, n_height: in
     vertical = (1 - (np.arange(n_height) + 0.5) / n_height * 2) * half_view
     grid = orientation >> (camera_forward + camera_right * horizontal[None, :] + camera_up * vertical[:, None])  # [n_height, n_width] Antivector-
     sightlines = (grid / grid.antinorm()).reshape(-1)                                       # [n_height * n_width] Antivector-
-    # Future photons arrive opposite `sightlines`; boosting into the local frame and lowering gives past-directed momenta.
+    # Future photons arrive opposite `sightlines`; boosting into the local frame and dualizing gives past-directed momenta.
     arriving = boost >> (time - sightlines)                                                 # [n_height * n_width] Antivector-
     future_momentum = -gauge_inverse(arriving).dual()                                       # [n_height * n_width] Vector+
     momentum = -future_momentum / (future_momentum & time)                                  # [n_height * n_width] Vector+
@@ -149,7 +149,7 @@ def camera_state(eye: Antivector, orientation: Rotor, n_width: int, n_height: in
 
 
 def local_heading(position: Antivector, momentum: Vector, spin: Spin, mass: float) -> Antivector:
-    """Local orthonormal ray direction (`[...] Antivector-`) raising `momentum` flat and carrying it through the position gauge field."""
+    """Local orthonormal ray direction (`[...] Antivector-`) formed by dualizing `momentum` and carrying it through the position gauge field."""
     _, profile, null, _, _, _ = field_components(position, spin, mass)
-    raised = -momentum.dual()                                                               # [...] Antivector-
-    return raised + profile * null * (-null.dual() & raised)                                # [...] Antivector-
+    flat_direction = -momentum.dual()                                                       # [...] Antivector-
+    return flat_direction + profile * null * (-null.dual() & flat_direction)                # [...] Antivector-
