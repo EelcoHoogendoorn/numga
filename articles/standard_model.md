@@ -8,7 +8,7 @@ The entire treatment is formulated in terms of classical gauge fields and first-
 
 Extending an algebra with extra basis directions repeatedly brings separate physical descriptions into one object. Extending three-dimensional space `x+ y+ z+` with a temporal direction `t-` models electric and magnetic fields as one spacetime bivector `field = -(gradient ^ potential)`. Extending space with a degenerate projective direction models rotations and translations as one rigid motion, and extending spacetime with degenerate directions for thermodynamic variables models coupled transport in the mixed planes between space and state ([Complementarity](complementarity.md), [Geometry and quantities](thermodynamics.md)).
 
-Extending spacetime `x+ y+ z+ t-` with ten orthogonal internal directions of positive square is a step of the same kind. That fourteen-dimensional real algebra splits into three mutually commuting sectors:
+Extending spacetime `x+ y+ z+ t-` with ten orthogonal internal directions of positive square is a step of the same kind. Its fourteen orthogonal directions split into three sectors whose rotation planes mutually commute:
 
 | Sector | Basis directions | Physical role |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ The simplest active slice joins spacetime `x+ y+ z+ t-` with the two internal di
 (spacetime_gradient - charge * potential * sa) * electron + electron * (mass * s) == 0   # [] Odd+
 ```
 
-Here `spacetime_gradient` is the spacetime geometric derivative, `charge` is the electric charge, `mass` is the rest mass, `s` is the internal mass direction and `sa` is the internal electric phase plane. No spacetime basis vector or plane (`x`, `y`, `z`, `t`, `xy` or `xyzt`) appears anywhere in the equation. Under any spatial rotation or Lorentz boost `rotor` acting from the left, `spacetime_gradient` and `potential` transform as `rotor >> spacetime_gradient` and `rotor >> potential` while `electron` transforms as `rotor * electron`. Because every product built from `s` and `a` commutes with every product built from `x`, `y`, `z` and `t`, Lorentz invariance is manifest on sight, and spatial spin rotations in `xy`, `yz` and `zx` commute identically with left-acting electric phase rotors `(angle * sa).exp()`.
+Here `spacetime_gradient` is the spacetime geometric derivative, `charge` is the electric charge, `mass` is the rest mass, `s` is the internal mass direction and `sa` is the internal electric phase plane. No spacetime basis vector or plane (`x`, `y`, `z`, `t`, `xy` or `xyzt`) appears anywhere in the equation. Under any spatial rotation or Lorentz boost `rotor` acting from the left, `spacetime_gradient` and `potential` transform as `rotor >> spacetime_gradient` and `rotor >> potential` while `electron` transforms as `rotor * electron`. Because `rotor` commutes with `sa` and `s` while `sa` commutes with `spacetime_gradient` and `potential`, Lorentz invariance is manifest on sight, and spatial spin rotations in `xy`, `yz` and `zx` commute identically with left-acting electric phase rotors `(angle * sa).exp()`.
 
 Multiplying the wave equation on the left by an observer's timelike unit vector `t` (`t * t == -1`) splits `t * spacetime_gradient` directly into a scalar time derivative `rate` and a relative spatial bivector `relative_gradient = t ^ spacetime_gradient`, while `t * potential` splits the potential into its observer-frame scalar and relative spatial parts:
 
@@ -121,7 +121,7 @@ In group-theoretic terms, the self-dual and anti-self-dual triples span $\mathfr
 
 ## Quark colour and the electron beside it
 
-Strong colour charges are modelled in the orthogonal six-dimensional sector `r+ g+ b+ u+ v+ w+`, pairing three quark colour directions `(r, g, b)` with three phase directions `(u, v, w)`. Because every direction in `r+ g+ b+ u+ v+ w+` commutes with spacetime `x+ y+ z+ t-` and with the mass sector `s+ a+ d+ e+`, colour rotations leave spacetime motion, rest mass and weak couplings unchanged. This representation assigns intrinsic orientation to quark states and three-quark joins, and complementary extrinsic orientation to antiquark readouts, rotation planes and invariant volume forms ([Complementarity](complementarity.md)). Fixing one extrinsic three-quark volume,
+Strong colour charges are modelled in the orthogonal six-dimensional sector `r+ g+ b+ u+ v+ w+`, pairing three quark colour directions `(r, g, b)` with three phase directions `(u, v, w)`. Because every rotation plane in `r+ g+ b+ u+ v+ w+` commutes with spacetime `x+ y+ z+ t-` and with the mass sector `s+ a+ d+ e+`, colour rotations leave spacetime motion, rest mass and weak couplings unchanged. This representation assigns intrinsic orientation to quark states and three-quark joins, and complementary extrinsic orientation to antiquark readouts, rotation planes and invariant volume forms ([Complementarity](complementarity.md)). Fixing one extrinsic three-quark volume,
 
 ```python
 colour_phase = ru + gv + bw                                                     # [] Bivector+
@@ -196,7 +196,7 @@ The nuclear, chiral-quark, atomic and molecular models pass the quantitative che
 
 ## The joined fourteen-dimensional algebra
 
-Instantiating all fourteen directions `x+ y+ z+ t- s+ a+ d+ e+ r+ g+ b+ u+ v+ w+` together places one complete fermion generation and all three subatomic interactions inside a single real wave equation. Inside the ten-dimensional internal space, four commuting involutions define the minimal idempotent `projector = (1 - sade) * (1 - rugv) * (1 - rubw) * (1 - deru) / 16` with right-acting phase plane `sa`. Combining weak isospin with baryon-minus-lepton charge yields one universal electric-charge bivector:
+Instantiating all fourteen directions `x+ y+ z+ t- s+ a+ d+ e+ r+ g+ b+ u+ v+ w+` together places one complete fermion generation and all three subatomic interactions inside a single real wave equation. Inside the ten-dimensional internal space, four commuting involutions define the even idempotent `projector = (1 - sade) * (1 - rugv) * (1 - rubw) * (1 - deru) / 16` with right-acting phase plane `sa`. Combining weak isospin with baryon-minus-lepton charge yields one universal electric-charge bivector:
 
 ```python
 weak_isospin_left = 0.25 * (sa + de)                                            # [] Bivector+
@@ -265,7 +265,7 @@ Treating rest mass as momentum along an internal direction `s+`, placing gauge p
 
 Two 2010 papers frame the algebraic structure of this map from complementary angles. Baez and Huerta organize one fermion generation and its internal symmetries through the thirty-two-dimensional exterior algebra $\Lambda(\mathbb{C}^5)$ built on five basis vectors $(u, d, r, g, b)$ (two weak bits and three colour bits), setting spacetime and Lorentz symmetry aside to study compact internal gauge representations on their own [[8, §§1, 3]](#references). Nesti and Percacci join four-dimensional Lorentz symmetry $\mathrm{Spin}(3, 1)$ directly with internal $\mathrm{Spin}(10)$ inside a single fourteen-dimensional spin group, locking spacetime chirality to internal weak chirality and placing gravity in the spacetime sector [[9]](#references). Comparing those two constructions with the real algebra `x+ y+ z+ t- s+ a+ d+ e+ r+ g+ b+ u+ v+ w+` shows both why the internal representation theory is directly isomorphic to Baez and Huerta and what is gained by joining it to spacetime in real geometric algebra.
 
-Inside $\mathrm{Cl}(10, 0)$, the minimal left ideal formed by multiplying `projector = (1 - sade) * (1 - rugv) * (1 - rubw) * (1 - deru) / 16` from the left has sixty-four real dimensions, which under the commuting right-acting phase plane `sa` form thirty-two phase-paired states corresponding one-to-one with the thirty-two complex basis states of $\Lambda(\mathbb{C}^5)$ (sixteen matter fermions and sixteen antifermions). Five mutually commuting real rotation planes encode the five bits directly:
+Inside $\mathrm{Cl}(10, 0)$, the left ideal formed by multiplying `projector = (1 - sade) * (1 - rugv) * (1 - rubw) * (1 - deru) / 16` from the left has sixty-four real dimensions, which under the commuting right-acting phase plane `sa` form thirty-two phase-paired states corresponding one-to-one with the thirty-two complex basis states of $\Lambda(\mathbb{C}^5)$ (sixteen matter fermions and sixteen antifermions). Five mutually commuting real rotation planes encode the five bits directly:
 
 | Five-bit label | Internal real pair | Plane bivector | Role in generation code |
 | --- | --- | --- | --- |
