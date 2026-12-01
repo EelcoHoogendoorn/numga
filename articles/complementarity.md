@@ -36,7 +36,7 @@ pulled = T.adjugate()(duality(T))              # [] pullback across T
 pushed = T(duality(T.adjugate()))              # [] pushforward across T
 ```
 
-[Camera sight cones](../docs/extensors.md#1-multi-view-reconstruction-and-camera-alignment), [discrete conductance matrices](https://numga.org/#rubber-band), [articulated joint inertias](../examples/mechanics/articulated/articulated.ipynb), [Kalman covariance updates](../examples/estimation/kalman/kalman.ipynb) and [Onsager transport responses](../docs/extensors.md#19-charge-and-heat-in-a-magnetic-field) all take one of these two congruence forms.
+[Camera sight cones](../docs/extensors.md#1-multi-view-reconstruction-and-camera-alignment), [discrete conductance matrices](https://numga.org/#rubber-band), [articulated joint inertias](../examples/mechanics/articulated/articulated.ipynb), [Kalman covariance updates](../examples/estimation/kalman/kalman.ipynb), [Onsager transport responses](../docs/extensors.md#19-charge-and-heat-in-a-magnetic-field), [coframe spacetime metrics](../examples/relativity/dynamical_gravity/dynamical_gravity.ipynb) and [electroweak gauge-boson masses](../examples/standard_model/electroweak_higgs/electroweak_higgs.ipynb) all take one of these two congruence forms.
 
 ## A spinning wheel
 
@@ -97,7 +97,8 @@ Across geometry, mechanics and physics, mainstream treatments commonly retain th
 | [Wave phase and diffraction](#wave-phase-and-crystal-diffraction) | Reciprocal and direct lattices | `wavevector & displacement` |
 | [Electrodynamics](#electrodynamics-and-crystal-optics) | Faraday 2-form and excitation | `field & excitation` |
 | [Spin and chiral media](#spin-precession-and-chiral-media) | Magnetic field and spin moment | `field & spin` |
-| [Gravitational waves](#gravitational-waves-and-spacetime-curvature) | Metric strain and arm separation | `strain(arm) & arm` |
+| [Coframe gravity and curvature](#spacetime-curvature-and-coframe-gravity) | Coframe, metric and displacement | `metric(step) & step` |
+| [Relativistic matter and gauge fields](#relativistic-matter-and-gauge-fields) | Dirac adjoint and matter field | `(electron & electron_duality(electron)).select[0]` |
 | [Symplectic geometry](#state-changes-and-conjugate-potentials) | Conjugate potentials and state variations | `potential & change` |
 | [Optimal control](#optimal-control-and-costates) | State trajectories and costates | `value(error, error)` |
 | [Information geometry](#uncertainty-principal-components-and-gradient-descent) | Readout differential and covariance | `readout & covariance(readout)` |
@@ -108,7 +109,7 @@ Across geometry, mechanics and physics, mainstream treatments commonly retain th
 
 Within geometric algebra, projective geometric algebra made this complementary structure common practice, and it did so out of necessity, because its pseudoscalar squares to zero. Gunn's axes and spears [[7]](#references), Dorst's projective dual algebras with intrinsic and extrinsic orientations [[12]](#references) and the antiproduct of Lengyel's Projective Geometric Algebra [[13]](#references) agree, where the argument of this document is concerned, that a degenerate algebra needs elements of complementary grades side by side, and the regressive product `&` that pairs them beside the outer product `^`. The form set out here carries that shared structure from projective geometry into physics, continuum mechanics and estimation, in Euclidean and spacetime algebras as much as in degenerate ones: scalar observables are complementary pairings, `extrinsic & intrinsic`, and physical laws, uncertainties and metrics are duality maps between complementary types, `extrinsic & duality(extrinsic)` and `duality(intrinsic) & intrinsic`.
 
-Outside geometric algebra, different fields have arrived at pieces of this separation under their own names (projective polarities, screw theory, reciprocal lattices, symplectic and contact manifolds, Fisher metrics, operational cones, and, closest on continuum fields, untwisted and twisted differential forms [[11, §28]](#references)), while leaving areas such as spin precession, chiral couplings and principal component analysis without one metric-free, reflection-safe formulation. Representing duality maps and geometric operators as extensors places all of those pairings, motions, reflections and congruence pullbacks (`T.adjugate()(duality(T))` and `T(duality(T.adjugate()))`) inside one algebra, carrying directly into coupled equilibrium and transport when null directions for extensive thermodynamic quantities are adjoined ([Geometry and quantities](thermodynamics.md)).
+Outside geometric algebra, different fields have arrived at pieces of this separation under their own names (projective polarities, screw theory, reciprocal lattices, symplectic and contact manifolds, Fisher metrics, operational cones, and, closest on continuum fields, untwisted and twisted differential forms [[11, §28]](#references)), while leaving areas such as spin precession, chiral couplings and principal component analysis without one metric-free, reflection-safe formulation. Representing duality maps and geometric operators as extensors places all of those pairings, motions, reflections and congruence pullbacks (`T.adjugate()(duality(T))` and `T(duality(T.adjugate()))`) inside one algebra, carrying into coupled equilibrium and transport when null directions for extensive thermodynamic quantities are adjoined ([Geometry and quantities](thermodynamics.md)), into relativistic matter and internal gauge couplings when orthogonal internal directions are adjoined ([The Standard Model](standard_model.md)), and into nonlinear spacetime curvature when a coframe pulls back the flat Lorentzian dual ([Coframe gravity](coframe_gravity.md)).
 
 ## Companion documents
 
@@ -119,6 +120,9 @@ Outside geometric algebra, different fields have arrived at pieces of this separ
 - [Extensors and common practice](common_practice.md): comparisons with conventional matrix and tensor formulations in applied problems.
 - [Discrete differential geometric algebra](ddga.md): calculus and material pullbacks on a simplicial topology from the simplex gradient.
 - [Geometry and quantities](thermodynamics.md): extensive material quantities joined to spacetime in one algebra, and the coupled transport that follows.
+- [Phase and rotation](phase_and_rotation.md): separating electromagnetic gauge phase from rest oscillation, spatial spin and electric–magnetic duality across a fermion generation.
+- [The Standard Model](standard_model.md): relativistic matter, internal gauge connections, electroweak symmetry breaking and topological nuclei in one real algebra.
+- [Coframe gravity](coframe_gravity.md): general relativity modelled through a linear coframe, its rotation connection and a local symplectic integrator in any spacetime dimension.
 - `numga` documentation: [Orientation](../docs/orientation.md), the type constructors and propagation rules for `+` and `-`.
 
 ## Appendix: domains
@@ -139,7 +143,8 @@ This appendix applies the ansatz across geometry, mechanics, fields and state sp
   - [Wave phase and crystal diffraction](#wave-phase-and-crystal-diffraction)
   - [Electrodynamics and crystal optics](#electrodynamics-and-crystal-optics)
   - [Spin precession and chiral media](#spin-precession-and-chiral-media)
-  - [Gravitational waves and spacetime curvature](#gravitational-waves-and-spacetime-curvature)
+  - [Spacetime curvature and coframe gravity](#spacetime-curvature-and-coframe-gravity)
+  - [Relativistic matter and gauge fields](#relativistic-matter-and-gauge-fields)
 - State spaces
   - [State changes and conjugate potentials](#state-changes-and-conjugate-potentials)
   - [Optimal control and costates](#optimal-control-and-costates)
@@ -288,18 +293,29 @@ Under a volume-preserving shear, `field & spin` stays unchanged whereas a metric
 
 In quantum mechanics and magnetic resonance, Zeeman coupling is written as the Euclidean dot product $H = -\boldsymbol{\mu}\cdot\mathbf{B}$ [[33, §4.4]](#references), placing moment and field in one metric space and tracking reflections and beta-decay parity violation through manual axial and pseudoscalar sign tables [[34, Part II]](#references). No established formulation in spin physics matches the full complementary pairing. Relativistic spacetime-algebra treatments place magnetic field and spin in one unoriented bivector space paired by a metric inner product, which changes under a volume-preserving shear [[32, §VII.D]](#references), while premetric electrodynamics models chiral optical couplings as twisted 0-forms [[31, §§2, 6]](#references) without covering quantum spin precession or weak beta decay.
 
-#### Gravitational waves and spacetime curvature
+#### Spacetime curvature and coframe gravity
 
-In general relativity, restricting the Riemann duality map by an observer's clock direction gives the spatial tidal map, which in weak-field linearized gravity shares the type of gravitational-wave metric strain without a metric conversion between them, in [gravitational-wave curvature](../examples/relativity/curvature/curvature.ipynb), [LIGO antenna patterns](../examples/relativity/ligo/ligo.ipynb), [gravitational waves of a closed universe](../examples/relativity/gravitational_waves/waves.ipynb), [Hopf-projected gravitational waves](../examples/relativity/gravitational_waves/hopf_projection.ipynb), [Regge calculus](../examples/surfaces/regge_calculus/regge_calculus.ipynb) and [satellite navigation](../examples/relativity/gps/gps.ipynb) examples ([gallery](https://numga.org/#gravitational-waves)):
+In general relativity, the curved spacetime metric is a duality map from intrinsic coordinate steps to extrinsic planes, pulled back from the algebra's local Lorentzian dual by congruence across a linear `coframe` ([Coframe gravity](coframe_gravity.md)). That congruence pullback makes symmetry (`metric == metric.adjugate()`) a metric-free identity in every spacetime dimension with no external flat-metric matrix, lands canonical coframe momenta directly in the complementary space of coframe variations, keeps intervals and light-ray readings invariant under spatial mirrors, and in weak-field gravity gives tidal strain the same duality-map type as metric perturbation without raising an index, in [dynamical gravity](../examples/relativity/dynamical_gravity/dynamical_gravity.ipynb) and [coframe Kerr](../examples/relativity/kerr/kerr_coframe.ipynb) examples:
 
 ```python
-arm_reading = (strain(arm) & arm) / 2           # [] Scalar+
-tidal_reading = tidal(separation) & separation  # [] Scalar+
+metric = coframe.adjugate()(coframe.dual_inverse())  # [] Vector+ <- Antivector-
+interval = metric(step) & step                       # [] Scalar+
+tidal_reading = tidal(separation) & separation       # [] Scalar+
 ```
 
-On a simplicial topology, symmetric products of corner simplex gradients build each simplex's metric directly from squared edge lengths, and linearized Regge stiffness and inertia act as duality maps on edge perturbations and rates.
+In tensor-index general relativity and tetrad formulations, covariant and contravariant indices separate dual spaces ($g_{\mu\nu} v^\mu v^\nu$, $g_{\mu\nu} = e^a{}_\mu \eta_{ab} e^b{}_\nu$), though without geometric orientation reflections require separate tensor-density signs on volume and parity-odd terms, two index alphabets plus an explicit $\eta_{ab}$ carry the congruence pullback, and geodesic deviation raises an index ($\ddot{\xi}^i = -R^i{}_{0j0}\xi^j$) only to turn a duality map into a self-map [[10, Ch. 1, 35]](#references), [[35, §3]](#references), [[52]](#references). Unoriented spacetime-algebra gauge theory gravity omits a metric-free adjugate and orientation altogether, building its frame pullback from the flat Minkowski metric adjoint rather than a complementary pairing [[51]](#references).
 
-In standard general-relativity presentations, geodesic deviation raises an index through the background metric $g^{ik}$ to write $\ddot{\xi}^i = -R^i_{0j0}\xi^j$ [[10, Ch. 1, 35]](#references), [[35, §3]](#references). Keeping the unraised covariant $R_{i0j0}$ matches $-\frac{1}{2}\ddot{h}_{ij}^{\mathrm{TT}}$ directly, while Regge calculus concentrates curvature in hinge deficit angles determined from simplicial edge lengths [[36]](#references), [[37, §II]](#references).
+#### Relativistic matter and gauge fields
+
+In relativistic quantum matter and gauge theory, complementary pairings supply positive-definite observables in Lorentzian signature, metric-free congruence pullbacks and mirror-invariant readings across species ([The Standard Model](standard_model.md), [Matter waves and internal directions](#matter-waves-and-internal-directions)). Modelling an electron as an extrinsic even multivector in spacetime joined with orthogonal internal directions (`x+ y+ z+ t- s+ a+`), reflecting across the observer's time plane turns the algebra's dual into a symmetric, positive-definite duality map in every dimension, keeping probability density mirror-invariant and yielding the conserved intrinsic four-current by adjugate pullback against a spacetime vector; across the internal gauge sectors, electroweak symmetry breaking pulls the gauge derivative of the Higgs vacuum back by congruence into the gauge-boson mass map, and quark colour pairs intrinsic three-quark joins against an extrinsic colour volume, in [compactified mass](../examples/standard_model/compactified_mass/compactified_mass.ipynb), [electroweak symmetry breaking](../examples/standard_model/electroweak_higgs/electroweak_higgs.ipynb) and [eight gluons](../examples/standard_model/colour_charge/eight_gluons.ipynb) examples:
+
+```python
+electron_duality = (t >> Even).dual_inverse()                    # [] Even- <- Even+
+probability = (electron & electron_duality(electron)).select[0]  # [] Scalar+
+singlet = baryon_volume & (quark_r & quark_g & quark_b)          # [] Scalar+
+```
+
+In complex matrix quantum field theory, the Dirac adjoint $\bar{\psi}\gamma^0\psi = \psi^\dagger\psi$ and the fundamental/antifundamental colour split ($\mathbf{3}$ against $\bar{\mathbf{3}}$ via $\epsilon_{abc} q^a q^b q^c$) separate each field from its dual readout, though as two unrelated matrix and index conventions outside the real spacetime algebra with spatial parity imposed separately through $\gamma^0$ [[54]](#references). Unoriented four-dimensional spacetime algebra drops complex matrices via $\psi\gamma_0\tilde{\psi}$ [[32, §VII]](#references), [[51]](#references), yet without complementary orientation or orthogonal internal directions it binds electric phase to fixed spacetime blades that break mirror equivariance between charge and spin and cannot vanish on a neutral neutrino [[53]](#references).
 
 ### State spaces
 
@@ -315,7 +331,7 @@ curvature = material(state_a) & state_b                              # [] Scalar
 
 Neither ambient form uses a state-space metric, including along the null entropy direction. Along the half-dimensional constitutive graph where potential variations follow the full energy derivative `material(state)` (`material == material.adjugate()`), `omega` vanishes, making the graph a Lagrangian submanifold and giving the Maxwell relation between stretch heating and thermal tension, while `symmetric` restricts to the energy Hessian `curvature`, positive semidefinite for a convex energy up to neutral rigid translations. Adjoining a further null direction `u0` for internal energy lifts that doubled space to an odd-dimensional contact space in a [Legendre transformation](../examples/thermodynamics/contact_geometry/contact_geometry.ipynb) example, where the contact hyperplane `u - temperature * s + pressure * v` pairs to zero with every equilibrium tangent step and pulls back to itself through the adjugate of the Legendre pushforward; [Carnot cycle](../examples/thermodynamics/heat_cycles/heat_cycles.ipynb) and [boiling](../examples/thermodynamics/phase_change/phase_change.ipynb) examples apply the same metric-free pairing to closed cycle work and common-tangent phase coexistence.
 
-In mechanics and engineering thermodynamics, incremental work is commonly written as the dot product $\mathbf{f}\cdot\mathrm{d}\mathbf{x}$ on one coordinate space [[38, Ch. 2, 8]](#references). Symplectic and contact geometry equip $T^{\ast}X$ with $\omega = \sum_i \mathrm{d}x^i \wedge \mathrm{d}\xi_i$ ($i^{\ast}\omega = 0$ on energy-differential graphs) [[39, §§2.2–2.3, 3.2]](#references) and lift Legendre transforms to contact hyperplanes on $J^1 X$ [[40, Appendix 4]](#references), measuring the same intrinsic state–potential volume though in bundles separate from physical space and its transformations.
+In mechanics and engineering thermodynamics, incremental work is commonly written as the dot product $\mathbf{f}\cdot\mathrm{d}\mathbf{x}$ on one coordinate space [[36, Ch. 2, 8]](#references). Symplectic and contact geometry equip $T^{\ast}X$ with $\omega = \sum_i \mathrm{d}x^i \wedge \mathrm{d}\xi_i$ ($i^{\ast}\omega = 0$ on energy-differential graphs) [[37, §§2.2–2.3, 3.2]](#references) and lift Legendre transforms to contact hyperplanes on $J^1 X$ [[38, Appendix 4]](#references), measuring the same intrinsic state–potential volume though in bundles separate from physical space and its transformations.
 
 [^symmetric-affine]: Extending `symmetric` off the critical points onto a general curved state manifold requires a choice of connection to compare potentials at nearby states, whereas the canonical symplectic two-form is defined without a connection.
 
@@ -330,7 +346,7 @@ feedback = -control_cost.solve(value(dynamics, actuation))            # [] Antib
 
 The pose error mixes rotation and translation with incompatible units, yet no background metric on state space enters the cost pullback or the Riccati recursion.
 
-In standard optimal control, linear-quadratic regulators write costs and value functions with Euclidean transposes on one coordinate space, $J = \sum_k (x_k^{\mathsf T}Qx_k + u_k^{\mathsf T}Ru_k)$ and $P_k = Q + A^{\mathsf T}P_{k+1}A - \dots$ [[41, Ch. 2]](#references), hiding distinct state and actuation types behind column vectors. Pontryagin's geometric formulation separates state trajectories in $TM$ from adjoint costates in $T^*M$ paired by $\langle p, \dot{x}\rangle$ [[42, Ch. 4, 6]](#references), though outside the geometric algebra of rigid-body twists and forques.
+In standard optimal control, linear-quadratic regulators write costs and value functions with Euclidean transposes on one coordinate space, $J = \sum_k (x_k^{\mathsf T}Qx_k + u_k^{\mathsf T}Ru_k)$ and $P_k = Q + A^{\mathsf T}P_{k+1}A - \dots$ [[39, Ch. 2]](#references), hiding distinct state and actuation types behind column vectors. Pontryagin's geometric formulation separates state trajectories in $TM$ from adjoint costates in $T^*M$ paired by $\langle p, \dot{x}\rangle$ [[40, Ch. 4, 6]](#references), though outside the geometric algebra of rigid-body twists and forques.
 
 #### Uncertainty, principal components and gradient descent
 
@@ -342,7 +358,7 @@ error_cost = information(variation) & variation              # [] Scalar+
 moved_covariance = shift(pose_covariance(shift.adjugate()))  # [] Antivector- <- Vector+
 ```
 
-In optimization and multivariate statistics, gradient descent $\mathbf{x} - \alpha\nabla f(\mathbf{x})$ and principal component analysis $\mathrm{eig}(\Sigma)$ silently impose the Euclidean identity metric $\delta_{ij}$, so step directions and principal components shift whenever coordinate units are rescaled [[43, Ch. 2–3]](#references). Principal component analysis has no standard metric-free formulation in statistics, since standardizing coordinates on a correlation matrix still breaks under coordinate shear unless an explicit comparison metric is supplied. Information geometry restores coordinate invariance for optimization through the natural gradient $g^{ij}\partial_j f$ [[44, §4.1.2]](#references), and robotics estimation propagates contravariant pose covariance as $F P F^{\mathsf T}$ on $\mathfrak{se}(3)$ apart from reflections and projective geometry [[45, §7.3.5]](#references).
+In optimization and multivariate statistics, gradient descent $\mathbf{x} - \alpha\nabla f(\mathbf{x})$ and principal component analysis $\mathrm{eig}(\Sigma)$ silently impose the Euclidean identity metric $\delta_{ij}$, so step directions and principal components shift whenever coordinate units are rescaled [[41, Ch. 2–3]](#references). Principal component analysis has no standard metric-free formulation in statistics, since standardizing coordinates on a correlation matrix still breaks under coordinate shear unless an explicit comparison metric is supplied. Information geometry restores coordinate invariance for optimization through the natural gradient $g^{ij}\partial_j f$ [[42, §4.1.2]](#references), and robotics estimation propagates contravariant pose covariance as $F P F^{\mathsf T}$ on $\mathfrak{se}(3)$ apart from reflections and projective geometry [[43, §7.3.5]](#references).
 
 #### Thermodynamics and heat transport
 
@@ -353,7 +369,7 @@ entropy_production = entropy_gradient & mobility(entropy_gradient)  # [] Scalar+
 fluctuation_cost = metric(variation) & variation                    # [] Scalar+
 ```
 
-In linear irreversible thermodynamics, fluxes and affinities are paired by a dot product, $\dot{S} = \mathbf{J}\cdot\mathbf{X}$ with $\mathbf{J} = L\mathbf{X}$ [[38, Ch. 14]](#references), [[46, §1]](#references), treating $L$ as an operator on one Euclidean space. Fluctuation geometry separates contravariant mobility $L^{ij}$ from the covariant Ruppeiner Hessian $g_{ij} = -\partial^2 S/\partial x^i\partial x^j$ [[47, §3.1]](#references), though in a state manifold separate from physical spacetime and magnetic fields.
+In linear irreversible thermodynamics, fluxes and affinities are paired by a dot product, $\dot{S} = \mathbf{J}\cdot\mathbf{X}$ with $\mathbf{J} = L\mathbf{X}$ [[36, Ch. 14]](#references), [[44, §1]](#references), treating $L$ as an operator on one Euclidean space. Fluctuation geometry separates contravariant mobility $L^{ij}$ from the covariant Ruppeiner Hessian $g_{ij} = -\partial^2 S/\partial x^i\partial x^j$ [[45, §3.1]](#references), though in a state manifold separate from physical spacetime and magnetic fields.
 
 #### Quantum states and measurements
 
@@ -364,7 +380,7 @@ probability = effect & device(preparation)  # [] Scalar+
 pulled_effect = device.adjugate()(effect)   # [] Vector+
 ```
 
-In quantum information, Born's rule on the Bloch ball is commonly written with the Euclidean dot product $p = \frac{1}{2}(1 + \mathbf{e}\cdot\mathbf{r})$, where non-unital channels become affine maps $\mathbf{r} \mapsto M\mathbf{r} + \mathbf{c}$ whose $3\times 3$ transpose $M^{\mathsf T}$ omits $\mathbf{e}\cdot\mathbf{c}$ [[48, §§2.2.6, 8.3.2]](#references). Gate-set tomography and operational foundations restore linear duality through $4\times 4$ Pauli transfer matrices on $(1, \mathbf{r})$ [[49, §§2.1.3, 2.2]](#references) and dual state and effect cones [[50, §II.A]](#references).
+In quantum information, Born's rule on the Bloch ball is commonly written with the Euclidean dot product $p = \frac{1}{2}(1 + \mathbf{e}\cdot\mathbf{r})$, where non-unital channels become affine maps $\mathbf{r} \mapsto M\mathbf{r} + \mathbf{c}$ whose $3\times 3$ transpose $M^{\mathsf T}$ omits $\mathbf{e}\cdot\mathbf{c}$ [[46, §§2.2.6, 8.3.2]](#references). Gate-set tomography and operational foundations restore linear duality through $4\times 4$ Pauli transfer matrices on $(1, \mathbf{r})$ [[47, §§2.1.3, 2.2]](#references) and dual state and effect cones [[48, §II.A]](#references).
 
 ## Appendix: representations
 
@@ -378,11 +394,12 @@ Modelling a physical or geometric system in an algebra fixes three representatio
 - [Handedness in the medium](#handedness-in-the-medium)
 - [States and effects](#states-and-effects)
 - [Extensive quantities and potentials](#extensive-quantities-and-potentials)
+- [Matter waves and internal directions](#matter-waves-and-internal-directions)
 - [Summary](#summary)
 
 ### Space, grade and orientation
 
-The first choice is which axes the algebra includes rather than packs away. Including time in spacetime (`x+ y+ z+ t-`) puts electric and magnetic fields in one space so boosts mix them within a single type, including a projective weight (`w0`) puts points and statistical states in homogeneous spaces where translations and state mixing act linearly, and including null quantity axes (`s0`, `v0`, `m0`) places extensive thermodynamic amounts beside geometry without assigning a metric between them. Dropping time or projective weight into three-dimensional Euclidean space and using the spatial pseudoscalar x∧y∧z to pack two vector spaces together conflates a spatial reflection with inversion of the omitted axis, because every mirror negates x∧y∧z.
+The first choice is which axes the algebra includes rather than packs away. Including time in spacetime (`x+ y+ z+ t-`) puts electric and magnetic fields in one space so boosts mix them within a single type, including a projective weight (`w0`) puts points and statistical states in homogeneous spaces where translations and state mixing act linearly, including null quantity axes (`s0`, `v0`, `m0`) places extensive thermodynamic amounts beside geometry without assigning a metric between them, and including orthogonal positive internal directions (`s+ a+ d+ e+` and `r+ g+ b+ u+ v+ w+`) gives rest mass, electric gauge phase, weak chirality and quark colour their own blades commuting with spacetime rotations. Packing distinct roles into a smaller algebra, whether collapsing time or projective weight into three-dimensional space through the spatial pseudoscalar x∧y∧z or reusing fixed spacetime blades and a single scalar imaginary unit for mass, spin and electric charge, conflates unrelated symmetries under spatial mirrors, Lorentz boosts and changes of particle species.
 
 The second choice is which grade represents each object as the ambient dimension varies ([From the plane to space](orientation.md#from-the-plane-to-space)). Extrinsic hyperplanes sit at grade 1 and generators of continuous motion sit at grade 2 in the plane, in three-space and in spacetime alike, whereas intrinsic points and objects joined from points by the regressive product sit at fixed antigrade (grades n − 1, n − 2, n − 3 in an n-dimensional algebra), rising in grade with the ambient space while keeping one geometric dimension. Dualizing planes or patches into grade-1 normal vectors relies on grade 2 and grade 1 sharing three components in three-dimensional space.
 
@@ -425,7 +442,7 @@ vertical_mirror = mv.x >> field                                   # [] Bivector+
 
 Lorentz boosts mix electric and magnetic components within that one type, and a planar problem drops a spatial axis rather than time: in an [eddy-current braking](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb) example the algebra is `x+ y+ t-`, where the magnetic field sits on x∧y and the motional electric field sits on the temporal planes x∧t and y∧t, whereas two-dimensional space `x+ y+` alone has only one bivector component and leaves nowhere for an in-plane electric field. The same spacetime bivector type carries [induced dipoles](../examples/electromagnetism/induced_dipoles/induced_dipoles.ipynb), [photoelasticity](../examples/optics/photoelasticity/photoelasticity.ipynb), [black polarization sandwiches](../examples/optics/black_sandwich/black_sandwich.ipynb) and [Thomas precession](../examples/relativity/thomas_precession/thomas_precession.ipynb) examples. Packing two spatial vectors into three-space with the spatial pseudoscalar x∧y∧z reverses the magnetic plane relative to the electric vector when rebuilt from inputs mirrored in z, because x∧y∧z negates under the mirror.
 
-In three-dimensional vector notation, $\mathbf{E}$ is a polar vector and $\mathbf{B}$ is an axial vector, each with its own reflection rule [[1, §52-5]](#references) and coupled under boosts by separate component equations [[51, §26-3]](#references). In the paravector notation of the algebra of physical space, the field is written as $F = \mathbf{E} + i c\mathbf{B}$ with the spatial pseudoscalar dualizing the rotation plane [[52, §IV.B]](#references); if a spatial mirror is represented by the ungraded sandwich $\sigma_z F \sigma_z$, its spacetime counterpart $\gamma_z\gamma_0 F \gamma_0\gamma_z$ combines that spatial reflection with time reversal unless parity conjugation is specified separately. Spacetime algebra represents the electromagnetic field as a single spacetime bivector and an observer's relative vectors $\sigma_k = \gamma_k\gamma_0$ as temporal bivectors [[32]](#references).
+In three-dimensional vector notation, $\mathbf{E}$ is a polar vector and $\mathbf{B}$ is an axial vector, each with its own reflection rule [[1, §52-5]](#references) and coupled under boosts by separate component equations [[49, §26-3]](#references). In the paravector notation of the algebra of physical space, the field is written as $F = \mathbf{E} + i c\mathbf{B}$ with the spatial pseudoscalar dualizing the rotation plane [[50, §IV.B]](#references); if a spatial mirror is represented by the ungraded sandwich $\sigma_z F \sigma_z$, its spacetime counterpart $\gamma_z\gamma_0 F \gamma_0\gamma_z$ combines that spatial reflection with time reversal unless parity conjugation is specified separately. Spacetime algebra represents the electromagnetic field as a single spacetime bivector and an observer's relative vectors $\sigma_k = \gamma_k\gamma_0$ as temporal bivectors [[32]](#references).
 
 ### Spin
 
@@ -499,7 +516,7 @@ relax = Point + 0.1 * (north * (mv.w & Point) - Point)            # [] Antivecto
 
 A quantum channel is then a linear map on points, whether it rotates the Bloch ball coherently or pulls states toward `north` under amplitude damping. When the projective weight is dropped in favour of a three-dimensional Bloch vector, the unit trace sits apart from the vector and relaxation becomes an affine shift alongside a linear map.
 
-In textbook operator notation, a qubit state is written as $\rho = \tfrac12(\mathbb 1 + \mathbf r \cdot \boldsymbol\sigma)$, where dropping the trace coordinate turns a non-unital channel on Bloch vectors into an affine map $\mathbf r \mapsto M\mathbf r + \mathbf c$ [[48, §§2.2.6, 8.3.2]](#references). Gate-set tomography restores a single linear product through $4\times 4$ Pauli transfer matrices on $(1, \mathbf r)$ [[49, §§2.1.3, 2.2]](#references), and generalized probabilistic theories pair convex state vectors with linear effect functionals [[50, §II.A]](#references).
+In textbook operator notation, a qubit state is written as $\rho = \tfrac12(\mathbb 1 + \mathbf r \cdot \boldsymbol\sigma)$, where dropping the trace coordinate turns a non-unital channel on Bloch vectors into an affine map $\mathbf r \mapsto M\mathbf r + \mathbf c$ [[46, §§2.2.6, 8.3.2]](#references). Gate-set tomography restores a single linear product through $4\times 4$ Pauli transfer matrices on $(1, \mathbf r)$ [[47, §§2.1.3, 2.2]](#references), and generalized probabilistic theories pair convex state vectors with linear effect functionals [[48, §II.A]](#references).
 
 ### Extensive quantities and potentials
 
@@ -514,7 +531,23 @@ power = drive & flux                              # [] Scalar+
 
 Where coupled variables sit at different grades, as magnetic moment (`Antibivector-`) and entropy (`Antivector-`) do in a [paramagnetic salt](../examples/thermodynamics/paramagnetic_salt/paramagnetic_salt.ipynb) example, the state and potentials become mixed-grade elements and the same regressive pairing and symmetric material map (`material == material.adjugate()`) still hold without a metric on the state directions.
 
-In textbook thermodynamics, extensive states and intensive potentials are written as Euclidean tuples paired by $\delta W = \mathbf{f}\cdot\mathrm{d}\mathbf{x}$ or $\dot{S} = \mathbf{J}\cdot\mathbf{X}$ [[38, Ch. 2, 14]](#references), while exterior thermodynamics places them in a separate cotangent or contact bundle apart from physical spacetime [[39, §§2.2–2.3]](#references), [[40, Appendix 4]](#references).
+In textbook thermodynamics, extensive states and intensive potentials are written as Euclidean tuples paired by $\delta W = \mathbf{f}\cdot\mathrm{d}\mathbf{x}$ or $\dot{S} = \mathbf{J}\cdot\mathbf{X}$ [[36, Ch. 2, 14]](#references), while exterior thermodynamics places them in a separate cotangent or contact bundle apart from physical spacetime [[37, §§2.2–2.3]](#references), [[38, Appendix 4]](#references).
+
+### Matter waves and internal directions
+
+Relativistic matter and light involve four continuous rotations with distinct transformation laws under spatial mirrors and across species: time oscillation at rest, spatial spin, electromagnetic duality on the spacetime four-volume x∧y∧z∧t, and electromagnetic gauge phase ([Phase and rotation](phase_and_rotation.md)). Modelling an electron as an extrinsic even multivector in spacetime joined with orthogonal internal directions (`x+ y+ z+ t- s+ a+`) puts rest mass on `s+` and electric gauge phase on `sa`, leaving Lorentz boosts and rotations free of fixed spacetime reference blades while a spatial mirror reverses the spin plane and the spacetime four-volume without altering electric charge, in [compactified mass](../examples/standard_model/compactified_mass/compactified_mass.ipynb) and [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) examples:
+
+```python
+mirrored_spin = mv.x >> mv.xy                                     # [] Bivector+: -xy
+mirrored_duality = mv.x >> mv.xyzt                                # [] Quadvector+: -xyzt
+mirrored_charge = mv.x >> mv.sa                                   # [] Bivector+: sa
+electron_duality = (mv.t >> Even).dual_inverse()                  # [] Even- <- Even+
+probability = (electron & electron_duality(electron)).select[0]   # [] Scalar+: mirror-invariant
+```
+
+Extending the internal axes to `s+ a+ d+ e+` and `r+ g+ b+ u+ v+ w+` places weak chirality, quark colour and all fermions of one generation in the same real algebra ([The Standard Model](standard_model.md)), where one internal bivector `electric_charge = 0.5 * de - (1 / 6) * (ru + gv + bw)` survives every spatial mirror and vanishes on the neutral massive neutrino while rest oscillation continues through `s+`. Packing those roles into fewer axes, whether onto one scalar imaginary unit or onto fixed spacetime blades in four-dimensional spacetime algebra, compresses the component count at the cost of mixing transformations with opposite mirror signs and ruling out a single charge generator across charged and neutral species.
+
+In complex matrix quantum mechanics, one scalar imaginary unit $i$ carries rest oscillation, spin, duality and gauge phase alike, forcing an external diagonal charge matrix $Q$ on a separate multiplet space to separate neutral neutrinos from charged fermions [[54]](#references). Four-dimensional spacetime algebra replaces $i$ for a single electron with fixed spacetime blades $\gamma_0$ and $\gamma_{12}$ [[32, §VII]](#references), [[51]](#references), packing internal and spatial rotations onto shared blades that separate under mirrors and across species only when orthogonal internal directions are adjoined [[53]](#references).
 
 ### Summary
 
@@ -534,6 +567,9 @@ Each row sets the space, grade and orientation modelled in this document beside 
 | Measurement effect | Projective `Vector+` | Positive operator |
 | Extensive state, carrier parcel | Null-extended `Antivector-` | Tuple of extensive coordinates |
 | Conjugate potential, drive | Null-extended `Vector+`, `Bivector+` | Intensive tuple, or separate gradient vectors |
+| Gravitational coframe, metric | Spacetime `Antivector- <- Antivector-`, `Vector+ <- Antivector-` | Metric components with coordinate indices |
+| Relativistic electron, probability readout | Internal-extended `Even+`, `Even- <- Even+` | Complex four-spinor and Hermitian adjoint, or 4D packed spinor |
+| Gauge connection, quark colour | Internal-extended `Bivector+ <- Antivector-`, intrinsic quarks | Matrix gauge fields and fundamental/antifundamental indices |
 
 ## References
 
@@ -572,20 +608,22 @@ Each row sets the space, grade and orientation modelled in this document beside 
 33. [*Introduction to Quantum Mechanics*, 3rd ed.](https://doi.org/10.1017/9781316995433) (David J. Griffiths and Darrell F. Schroeter, Cambridge University Press, 2018).
 34. [*The law of parity conservation and other symmetry laws of physics*](https://www.nobelprize.org/uploads/2018/06/yang-lecture.pdf) (Chen Ning Yang, Nobel Lecture, 1957).
 35. [*The basics of gravitational wave theory*](https://arxiv.org/pdf/gr-qc/0501041) (Éanna É. Flanagan and Scott A. Hughes, *New Journal of Physics*, 2005).
-36. [*General relativity without coordinates*](https://doi.org/10.1007/BF02733251) (Tullio Regge, *Il Nuovo Cimento*, 1961).
-37. [*Regge calculus: a unique tool for numerical relativity*](https://arxiv.org/pdf/gr-qc/0408006) (Adrian P. Gentle, *General Relativity and Gravitation*, 2002; arXiv, 2004).
-38. *Thermodynamics and an Introduction to Thermostatistics*, 2nd ed. (Herbert B. Callen, John Wiley & Sons, 1985).
-39. [*Lectures on Symplectic Geometry*](https://people.math.ethz.ch/~acannas/Papers/lsg.pdf) (Ana Cannas da Silva, Springer, 2001; corrected lecture notes, 2006).
-40. [*Mathematical Methods of Classical Mechanics*, 2nd ed.](https://doi.org/10.1007/978-1-4757-2063-1) (V. I. Arnold, Springer, 1989).
-41. *Optimal Control: Linear Quadratic Methods* (Brian D. O. Anderson and John B. Moore, Prentice-Hall, 1990; Dover ed., 2007).
-42. *Calculus of Variations and Optimal Control Theory: A Concise Introduction* (Daniel Liberzon, Princeton University Press, 2012).
-43. [*Principal Component Analysis*, 2nd ed.](https://doi.org/10.1007/b98835) (I. T. Jolliffe, Springer, 2002).
-44. [*An elementary introduction to information geometry*](https://arxiv.org/pdf/1808.08271) (Frank Nielsen, *Entropy*, 2020).
-45. [*State Estimation for Robotics*](https://asrl.utias.utoronto.ca/~tdb/bib/barfoot_ser17.pdf) (Timothy D. Barfoot, Cambridge University Press, 2017).
-46. [*Reciprocal Relations in Irreversible Processes. I.*](https://users.jyu.fi/~veapaja/Statistical_Physics_B/onsager_reciprocal.relations.PhysRev.37.405.1931.pdf) (Lars Onsager, *Physical Review*, 1931).
-47. [*Thermodynamic curvature and phase transitions in Kerr–Newman black holes*](https://arxiv.org/pdf/0802.1326) (George Ruppeiner, *Physical Review D*, 2008).
-48. [*Quantum Computation and Quantum Information*](https://doi.org/10.1017/CBO9780511976667) (Michael A. Nielsen and Isaac L. Chuang, Cambridge University Press, 2000).
-49. [*Introduction to Quantum Gate Set Tomography*](https://arxiv.org/pdf/1509.02921) (Erik Nielsen, John King Gamble, Kenneth Rudinger, Travis Scholten, Kevin Young and Robin Blume-Kohout, *Quantum*, 2021).
-50. [*Information processing in generalized probabilistic theories*](https://arxiv.org/pdf/quant-ph/0508211) (Jonathan Barrett, *Physical Review A*, 2007).
-51. [*The Feynman Lectures on Physics*, Vol. II, Chapter 26: Lorentz Transformations of the Fields](https://www.feynmanlectures.caltech.edu/II_26.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1964).
-52. [*Relativity in Introductory Physics*](https://arxiv.org/pdf/physics/0406158) (William E. Baylis, *Canadian Journal of Physics*, 2004).
+36. *Thermodynamics and an Introduction to Thermostatistics*, 2nd ed. (Herbert B. Callen, John Wiley & Sons, 1985).
+37. [*Lectures on Symplectic Geometry*](https://people.math.ethz.ch/~acannas/Papers/lsg.pdf) (Ana Cannas da Silva, Springer, 2001; corrected lecture notes, 2006).
+38. [*Mathematical Methods of Classical Mechanics*, 2nd ed.](https://doi.org/10.1007/978-1-4757-2063-1) (V. I. Arnold, Springer, 1989).
+39. *Optimal Control: Linear Quadratic Methods* (Brian D. O. Anderson and John B. Moore, Prentice-Hall, 1990; Dover ed., 2007).
+40. *Calculus of Variations and Optimal Control Theory: A Concise Introduction* (Daniel Liberzon, Princeton University Press, 2012).
+41. [*Principal Component Analysis*, 2nd ed.](https://doi.org/10.1007/b98835) (I. T. Jolliffe, Springer, 2002).
+42. [*An elementary introduction to information geometry*](https://arxiv.org/pdf/1808.08271) (Frank Nielsen, *Entropy*, 2020).
+43. [*State Estimation for Robotics*](https://asrl.utias.utoronto.ca/~tdb/bib/barfoot_ser17.pdf) (Timothy D. Barfoot, Cambridge University Press, 2017).
+44. [*Reciprocal Relations in Irreversible Processes. I.*](https://users.jyu.fi/~veapaja/Statistical_Physics_B/onsager_reciprocal.relations.PhysRev.37.405.1931.pdf) (Lars Onsager, *Physical Review*, 1931).
+45. [*Thermodynamic curvature and phase transitions in Kerr–Newman black holes*](https://arxiv.org/pdf/0802.1326) (George Ruppeiner, *Physical Review D*, 2008).
+46. [*Quantum Computation and Quantum Information*](https://doi.org/10.1017/CBO9780511976667) (Michael A. Nielsen and Isaac L. Chuang, Cambridge University Press, 2000).
+47. [*Introduction to Quantum Gate Set Tomography*](https://arxiv.org/pdf/1509.02921) (Erik Nielsen, John King Gamble, Kenneth Rudinger, Travis Scholten, Kevin Young and Robin Blume-Kohout, *Quantum*, 2021).
+48. [*Information processing in generalized probabilistic theories*](https://arxiv.org/pdf/quant-ph/0508211) (Jonathan Barrett, *Physical Review A*, 2007).
+49. [*The Feynman Lectures on Physics*, Vol. II, Chapter 26: Lorentz Transformations of the Fields](https://www.feynmanlectures.caltech.edu/II_26.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1964).
+50. [*Relativity in Introductory Physics*](https://arxiv.org/pdf/physics/0406158) (William E. Baylis, *Canadian Journal of Physics*, 2004).
+51. [*Gravity, Gauge Theories and Geometric Algebra*](https://arxiv.org/pdf/gr-qc/0405033) (Anthony Lasenby, Chris Doran and Stephen Gull, *Philosophical Transactions of the Royal Society of London A*, Vol. 356, pp. 487–582, 1998; `gr-qc/0405033`), and *Geometric Algebra for Physicists* (Chris Doran and Anthony Lasenby, Cambridge University Press, 2003).
+52. [*Lorentz Invariance and the Gravitational Field*](https://doi.org/10.1063/1.1703702) (T. W. B. Kibble, *Journal of Mathematical Physics*, Vol. 2, pp. 212–221, 1961), and [*General relativity with spin and torsion: Foundations and prospects*](https://doi.org/10.1103/RevModPhys.48.393) (Friedrich W. Hehl, Paul von der Heyde, G. David Kerlick and James M. Nester, *Reviews of Modern Physics*, Vol. 48, pp. 393–416, 1976).
+53. [*Lie groups as spin groups*](https://doi.org/10.1063/1.530050) (Chris Doran, David Hestenes, Franciscus Sommen and Nadine Van Acker, *Journal of Mathematical Physics*, Vol. 34, pp. 3642–3669, 1993).
+54. [*The Algebra of Grand Unified Theories*](https://arxiv.org/pdf/0904.1556) (John C. Baez and John Huerta, *Bulletin of the American Mathematical Society*, Vol. 47, No. 3, pp. 483–552, 2010; `arXiv:0904.1556v2`).
