@@ -1,15 +1,17 @@
 """This module models coupled three-dimensional covalent hydrogen molecule dynamics combining two charged topological Skyrmion protons with a shared relativistic electron cloud in an eight-dimensional real geometric algebra on a periodic cubical torus.
 
-In the spacetime algebra `x+ y+ z+ t-` joined with the internal space `s+ a+ d+ e+`, two protons evolve on the vertices of a periodic cubical torus as one unit chiral rotor field `Chiral+[V]` in `a+ d+ e+`. Their left-invariant spatial currents determine the `L_2 + L_4` Skyrme energy, the topological baryon charge density `(L_x * L_y * L_z).select[0] / (2 pi^2)`, and the symmetric positive-definite kinetic duality map `Momentum- <- Turning+`. Conjugate nuclear momentum lives in the intrinsic complementary space `Momentum-[V]`, pairs with turning rates through `momentum & rate`, and obeys an Euler-Poincaré equation inverted directly by `inertia.solve(momentum)`.
+In the spacetime algebra `x+ y+ z+ t-` joined with the internal space `s+ a+ d+ e+`, two protons evolve on the vertices of a periodic cubical torus as one unit chiral rotor field `Chiral+[V]` in `a+ d+ e+`. Their left-invariant spatial currents determine the `L_2 + L_4` Skyrme energy, the topological baryon charge density `(L_x * L_y * L_z).select[0] / (2 pi^2)`, and the symmetric positive-definite kinetic duality map `Momentum- <- Turning+`. Conjugate nuclear momentum lives in the intrinsic complementary space `Momentum-[V]`, pairs with turning rates through `momentum & rate`, and obeys an Euler-Poincaré equation inverted directly by `inertia.solve(momentum)`. A rotor at each place is multiplied by its neighbours and by itself in the Skyrme term and has no components to hand out to cells, so the protons stay on the vertices, stepped by an alternating step of rotor and momentum.
 
-Two spin-paired electrons occupy one spatial even-grade field selected by the idempotent projector `electron_sector`, driven by an observer split along `t` with compact mass along `s`, electric coupling in `sa`, and positive-definite probability density `(electron_duality(electron) & electron).select[0]`. Periodic spectral Poisson solves yield nuclear potential `phi_nuclear` and single-electron potential `phi_electron` so that an electron feels `phi_nuclear + phi_electron` while protons feel the neutral total potential `phi_nuclear + 2 * phi_electron`, conserving total coupled energy and topological winding simultaneously.
+Two spin-paired electrons occupy one orbital, held as one graded `MultiChain` of even elements of `t- s+ a+` across the vertices, edges, faces and volumes of the torus. Eight kinds of cell with four internal components each make up the even field of `x+ y+ z+ t- s+ a+`, every component on the cell its spatial blade spans: the three kinds of edge hold the components through `xt`, `yt` and `zt`. The coboundary of that cochain less the same coboundary run back through the positive duality `(t >> Electron).dual_inverse()` is the skew-adjoint spatial operator `dirac`; `sa * dirac`, the rest mass `-grade_parity * (tsa * Electron * (mass * s))` with the sign of the cell's grade, and the potential energy read on every cell make a real symmetric Hamiltonian with bound states in `(0, +mass)`. Every term either takes a difference between neighbouring cells or acts on a cell in place, so the electron steps by a leapfrog of two halves split by `grade_parity * (t * Electron * t.inverse())`, with the potential as an exact local rotor in `sa` on either side.
+
+The cells' probability densities `(electron_duality(electron) & electron).select[0]`, shared evenly among each cell's corners, are the electron's charge on the vertices. The lattice Laplacian `d0.adjugate() * d0 / spacing ** 2` gives nuclear potential `phi_nuclear` and single-electron potential `phi_electron`, which `vertex_average` lifts back onto the cells of every grade, so that an electron feels `phi_nuclear + phi_electron` while protons feel the neutral total potential `phi_nuclear + 2 * phi_electron`, conserving total coupled energy and topological winding simultaneously.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from functools import cache, partial
-from math import prod
+from itertools import product
 from typing import NamedTuple
 
 import jax
@@ -18,9 +20,10 @@ import numpy as np
 
 from examples.standard_model.hydrogen_molecule import numerical
 from examples.util.integrators import leapfrog_step
-from examples.util.solvers import solve_self_consistent_ground_state
+from examples.util import solvers
 from numga import Algebra, stack
 from numga.backend.jax import JaxContext, derivative
+from numga.chains import ChainMap, MultiChain
 from numga.sparse import Sparse
 from numga.topology import Cubical
 
@@ -37,37 +40,31 @@ mv = context.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 SpacetimeVector = ga.gatype.vector().derive.within(spacetime)                 # Vector+
 Point = SpacetimeVector.derive.dual                                           # Antivector-
-MassVector = ga.gatype.vector().derive.within(mass_sphere)                    # Vector+
 Chiral = ga.gatype.rotor().derive.within(isospin)                             # Rotor+
 Turning = ga.gatype.bivector().derive.within(isospin)                         # Bivector+
 Momentum = Turning.derive.dual                                                # Antibivector-
-Electron = ga.gatype.even().derive.within(spacetime * Algebra("s+a+"))        # Even+
-OddElectron = ga.gatype.odd().derive.within(spacetime * Algebra("s+a+"))      # Odd+
+Electron = ga.gatype.even().derive.within(Algebra("t-s+a+"))                  # Even+
 Inertia = ga.gatype((Momentum, Turning))
 
-# Four-dimensional spacetime volume blade, compact mass axis, electric charge plane, and basis axes.
-spacetime_volume = mv.xyzt                                                    # [] Quadvector+
-electron_mass_axis = mv.s                                                     # [] MassVector+
-charge_plane = mv.sa                                                          # [] Bivector+
+# Basis axes of space and of the protons' turning.
 spatial_axes = stack((mv.x, mv.y, mv.z))                                      # [3] SpacetimeVector+
 turning_axes = stack((mv.de, mv.ea, mv.ad))                                   # [3] Turning+
 
-# Positive-definite complementary duality map turning every even electron into its intrinsic dual readout.
+# Positive-definite complementary duality map: `(electron_duality(e) & e).select[0]` is the density of `e`.
 electron_duality = (mv.t >> Electron).dual_inverse()                          # [] Electron- <- Electron+
 
-# Static linear projectors and molecular symmetry involutions on the 32-blade even electron space.
-temporal_parity = mv.t * Electron * mv.t.inverse()                            # [] Electron+ <- Electron+
-spin_projector = 0.5 * (Electron + Electron * mv.zt)                          # [] Electron+ <- Electron+
-chiral_projector = 0.5 * (Electron + spacetime_volume * Electron * charge_plane)  # [] Electron+ <- Electron+
-electron_sector = chiral_projector(spin_projector)                            # [] Electron+ <- Electron+
-parity_sign = mv.sat * Electron * electron_mass_axis                          # [] Electron+ <- Electron+
-upper_projector = 0.5 * (Electron + parity_sign)                              # [] Electron+ <- Electron+
-axial_rotation = charge_plane * mv.yz * Electron                              # [] Electron+ <- Electron+
-axial_projector = 0.5 * (Electron + axial_rotation)                           # [] Electron+ <- Electron+
+# The sign of the rest energy of a vertex's element, which is the electron's own parity under inversion.
+rest_parity = -(mv.tsa * Electron * mv.s)                                     # [] Electron+ <- Electron+
+# A positive-energy electron at rest on a vertex: `rest_parity(at_rest) == at_rest`.
+at_rest = ((mv.scalar() + mv.ta) / np.sqrt(2)).cast(Electron)                 # [] Electron+
 
-# Unit-normalized positive-energy rest electron aligned with the bond axis (parity +1, axial C_2x +1).
-seed_projected = axial_projector(upper_projector(electron_sector(mv.scalar() + mv.xz)))  # [] Electron+
-rest_seed = seed_projected / (electron_duality(seed_projected) & seed_projected).select[0].square_root()  # [] Electron+
+# The even field holds four copies of the electron, and each of a level's states comes in two senses of turning about
+# an axis and beside its quarter turn `sa * electron`: sixteen real states for each level of two protons.
+n_copies = 16
+# The share of the squared mass that the preconditioner of the solve for a level's copies adds to the lattice Laplacian.
+gap_share = 0.05
+# Gauss points along each axis of a cube at which the protons' winding through that cube is read.
+n_winding_points = 2
 
 
 class MoleculeParameters(NamedTuple):
@@ -83,48 +80,73 @@ class MoleculeParameters(NamedTuple):
 
 
 # --- plumbing -------------------------------------------------------------------------
-def cell_volume(cubical: Cubical, lengths: tuple[float, float, float]) -> float:
-    """One periodic cell of `cubical` spanning `lengths` has this scalar volume."""
-    return prod(length / n for length, n in zip(lengths, cubical.shape))
+def cell_volume(cubical: Cubical, spacing: float) -> float:
+    """One top cell of `cubical` with edges of length `spacing` has this scalar volume."""
+    return spacing ** cubical.n_dim
 
 
-def integrate(field: Scalar, cubical: Cubical, lengths: tuple[float, float, float]) -> Scalar:
+def integrate(field: Scalar, cubical: Cubical, spacing: float) -> Scalar:
     """Summing vertex values weighted by `cell_volume` integrates `field` (`[...] Scalar+[V]`) over `cubical`."""
-    return field.sites.sum() * cell_volume(cubical, lengths)
+    return field.sites.sum() * cell_volume(cubical, spacing)
 
 
-def site_coordinates(cubical: Cubical, lengths: tuple[float, float, float]) -> np.ndarray:
-    """Centered Cartesian coordinates (`[V, 3]`) locate every vertex on `cubical` spanning `lengths`."""
-    spacings = np.asarray(lengths, dtype=float) / np.asarray(cubical.shape, dtype=float)
-    return (cubical.coordinates - np.asarray(cubical.shape) // 2) * spacings
+def site_coordinates(cubical: Cubical, spacing: float) -> np.ndarray:
+    """Centered Cartesian coordinates (`[V, 3]`) locate every vertex on `cubical` with edges of length `spacing`."""
+    return (cubical.coordinates - np.asarray(cubical.shape) // 2) * spacing
 
 
-def site_positions(cubical: Cubical, lengths: tuple[float, float, float]) -> Point:
+def site_positions(cubical: Cubical, spacing: float) -> Point:
     """Intrinsic spatial vertex displacements (`Point-[V]`) centre on the torus midpoint."""
-    coords = jnp.asarray(site_coordinates(cubical, lengths), dtype=jnp.float64)   # [V, 3]
+    coords = jnp.asarray(site_coordinates(cubical, spacing), dtype=jnp.float64)   # [V, 3]
     return (spatial_axes.dual() * coords).sum(axis=-1).field()
 
 
 @cache
-def reflection_operator(cubical: Cubical, axes: tuple[int, ...]) -> Sparse:
-    """A vertex permutation `Sparse` operator reverses coordinates along `axes` of `cubical`."""
-    coords = cubical.coordinates.copy()                                       # [V, 3]
-    for ax in axes:
-        coords[:, ax] = cubical.shape[ax] - 1 - coords[:, ax]
-    perm = np.ravel_multi_index(coords.T, cubical.shape)                      # [V]
-    return cubical.reading(perm, 0)
+def reflection_pullback(cubical: Cubical, axes: tuple[int, ...]) -> ChainMap:
+    """The pullback of a cochain by the reflection of `cubical` through its middle vertex along `axes`: every cell reads the cell its corners reflect onto, with a sign for each reflected axis it spans."""
+    shape = np.asarray(cubical.shape)
+    reflected = np.isin(np.arange(cubical.n_dim), axes)                       # [n_dim]
+    blocks = {}
+    for grade, corners in enumerate(cubical.elements):
+        anchors = cubical.coordinates[cubical.anchors[grade]]                 # [N[grade], n_dim]
+        # A cell reaches one step from its anchor to its far corner along each axis it spans.
+        spans = (cubical.coordinates[corners[:, -1]] - anchors) % shape       # [N[grade], n_dim]
+        # Along a reflected axis the far corner's image becomes the anchor.
+        image_anchors = np.where(reflected, 2 * (shape // 2) - anchors - spans, anchors) % shape
+        # A cell is known by the axes it spans and its anchor vertex.
+        kinds = spans @ (2 ** np.arange(cubical.n_dim)) * cubical.n_vertices  # [N[grade]]
+        keys = kinds + cubical.anchors[grade]
+        order = np.argsort(keys)
+        images = order[np.searchsorted(keys[order], kinds + np.ravel_multi_index(image_anchors.T, cubical.shape))]
+        signs = (-1.0) ** (spans @ reflected)                                 # [N[grade]]
+        blocks[(grade, grade)] = cubical.reading(images, grade) * signs
+    return ChainMap(blocks, n_grades=cubical.n_dim + 1)
 
 
 @cache
-def central_difference_operators(cubical: Cubical, lengths: tuple[float, float, float]) -> tuple[Sparse, Sparse, Sparse]:
+def cube_quadrature(n_points: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The Gauss points of a cube with `n_points` along each axis: the weight of each point
+    (`[n_points ** 3]`), the share of each of the cube's corners in a trilinear reading at each point
+    (`[n_points ** 3, 8]`), and the slope of that share along each axis over the cube's edge
+    (`[3, n_points ** 3, 8]`), with the corners in the order of `Cubical.elements`."""
+    nodes, node_weights = np.polynomial.legendre.leggauss(n_points)
+    places = np.array(list(product(0.5 + 0.5 * nodes, repeat=3)))             # [n_points ** 3, 3]
+    weights = np.array(list(product(0.5 * node_weights, repeat=3))).prod(axis=-1)   # [n_points ** 3]
+    far = np.array(list(product((0, 1), repeat=3)))                           # [8, 3]
+    along = np.where(far == 1, places[:, None], 1.0 - places[:, None])        # [n_points ** 3, 8, 3]
+    slopes = np.stack([(2 * far[:, axis] - 1) * np.delete(along, axis, axis=-1).prod(axis=-1) for axis in range(3)])
+    return weights, along.prod(axis=-1), slopes
+
+
+@cache
+def central_difference_operators(cubical: Cubical, spacing: float) -> tuple[Sparse, Sparse, Sparse]:
     """Three skew-adjoint centered-difference `Sparse` operators `(dx, dy, dz)` (`Scalar+[V <- V]`)
     average forward and backward edge differences of `cubical.d[0]` at every vertex along each axis."""
     d0 = cubical.d[0]                                                         # Scalar+[E <- V]
     average_adj = cubical.incidence[1, 0].mean(axis=0).adjugate()             # Scalar+[V <- E]
     edge_steps = np.rint(d0(cubical.coordinates.T)).astype(int) % np.asarray(cubical.shape)[:, None]   # [3, E]
     operators = []
-    for axis, (n_axis, length) in enumerate(zip(cubical.shape, lengths)):
-        spacing = length / n_axis
+    for axis in range(cubical.n_dim):
         select_axis = cubical.reading(np.flatnonzero(edge_steps[axis]), 1)    # Scalar+[V <- E]
         operators.append((average_adj * select_axis.adjugate()) * (select_axis * d0) / spacing)
     return tuple(operators)
@@ -132,81 +154,76 @@ def central_difference_operators(cubical: Cubical, lengths: tuple[float, float, 
 
 # --- math -----------------------------------------------------------------------------
 def parity_symmetry_project(
-    electron: Electron,
+    electron: MultiChain,
     parity: float,
     cubical: Cubical,
-) -> Electron:
+) -> MultiChain:
     """Spatial inversion (`+1` for `sigma_g` bonding, `-1` for `sigma_u*` antibonding, `0` for an
-    isolated atom) composed with axial `C_2x` rotation projects an electron orbital onto exact
-    molecular symmetry."""
+    isolated atom) composed with the half turn about the bond axis projects an electron orbital onto
+    exact molecular symmetry. Both act as pullbacks of the cochain, the inversion together with the
+    electron's own parity `rest_parity`."""
     use_symmetry = jnp.abs(parity)
-    invert = reflection_operator(cubical, (0, 1, 2))                          # Scalar+[V <- V]
-    axial_flip = reflection_operator(cubical, (1, 2))                         # Scalar+[V <- V]
-    inverted = parity_sign(invert * electron)                                 # [...] Electron+[V]
-    parity_state = (1.0 - 0.5 * use_symmetry) * electron + (0.5 * parity) * inverted  # [...] Electron+[V]
-    axial = axial_rotation(axial_flip * parity_state)                         # [...] Electron+[V]
-    return (1.0 - 0.5 * use_symmetry) * parity_state + (0.5 * use_symmetry) * axial
+    inversion = reflection_pullback(cubical, (0, 1, 2))
+    half_turn = reflection_pullback(cubical, (1, 2))
+    inverted = rest_parity(inversion(electron))
+    parity_state = (1.0 - 0.5 * use_symmetry) * electron + (0.5 * parity) * inverted
+    return (1.0 - 0.5 * use_symmetry) * parity_state + (0.5 * use_symmetry) * half_turn(parity_state)
 
 
-def upper_electron_density(electron: Electron) -> Scalar:
-    """The positive-energy rest-frame projection `upper_projector(electron)` yields the large
-    electron probability density whose central midplane node vanishes identically on `sigma_u*`."""
-    large = upper_projector(electron)                                         # [...] Electron+[V]
-    return (electron_duality(large) & large).select[0]
+def positive_energy_part(cubical: Cubical, electron: MultiChain) -> MultiChain:
+    """The part of `electron` whose rest energy is positive on every cell (`MultiChain`): the sign
+    of a cell's rest energy is `rest_parity` with the sign of the cell's grade. For `sigma_u*` it is
+    odd under inversion, so it vanishes identically on the vertices of the midplane."""
+    grade_parity = ChainMap.parity(cubical.n_elements)
+    return 0.5 * (electron + grade_parity(rest_parity(electron)))
 
 
 def electron_inner(
-    left: Electron,
-    right: Electron,
+    left: MultiChain,
+    right: MultiChain,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Scalar:
-    """Torus-integrated complementary pairing `(electron_duality(left) & right).select[0]` is the
-    positive-definite real inner product between two electron fields."""
-    return integrate((electron_duality(left) & right).select[0], cubical, lengths)
+    """Torus-integrated complementary pairing `(electron_duality(left) & right).select[0]` over the
+    cells of every grade is the positive-definite real inner product between two electrons."""
+    return (electron_duality(left) & right).select[0] * cell_volume(cubical, spacing)
 
 
 def normalize_electron(
-    electron: Electron,
+    electron: MultiChain,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
-) -> Electron:
+    spacing: float,
+) -> MultiChain:
     """Dividing `electron` by the square root of its integrated probability enforces unit
     single-electron norm."""
-    return electron / electron_inner(electron, electron, cubical, lengths).square_root()
+    return electron / electron_inner(electron, electron, cubical, spacing).square_root()
 
 
-def compactified_generator(
-    mass_direction: MassVector,
-    mass: float,
-    electron: Electron,
-    spatial_grad: OddElectron,
-    potential: SpacetimeVector,
-) -> Electron:
-    """The observer split along `t` isolates the real skew-adjoint time-evolution generator
-    `d_t electron` from `(spacetime_derivative - potential * sa) electron + electron * (mass * mass_direction) == 0`."""
-    covariant_space = spatial_grad - potential * (charge_plane * electron)    # [...] OddElectron+[V]
-    return mv.t * (covariant_space + electron * (mass * mass_direction))
+def dirac_operator(cubical: Cubical, spacing: float) -> ChainMap:
+    """The skew-adjoint spatial operator `(d - d*) / spacing` couples the cells of neighbouring grades on `cubical`."""
+    coboundary = cubical.coboundary * Electron
+    codifferential = electron_duality.inverse()(electron_duality(coboundary).adjugate())
+    return (coboundary - codifferential) / spacing
 
 
-def dirac_hamiltonian(
-    electron: Electron,
-    mass: float,
-    scalar_potential: Scalar,
-    cubical: Cubical,
-    lengths: tuple[float, float, float],
-) -> Electron:
-    """Left multiplication of `compactified_generator` by `charge_plane` forms a symmetric
-    relativistic Dirac Hamiltonian with bound states in `(0, +mass)`."""
-    spatial_grad = numerical.spectral_derivative(electron, spatial_axes, cubical, lengths)   # [...] OddElectron+[V]
-    potential = -scalar_potential * mv.t                                      # [...] SpacetimeVector+[V]
-    return charge_plane * compactified_generator(electron_mass_axis, mass, electron, spatial_grad, potential)
+def free_hamiltonian(cubical: Cubical, spacing: float, mass: float) -> ChainMap:
+    """The real symmetric Hamiltonian of a free electron of `mass` combines `sa * dirac` with the
+    grade-alternating rest mass; a potential energy `well` on the cells of every grade adds to it as
+    `free_hamiltonian + well`."""
+    grade_parity = ChainMap.parity(cubical.n_elements)
+    return mv.sa * dirac_operator(cubical, spacing) - grade_parity * (mv.tsa * Electron * (mass * mv.s))
+
+
+def vertex_densities(cubical: Cubical, electron: MultiChain) -> Scalar:
+    """The probability density of `electron` gathered onto the vertices (`[...] Scalar+[V]`): each cell's density shared evenly among its corners."""
+    cell_densities = electron.map(lambda chain: (electron_duality(chain) & chain).select[0])
+    return cubical.vertex_average.adjugate()(cell_densities)[0]
 
 
 def cell_currents(
     chiral: Chiral,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Turning:
     """Cube-averaged corners and staggered opposite-face differences on `cubical` form left-invariant
     spatial currents (`[3] Turning+[C]`) that prevent single-vertex topological unwinding."""
@@ -214,19 +231,18 @@ def cell_currents(
     inverse = mean.reverse() / mean.scalar_norm_squared().clip(1e-16, None)   # Chiral+[C]
     face_means = cubical.incidence[2, 0].mean(axis=0) * chiral                # Chiral+[F]
     cube_faces = cubical.incidence[3, 2] * face_means                         # [6] Chiral+[C]
-    spacings = jnp.asarray([length / n for length, n in zip(lengths, cubical.shape)], dtype=jnp.float64)
-    cell_grad = (cube_faces[1::2] - cube_faces[0::2]) / spacings              # [3] Chiral+[C]
+    cell_grad = (cube_faces[1::2] - cube_faces[0::2]) / spacing               # [3] Chiral+[C]
     return (inverse[None] * cell_grad).restrict[2]
 
 
 def site_currents(
     chiral: Chiral,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Turning:
     """Centered periodic vertex differences form local left-invariant spatial currents
     (`[3] Turning+[V]`) entering the Skyrme kinetic duality map."""
-    dx, dy, dz = central_difference_operators(cubical, lengths)
+    dx, dy, dz = central_difference_operators(cubical, spacing)
     central_grad = stack((dx * chiral, dy * chiral, dz * chiral), axis=0)     # [3] Chiral+[V]
     return (chiral.reverse()[None] * central_grad).restrict[2]
 
@@ -234,58 +250,65 @@ def site_currents(
 def baryon_density(
     chiral: Chiral,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Scalar:
-    """The topological baryon charge density `(L_x * L_y * L_z).select[0] / (2 pi^2)` sits on the
-    electron vertices (`Scalar+[V]`) and integrates to `B = +2` for a proton pair."""
-    grad = numerical.spectral_gradient(chiral, cubical, lengths)              # [3] Chiral+[V]
-    currents = (chiral.reverse()[None] * grad).restrict[2]                    # [3] Turning+[V]
-    return (currents[0] * currents[1] * currents[2]).select[0] / (2.0 * np.pi ** 2)
+    """The topological baryon charge density is the share of the sphere of unit rotors, of volume
+    `2 pi^2`, that the rotors of each cube sweep: `(L_x * L_y * L_z).select[0]` of the currents of
+    the rotor read trilinearly between the cube's corners, summed over the cube's Gauss points.
+    Shared evenly among the cube's corners (`Scalar+[V]`), it integrates to `B = +2` for a proton pair."""
+    weights, shares, slopes = cube_quadrature(n_winding_points)
+    corners = cubical.incidence[3, 0] * chiral                                # [8] Chiral+[C]
+    interior = (shares * corners).sum(axis=1)                                 # [n_winding_points ** 3] Chiral+[C]
+    gradients = (slopes * corners).sum(axis=2) / spacing                      # [3, n_winding_points ** 3] Chiral+[C]
+    inverse = interior.reverse() / interior.scalar_norm_squared().clip(1e-16, None)
+    currents = (inverse[None] * gradients).restrict[2]                        # [3, n_winding_points ** 3] Turning+[C]
+    swept = ((currents[0] * currents[1] * currents[2]).select[0] * weights).sum(axis=0)   # Scalar+[C]
+    return cubical.incidence[3, 0].mean(axis=0).adjugate() * swept / (2.0 * np.pi ** 2)
 
 
 def baryon_number(
     chiral: Chiral,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Scalar:
     """Integrating `baryon_density` over `cubical` yields the total topological baryon charge."""
-    return integrate(baryon_density(chiral, cubical, lengths), cubical, lengths)
+    return integrate(baryon_density(chiral, cubical, spacing), cubical, spacing)
 
 
 def nuclear_charge_density(
     chiral: Chiral,
     nuclear_charge: float,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Scalar:
     """Rescaling the vertex baryon density to exact integer topological charge `nuclear_charge` eliminates charge-leakage drift under self-Coulomb coupling."""
-    density = baryon_density(chiral, cubical, lengths)                        # Scalar+[V]
-    return (nuclear_charge / integrate(density, cubical, lengths)) * density
+    density = baryon_density(chiral, cubical, spacing)                        # Scalar+[V]
+    return (nuclear_charge / integrate(density, cubical, spacing)) * density
 
 
 def proton_separation(
     chiral: Chiral,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Scalar:
     """The baryon-weighted mean distance `2 * int |x| * rho / int rho` reads live separation between
     left and right `B = 1` Skyrmion protons along the bond axis by pairing with vertex positions."""
-    density = baryon_density(chiral, cubical, lengths)                        # Scalar+[V]
-    positions = site_positions(cubical, lengths)                              # Point-[V]
+    density = baryon_density(chiral, cubical, spacing)                        # Scalar+[V]
+    positions = site_positions(cubical, spacing)                              # Point-[V]
     bond_distance = (spatial_axes[0] & positions).select[0].abs()             # Scalar+[V]
-    return 2.0 * integrate(density * bond_distance, cubical, lengths) / integrate(density, cubical, lengths)
+    return 2.0 * integrate(density * bond_distance, cubical, spacing) / integrate(density, cubical, spacing)
 
 
 def skyrme_inertia(
     chiral: Chiral,
     params: MoleculeParameters,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Inertia:
     """The symmetric positive-definite site-local Skyrme kinetic duality map
     (`[V] Momentum- <- Turning+`) combines quadratic time-derivative inertia with quartic commutator
     stabilization."""
-    currents = site_currents(chiral, cubical, lengths).batch()                # [3, V] Turning+
+    currents = site_currents(chiral, cubical, spacing).batch()                # [3, V] Turning+
     adjoint_action = currents.commutator(Turning)                             # [3, V] Turning+ <- Turning+
     return (2.0 * params.kappa_skyrme) * (
         Turning.dual() + 4.0 * params.skyrme_c4 * adjoint_action.adjugate()(adjoint_action.dual()).sum(axis=0)
@@ -296,23 +319,21 @@ def skyrme_potential_energy(
     chiral: Chiral,
     params: MoleculeParameters,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Scalar:
     """Geodesic edge Dirichlet energy, staggered quartic commutator stabilization on 3-cubes, and
     vertex pion mass potential integrate across `cubical` to the nuclear Skyrme potential energy."""
     tails, heads = cubical.incidence[1, 0] * chiral                           # Chiral+[E], Chiral+[E]
-    spacings = np.asarray(lengths, dtype=float) / np.asarray(cubical.shape, dtype=float)
-    inv_h2 = (mv.scalar() * jnp.asarray(np.repeat(1.0 / (spacings ** 2), cubical.n_vertices), dtype=jnp.float64)).field()  # Scalar+[E]
     # Geodesic nearest-neighbour edge energy penalizes alternating checkerboard modes.
-    dirichlet = (2.0 * inv_h2 * (1.0 - tails.reverse().scalar_product(heads))).sites.sum()  # [] Scalar+
-    currents = cell_currents(chiral, cubical, lengths)                        # [3] Turning+[C]
+    dirichlet = (2.0 / spacing ** 2 * (1.0 - tails.reverse().scalar_product(heads))).sites.sum()  # [] Scalar+
+    currents = cell_currents(chiral, cubical, spacing)                        # [3] Turning+[C]
     quartic = (4.0 * params.skyrme_c4 * (
         currents[0].commutator(currents[1]).scalar_norm_squared()
         + currents[1].commutator(currents[2]).scalar_norm_squared()
         + currents[2].commutator(currents[0]).scalar_norm_squared()
     )).sites.sum()                                                            # [] Scalar+
     pion_potential = (2.0 * (params.pion_mass ** 2) * (1.0 - chiral.select[0])).sites.sum()  # [] Scalar+
-    return params.kappa_skyrme * cell_volume(cubical, lengths) * (dirichlet + quartic + pion_potential)
+    return params.kappa_skyrme * cell_volume(cubical, spacing) * (dirichlet + quartic + pion_potential)
 
 
 def skyrme_kinetic_energy(
@@ -320,110 +341,145 @@ def skyrme_kinetic_energy(
     rate: Turning,
     params: MoleculeParameters,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Scalar:
     """Half the integrated complementary pairing `inertia(rate) & rate` is the total nuclear kinetic
     energy."""
-    inertia = skyrme_inertia(chiral, params, cubical, lengths)                # [V] Momentum- <- Turning+
-    return 0.5 * integrate((inertia(rate.batch()) & rate.batch()).field(), cubical, lengths)
+    inertia = skyrme_inertia(chiral, params, cubical, spacing)                # [V] Momentum- <- Turning+
+    return 0.5 * integrate((inertia(rate.batch()) & rate.batch()).field(), cubical, spacing)
 
 
 def coupled_potentials(
     chiral: Chiral,
-    electron: Electron,
+    electron: MultiChain,
     nuclear_charge: float,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> tuple[Scalar, Scalar, Scalar, Scalar]:
-    """Periodic Poisson solves for Skyrmion protons and one spatial electron orbital yield nuclear
-    and single-electron charge densities and potentials
+    """Lattice Poisson solves for Skyrmion protons and one electron orbital yield nuclear and
+    single-electron charge densities and potentials on the vertices
     `(rho_nuclear, rho_electron, phi_nuclear, phi_electron)`."""
-    rho_nuclear = nuclear_charge_density(chiral, nuclear_charge, cubical, lengths)   # Scalar+[V]
-    rho_electron = (electron_duality(electron) & electron).select[0]          # Scalar+[V]
+    rho_nuclear = nuclear_charge_density(chiral, nuclear_charge, cubical, spacing)   # Scalar+[V]
+    rho_electron = vertex_densities(cubical, electron)                        # Scalar+[V]
     return (
         rho_nuclear,
         rho_electron,
-        numerical.poisson(rho_nuclear, cubical, lengths),
-        -numerical.poisson(rho_electron, cubical, lengths),
+        numerical.lattice_poisson(rho_nuclear, cubical, spacing),
+        -numerical.lattice_poisson(rho_electron, cubical, spacing),
     )
 
 
-@partial(jax.jit, static_argnames=("cubical", "lengths"))
+@partial(jax.jit, static_argnames=("cubical", "spacing"))
 def total_energy(
     chiral: Chiral,
     momentum: Momentum,
-    electron: Electron,
+    electron: MultiChain,
     params: MoleculeParameters,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> tuple[Scalar, Scalar, Scalar, Scalar]:
     """Total coupled energy splits into `(total, skyrme_energy, em_energy, dirac_energy)`, conserved
     by simultaneous two-way Skyrme and Dirac evolution."""
-    inertia = skyrme_inertia(chiral, params, cubical, lengths)                # [V] Momentum- <- Turning+
+    inertia = skyrme_inertia(chiral, params, cubical, spacing)                # [V] Momentum- <- Turning+
     rate = inertia.solve(momentum.batch()).field()                            # Turning+[V]
     skyrme_energy = (
-        skyrme_kinetic_energy(chiral, rate, params, cubical, lengths)
-        + skyrme_potential_energy(chiral, params, cubical, lengths)
+        skyrme_kinetic_energy(chiral, rate, params, cubical, spacing)
+        + skyrme_potential_energy(chiral, params, cubical, spacing)
     )
 
     rho_nuclear, rho_electron, phi_nuclear, phi_electron = coupled_potentials(
-        chiral, electron, params.nuclear_charge, cubical, lengths,
+        chiral, electron, params.nuclear_charge, cubical, spacing,
     )
-    nuclear_coulomb = 0.5 * params.alpha_em * integrate(rho_nuclear * phi_nuclear, cubical, lengths)   # [] Scalar+
+    nuclear_coulomb = 0.5 * params.alpha_em * integrate(rho_nuclear * phi_nuclear, cubical, spacing)   # [] Scalar+
 
-    free_dirac = dirac_hamiltonian(electron, params.electron_mass, 0.0 * rho_nuclear, cubical, lengths)  # Electron+[V]
-    dirac_energy = params.n_electrons * electron_inner(electron, free_dirac, cubical, lengths)           # [] Scalar+
+    free = free_hamiltonian(cubical, spacing, params.electron_mass)
+    dirac_energy = params.n_electrons * electron_inner(electron, free(electron), cubical, spacing)     # [] Scalar+
 
-    electron_nuclear = -params.n_electrons * params.alpha_em * integrate(rho_electron * phi_nuclear, cubical, lengths)
+    electron_nuclear = -params.n_electrons * params.alpha_em * integrate(rho_electron * phi_nuclear, cubical, spacing)
     partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
     electron_electron = -0.5 * params.n_electrons * partner_weight * params.alpha_em * integrate(
-        rho_electron * phi_electron, cubical, lengths,
+        rho_electron * phi_electron, cubical, spacing,
     )                                                                         # [] Scalar+
     em_energy = nuclear_coulomb + electron_nuclear + electron_electron        # [] Scalar+
     return skyrme_energy + em_energy + dirac_energy, skyrme_energy, em_energy, dirac_energy
 
 
-@partial(jax.jit, static_argnames=("cubical", "lengths"))
+@partial(jax.jit, static_argnames=("cubical", "spacing"))
 def solve_electron_orbital(
     chiral: Chiral,
-    initial_electron: Electron,
+    initial_electron: MultiChain,
     params: MoleculeParameters,
     parity: float,
     n_iterations: int,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
-) -> tuple[Electron, Scalar, Scalar]:
+    spacing: float,
+) -> tuple[MultiChain, Scalar, Scalar]:
     """Preconditioned folded-spectrum conjugate gradients with self-consistent electrostatic potential updates find a relativistic `sigma_g` (`+1`) or `sigma_u*` (`-1`) orbital, its single-electron eigenvalue, and its eigenproblem residual norm."""
-    phi_nuclear = numerical.poisson(
-        nuclear_charge_density(chiral, params.nuclear_charge, cubical, lengths), cubical, lengths,
+    phi_nuclear = numerical.lattice_poisson(
+        nuclear_charge_density(chiral, params.nuclear_charge, cubical, spacing), cubical, spacing,
     )                                                                         # Scalar+[V]
     partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
     shift = 0.25 * params.electron_mass
-    k2 = numerical.wavenumber_squared(cubical, lengths)                       # [V]
-    preconditioner = 1.0 / (
-        (jnp.sqrt(jnp.asarray(k2, dtype=jnp.float64) + params.electron_mass ** 2) - shift) ** 2
-        + 0.15 * params.electron_mass ** 2
-    )
+    free = free_hamiltonian(cubical, spacing, params.electron_mass)
+    # The free Hamiltonian squares to the lattice Laplacian plus the squared mass on every kind of cell.
+    free_energies = jnp.sqrt(numerical.lattice_wavenumbers_squared(cubical, spacing) + params.electron_mass ** 2)
+    preconditioner = 1.0 / ((free_energies - shift) ** 2 + 0.15 * params.electron_mass ** 2)   # [*shape]
     parity_value = jnp.asarray(parity, dtype=jnp.float64)
-    return solve_self_consistent_ground_state(
-        lambda state, phi_electron: dirac_hamiltonian(
-            state, params.electron_mass, -params.alpha_em * (phi_nuclear + partner_weight * phi_electron),
-            cubical, lengths,
-        ),
-        initial_electron,
+
+    def hamiltonian(cells: Electron, phi_electron: Scalar) -> Electron:
+        electron = numerical.unstacked(cells, cubical)
+        well = cubical.vertex_average(MultiChain(-params.alpha_em * (phi_nuclear + partner_weight * phi_electron)))
+        return numerical.stacked(free(electron) + well * electron)
+
+    cells, eigenvalue, residual = solvers.solve_self_consistent_ground_state(
+        hamiltonian,
+        numerical.stacked(initial_electron),
         0.0 * phi_nuclear,
         lambda state, phi_previous, mix: (
             (1.0 - mix) * phi_previous
-            - mix * numerical.poisson((electron_duality(state) & state).select[0], cubical, lengths)
+            - mix * numerical.lattice_poisson(vertex_densities(cubical, numerical.unstacked(state, cubical)), cubical, spacing)
         ),
         shift,
-        lambda left, right: electron_inner(left, right, cubical, lengths),
-        lambda gradient: numerical.spectral_filter(gradient, cubical, lengths, preconditioner),
-        lambda state: parity_symmetry_project(state, parity_value, cubical),
+        lambda left, right: electron_inner(
+            numerical.unstacked(left, cubical), numerical.unstacked(right, cubical), cubical, spacing,
+        ),
+        lambda gradient: numerical.lattice_filter(gradient, cubical, preconditioner),
+        lambda state: numerical.stacked(parity_symmetry_project(numerical.unstacked(state, cubical), parity_value, cubical)),
         n_iterations,
         12,
         0.35,
     )
+    return numerical.unstacked(cells, cubical), eigenvalue, residual
+
+
+def level_copies(
+    hamiltonian: ChainMap,
+    cubical: Cubical,
+    spacing: float,
+    mass: float,
+    shift: Scalar,
+    parity: float,
+    seeds: MultiChain,
+    n_states: int,
+    max_iter: int,
+    tol: float,
+) -> MultiChain:
+    """The `n_states` states of `hamiltonian` of `parity` under inversion with energies nearest `shift` (`[n_states] MultiChain`, orthonormal over the cells) are the lowest eigenstates of the folded `(hamiltonian - shift) ** 2`, found from the block `seeds` by preconditioned LOBPCG whose every search direction is projected onto that parity. States of one level come out as some orthonormal basis of that level."""
+    inversion = reflection_pullback(cubical, (0, 1, 2))
+    preconditioner = 1.0 / (numerical.lattice_wavenumbers_squared(cubical, spacing) + gap_share * mass ** 2)   # [*shape]
+
+    @jax.jit
+    def folded(cells: Electron) -> Electron:
+        shifted = numerical.stacked(hamiltonian(numerical.unstacked(cells, cubical))) - shift * cells
+        return numerical.stacked(hamiltonian(numerical.unstacked(shifted, cubical))) - shift * shifted
+
+    @jax.jit
+    def preconditioned(cells: Electron) -> Electron:
+        filtered = numerical.unstacked(numerical.lattice_filter(cells, cubical, preconditioner), cubical)
+        return numerical.stacked(0.5 * (filtered + parity * rest_parity(inversion(filtered))))
+
+    _, cells, _ = solvers.lobpcg(folded, preconditioned, numerical.stacked(seeds), n_states, max_iter, tol)
+    return numerical.unstacked(cells, cubical)
 
 
 def skyrme_torque(
@@ -433,136 +489,95 @@ def skyrme_torque(
     phi_electron: Scalar,
     params: MoleculeParameters,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> Momentum:
     """Pulls back the coupled Skyrme-plus-electrostatic Lagrangian variation and coadjoint transport
     into intrinsic nuclear momentum rate `Momentum-[V]`."""
-    rho_nuclear = nuclear_charge_density(chiral, params.nuclear_charge, cubical, lengths)
-    phi_total = numerical.poisson(rho_nuclear, cubical, lengths) + params.n_electrons * phi_electron
+    rho_nuclear = nuclear_charge_density(chiral, params.nuclear_charge, cubical, spacing)
+    phi_total = numerical.lattice_poisson(rho_nuclear, cubical, spacing) + params.n_electrons * phi_electron
     zero_turning = (0.0 * turning_axes.sum(axis=0))[None].broadcast_to((cubical.n_vertices,)).field()  # Turning+[V]
 
     def lagrangian_at_shift(theta: Turning) -> Scalar:
         shifted = (chiral * theta.exp()).normalized()                         # Chiral+[V]
-        kinetic = skyrme_kinetic_energy(shifted, rate, params, cubical, lengths)   # [] Scalar+
-        potential = skyrme_potential_energy(shifted, params, cubical, lengths)     # [] Scalar+
+        kinetic = skyrme_kinetic_energy(shifted, rate, params, cubical, spacing)   # [] Scalar+
+        potential = skyrme_potential_energy(shifted, params, cubical, spacing)     # [] Scalar+
         coulomb = params.alpha_em * integrate(
-            nuclear_charge_density(shifted, params.nuclear_charge, cubical, lengths) * phi_total,
-            cubical, lengths,
+            nuclear_charge_density(shifted, params.nuclear_charge, cubical, spacing) * phi_total,
+            cubical, spacing,
         )                                                                     # [] Scalar+
         return kinetic - (potential + coulomb)
 
-    torque = derivative(lagrangian_at_shift)(zero_turning).adjugate()(mv.scalar().dual()) / cell_volume(cubical, lengths)
+    torque = derivative(lagrangian_at_shift)(zero_turning).adjugate()(mv.scalar().dual()) / cell_volume(cubical, spacing)
     coadjoint = 2.0 * rate.batch().commutator(Turning).adjugate()(momentum.batch()).field()  # Momentum-[V]
     return torque + coadjoint
 
 
-def electron_rate(
-    electron: Electron,
-    phi_nuclear: Scalar,
-    params: MoleculeParameters,
-    cubical: Cubical,
-    lengths: tuple[float, float, float],
-) -> Electron:
-    """Observer-split real Dirac generator `d_t electron` in the self-consistent nuclear and
-    partner-electron electrostatic potential."""
-    partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
-    rho_electron = (electron_duality(electron) & electron).select[0]          # Scalar+[V]
-    phi_electron = -numerical.poisson(rho_electron, cubical, lengths)         # Scalar+[V]
-    effective_potential = -params.alpha_em * (phi_nuclear + partner_weight * phi_electron)  # Scalar+[V]
-    spatial_grad = numerical.spectral_derivative(electron, spatial_axes, cubical, lengths)  # OddElectron+[V]
-    return compactified_generator(
-        electron_mass_axis, params.electron_mass, electron, spatial_grad, -effective_potential * mv.t,
-    )
-
-
-@partial(jax.jit, static_argnames=("cubical", "lengths"))
-def coupled_rates(
-    state: tuple[Chiral, Momentum, Electron],
-    params: MoleculeParameters,
-    damping: float,
-    cubical: Cubical,
-    lengths: tuple[float, float, float],
-) -> tuple[Chiral, Momentum, Electron]:
-    """Simultaneous evaluation of the Euler-Poincare Skyrme torque and observer-split Dirac
-    generator yields the instantaneous coupled state derivative `(d_chiral, d_momentum, d_electron)`."""
-    chiral_state, momentum, electron = state
-    chiral = chiral_state.normalized()                                        # Chiral+[V]
-    _, _, phi_nuclear, phi_electron = coupled_potentials(chiral, electron, params.nuclear_charge, cubical, lengths)
-    inertia = skyrme_inertia(chiral, params, cubical, lengths)                # [V] Momentum- <- Turning+
-    rate = inertia.solve(momentum.batch()).field()                            # Turning+[V]
-    dmomentum = skyrme_torque(chiral, rate, momentum, phi_electron, params, cubical, lengths) - damping * momentum
-    delectron = electron_rate(electron, phi_nuclear, params, cubical, lengths)
-    return chiral * rate, dmomentum, delectron
-
-
-@partial(jax.jit, static_argnames=("cubical", "lengths", "n_substeps"))
+@partial(jax.jit, static_argnames=("cubical", "spacing", "n_substeps"))
 def advance_coupled(
     chiral: Chiral,
     momentum: Momentum,
-    electron: Electron,
+    electron: MultiChain,
     params: MoleculeParameters,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
     step_dt: float,
     n_substeps: int,
     damping: float,
-) -> tuple[Chiral, Momentum, Electron]:
+) -> tuple[Chiral, Momentum, MultiChain]:
     """Fourth-order Yoshida composition of a symplectic Strang-split step compiled inside
-    `jax.lax.fori_loop`: explicit Strang-split staggered leapfrog on the Dirac electron paired with
+    `jax.lax.fori_loop`: explicit Strang-split staggered leapfrog on the electron's cells paired with
     generalized symplectic Lie-Verlet on the `Spin(3)` Skyrmion protons."""
     w1 = 1.0 / (2.0 - 2.0 ** (1.0 / 3.0))
     w0 = -(2.0 ** (1.0 / 3.0)) / (2.0 - 2.0 ** (1.0 / 3.0))
     yoshida_weights = jnp.asarray([w1, w0, w1], dtype=jnp.float64)
     partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
+    split = ChainMap.parity(cubical.n_elements) * (mv.t * Electron * mv.t.inverse())
+    # Without the potential, the rate maps each half of `split` strictly into the other.
+    free_rate = -mv.sa * free_hamiltonian(cubical, spacing, params.electron_mass)
 
-    def free_dirac(state: Electron) -> Electron:
-        spatial_grad = numerical.spectral_derivative(state, spatial_axes, cubical, lengths)
-        return mv.t * (spatial_grad + state * (params.electron_mass * electron_mass_axis))
+    def potential_turn(state: MultiChain, phi_nuc: Scalar, half_h: Scalar) -> MultiChain:
+        phi_e = -numerical.lattice_poisson(vertex_densities(cubical, state), cubical, spacing)   # Scalar+[V]
+        well = cubical.vertex_average(MultiChain(-params.alpha_em * (phi_nuc + partner_weight * phi_e)))
+        return well.map(lambda energy: ((mv.sa * (-half_h)) * energy).exp()) * state
 
-    def potential_turn(state: Electron, phi_nuc: Scalar, half_h: Scalar) -> Electron:
-        rho_e = (electron_duality(state) & state).select[0]                   # Scalar+[V]
-        phi_e = -numerical.poisson(rho_e, cubical, lengths)                   # Scalar+[V]
-        eff_pot = -params.alpha_em * (phi_nuc + partner_weight * phi_e)       # Scalar+[V]
-        return (-half_h * eff_pot * charge_plane).exp() * state
-
-    def electron_leapfrog(electron_start: Electron, phi_nuc: Scalar, h: Scalar) -> Electron:
-        # Phase rotation preserves `rho_e` identically, so sandwiching explicit staggered leapfrog is time-reversible.
+    def electron_leapfrog(electron_start: MultiChain, phi_nuc: Scalar, h: Scalar) -> MultiChain:
+        # A turn in `sa` keeps the density of every cell, so sandwiching the explicit staggered leapfrog is time-reversible.
         turned = potential_turn(electron_start, phi_nuc, 0.5 * h)
-        even = 0.5 * (turned + temporal_parity(turned))
-        odd = 0.5 * (turned - temporal_parity(turned))
-        next_even, next_odd = leapfrog_step(even, odd, free_dirac, free_dirac, h)
-        return potential_turn(next_even + next_odd, phi_nuc, 0.5 * h)
+        resting = 0.5 * (turned + split(turned))
+        moving = 0.5 * (turned - split(turned))
+        next_resting, next_moving = leapfrog_step(resting, moving, free_rate, free_rate, h)
+        return potential_turn(next_resting + next_moving, phi_nuc, 0.5 * h)
 
-    def strang_step(carry: tuple[Chiral, Momentum, Electron], h: Scalar) -> tuple[Chiral, Momentum, Electron]:
+    def strang_step(carry: tuple[Chiral, Momentum, MultiChain], h: Scalar) -> tuple[Chiral, Momentum, MultiChain]:
         cur_chiral, cur_momentum, cur_electron = carry
         # Opening half-step staggered leapfrog on the electron at fixed nuclear potential.
-        phi_nuc_0 = numerical.poisson(
-            nuclear_charge_density(cur_chiral, params.nuclear_charge, cubical, lengths), cubical, lengths,
+        phi_nuc_0 = numerical.lattice_poisson(
+            nuclear_charge_density(cur_chiral, params.nuclear_charge, cubical, spacing), cubical, spacing,
         )
         mid_electron = electron_leapfrog(cur_electron, phi_nuc_0, 0.5 * h)
 
         # Full-step generalized symplectic Lie-Verlet on `Spin(3)` protons at fixed electron potential.
-        phi_elec_mid = -numerical.poisson((electron_duality(mid_electron) & mid_electron).select[0], cubical, lengths)
+        phi_elec_mid = -numerical.lattice_poisson(vertex_densities(cubical, mid_electron), cubical, spacing)
         damp_half = jnp.exp(-0.5 * damping * h)
         p0 = damp_half * cur_momentum
 
         def half_kick_pass(_, p_half: Momentum) -> Momentum:
-            r_half = skyrme_inertia(cur_chiral, params, cubical, lengths).solve(p_half.batch()).field()
-            return p0 + (0.5 * h) * skyrme_torque(cur_chiral, r_half, p_half, phi_elec_mid, params, cubical, lengths)
+            r_half = skyrme_inertia(cur_chiral, params, cubical, spacing).solve(p_half.batch()).field()
+            return p0 + (0.5 * h) * skyrme_torque(cur_chiral, r_half, p_half, phi_elec_mid, params, cubical, spacing)
 
         p_half = jax.lax.fori_loop(0, 2, half_kick_pass, p0)
-        rate_0 = skyrme_inertia(cur_chiral, params, cubical, lengths).solve(p_half.batch()).field()
+        rate_0 = skyrme_inertia(cur_chiral, params, cubical, spacing).solve(p_half.batch()).field()
         chiral_1 = cur_chiral * (h * rate_0).exp()
-        rate_1 = skyrme_inertia(chiral_1, params, cubical, lengths).solve(p_half.batch()).field()
+        rate_1 = skyrme_inertia(chiral_1, params, cubical, spacing).solve(p_half.batch()).field()
         next_chiral = (cur_chiral * ((0.5 * h) * (rate_0 + rate_1)).exp()).normalized()
-        rate_end = skyrme_inertia(next_chiral, params, cubical, lengths).solve(p_half.batch()).field()
+        rate_end = skyrme_inertia(next_chiral, params, cubical, spacing).solve(p_half.batch()).field()
         next_momentum = damp_half * (
-            p_half + (0.5 * h) * skyrme_torque(next_chiral, rate_end, p_half, phi_elec_mid, params, cubical, lengths)
+            p_half + (0.5 * h) * skyrme_torque(next_chiral, rate_end, p_half, phi_elec_mid, params, cubical, spacing)
         )
 
         # Closing half-step staggered leapfrog on the electron at updated nuclear potential.
-        phi_nuc_1 = numerical.poisson(
-            nuclear_charge_density(next_chiral, params.nuclear_charge, cubical, lengths), cubical, lengths,
+        phi_nuc_1 = numerical.lattice_poisson(
+            nuclear_charge_density(next_chiral, params.nuclear_charge, cubical, spacing), cubical, spacing,
         )
         next_electron = electron_leapfrog(mid_electron, phi_nuc_1, 0.5 * h)
         return next_chiral, next_momentum, next_electron
@@ -576,15 +591,15 @@ def advance_coupled(
 def coupled_evolution(
     initial_chiral: Chiral,
     initial_momentum: Momentum,
-    initial_electron: Electron,
+    initial_electron: MultiChain,
     params: MoleculeParameters,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
     step_dt: float,
     n_substeps: int,
     n_frames: int,
     damping: float,
-) -> Iterator[tuple[Chiral, Momentum, Electron]]:
+) -> Iterator[tuple[Chiral, Momentum, MultiChain]]:
     """Each yielded tuple `(chiral, momentum, electron)` advances the coupled Skyrme-proton and
     relativistic-electron system by `n_substeps` symplectic Strang-split Lie-Verlet and staggered
     leapfrog steps."""
@@ -592,4 +607,4 @@ def coupled_evolution(
     for frame in range(n_frames):
         yield state
         if frame < n_frames - 1:
-            state = advance_coupled(*state, params, cubical, lengths, step_dt, n_substeps, damping)
+            state = advance_coupled(*state, params, cubical, spacing, step_dt, n_substeps, damping)

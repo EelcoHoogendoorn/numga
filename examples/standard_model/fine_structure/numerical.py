@@ -2,7 +2,7 @@
 
 `chain_eigsh_near` extracts the lowest eigenstates of a symmetric `ChainMap` closest to a target energy `floor` on a `MultiChain` subspace through matrix-free Lanczos iteration followed by Rayleigh–Ritz diagonalization, returning typed `Scalar+` energies and unpacked `MultiChain` modes.
 
-For three-dimensional relativistic atoms, all eight-by-eight real operator blocks are read directly from `core.py` through complementary `core.electron_duality` pairings so `core.py` remains the single source of truth for the geometric algebra. Every matrix, quadrature, eigensolve, and Fourier beat readout uses real `float64` arithmetic.
+For three-dimensional relativistic atoms, all real operator blocks are read directly from `core.py` on the blades of the even field through complementary `core.electron_duality` pairings so `core.py` remains the single source of truth for the geometric algebra. Every matrix, quadrature, eigensolve, and Fourier beat readout uses real `float64` arithmetic.
 """
 
 from __future__ import annotations
@@ -41,6 +41,10 @@ def chain_eigsh_near(
 
 
 # --- 3D relativistic Dirac–Coulomb spectral solver ------------------------------------
+# Blades of the even field, on which the operator blocks are read.
+(n_blades,) = core.Electron.structural_shape
+
+
 @dataclass(frozen=True)
 class RealDiracAtom:
     """This record stores a parity-resolved kinetic-balanced real three-dimensional Dirac operator in Laguerre and real spherical harmonic coordinates, together with basis metadata for `core.Electron` reconstruction."""
@@ -88,11 +92,11 @@ class GridElectronEvaluator:
 
 
 @cache
-def sector_operator_blocks() -> dict[str, np.ndarray]:
-    """The `[8, 8]` real operator blocks are read from `core.py` on the eight orthonormal electron-sector elements through complementary `core.electron_duality` pairings."""
-    basis = core.sector_basis                                                 # [8] Electron+
-    dual_b = core.sector_dual_basis                                           # [8] Electron-
-    zero_deriv = 0.0 * core.mv.x * basis                                      # [8] OddElectron+
+def even_operator_blocks() -> dict[str, np.ndarray]:
+    """The `[n_blades, n_blades]` real operator blocks are read from `core.py` on the blades of the even field through complementary `core.electron_duality` pairings."""
+    basis = core.mv(core.Electron, np.eye(n_blades))                          # [n_blades] Electron+
+    dual_b = core.electron_duality(basis)                                     # [n_blades] Electron-
+    zero_deriv = 0.0 * core.mv.x * basis                                      # [n_blades] OddElectron+
     zero_pot = 0.0 * core.mv.x                                                # [] SpacetimeVector+
     zero_mass = 0.0 * core.mv.scalar()                                        # [] Scalar+
     unit_mass = core.mv.scalar()                                              # [] Scalar+
@@ -118,8 +122,8 @@ def sector_operator_blocks() -> dict[str, np.ndarray]:
     szx = read_block(core.mv.zx * basis)
     sz = read_block(core.spin_z(basis))
     beta = read_block(core.rest_parity(basis))
-    basis_up = core.spin_project(basis, 1.0)                                  # [8] Electron+
-    basis_dn = core.spin_project(basis, -1.0)                                 # [8] Electron+
+    basis_up = core.spin_project(basis, 1.0)                                  # [n_blades] Electron+
+    basis_dn = core.spin_project(basis, -1.0)                                 # [n_blades] Electron+
     p_up = (core.electron_duality(basis_up)[:, None] & basis_up[None, :]).select[0].to_array()
     p_dn = (core.electron_duality(basis_dn)[:, None] & basis_dn[None, :]).select[0].to_array()
     return {
@@ -183,7 +187,7 @@ def eval_real_spherical_harmonics(
 @cache
 def angular_electron_space(parity_sign: int, kappa_max: int) -> dict[str, np.ndarray | int]:
     """Real angular operators on the closed spin-orbit space `|kappa| <= kappa_max` and spatial parity `parity_sign` are projected onto upper and lower rest-parity halves."""
-    blocks = sector_operator_blocks()
+    blocks = even_operator_blocks()
     l_max = kappa_max + 1
     n_th = l_max + 3
     n_ph = 2 * l_max + 3
@@ -220,19 +224,19 @@ def angular_electron_space(parity_sign: int, kappa_max: int) -> dict[str, np.nda
     d_zx = (y_mat * w_ang[None, :]) @ (cph_q[None, :] * dth_mat - (cot_q * sph_q)[None, :] * dph_mat).T
 
     eye_ang = np.eye(n_ang)
-    eye_8 = np.eye(8)
+    eye_blades = np.eye(n_blades)
     tr_hat = np.kron(x_a, blocks["tx"]) + np.kron(y_a, blocks["ty"]) + np.kron(z_a, blocks["tz"])
     r_wedge = np.kron(d_xy, blocks["sxy"]) + np.kron(d_yz, blocks["syz"]) + np.kron(d_zx, blocks["szx"])
-    k_op = np.eye(8 * n_ang) - r_wedge
+    k_op = np.eye(n_blades * n_ang) - r_wedge
     beta_full = np.kron(eye_ang, blocks["beta"])
     par_l = np.diag([(-1) ** ell for ell, _ in lm_labels])
     p_spatial = np.kron(par_l, blocks["beta"])
     mag_full = np.kron(x_a, blocks["mag_x"]) + np.kron(y_a, blocks["mag_y"])
     lz_full = np.kron(-d_xy, blocks["sa"])
     sz_full = np.kron(eye_ang, blocks["sz"])
-    x2_full = np.kron(x2_a, eye_8)
-    y2_full = np.kron(y2_a, eye_8)
-    z2_full = np.kron(z2_a, eye_8)
+    x2_full = np.kron(x2_a, eye_blades)
+    y2_full = np.kron(y2_a, eye_blades)
+    z2_full = np.kron(z2_a, eye_blades)
 
     p_evals, p_vecs = eigh(0.5 * (p_spatial + p_spatial.T))
     u_par = p_vecs[:, np.abs(p_evals - parity_sign) < 0.1]
@@ -454,30 +458,31 @@ def solve_coulomb_shells_and_g(
     atom_even = build_coulomb_atom(z_alpha, mass, +1, kappa_max, n_r, lam)
     atom_odd = build_coulomb_atom(z_alpha, mass, -1, kappa_max, n_r, lam)
 
+    # One energy for each bound state, out of its `n_copies` equal eigenvalues.
     e_even = eigh(atom_even.h0, eigvals_only=True)
     e_odd = eigh(atom_odd.h0, eigvals_only=True)
-    pos_e = e_even[(e_even > 0.0) & (e_even < mass)]
-    pos_o = e_odd[(e_odd > 0.0) & (e_odd < mass)]
+    pos_e = e_even[(e_even > 0.0) & (e_even < mass)][:: core.n_copies]
+    pos_o = e_odd[(e_odd > 0.0) & (e_odd < mass)][:: core.n_copies]
 
     # Weak-field slope probes chosen well below the fine-structure splitting at every Z*alpha.
-    delta_fs = float(pos_o[4] - pos_o[0])
+    delta_fs = float(pos_o[2] - pos_o[0])
     mu_b = 1.0 / (2.0 * mass)
     b_weak = 0.005 * delta_fs / mu_b
 
     ew_even = eigh(atom_even.h0 + b_weak * atom_even.hb, eigvals_only=True)
     ew_odd = eigh(atom_odd.h0 + b_weak * atom_odd.hb, eigvals_only=True)
-    pe_w = ew_even[(ew_even > 0.0) & (ew_even < mass)]
-    po_w = ew_odd[(ew_odd > 0.0) & (ew_odd < mass)]
+    pe_w = ew_even[(ew_even > 0.0) & (ew_even < mass)][:: core.n_copies]
+    po_w = ew_odd[(ew_odd > 0.0) & (ew_odd < mass)][:: core.n_copies]
 
     return {
         "e_1s": float(pos_e[0]),
-        "e_2s": float(pos_e[4]),
+        "e_2s": float(pos_e[2]),
         "e_2p12": float(pos_o[0]),
-        "e_2p32": float(pos_o[4]),
-        "g_1s": float((pe_w[3] - pe_w[0]) / (mu_b * b_weak)),
-        "g_2s": float((pe_w[7] - pe_w[4]) / (mu_b * b_weak)),
-        "g_2p12": float((po_w[3] - po_w[0]) / (mu_b * b_weak)),
-        "g_2p32": float((po_w[11] - po_w[4]) / (3.0 * mu_b * b_weak)),
+        "e_2p32": float(pos_o[2]),
+        "g_1s": float((pe_w[1] - pe_w[0]) / (mu_b * b_weak)),
+        "g_2s": float((pe_w[3] - pe_w[2]) / (mu_b * b_weak)),
+        "g_2p12": float((po_w[1] - po_w[0]) / (mu_b * b_weak)),
+        "g_2p32": float((po_w[5] - po_w[2]) / (3.0 * mu_b * b_weak)),
     }
 
 
@@ -486,7 +491,7 @@ def solve_zeeman_crossover(
     atom_even: RealDiracAtom,
     b_fields: np.ndarray,
 ) -> dict[str, np.ndarray]:
-    """Adiabatic two-dimensional `(u, sa * u)` subspace-overlap continuation traces the eight `n = 2` (`2P_{1/2}`, `2P_{3/2}`, and `2S_{1/2}`) Zeeman to Paschen–Back trajectories across `b_fields` inside conserved `(J_z, parity)` blocks."""
+    """Adiabatic continuation by the overlap of each state's eigenspace traces the eight `n = 2` (`2P_{1/2}`, `2P_{3/2}`, and `2S_{1/2}`) Zeeman to Paschen–Back trajectories across `b_fields` inside conserved `(J_z, parity)` blocks."""
     n_b = len(b_fields)
     mu_b = 1.0 / (2.0 * atom_odd.mass)
     e_floor = 0.4 * atom_odd.mass
@@ -498,8 +503,8 @@ def solve_zeeman_crossover(
     u_m12 = j_vecs_o[:, np.abs(j_evals_o + 0.5) < 0.1]
     e0_m12, v0_m12 = eigh(0.5 * (u_m12.T @ atom_odd.h0 @ u_m12 + (u_m12.T @ atom_odd.h0 @ u_m12).T))
     pos0 = np.flatnonzero((e0_m12 > e_floor) & (e0_m12 < atom_odd.mass))
-    v_12 = u_m12 @ v0_m12[:, pos0[:2]]                                        # [..., 2]
-    v_32 = u_m12 @ v0_m12[:, pos0[2:4]]                                       # [..., 2]
+    v_12 = u_m12 @ v0_m12[:, pos0[: core.n_copies]]                           # [..., n_copies]
+    v_32 = u_m12 @ v0_m12[:, pos0[core.n_copies : 2 * core.n_copies]]         # [..., n_copies]
     g_off = float(np.linalg.svd(v_12.T @ atom_odd.hb @ v_32, compute_uv=False)[0] / mu_b)
     g_12_num = float(np.mean(np.diag(v_12.T @ atom_odd.hb @ v_12)) / (-0.5 * mu_b))
     g_32_num = float(np.mean(np.diag(v_32.T @ atom_odd.hb @ v_32)) / (-0.5 * mu_b))
@@ -509,12 +514,12 @@ def solve_zeeman_crossover(
     sz2_out: dict[str, np.ndarray] = {}
     min_overlap = 1.0
 
-    def trace_sector(
+    def trace_block(
         atom: RealDiracAtom,
         j_evals: np.ndarray,
         j_vecs: np.ndarray,
         mj: float,
-        start_pair: int,
+        start_state: int,
         names: tuple[str, ...],
     ) -> None:
         nonlocal min_overlap
@@ -527,21 +532,22 @@ def solve_zeeman_crossover(
         e_arr = np.empty((n_b, n_st), dtype=np.float64)
         lz_arr = np.empty((n_b, n_st), dtype=np.float64)
         sz2_arr = np.empty((n_b, n_st), dtype=np.float64)
-        prev_pairs: list[np.ndarray] | None = None
+        prev_spaces: list[np.ndarray] | None = None
 
         for idx, b_val in enumerate(b_fields):
             h_m = h0_m + float(b_val) * hb_m
             ev, ec = eigh(0.5 * (h_m + h_m.T))
             pos = np.flatnonzero((ev > e_floor) & (ev < atom.mass))
-            # Candidate 2-real-dim (u, sa*u) eigenstate subspaces in this (m_j, parity) block.
-            cand_pairs = [ec[:, pos[2 * (start_pair + k) : 2 * (start_pair + k) + 2]] for k in range(n_st)]
-            cand_e = [float(np.mean(ev[pos[2 * (start_pair + k) : 2 * (start_pair + k) + 2]])) for k in range(n_st)]
-            if prev_pairs is None:
+            # Candidate eigenspaces of `n_copies` real dimensions, one for each state in this (m_j, parity) block.
+            cand_slices = [slice(core.n_copies * (start_state + k), core.n_copies * (start_state + k + 1)) for k in range(n_st)]
+            cand_spaces = [ec[:, pos[span]] for span in cand_slices]
+            cand_e = [float(np.mean(ev[pos[span]])) for span in cand_slices]
+            if prev_spaces is None:
                 order = list(range(n_st))
             else:
-                # Match each previous 2D subspace to its maximum-overlap successor (Frobenius overlap / 2).
+                # Match each previous eigenspace to its maximum-overlap successor (Frobenius overlap / core.n_copies).
                 ov = np.array(
-                    [[0.5 * float(np.sum((p.T @ c) ** 2)) for c in cand_pairs] for p in prev_pairs]
+                    [[float(np.sum((p.T @ c) ** 2)) / core.n_copies for c in cand_spaces] for p in prev_spaces]
                 )
                 if n_st == 1:
                     order = [0]
@@ -552,27 +558,27 @@ def solve_zeeman_crossover(
                     else:
                         order = [1, 0]
                     min_overlap = min(min_overlap, float(ov[0, order[0]]), float(ov[1, order[1]]))
-            prev_pairs = [cand_pairs[c] for c in order]
+            prev_spaces = [cand_spaces[c] for c in order]
             for k, c_idx in enumerate(order):
-                pair = cand_pairs[c_idx]
+                space = cand_spaces[c_idx]
                 e_arr[idx, k] = cand_e[c_idx]
-                lz_arr[idx, k] = float(0.5 * np.trace(pair.T @ lz_m @ pair))
-                sz2_arr[idx, k] = float(np.trace(pair.T @ sz_m @ pair))
+                lz_arr[idx, k] = float(np.trace(space.T @ lz_m @ space) / core.n_copies)
+                sz2_arr[idx, k] = float(2.0 * np.trace(space.T @ sz_m @ space) / core.n_copies)
 
         for k, name in enumerate(names):
             branches[name] = e_arr[:, k]
             lz_out[name] = lz_arr[:, k]
             sz2_out[name] = sz2_arr[:, k]
 
-    # Odd parity (2P_{1/2} and 2P_{3/2}): lowest bound pairs in each m_j sector.
-    trace_sector(atom_odd, j_evals_o, j_vecs_o, -1.5, 0, ("m_32",))
-    trace_sector(atom_odd, j_evals_o, j_vecs_o, -0.5, 0, ("m_12_lo", "m_12_hi"))
-    trace_sector(atom_odd, j_evals_o, j_vecs_o, +0.5, 0, ("p_12_lo", "p_12_hi"))
-    trace_sector(atom_odd, j_evals_o, j_vecs_o, +1.5, 0, ("p_32",))
+    # Odd parity (2P_{1/2} and 2P_{3/2}): lowest bound states in each m_j block.
+    trace_block(atom_odd, j_evals_o, j_vecs_o, -1.5, 0, ("m_32",))
+    trace_block(atom_odd, j_evals_o, j_vecs_o, -0.5, 0, ("m_12_lo", "m_12_hi"))
+    trace_block(atom_odd, j_evals_o, j_vecs_o, +0.5, 0, ("p_12_lo", "p_12_hi"))
+    trace_block(atom_odd, j_evals_o, j_vecs_o, +1.5, 0, ("p_32",))
 
-    # Even parity (2S_{1/2}): pair index 1 (immediately above 1S_{1/2} at pair index 0).
-    trace_sector(atom_even, j_evals_e, j_vecs_e, -0.5, 1, ("2s_m12",))
-    trace_sector(atom_even, j_evals_e, j_vecs_e, +0.5, 1, ("2s_p12",))
+    # Even parity (2S_{1/2}): state index 1 (immediately above 1S_{1/2} at state index 0).
+    trace_block(atom_even, j_evals_e, j_vecs_e, -0.5, 1, ("2s_m12",))
+    trace_block(atom_even, j_evals_e, j_vecs_e, +0.5, 1, ("2s_p12",))
 
     e_2p12 = float(branches["m_12_lo"][0])
     e_2p32 = float(branches["m_12_hi"][0])
@@ -604,7 +610,7 @@ def solve_spin_symmetry_sweep(
     for idx, frac in enumerate(fractions):
         atom = build_gaussian_well_atom(well_depth, well_radius, mass, float(frac), -1, 2, n_r, lam)
         ev, ec = eigh(atom.h0)
-        pos = np.flatnonzero((ev > 0.0) & (ev < mass))[:12]
+        pos = np.flatnonzero((ev > 0.0) & (ev < mass))[: 6 * core.n_copies]
         sub_e = ev[pos]
         sub_v = ec[:, pos]
         k_exp = np.diag(sub_v.T @ atom.k_op @ sub_v)
@@ -615,12 +621,12 @@ def solve_spin_symmetry_sweep(
 
 
 def prepare_2px_spin_up(atom_odd: RealDiracAtom) -> np.ndarray:
-    """A normalized relativistic `2p_x` spin-up coefficient vector sits inside the twelve-real-dimensional `2P` multiplet of `atom_odd`."""
+    """A normalized relativistic `2p_x` spin-up coefficient vector sits inside the six-state `2P` multiplet of `atom_odd`."""
     ev, ec = eigh(atom_odd.h0)
-    pos = np.flatnonzero((ev > 0.4 * atom_odd.mass) & (ev < atom_odd.mass))[:12]
+    pos = np.flatnonzero((ev > 0.4 * atom_odd.mass) & (ev < atom_odd.mass))[: 6 * core.n_copies]
     v_2p = ec[:, pos]                                                         # [..., ...]
     sz_e, sz_v = eigh(0.5 * (v_2p.T @ atom_odd.sz @ v_2p + (v_2p.T @ atom_odd.sz @ v_2p).T))
-    v_up = v_2p @ sz_v[:, sz_e > 0.25]                                        # [..., 6]
+    v_up = v_2p @ sz_v[:, sz_e > 0.25]                                        # [..., ...]
     x2_sub = v_up.T @ atom_odd.x2 @ v_up
     _, x2_v = eigh(0.5 * (x2_sub + x2_sub.T))
     state = v_up @ x2_v[:, -1]
@@ -636,7 +642,7 @@ def stationary_2p_portraits(atom_odd: RealDiracAtom) -> tuple[np.ndarray, np.nda
     ev_12, ec_12 = eigh(0.5 * (u_p12.T @ atom_odd.h0 @ u_p12 + (u_p12.T @ atom_odd.h0 @ u_p12).T))
     pos_12 = np.flatnonzero((ev_12 > e_floor) & (ev_12 < atom_odd.mass))
     s_2p12_p12 = u_p12 @ ec_12[:, pos_12[0]]
-    s_2p32_p12 = u_p12 @ ec_12[:, pos_12[2]]
+    s_2p32_p12 = u_p12 @ ec_12[:, pos_12[core.n_copies]]
 
     u_p32 = j_vecs[:, np.abs(j_evals - 1.5) < 0.1]
     ev_32, ec_32 = eigh(0.5 * (u_p32.T @ atom_odd.h0 @ u_p32 + (u_p32.T @ atom_odd.h0 @ u_p32).T))
@@ -776,8 +782,8 @@ def make_grid_evaluator(atom: RealDiracAtom, half_width: float, n_grid: int) -> 
     )
 
 
-def _eval_sector_components(evaluator: GridElectronEvaluator, coeffs: np.ndarray) -> np.ndarray:
-    """Two factorized contractions evaluate real sector components (`[n_grid, n_grid, n_grid, 8]`) of `coeffs` on the Cartesian grid of `evaluator`."""
+def _eval_blade_components(evaluator: GridElectronEvaluator, coeffs: np.ndarray) -> np.ndarray:
+    """Two factorized contractions evaluate the real components on the blades of the even field (`[n_grid, n_grid, n_grid, n_blades]`) of `coeffs` on the Cartesian grid of `evaluator`."""
     atom = evaluator.atom
     n_la = atom.n_large_ang
     n_r = atom.n_r
@@ -787,24 +793,24 @@ def _eval_sector_components(evaluator: GridElectronEvaluator, coeffs: np.ndarray
     c_l = coeffs[: atom.n_large].reshape(n_la, n_r)                           # [n_la, n_r]
     c_s_raw = (atom.small_transform.T @ coeffs[atom.n_large :]).reshape(n_la, n_r)   # [n_la, n_r]
 
-    u_l_3 = atom.u_large.reshape(n_ang, 8, n_la)
-    u_s_3 = atom.u_small.reshape(n_ang, 8, n_la)
-    w_l = np.einsum("acb,bn->can", u_l_3, c_l)                                # [8, n_ang, n_r]
-    w_sd = np.einsum("acb,bn->can", u_s_3, atom.tr_sl @ c_s_raw)              # [8, n_ang, n_r]
-    w_sk = np.einsum("acb,bn->can", u_s_3, atom.trk_sl @ c_s_raw)             # [8, n_ang, n_r]
+    u_l_3 = atom.u_large.reshape(n_ang, n_blades, n_la)
+    u_s_3 = atom.u_small.reshape(n_ang, n_blades, n_la)
+    w_l = np.einsum("acb,bn->can", u_l_3, c_l)                                # [n_blades, n_ang, n_r]
+    w_sd = np.einsum("acb,bn->can", u_s_3, atom.tr_sl @ c_s_raw)              # [n_blades, n_ang, n_r]
+    w_sk = np.einsum("acb,bn->can", u_s_3, atom.trk_sl @ c_s_raw)             # [n_blades, n_ang, n_r]
 
     rad_all = (
-        w_l.reshape(8 * n_ang, n_r) @ evaluator.f_over_r
-        + w_sd.reshape(8 * n_ang, n_r) @ evaluator.df_over_r
-        - w_sk.reshape(8 * n_ang, n_r) @ evaluator.f_over_r2
-    ).reshape(8, n_ang, -1)                                                   # [8, n_ang, ...]
-    return np.einsum("cav,av->vc", rad_all, evaluator.y_grid).reshape(n_g, n_g, n_g, 8)
+        w_l.reshape(n_blades * n_ang, n_r) @ evaluator.f_over_r
+        + w_sd.reshape(n_blades * n_ang, n_r) @ evaluator.df_over_r
+        - w_sk.reshape(n_blades * n_ang, n_r) @ evaluator.f_over_r2
+    ).reshape(n_blades, n_ang, -1)                                            # [n_blades, n_ang, ...]
+    return np.einsum("cav,av->vc", rad_all, evaluator.y_grid).reshape(n_g, n_g, n_g, n_blades)
 
 
 def evaluate_electron_on_grid(evaluator: GridElectronEvaluator, coeffs: np.ndarray) -> core.Electron:
     """A typed three-dimensional electron field (`[n_grid, n_grid, n_grid] core.Electron+`) is reconstructed on the precomputed Cartesian grid of `evaluator`."""
-    components = _eval_sector_components(evaluator, coeffs)                   # [..., ..., ..., 8]
-    return (core.sector_basis * components).sum(axis=-1)
+    components = _eval_blade_components(evaluator, coeffs)                    # [..., ..., ..., n_blades]
+    return core.mv(core.Electron, components)
 
 
 def evaluate_spin_densities(
@@ -812,8 +818,8 @@ def evaluate_spin_densities(
     coeffs: np.ndarray,
 ) -> tuple[core.Scalar, core.Scalar]:
     """Typed three-dimensional spin-up and spin-down probability densities (`[n_grid, n_grid, n_grid] core.Scalar+` each) are evaluated through the complementary duality Gram forms `p_up` and `p_dn` read from `core.spin_project`."""
-    components = _eval_sector_components(evaluator, coeffs)                   # [..., ..., ..., 8]
-    blocks = sector_operator_blocks()
+    components = _eval_blade_components(evaluator, coeffs)                    # [..., ..., ..., n_blades]
+    blocks = even_operator_blocks()
     rho_up = np.einsum("...i,ij,...j->...", components, blocks["p_up"], components)
     rho_dn = np.einsum("...i,ij,...j->...", components, blocks["p_dn"], components)
     return (

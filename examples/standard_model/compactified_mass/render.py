@@ -3,12 +3,15 @@ a direction on a compact sphere.
 
 `relation_figure` plots a free fermion's energy against its momentum for several directions of the
 mass. `spectral_flow_figure` plots the levels of a quark against the size of a Skyrmion in the
-mass's direction, for windings of one, minus one, and none, alongside the levels of the
-seven-dimensional chiral-quark benchmark. `electron_to_baryon_frames` sets an electron bound in a
-well of potential (left) beside a quark bound by the winding of the mass's direction (right). Each
-panel traces the surface on which the probability density crosses a level, coloured by the mass
-direction there, upsampled four times in `numga.render.volumes.upsample` and traced by
-`volumes.torus_surface` from a stationary eye.
+mass's direction, for windings of one, minus one, and none. `electron_to_baryon_frames` sets an
+electron bound in a well of potential (left) beside a quark bound by the winding of the mass's
+direction (right). A fermion's components sit on the cells of the torus, half a step apart along
+the axes their cells span. At the render boundary every component is brought to the vertices by a
+shift in the torus's Fourier basis and read four times as finely in the same pass
+(`examples.util.staggered`), before it is squared into the probability density. Each panel traces
+the surface on which that density crosses a level, coloured by the mass direction there, which
+`numga.render.volumes.upsample` reads as finely, and traced by `volumes.torus_surface` from a
+stationary eye.
 """
 
 from __future__ import annotations
@@ -20,8 +23,9 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from examples.standard_model.compactified_mass import core
-from examples.util import charts
+from examples.util import charts, staggered
 from numga import stack
+from numga.chains import MultiChain
 from numga.render import volumes
 from numga.topology import Cubical
 
@@ -30,7 +34,7 @@ b1_colour = "#be123c"
 b1_excited_colour = "#fb7185"
 bm1_colour = "#0284c7"
 b0_colour = "#64748b"
-ref_edge_colour = "#0f172a"
+crossing_colour = "#0f172a"
 continuum_colour = "#e2e8f0"
 guide_colour = "#94a3b8"
 
@@ -38,8 +42,10 @@ spectrum_size = (540, 340)
 
 panel_gap = 4
 gap_rgb = np.array([14, 18, 32], dtype=np.uint8)
-# Trigonometric upsampling factor before ray tracing.
+# How many times as finely as the vertices the fermion and the mass direction are read before ray tracing.
 refinement = 4
+# The unit elements of what a cell holds of the fermion, one for each of its components.
+cell_units = core.mv(core.CellFermion, np.eye(*2 * core.CellFermion.structural_shape))   # [...] CellFermion+
 # Stationary eye bearing and distance from the torus origin, half field of view, and ray reach in box lengths.
 azimuth, elevation = np.radians(-62.0), np.radians(31.0)
 eye_distance, half_angle, reach = 0.62, 0.52, 1.15
@@ -61,11 +67,11 @@ def traced_panel(
     panel_px: int,
 ) -> np.ndarray:
     """Renders one panel (`uint8` RGB `[panel_px, panel_px, 3]`) of the surface on which a
-    probability `density` (`[n, n, n]`) crosses `level`, coloured by `mass_direction`
-    (`[n, n, n, 4]`) in `mass_inks`, traced from a stationary eye inside the periodic box."""
-    sites = density.shape
+    probability `density` (`[n_fine, n_fine, n_fine]`, `refinement` times as fine as the vertices)
+    crosses `level`, coloured by `mass_direction` (`[n, n, n, 4]` at the vertices) in `mass_inks`,
+    traced from a stationary eye inside the periodic box."""
+    sites = mass_direction.shape[:3]
     mass_fine = volumes.upsample(mass_direction, refinement)
-    density_fine = volumes.upsample(density, refinement)
     periods = np.full(3, box_length)
     origin = volumes.mv.vector(periods * (np.array(sites) // 2) / sites).dual()   # [] Point-
     view = volumes.looking(
@@ -73,7 +79,21 @@ def traced_panel(
         (panel_px, panel_px),
     )
     look = volumes.Look(mass_inks, exposure=1.0, opacity=surface_opacity / box_length)
-    return volumes.torus_surface(mass_fine, density_fine, level, periods, look, view, volumes.Web(), periods / lines_per_box)
+    return volumes.torus_surface(mass_fine, density, level, periods, look, view, volumes.Web(), periods / lines_per_box)
+
+
+def fermion_densities(fermions: MultiChain, cubical: Cubical) -> np.ndarray:
+    """The probability density of each of `fermions` (`[n] MultiChain`) at places `refinement` times
+    as fine as the vertices of `cubical` (`[n, n_fine, n_fine, n_fine]`): every component, read by
+    pairing with the dual of its unit element, is brought from the middle of its cell to those
+    places before it is squared."""
+    density = 0.0
+    for grade, cells in fermions.items():
+        components = np.asarray(
+            (core.cell_duality(cell_units)[:, None, None] & cells.batch()[None]).select[0].to_array(), dtype=np.float64,
+        )                                                                     # [..., N[grade]]
+        density = density + (staggered.brought_to_sites(components, cubical, grade, refinement) ** 2).sum(axis=(0, 2))
+    return density
 
 
 # --- figures & animations -------------------------------------------------------------
@@ -85,17 +105,15 @@ def spectral_flow_figure(
     bm1_valence: core.Scalar,
     b0_upper: core.Scalar,
     b0_lower: core.Scalar,
-    ref_b1_valence: core.Scalar,
     mr_crossing: core.Scalar,
 ) -> Figure:
     """Draws the 3D compactified-mass spectral flow `E / M` versus `M R` for `B = +1`, `B = -1`
-    mirror, and `B = 0` pion lump, overlaid with the seven-dimensional chiral-quark benchmark eigenvalues."""
+    mirror, and `B = 0` pion lump."""
     b1_val = np.asarray(b1_valence.to_array(), dtype=np.float64)
     b1_exc = np.asarray(b1_excited.to_array(), dtype=np.float64)
     bm1_val = np.asarray(bm1_valence.to_array(), dtype=np.float64)
     b0_up = np.asarray(b0_upper.to_array(), dtype=np.float64)
     b0_lo = np.asarray(b0_lower.to_array(), dtype=np.float64)
-    ref_val = np.asarray(ref_b1_valence.to_array(), dtype=np.float64)
     mr_cross = float(mr_crossing.to_array())
     figure, ax = charts.subplots(*spectrum_size, layout="constrained")
 
@@ -116,16 +134,13 @@ def spectral_flow_figure(
             label="B = -1 mirror", zorder=3)
     ax.plot(mr_values, b1_val, color=b1_colour, linestyle="-", linewidth=2.0,
             label="B = +1 compactified", zorder=4)
-    ax.plot(mr_values, ref_val, linestyle="none", marker="o", markersize=5.2,
-            markerfacecolor="white", markeredgecolor=ref_edge_colour, markeredgewidth=1.0,
-            label="classic chiral quarks", zorder=5)
 
-    ax.plot([mr_cross], [0.0], marker="o", markersize=4.5, color=ref_edge_colour, zorder=6)
+    ax.plot([mr_cross], [0.0], marker="o", markersize=4.5, color=crossing_colour, zorder=6)
     ax.annotate(
         f"MR = {mr_cross:.2f}",
         xy=(mr_cross, 0.0),
         xytext=(mr_cross - 0.12, -0.34),
-        color=ref_edge_colour,
+        color=crossing_colour,
         ha="center",
         va="top",
     )
@@ -148,24 +163,23 @@ def spectral_flow_figure(
 def electron_to_baryon_frames(
     cubical: Cubical,
     mass_directions: core.MassVector,
-    history: Iterable[core.Fermion],
+    history: Iterable[MultiChain],
     box_half: float,
     panel_px: int,
 ) -> Iterator[np.ndarray]:
     """Yields side-by-side `[panel_px, 2 * panel_px + panel_gap, 3]` `uint8` RGB frames from a
     stationary eye inside the periodic box, of an electrostatically bound orbiting relativistic
-    electron (left) and a chiral quark bound by the winding of the mass direction (right)."""
+    electron (left) and a chiral quark bound by the winding of the mass direction (right), each
+    frame of `history` holding both on the cells of `cubical` (`[2] MultiChain`) and
+    `mass_directions` their mass directions at its vertices (`[2] MassVector+[V]`)."""
     shape = cubical.shape
     mass_readings = np.asarray(
         (mass_directions.batch()[..., None] & sphere_directions).to_array(), dtype=np.float64,
     ).reshape((2,) + shape + (4,))                                            # [2, n, n, n, 4]
     divider = np.full((panel_px, panel_gap, 3), gap_rgb, dtype=np.uint8)
 
-    densities = (
-        np.asarray((core.fermion_duality(pair) & pair).select[0].batch().to_array(), dtype=np.float64).reshape((2,) + shape)
-        for pair in history
-    )
-    first = next(densities)                                                   # [2, n, n, n]
+    densities = (fermion_densities(pair, cubical) for pair in history)
+    first = next(densities)                                                   # [2, n_fine, n_fine, n_fine]
     levels = surface_level * first.max(axis=(1, 2, 3))                        # [2]
     for density_pair in chain((first,), densities):
         panels = [

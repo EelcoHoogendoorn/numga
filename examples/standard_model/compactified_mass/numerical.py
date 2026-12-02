@@ -1,11 +1,10 @@
 """This module holds real numerical escapes for the compactified-mass fermion examples.
 
-`chain_eigsh` extracts eigenpairs of a symmetric `ChainMap` on a `MultiChain` subspace via SciPy's
-sparse Lanczos solver (using shift-invert factorization when `shift` is supplied), returning typed
-`Scalar+` eigenvalues and unpacked `MultiChain` modes. The real orthonormal cosine-sine Fourier
-helpers (`wavenumber_squared`, `spectral_partial`, `spectral_gradient`, `spectral_derivative`, and
-`spectral_filter`) differentiate and precondition periodic vertex fields (`T[V]`) over a `Cubical`
-torus while preserving arbitrary leading batch axes and field traits.
+`chain_eigsh` extracts eigenpairs of a symmetric `ChainMap` on a `MultiChain` subspace via SciPy's sparse Lanczos solver (using shift-invert factorization when `shift` is supplied), returning typed `Scalar+` eigenvalues and unpacked `MultiChain` modes.
+
+A block eigen-solver works on one extensor with a leading axis of states, so `stacked` lays the cells of every grade of a `MultiChain` side by side and `unstacked` hands them back. The solve converges fast when its residuals are divided by an operator close to the squared Hamiltonian. On a periodic cubical torus that operator is the lattice Laplacian `d0.adjugate() * d0` plus a constant, the same for every kind of cell and every internal component, and it is diagonal in the torus's Fourier basis: `lattice_wavenumbers_squared` gives its diagonal there and `lattice_filter` multiplies a field by a function of it. That Fourier transform is the preconditioner's alone and takes no part in the equation of a fermion held on the cells.
+
+The real orthonormal cosine-sine Fourier helpers (`wavenumber_squared`, `spectral_partial`, `spectral_derivative` and `spectral_filter`) differentiate and precondition a field held whole on the vertices of a `Cubical` torus (`T[V]`), for the levels whose sign is read by a phase that the cells have no place for.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import numpy as np
 from scipy.sparse import csc_matrix
 from scipy.sparse.linalg import eigsh
 
-from numga import stack
+from numga import concatenate
 from numga.chains import ChainMap, MultiChain
 from numga.extensor import Extensor
 from numga.sparse import SparseExtensor
@@ -82,6 +81,37 @@ def chain_eigsh(
     return eigenvalues, modes
 
 
+def stacked(chain: MultiChain) -> Extensor:
+    """The values of `chain` on all its cells side by side, grade after grade (`[..., N] T`)."""
+    return concatenate([cells.batch() for cells in chain], axis=-1)
+
+
+def unstacked(cells: Extensor, cubical: Cubical) -> MultiChain:
+    """Values on all cells side by side (`[..., N] T`), handed back to the cells of each grade of `cubical`."""
+    bounds = np.cumsum((0,) + cubical.n_elements).tolist()
+    return MultiChain(*(cells[..., start:stop].field() for start, stop in zip(bounds[:-1], bounds[1:])))
+
+
+def lattice_wavenumbers_squared(cubical: Cubical, spacing: float) -> np.ndarray:
+    """The lattice Laplacian `d0.adjugate() * d0 / spacing ** 2` of `cubical` in its Fourier basis (`[*shape]`), where it is diagonal."""
+    along_axes = [(2.0 / spacing * np.sin(np.pi * np.fft.fftfreq(n))) ** 2 for n in cubical.shape]
+    return sum(np.meshgrid(*along_axes, indexing="ij"))
+
+
+def lattice_filter(cells: Extensor, cubical: Cubical, weights: np.ndarray) -> Extensor:
+    """Every component of `cells` (`[..., n_cells] T`, the cells of each kind in the order of their anchor vertices) multiplied by `weights` (`[*shape]`) in the Fourier basis of `cubical`."""
+    xp = cells.context.xp
+    n_dim = cubical.n_dim
+
+    def transform(data):
+        grid = xp.reshape(data, data.shape[:-2] + (-1,) + cubical.shape + data.shape[-1:])
+        grid_axes = tuple(range(grid.ndim - 1 - n_dim, grid.ndim - 1))
+        weighed = xp.fft.fftn(grid, axes=grid_axes) * xp.asarray(weights)[..., None]
+        return xp.reshape(xp.fft.ifftn(weighed, axes=grid_axes).real, data.shape)
+
+    return cells.map_kernel(transform, preserve_traits=True)
+
+
 @cache
 def _real_fourier_1d(n: int, length: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The real orthonormal cosine-sine transform `[n, n]`, skew-symmetric spectral derivative
@@ -136,11 +166,6 @@ def spectral_partial(field: Extensor, cubical: Cubical, lengths: tuple[float, ..
     """The real orthonormal cosine-sine spectral partial derivative differentiates a vertex field `T[V]` along `axis`."""
     _, derivative, _ = _real_fourier_1d(cubical.shape[axis], lengths[axis])
     return _apply_axis_matrix(field, cubical.shape, derivative, axis)
-
-
-def spectral_gradient(field: Extensor, cubical: Cubical, lengths: tuple[float, ...]) -> Extensor:
-    """The stacked real spectral partial derivatives (`[..., n_dim] T[V]`) span all axes of `cubical`."""
-    return stack([spectral_partial(field, cubical, lengths, ax) for ax in range(cubical.n_dim)], axis=-1)
 
 
 def spectral_derivative(

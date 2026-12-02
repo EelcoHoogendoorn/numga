@@ -1,6 +1,6 @@
-"""This module runs single-nucleus fine-structure sweeps, diatomic separation energy sweeps, and live bivector-RGB animations for three-dimensional relativistic electrons in real geometric algebra.
+"""This module solves, names and steps the bound orbitals of a relativistic electron around one and two nuclei, held on the cells of a three-dimensional periodic cubical torus.
 
-Running this module computes single-nucleus `1s_{1/2}`, `2p_{1/2}`, `2s_{1/2}`, and `2p_{3/2}` shells (including spin-orbit splitting and finite-nuclear-size shifts), traces diatomic molecular orbital energies across internuclear separations, checks phase-rotor evolution against staggered leapfrog integration, and writes a 2x2 orbital gallery, a `2p` closeup as a volume beside the surface of its density, and a three-panel verification chart to `plots/`. Passing `--cinema` runs the high-resolution GPU configuration writing native H.264 MP4 movies alongside GIF animations.
+Running this module solves the lowest bound levels around two nuclei block by block, names each level by its parity under inversion, by its angular momentum about the bond and by the shape of its density, and stores the solved states beside the pictures. From the stored states it picks for each shown level the state that travels most along the lattice's links, steps those states by the staggered leapfrog, and writes a 2x2 gallery of four orbitals and a closeup of one as a volume beside the surface of its density to `plots/`. A three-panel chart draws the fine-structure differences of one nucleus against its radius, the levels of two nuclei against their separation, and the distance of the stepped closeup orbital from the same state turned in the charge plane. A fourth picture charts how far the copies of a level lie apart against the nuclear radius in cells. Passing `--stored` draws every picture from the stored states and energies without solving or picking, and `--cinema` draws larger panels over more frames and writes H.264 MP4 movies beside the GIF animations.
 """
 
 from __future__ import annotations
@@ -11,435 +11,568 @@ from typing import NamedTuple
 
 import numpy as np
 
-from examples.standard_model.molecular_orbitals import core
-from numga import stack
+from examples import PLOT_DIR
+from examples.standard_model.molecular_orbitals import core, numerical
+from examples.util import staggered
+from numga import concatenate, stack
+from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical
 
 mv = core.mv
+smv = core.smv
 
 # Shared animation cadence (40 ms / 25 fps, forward-only).
 frame_duration_ms = 40
 n_animation_colours = 256
 
-# Unified physical parameters placing 1s and 2p relativistic shells cleanly inside the mass gap.
+# The electron's mass, the nuclei's charges and radius, and the two nuclei's separation in the pictures.
 electron_mass = 1.6
 single_nuclear_charge = 0.78
 diatomic_nuclear_charge = 0.62
 nuclear_radius = 0.55
-sweep_nuclear_radius = 1.15
 render_separation = 4.2
-box_length = 24.0
-single_box_length = 24.0
-# Transverse right-ideal angle separating xt, yt, sa phases cleanly across full RGB hues.
-ideal_display_angle = np.pi / 8.0
+# The step of the torus: a nucleus is 1.35 cells wide, and `1 / (mass * charge)` is 2.5 cells for two nuclei and 2 for one.
+spacing = 0.406
+# Vertices along the bond and across it for two nuclei, and for one nucleus: the box is 16.6 across, wide enough
+# that the `2p pi_g*` levels keep clear of the levels the box itself shapes. The notebook's torus is smaller.
+molecule_shape = (45, 41, 41)
+atom_shape = (41, 41, 41)
+notebook_shape = (33, 33, 33)
+# The width of the eigen-solve's seeds around each nucleus.
+seed_width = 3.0
+# Levels solved in the gerade and the ungerade blocks, and the states in a block's solve: two nuclei at the pictures'
+# separation, two nuclei in the sweep over separations, where more levels crowd in, and one nucleus.
+n_molecule_gerade, n_molecule_ungerade, n_molecule_seeds = 5, 3, 16
+n_sweep_gerade, n_sweep_ungerade, n_sweep_seeds = 7, 3, 20
+n_atom_gerade, n_atom_ungerade, n_atom_seeds = 2, 3, 12
+# The mean square of the orbital angular momentum about the bond below which a level is `sigma`, and below which `pi`.
+sigma_ceiling, pi_ceiling = 0.5, 3.0
 
-# Sweep configurations for the three-panel verification chart.
-local_nuclear_radii = np.array([0.85, 1.05, 1.25, 1.45])                      # [4]
-cinema_nuclear_radii = np.array([0.85, 1.00, 1.15, 1.30, 1.45])               # [5]
-local_separations = np.array([1.6, 2.4, 3.2, 4.0, 4.8, 5.6, 6.4, 7.2])        # [8]
-cinema_separations = np.array([1.6, 2.2, 2.8, 3.4, 4.0, 4.6, 5.2, 5.8, 6.4, 7.2])   # [10]
+# Radii of one nucleus and separations of two for the chart; every radius is at least 1.35 cells.
+nuclear_radii = np.array([0.55, 0.75, 0.95, 1.15])                            # [4]
+separations = np.array([1.6, 2.4, 3.2, 4.0, 4.8, 5.6, 6.4, 7.2])              # [8]
+# Tori over the same box, from coarse to fine, on which the spread of a level's copies is measured.
+spread_shapes = ((23, 21, 21), (31, 29, 29), (39, 35, 35), (45, 41, 41), (53, 49, 49))
 
-# Grid and frame budgets for local CPU vs Colab GPU cinema runs.
-n_local_grid, n_cinema_grid = 13, 25
-n_local_sweep, n_cinema_sweep = 13, 19
+# Frames of the animations, turns of the phase they span, and leapfrog steps between frames, plain and for `--cinema`.
 n_local_frames, n_cinema_frames = 36, 100
+n_turns = 2.0
+n_local_substeps, n_cinema_substeps = 8, 3
+# Turned copies of a state from which its exposure is set.
+n_exposures = 8
+# Iterations and relative residual at which an eigen-solve stops.
+max_iter, tol = 200, 1e-6
+
+# Where solved states, drawn states and energies are kept, so that a change of picture needs no new solve.
+state_dir = PLOT_DIR / "states"
+spread_path, molecule_path, drawn_path, atom_path, separation_path = (
+    state_dir / f"molecular_orbitals_{name}.npz" for name in ("copy_spread", "levels", "drawn", "atom", "separations")
+)
 
 
-class OrbitalShell(NamedTuple):
-    """This record stores a classified relativistic molecular shell with its energy, modes, peak `|J_x|`, and top circulating state."""
-
-    energy: core.Scalar
-    modes: core.Electron
-    j_max: core.Scalar
-    top_mode: core.Electron
-
-
-class DiatomicSolution(NamedTuple):
-    """This record stores solved diatomic molecular shells and the periodic cubical torus setup at one internuclear separation."""
+class Arrangement(NamedTuple):
+    """This record stores a torus, the middles of its cells, the nuclei, their well and the electron's Hamiltonian for one arrangement of nuclei."""
 
     cubical: Cubical
-    lengths: tuple[float, float, float]
+    spacing: float
+    mass: float
+    centres: tuple[core.Position, ...]
     nuclei: core.Position
-    potential: core.SpacetimeVector
-    max_residual: core.Scalar
-    sigma_1s_g: OrbitalShell
-    sigma_1s_u: OrbitalShell
-    pi_2p_u12: OrbitalShell
-    pi_2p_u32: OrbitalShell
-    sigma_2_g: OrbitalShell
-    sigma_3_g: OrbitalShell
-    sigma_2p_g: OrbitalShell
-    pi_2p_g12: OrbitalShell
-    pi_2p_g32: OrbitalShell
+    well: MultiChain
+    hamiltonian: ChainMap
 
 
-def make_torus(n_grid: int, length: float) -> tuple[Cubical, tuple[float, float, float]]:
-    """A periodic three-dimensional `Cubical` torus of shape `(n_grid, n_grid, n_grid)` spans box side lengths `(length, length, length)`."""
-    return Cubical.torus((n_grid, n_grid, n_grid)), (length, length, length)
+class MoleculeShells(NamedTuple):
+    """This record stores where the named shells of two nuclei stand among the gerade and among the ungerade levels, each counted from the lowest of its parity."""
 
-
-def seed_modulation(
-    cubical: Cubical,
-    lengths: tuple[float, float, float],
-    n_pairs: int,
-    seed: int,
-) -> np.ndarray:
-    """Low-order spatial harmonics modulated by deterministic random electron weights and symmetry-breaking noise (`[n_pairs, V, 4]`) seed the solver on `cubical`."""
-    return np.asarray(core.seed_modulation(cubical, lengths, n_pairs, seed))
-
-
-# --- math -----------------------------------------------------------------------------
-def classify_shells(
-    energies: core.Scalar,
-    modes: core.Electron,
-    cubical: Cubical,
-    lengths: tuple[float, float, float],
-) -> list[OrbitalShell]:
-    """Diagonalizing `J_x` inside each four-real-dimensional Kramers shell classifies one parity sector."""
-    shells = []
-    for index in range(0, modes.shape[0], 4):
-        subspace = modes[index:index + 4]                                     # [4] Electron+[V]
-        j_values, j_modes = core.diagonalize_axial_subspace(subspace, cubical, lengths)   # [4] Scalar+, [4] Electron+[V]
-        shells.append(OrbitalShell(
-            energy=energies[index],
-            modes=subspace,
-            j_max=j_values.abs().max(),
-            top_mode=j_modes[-1],
-        ))
-    return shells
-
-
-def single_nucleus_shells(
-    nuclear_radii: np.ndarray,
-    n_grid: int,
-    length: float,
-    mass: float,
-    charge: float,
-    max_iter: int,
-    tol: float,
-) -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Scalar]:
-    """A single-nucleus radius sweep computes relativistic `1s_{1/2}`, `2p_{1/2}`, `2s_{1/2}`, and `2p_{3/2}` bound shell energies (`[...] Scalar+` each)."""
-    cubical, lengths = make_torus(n_grid, length)
-    nuclei = mv(core.SpatialVector, [[0, 0, 0]]).dual()                       # [1] Position-
-    charges = np.array([charge])                                              # [1]
-
-    n_even, n_odd = 8, 12
-    e_1s, e_2p12, e_2s12, e_2p32 = [], [], [], []
-    for radius in nuclear_radii:
-        potential = core.nuclear_potential(nuclei, charges, float(radius), cubical, lengths)   # SpacetimeVector+[V]
-        # Matching total block size `n_block = 16` across both parity sectors reuses one compiled XLA graph.
-        even_energies, _, _ = core.solve_bound_modes(
-            nuclei, mass, potential, cubical, lengths, +1.0, n_even, 8, max_iter, tol, 7,
-        )
-        odd_energies, _, _ = core.solve_bound_modes(
-            nuclei, mass, potential, cubical, lengths, -1.0, n_odd, 4, max_iter, tol, 13,
-        )
-        e_1s.append(even_energies[0])
-        e_2s12.append(even_energies[4])
-        e_2p12.append(odd_energies[0])
-        e_2p32.append(odd_energies[4])
-    return stack(e_1s), stack(e_2p12), stack(e_2s12), stack(e_2p32)
-
-
-def solve_diatomic_orbitals(
-    separation: float,
-    n_grid: int,
-    length: float,
-    mass: float,
-    charge: float,
-    radius: float,
-    max_iter: int,
-    tol: float,
-) -> DiatomicSolution:
-    """The diatomic solver computes gerade and ungerade molecular orbitals around two positive nuclei at `x = +-separation / 2` and classifies `1s sigma_g`, `1s sigma_u*`, `2p pi_{u,1/2}`, `2p pi_{u,3/2}`, adiabatic `2 sigma_g` and `3 sigma_g`, `2p sigma_g`, `2p pi_{g,1/2}*`, and `2p pi_{g,3/2}*` by spatial parity, `|J_x|`, and spatial aspect ratio."""
-    cubical, lengths = make_torus(n_grid, length)
-    positions = core.site_positions(cubical, lengths)                         # Position-[V]
-    nuclei = mv(core.SpatialVector, [[-0.5 * separation, 0.0, 0.0], [0.5 * separation, 0.0, 0.0]]).dual()   # [2] Position-
-    charges = np.array([charge, charge])                                      # [2]
-    potential = core.nuclear_potential(nuclei, charges, radius, cubical, lengths)   # SpacetimeVector+[V]
-
-    n_even, n_odd = 20, 12
-    even_energies, even_modes, even_residuals = core.solve_bound_modes(
-        nuclei, mass, potential, cubical, lengths, +1.0, n_even, 6, max_iter, tol, 7,
-    )
-    odd_energies, odd_modes, odd_residuals = core.solve_bound_modes(
-        nuclei, mass, potential, cubical, lengths, -1.0, n_odd, 4, max_iter, tol, 13,
-    )
-
-    even_shells = classify_shells(even_energies, even_modes, cubical, lengths)
-    odd_shells = classify_shells(odd_energies, odd_modes, cubical, lengths)
-
-    # Gerade shells: 0 is 1s sigma_g; the |J_x|=3/2 shell is 2p pi_{g,3/2}*; nearest |J_x|=1/2 is 2p pi_{g,1/2}*.
-    shell_1s_g = even_shells[0]
-    pi_g32_index = 1 + int(stack([shell.j_max for shell in even_shells[1:]]).argmax())
-    shell_2p_pi_g32 = even_shells[pi_g32_index]
-    remaining_even = [even_shells[i] for i in range(1, len(even_shells)) if i != pi_g32_index]
-    pi_g12_pos = int(stack([(shell.energy - shell_2p_pi_g32.energy).abs() for shell in remaining_even]).argmin())
-    shell_2p_pi_g12 = remaining_even[pi_g12_pos]
-    sigma_candidates = [remaining_even[i] for i in range(len(remaining_even)) if i != pi_g12_pos]
-
-    # Track the two same-symmetry |J_x|=1/2 gerade branches in adiabatic energy order (2 sigma_g < 3 sigma_g)
-    # so separation sweeps follow the true avoided crossing, while selecting axial 2p sigma_g by aspect ratio.
-    shell_2sig_g, shell_3sig_g = sigma_candidates[0], sigma_candidates[1]
-    x_squared = (mv.x & positions).squared()                                  # Scalar+[V]
-    yz_squared = (mv.y & positions).squared() + (mv.z & positions).squared()  # Scalar+[V]
-    candidate_modes = stack([shell.top_mode for shell in sigma_candidates])   # [2] Electron+[V]
-    densities = (core.electron_duality(candidate_modes) & candidate_modes).select[0]   # [2] Scalar+[V]
-    aspect_ratios = (
-        (densities * x_squared).sites.sum()
-        / (densities * yz_squared).sites.sum().clip(1e-6, None)
-    )                                                                         # [2] Scalar+
-    shell_2p_sig_g = sigma_candidates[int(aspect_ratios.argmax())]
-
-    # Ungerade shells: 0 is 1s sigma_u*; the |J_x|=3/2 shell is 2p pi_{u,3/2}; remaining |J_x|=1/2 is 2p pi_{u,1/2}.
-    shell_1s_u = odd_shells[0]
-    pi_u32_index = 1 + int(stack([shell.j_max for shell in odd_shells[1:]]).argmax())
-    shell_2p_pi_u32 = odd_shells[pi_u32_index]
-    shell_2p_pi_u12 = [odd_shells[i] for i in range(1, len(odd_shells)) if i != pi_u32_index][0]
-
-    return DiatomicSolution(
-        cubical=cubical,
-        lengths=lengths,
-        nuclei=nuclei,
-        potential=potential,
-        max_residual=stack((even_residuals.max(), odd_residuals.max())).max(),
-        sigma_1s_g=shell_1s_g,
-        sigma_1s_u=shell_1s_u,
-        pi_2p_u12=shell_2p_pi_u12,
-        pi_2p_u32=shell_2p_pi_u32,
-        sigma_2_g=shell_2sig_g,
-        sigma_3_g=shell_3sig_g,
-        sigma_2p_g=shell_2p_sig_g,
-        pi_2p_g12=shell_2p_pi_g12,
-        pi_2p_g32=shell_2p_pi_g32,
-    )
-
-
-def separation_energy_sweep(
-    separations: np.ndarray,
-    n_grid: int,
-    length: float,
-    mass: float,
-    charge: float,
-    radius: float,
-    max_iter: int,
-    tol: float,
-) -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Scalar, core.Scalar, core.Scalar, core.Scalar]:
-    """The separation sweep computes diatomic molecular orbital energies across internuclear distances for `1s sigma_g`, `1s sigma_u*`, `2p pi_{u,1/2}`, `2p pi_{u,3/2}`, adiabatic `2 sigma_g`, adiabatic `3 sigma_g`, and `2p pi_{g,3/2}*` (`[...] Scalar+` each)."""
-    branches = tuple([] for _ in range(7))
-    for separation in separations:
-        solution = solve_diatomic_orbitals(float(separation), n_grid, length, mass, charge, radius, max_iter, tol)
-        values = (
-            solution.sigma_1s_g.energy,
-            solution.sigma_1s_u.energy,
-            solution.pi_2p_u12.energy,
-            solution.pi_2p_u32.energy,
-            solution.sigma_2_g.energy,
-            solution.sigma_3_g.energy,
-            solution.pi_2p_g32.energy,
-        )
-        for branch, value in zip(branches, values):
-            branch.append(value)
-    return tuple(stack(branch) for branch in branches)
-
-
-def leapfrog_verification(
-    mode: core.Electron,
-    energy: core.Scalar,
-    mass: float,
-    potential: core.SpacetimeVector,
-    cubical: Cubical,
-    lengths: tuple[float, float, float],
-    n_cycles: float,
-    n_samples: int,
-    substeps_per_sample: int,
-) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
-    """Fourth-order Yoshida Strang-split staggered leapfrog integration of the generator is compared against the charge-plane rotor `(-charge_plane * (energy * time)).exp() * mode`, recording cycle positions (`[n_samples]`), L2 state errors (`[n_samples] Scalar+`), and norm drifts (`[n_samples] Scalar+`)."""
-    period = (2.0 * np.pi) / energy                                           # [] Scalar+
-    total_time = period * n_cycles                                            # [] Scalar+
-    dt_sample = total_time / (n_samples - 1)                                  # [] Scalar+
-    dt_step = dt_sample / substeps_per_sample                                 # [] Scalar+
-
-    cycles = np.linspace(0.0, n_cycles, n_samples)                            # [n_samples]
-    times = dt_sample * np.arange(n_samples)                                  # [n_samples] Scalar+
-    states = stack(list(core.leapfrog_evolution(
-        mode, mass, potential, cubical, lengths, dt_step, substeps_per_sample, n_samples,
-    )))                                                                       # [n_samples] Electron+[V]
-    phase_rotors = (-core.charge_plane * (energy * times)).exp()              # [n_samples] Even+
-    exact = phase_rotors * mode                                               # [n_samples] Electron+[V]
-    difference = states - exact                                               # [n_samples] Electron+[V]
-    errors = core.inner_product(difference, difference).square_root()         # [n_samples] Scalar+
-    norm_drifts = (core.inner_product(states, states) - 1.0).abs()            # [n_samples] Scalar+
-    return cycles, errors, norm_drifts
-
-
-def single_mode_sequence(
-    mode: core.Electron,
-    energy: core.Scalar,
-    times: core.Scalar,
-    ideal_angle: float,
-) -> Iterator[core.Electron]:
-    """Each yielded state (`Electron+[V]`) rotates `mode * ideal_rotor` in the charge plane by `(-charge_plane * (energy * time)).exp()` at one sample of `times`."""
-    ideal_rotor = (mv.yz * ideal_angle).exp()                                 # [] Even+
-    displayed_mode = mode * ideal_rotor                                       # Electron+[V]
-    for index in range(times.shape[0]):
-        phase_rotor = (-core.charge_plane * (energy * times[index])).exp()    # [] Even+
-        yield phase_rotor * displayed_mode
-
-
-def cloverleaf_sequence(
-    pi_12_modes: core.Electron,
-    e_12: core.Scalar,
-    pi_32_modes: core.Electron,
-    e_32: core.Scalar,
-    cubical: Cubical,
-    lengths: tuple[float, float, float],
-    times: core.Scalar,
-    ideal_angle: float,
-) -> Iterator[core.Electron]:
-    """Each yielded state (`Electron+[V]`) advances a spin-aligned four-lobe `2p pi_g*` cloverleaf with its fine-structure levels turning in `charge_plane` at `e_32` and `e_12`."""
-    mode_32, mode_12 = core.cloverleaf_superposition(pi_12_modes, pi_32_modes, cubical, lengths)
-    ideal_rotor = (mv.yz * ideal_angle).exp()                                 # [] Even+
-    displayed_32 = mode_32 * ideal_rotor                                      # Electron+[V]
-    displayed_12 = mode_12 * ideal_rotor                                      # Electron+[V]
-    inv_sqrt2 = 1.0 / np.sqrt(2.0)
-    for index in range(times.shape[0]):
-        rotor_32 = (-core.charge_plane * (e_32 * times[index])).exp()         # [] Even+
-        rotor_12 = (-core.charge_plane * (e_12 * times[index])).exp()         # [] Even+
-        yield (rotor_32 * displayed_32 + rotor_12 * displayed_12) * inv_sqrt2
+    sigma_1s_g: int
+    sigma_2_g: int
+    sigma_3_g: int
+    sigma_2p_g: int
+    pi_2p_g12: int
+    pi_2p_g32: int
+    sigma_1s_u: int
+    pi_2p_u12: int
+    pi_2p_u32: int
 
 
 # --- plumbing -------------------------------------------------------------------------
-def save_spectrum_chart(cinema: bool, solution: DiatomicSolution) -> None:
-    """This helper computes the single-nucleus fine-structure sweep, adiabatic diatomic separation sweep, and staggered leapfrog check, verifies the ordering checks, and writes `molecular_orbitals_spectrum.png` to `plots/`."""
+def cell_centres(cubical: Cubical, step: float) -> tuple[core.Position, ...]:
+    """The middle of every cell of `cubical`, grade by grade (`Position-[V]`, `Position-[E]`, `Position-[F]`, `Position-[C]`), measured from the torus's middle vertex, with edges of length `step`."""
+    shape = np.asarray(cubical.shape)
+    centres = []
+    for grade in range(cubical.n_dim + 1):
+        anchors = cubical.coordinates[cubical.anchors[grade]]                 # [N[grade], 3]
+        # A cell reaches one step from its anchor to its far corner along each axis it spans.
+        spans = (cubical.coordinates[cubical.elements[grade][:, -1]] - anchors) % shape   # [N[grade], 3]
+        centres.append(smv.vector((anchors + 0.5 * spans - shape // 2) * step).dual().field())
+    return tuple(centres)
+
+
+def seed_block(
+    centres: tuple[core.Position, ...],
+    nuclei: core.Position,
+    width: float,
+    n_seeds: int,
+    seed: int,
+) -> MultiChain:
+    """Random even elements on every cell under a Gaussian envelope of `width` at each of `nuclei` (`[n_seeds] MultiChain`) start the eigen-solve in every component of the field."""
+    rng = np.random.default_rng(seed)
+    chains = []
+    for centre in centres:
+        offsets = centre[None] - nuclei                                       # [n_nuclei] Position-[N[grade]]
+        envelope = core.ctx.include_from_algebra((-0.5 * (offsets.dual() & offsets) / width ** 2).exp().sum(axis=0))
+        noise = rng.normal(size=(n_seeds, len(centre.batch()), *core.Electron.structural_shape))
+        chains.append(envelope * mv(core.Electron, noise).field())
+    return MultiChain(*chains)
+
+
+def two_nuclei(separation: float) -> np.ndarray:
+    """The places of two nuclei `separation` apart along `x`, either side of the torus's middle (`[2, 3]`)."""
+    return np.array([[-0.5 * separation, 0.0, 0.0], [0.5 * separation, 0.0, 0.0]])
+
+
+def turned_copies(electrons: MultiChain) -> MultiChain:
+    """Copies of `electrons` (`[...] MultiChain`) turned in the charge plane through `n_exposures` even shares of a turn (`[n_exposures, ...] MultiChain`), which stand for a bound state's whole run when its exposure is set."""
+    angles = -2.0 * np.pi * np.arange(n_exposures) / n_exposures              # [n_exposures]
+    turns = (mv.sa * angles.reshape((n_exposures,) + (1,) * len(electrons.shape))).exp()   # [n_exposures, ...] Rotor+
+    return turns * electrons
+
+
+def save_stepped(frames: Iterator[np.ndarray], name: str, n_frames: int) -> None:
+    """This helper saves the frames of a stepped run as the animation `name`; a run that raises before its last frame is saved from the frames it produced, under a name ending in `_crashed_f<k>of<n>`, before the exception goes on."""
+    from examples.util.animation import save_animation
+
+    recorded = []
+    try:
+        for frame in frames:
+            recorded.append(frame)
+    finally:
+        crash_mark = "" if len(recorded) == n_frames else f"_crashed_f{len(recorded)}of{n_frames}"
+        # A run that raised before its first frame has nothing to draw.
+        if recorded:
+            save_animation(recorded, name + crash_mark, duration_ms=frame_duration_ms, colors=n_animation_colours)
+
+
+def handed_back(states: Iterator[MultiChain], kept: list[MultiChain]) -> Iterator[MultiChain]:
+    """Passes `states` on while keeping each in `kept`, so that readouts and a second picture come from the run that was drawn."""
+    for state in states:
+        kept.append(state)
+        yield state
+
+
+# --- math -----------------------------------------------------------------------------
+def nuclear_well(
+    centres: tuple[core.Position, ...],
+    nuclei: core.Position,
+    charges: np.ndarray,
+    radius: float,
+) -> MultiChain:
+    """The electron's potential energy on every cell (`Scalar+` on each grade) sums smooth finite-size Coulomb wells `-charge / sqrt(|r - R|^2 + radius^2)` of `nuclei`, read at the middle of each cell."""
+    chains = []
+    for centre in centres:
+        offsets = centre[None] - nuclei                                       # [n_nuclei] Position-[N[grade]]
+        r_squared = offsets.dual() & offsets                                  # [n_nuclei] Scalar+[N[grade]]
+        chains.append(core.ctx.include_from_algebra(-(charges / (r_squared + radius ** 2).square_root()).sum(axis=0)))
+    return MultiChain(*chains)
+
+
+def arrangement(
+    nuclear_coordinates: np.ndarray,
+    charges: np.ndarray,
+    radius: float,
+    shape: tuple[int, int, int],
+    step: float,
+    mass: float,
+) -> Arrangement:
+    """An electron of `mass` is placed around nuclei of `charges` and `radius` at `nuclear_coordinates` (`[n_nuclei, 3]`) on a torus of `shape` vertices with edges of length `step`."""
+    cubical = Cubical.torus(shape)
+    centres = cell_centres(cubical, step)
+    nuclei = smv.vector(nuclear_coordinates).dual()                           # [n_nuclei] Position-
+    well = nuclear_well(centres, nuclei, charges, radius)
+    return Arrangement(cubical, step, mass, centres, nuclei, well, core.orbital_hamiltonian(cubical, step, mass, well))
+
+
+def molecule(separation: float, shape: tuple[int, int, int], step: float) -> Arrangement:
+    """The example's electron is placed around its two nuclei, `separation` apart, on a torus of `shape` vertices with edges of length `step`."""
+    return arrangement(two_nuclei(separation), np.full(2, diatomic_nuclear_charge), nuclear_radius, shape, step, electron_mass)
+
+
+def solve_levels(
+    placed: Arrangement,
+    parity: float,
+    n_levels: int,
+    n_seeds: int,
+    seed: int,
+) -> tuple[core.Scalar, MultiChain, core.Scalar]:
+    """Each of the `n_levels` lowest levels of one `parity` under inversion (`+1` gerade, `-1` ungerade) has an energy in each of the eight symmetry blocks of that parity (`[n_levels, n_blocks] Scalar+`) and one state in each block (`[n_levels, n_blocks] MultiChain`), and the third result is the solve's relative residuals (`[n_levels, n_blocks] Scalar+`). Every block is solved on its own, in a block of `n_seeds` states."""
+    blocks = core.block_signs[core.block_signs.prod(axis=1) == parity]        # [n_blocks, 4]
+    seeds = seed_block(placed.centres, placed.nuclei, seed_width, n_seeds, seed)
+    energies, states, residuals = core.bound_states(
+        placed.hamiltonian, placed.cubical, placed.spacing, placed.mass, blocks, seeds, 2 * n_levels, max_iter, tol,
+    )
+    # Within a block the states come in pairs, a state and its quarter turn, and the first of each pair stands for its level.
+    return energies[0::2], states.map(lambda chain: chain[0::2]), residuals[0::2]
+
+
+def level_copies(block_states: MultiChain) -> MultiChain:
+    """The orthonormal copies of each level (`[n_levels, n_copies] MultiChain`) are one state in each symmetry block of the level's parity (`block_states`, `[n_levels, n_blocks] MultiChain`) and the quarter turn `sa * state` of each."""
+    return MultiChain(*(concatenate((chain, mv.sa * chain), axis=1) for chain in block_states))
+
+
+def level_readouts(placed: Arrangement, copies: MultiChain) -> tuple[core.Scalar, core.Scalar, core.Scalar]:
+    """The readouts by which levels are named, for each level of `copies` (`[n_levels, n_copies] MultiChain`), are the largest `|J_x|` in its span, the mean square of the orbital part of `J_x` over its copies, and the elongation of its density along the bond (`[n_levels] Scalar+` each)."""
+    spans = [copies.map(lambda chain: chain[level]) for level in range(copies.shape[0])]
+    momenta, orbitals = zip(*(core.axial_momenta(span, placed.cubical, placed.spacing, placed.centres[0]) for span in spans))
+    elongations = [core.bond_elongation(span, placed.centres) for span in spans]
+    return stack([values.abs().max() for values in momenta]), stack(orbitals), stack(elongations)
+
+
+def name_shells(
+    gerade_momenta: core.Scalar,
+    gerade_orbitals: core.Scalar,
+    gerade_elongations: core.Scalar,
+    ungerade_momenta: core.Scalar,
+    ungerade_orbitals: core.Scalar,
+) -> MoleculeShells:
+    """The shells of two nuclei, named from the readouts of the gerade and the ungerade levels in the order of their energies. A level whose orbital angular momentum about the bond has a mean square below `sigma_ceiling` is a `sigma` level, and one below `pi_ceiling` a `pi` level. The three lowest gerade `sigma` levels are `1s sigma_g` and the two levels above it that avoid each other, of which the more elongated is `2p sigma_g`; the `pi` levels whose largest `|J_x|` lies nearest `1/2` and nearest `3/2` are the two `2p pi` levels of each parity."""
+    gerade_sigma = np.flatnonzero(np.asarray(gerade_orbitals < sigma_ceiling))
+    gerade_pi = np.flatnonzero(np.asarray((gerade_orbitals > sigma_ceiling) & (gerade_orbitals < pi_ceiling)))
+    ungerade_sigma = np.flatnonzero(np.asarray(ungerade_orbitals < sigma_ceiling))
+    ungerade_pi = np.flatnonzero(np.asarray((ungerade_orbitals > sigma_ceiling) & (ungerade_orbitals < pi_ceiling)))
+    sigma_1s_g, sigma_2_g, sigma_3_g = (int(level) for level in gerade_sigma[:3])
+    sigma_2p_g = sigma_2_g if gerade_elongations[sigma_2_g] > gerade_elongations[sigma_3_g] else sigma_3_g
+    pi_g12, pi_g32 = (int(gerade_pi[int((gerade_momenta[gerade_pi] - size).abs().argmin())]) for size in (0.5, 1.5))
+    pi_u12, pi_u32 = (int(ungerade_pi[int((ungerade_momenta[ungerade_pi] - size).abs().argmin())]) for size in (0.5, 1.5))
+    return MoleculeShells(sigma_1s_g, sigma_2_g, sigma_3_g, sigma_2p_g, pi_g12, pi_g32, int(ungerade_sigma[0]), pi_u12, pi_u32)
+
+
+def separation_levels(separations: np.ndarray) -> tuple[core.Scalar, ...]:
+    """The levels of two nuclei at each of `separations` come with the readouts they are named by. The gerade levels' energies in the symmetry blocks of their parity (`[n_separations, n_levels, n_blocks] Scalar+`) and their three readouts from `level_readouts` (`[n_separations, n_levels] Scalar+` each) are followed by the same four for the ungerade levels."""
+    solved = []
+    for separation in separations:
+        placed = molecule(float(separation), molecule_shape, spacing)
+        gerade_energies, gerade_states, _ = solve_levels(placed, +1.0, n_sweep_gerade, n_sweep_seeds, 7)
+        ungerade_energies, ungerade_states, _ = solve_levels(placed, -1.0, n_sweep_ungerade, n_sweep_seeds, 13)
+        solved.append((
+            gerade_energies, *level_readouts(placed, level_copies(gerade_states)),
+            ungerade_energies, *level_readouts(placed, level_copies(ungerade_states)),
+        ))
+        with np.printoptions(precision=5, suppress=True, linewidth=200):
+            print(f"separation {separation:.1f}: gerade levels", gerade_energies.mean(axis=1).to_array(), flush=True)
+            print("  ungerade levels", ungerade_energies.mean(axis=1).to_array(), flush=True)
+    return tuple(stack(parts) for parts in zip(*solved))
+
+
+def named_branches(
+    gerade_energies: core.Scalar,
+    gerade_momenta: core.Scalar,
+    gerade_orbitals: core.Scalar,
+    gerade_elongations: core.Scalar,
+    ungerade_energies: core.Scalar,
+    ungerade_momenta: core.Scalar,
+    ungerade_orbitals: core.Scalar,
+) -> tuple[core.Scalar, ...]:
+    """The energies of two nuclei's named shells along a sweep of separations, each in the eight symmetry blocks of its parity (seven of `[n_separations, n_blocks] Scalar+`), are those of `1s sigma_g`, `1s sigma_u*`, `2p pi_u` with `|J_x|` of `1/2` and of `3/2`, the lower and the upper of the two `sigma_g` levels that avoid each other, and `2p pi_g*` with `|J_x|` of `3/2`. The shells are named at every separation from that separation's readouts."""
+    branches = []
+    for place in range(gerade_energies.shape[0]):
+        shells = name_shells(
+            gerade_momenta[place], gerade_orbitals[place], gerade_elongations[place], ungerade_momenta[place], ungerade_orbitals[place],
+        )
+        gerade, ungerade = gerade_energies[place], ungerade_energies[place]   # [n_levels, n_blocks] Scalar+ each
+        branches.append((
+            gerade[shells.sigma_1s_g], ungerade[shells.sigma_1s_u], ungerade[shells.pi_2p_u12], ungerade[shells.pi_2p_u32],
+            gerade[shells.sigma_2_g], gerade[shells.sigma_3_g], gerade[shells.pi_2p_g32],
+        ))
+        with np.printoptions(precision=4, suppress=True, linewidth=200):
+            print(shells, "\n  gerade largest |J_x|", gerade_momenta[place].to_array(), "mean square of L_x", gerade_orbitals[place].to_array())
+    return tuple(stack(branch) for branch in zip(*branches))
+
+
+def atom_energies(radii: np.ndarray) -> tuple[core.Scalar, core.Scalar, core.Scalar, core.Scalar]:
+    """The energies of one nucleus's shells at each of `radii`, in the symmetry blocks of each shell's parity, are those of `1s_1/2`, `2s_1/2` and `2p_1/2` (`[n_radii, n_blocks] Scalar+` each) and of `2p_3/2`, which holds two states and their quarter turns in each block (`[n_radii, 2 * n_blocks] Scalar+`)."""
+    shells = []
+    for radius in radii:
+        placed = arrangement(
+            np.zeros((1, 3)), np.array([single_nuclear_charge]), float(radius), atom_shape, spacing, electron_mass,
+        )
+        gerade_energies, _, _ = solve_levels(placed, +1.0, n_atom_gerade, n_atom_seeds, 7)
+        ungerade_energies, _, _ = solve_levels(placed, -1.0, n_atom_ungerade, n_atom_seeds, 13)
+        shells.append((
+            gerade_energies[0], gerade_energies[1], ungerade_energies[0], concatenate((ungerade_energies[1], ungerade_energies[2])),
+        ))
+        print(f"radius {radius:.2f}:", *(f"{float(shell.mean().to_array()):.5f}" for shell in shells[-1]), flush=True)
+    return tuple(stack(shell) for shell in zip(*shells))
+
+
+def copy_energies(shapes: tuple[tuple[int, int, int], ...]) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
+    """Tori of `shapes` over one box give the nuclear radius in cells (`[n_shapes]`) and the energies of the gerade and the ungerade levels of two nuclei in every symmetry block (`[n_shapes, n_levels, n_blocks] Scalar+` each), from which the spread of a level's copies is read."""
+    steps = molecule_shape[0] * spacing / np.array([shape[0] for shape in shapes])   # [n_shapes]
+    energies = []
+    for shape, step in zip(shapes, steps):
+        placed = molecule(render_separation, shape, float(step))
+        gerade_energies, _, _ = solve_levels(placed, +1.0, n_molecule_gerade, n_molecule_seeds, 7)
+        ungerade_energies, _, _ = solve_levels(placed, -1.0, n_molecule_ungerade, n_molecule_seeds, 13)
+        energies.append((gerade_energies, ungerade_energies))
+        with np.printoptions(precision=5, suppress=True, linewidth=200):
+            print(f"{shape}, nuclear radius {nuclear_radius / step:.2f} cells", flush=True)
+            for parity, levels in (("gerade", gerade_energies), ("ungerade", ungerade_energies)):
+                print(parity, "levels", levels.mean(axis=1).to_array(), "spreads", (levels.max(axis=1) - levels.min(axis=1)).to_array(), flush=True)
+    gerade, ungerade = (stack(parity) for parity in zip(*energies))
+    return nuclear_radius / steps, gerade, ungerade
+
+
+def turning_states(
+    placed: Arrangement,
+    energy: core.Scalar,
+    electrons: MultiChain,
+    n_frames: int,
+    n_substeps: int,
+) -> Iterator[MultiChain]:
+    """Yields `electrons` (`[...] MultiChain`) at `n_frames` evenly spaced moments of `n_turns` of the phase of a state of `energy`, `n_substeps` leapfrog steps apart."""
+    step = (2.0 * np.pi * n_turns) / energy / (n_frames * n_substeps)         # [] Scalar+
+    return core.electron_states(placed.hamiltonian, placed.cubical, placed.well, electrons, step, n_substeps, n_frames)
+
+
+# --- plumbing -------------------------------------------------------------------------
+def store_spreads() -> None:
+    """This runner solves the levels of two nuclei on every torus of `spread_shapes` and stores their energies in `spread_path`."""
+    radii_in_cells, gerade, ungerade = copy_energies(spread_shapes)
+    numerical.store(spread_path, radii_in_cells=radii_in_cells, gerade=gerade, ungerade=ungerade)
+
+
+def store_molecule() -> None:
+    """This runner solves the levels of two nuclei at the pictures' separation, reads the readouts they are named by, and stores energies, readouts and one state of each level in every block in `molecule_path`."""
+    placed = molecule(render_separation, molecule_shape, spacing)
+    gerade_energies, gerade_states, gerade_residuals = solve_levels(placed, +1.0, n_molecule_gerade, n_molecule_seeds, 7)
+    ungerade_energies, ungerade_states, ungerade_residuals = solve_levels(placed, -1.0, n_molecule_ungerade, n_molecule_seeds, 13)
+    gerade_momenta, gerade_orbitals, gerade_elongations = level_readouts(placed, level_copies(gerade_states))
+    ungerade_momenta, ungerade_orbitals, ungerade_elongations = level_readouts(placed, level_copies(ungerade_states))
+    numerical.store(
+        molecule_path,
+        gerade_energies=gerade_energies, gerade_residuals=gerade_residuals, gerade_momenta=gerade_momenta,
+        gerade_orbitals=gerade_orbitals, gerade_elongations=gerade_elongations, gerade_states=gerade_states,
+        ungerade_energies=ungerade_energies, ungerade_residuals=ungerade_residuals, ungerade_momenta=ungerade_momenta,
+        ungerade_orbitals=ungerade_orbitals, ungerade_elongations=ungerade_elongations, ungerade_states=ungerade_states,
+    )
+
+
+def store_atom() -> None:
+    """This runner solves one nucleus at every radius of `nuclear_radii` and stores the energies of its shells in `atom_path`."""
+    shell_1s, shell_2s, shell_2p12, shell_2p32 = atom_energies(nuclear_radii)
+    numerical.store(atom_path, shell_1s=shell_1s, shell_2s=shell_2s, shell_2p12=shell_2p12, shell_2p32=shell_2p32)
+
+
+def store_separations() -> None:
+    """This runner solves two nuclei at every separation of `separations` and stores the levels' energies and readouts in `separation_path`."""
+    (
+        gerade_energies, gerade_momenta, gerade_orbitals, gerade_elongations,
+        ungerade_energies, ungerade_momenta, ungerade_orbitals, ungerade_elongations,
+    ) = separation_levels(separations)
+    numerical.store(
+        separation_path,
+        gerade_energies=gerade_energies, gerade_momenta=gerade_momenta, gerade_orbitals=gerade_orbitals,
+        gerade_elongations=gerade_elongations, ungerade_energies=ungerade_energies, ungerade_momenta=ungerade_momenta,
+        ungerade_orbitals=ungerade_orbitals, ungerade_elongations=ungerade_elongations,
+    )
+
+
+def draw_spreads() -> None:
+    """This runner draws the chart of the spread of a level's copies from the energies in `spread_path`, and checks that at the example's spacing the copies of every level lie far closer together than neighbouring levels do."""
     from examples.standard_model.molecular_orbitals import render
     from examples.util.animation import save_figure
 
-    n_sweep = n_cinema_sweep if cinema else n_local_sweep
-    max_iter = 65 if cinema else 45
-    tol = 1e-8 if cinema else 1e-6
-    radii = cinema_nuclear_radii if cinema else local_nuclear_radii           # [...]
-    separations = cinema_separations if cinema else local_separations         # [...]
-    single_1s, single_2p12, single_2s12, single_2p32 = single_nucleus_shells(
-        radii, n_sweep, single_box_length, electron_mass, single_nuclear_charge, max_iter, tol,
-    )
-    mol_1sg, mol_1su, mol_piu12, mol_piu32, mol_2sigg, mol_3sigg, mol_pig = separation_energy_sweep(
-        separations, n_sweep, box_length, electron_mass, diatomic_nuclear_charge, sweep_nuclear_radius, max_iter, tol,
-    )
-    leap_cycles, leap_errors, leap_norms = leapfrog_verification(
-        solution.pi_2p_u32.top_mode, solution.pi_2p_u32.energy,
-        electron_mass, solution.potential, solution.cubical, solution.lengths, 1.0, 25, 24 if cinema else 16,
-    )
-    figure = render.spectrum_figure(
-        electron_mass, radii, single_2p12, single_2s12, single_2p32,
-        separations, mol_1sg, mol_1su, mol_piu12, mol_piu32, mol_2sigg, mol_3sigg, mol_pig,
-        render_separation, leap_cycles, leap_errors, leap_norms,
-    )
-    save_figure(figure, "molecular_orbitals_spectrum")
+    radii_in_cells = numerical.stored_array(spread_path, "radii_in_cells")
+    gerade, ungerade = (numerical.stored(spread_path, name, core.ctx, core.Scalar) for name in ("gerade", "ungerade"))
+    save_figure(render.spread_figure(radii_in_cells, gerade, ungerade), "molecular_orbitals_copy_spread")
 
     # checks
-    assert solution.max_residual < 1e-5
-    assert (single_1s < single_2p12).all()
-    assert (single_2p32 > single_2p12).all()
-    assert (single_2s12 > single_2p12).all()
-    assert (single_2p32 < electron_mass).all()
-    assert (mol_1sg < mol_1su).all()
-    assert (mol_piu12 < mol_piu32).all()
-    assert (mol_piu32 < mol_pig).all()
-    assert (mol_2sigg < mol_3sigg).all()
-    assert leap_errors.max() < 1e-5
-    assert leap_norms.max() < 1e-6
+    at_spacing = spread_shapes.index(molecule_shape)
+    for energies in (gerade[at_spacing], ungerade[at_spacing]):
+        levels = energies.mean(axis=1)                                        # [n_levels] Scalar+
+        assert (energies.max(axis=1) - energies.min(axis=1)).max() < 0.05 * (levels[1:] - levels[:-1]).min()
 
 
-def run_all(cinema: bool) -> None:
-    """This runner executes the single-nucleus fine-structure sweep, diatomic orbital energy sweep, staggered leapfrog check, 2x2 molecular-orbital gallery, and `2p` closeup, saving all animations and charts to `plots/`."""
+def store_drawn() -> None:
+    """This runner names the levels stored in `molecule_path`, picks the state drawn of each shown level, stores the four gallery states and the closeup's in `drawn_path`, and checks the levels."""
     from examples.standard_model.molecular_orbitals import render
-    from examples.util.animation import save_animation
 
-    n_grid = n_cinema_grid if cinema else n_local_grid
-    n_frames = n_cinema_frames if cinema else n_local_frames
-    max_iter = 65 if cinema else 45
-    tol = 1e-8 if cinema else 1e-6
-
-    solution = solve_diatomic_orbitals(
-        render_separation, n_grid, box_length, electron_mass, diatomic_nuclear_charge,
-        nuclear_radius, max_iter, tol,
+    placed = molecule(render_separation, molecule_shape, spacing)
+    cubical = placed.cubical
+    gerade_energies, gerade_residuals, gerade_momenta, gerade_orbitals, gerade_elongations = (
+        numerical.stored(molecule_path, f"gerade_{name}", core.ctx, core.Scalar)
+        for name in ("energies", "residuals", "momenta", "orbitals", "elongations")
     )
-    cubical = solution.cubical
-    lengths = solution.lengths
-    nuclei = solution.nuclei                                                  # [2] Position-
-    rgb_planes = core.rgb_phase_planes                                        # [3] Bivector+
+    ungerade_energies, ungerade_residuals, ungerade_momenta, ungerade_orbitals, ungerade_elongations = (
+        numerical.stored(molecule_path, f"ungerade_{name}", core.ctx, core.Scalar)
+        for name in ("energies", "residuals", "momenta", "orbitals", "elongations")
+    )
+    gerade_copies = level_copies(numerical.stored_chain(molecule_path, "gerade_states", core.ctx, core.Electron))
+    ungerade_copies = level_copies(numerical.stored_chain(molecule_path, "ungerade_states", core.ctx, core.Electron))
+    shells = name_shells(gerade_momenta, gerade_orbitals, gerade_elongations, ungerade_momenta, ungerade_orbitals)
+    with np.printoptions(precision=5, suppress=True, linewidth=200):
+        print(shells)
+        for parity, energies, momenta, orbitals, elongations, residuals in (
+            ("gerade", gerade_energies, gerade_momenta, gerade_orbitals, gerade_elongations, gerade_residuals),
+            ("ungerade", ungerade_energies, ungerade_momenta, ungerade_orbitals, ungerade_elongations, ungerade_residuals),
+        ):
+            print(parity, "levels:", energies.mean(axis=1).to_array())
+            print("  spread of their copies:", (energies.max(axis=1) - energies.min(axis=1)).to_array())
+            print("  largest |J_x|:", momenta.to_array(), "mean square of L_x:", orbitals.to_array())
+            print("  elongation:", elongations.to_array(), "largest residual:", residuals.max().to_array(), flush=True)
 
-    # Construct exact real-time trajectories over two full relativistic cycles of 2p pi_u.
-    t_span = (4.0 * np.pi) / solution.pi_2p_u32.energy                        # [] Scalar+
-    times = t_span * np.linspace(0.0, 1.0, n_frames, endpoint=False)          # [n_frames] Scalar+
-    sample_times = t_span * np.linspace(0.0, 1.0, 8, endpoint=False)          # [8] Scalar+
+    def readings(electron: MultiChain) -> np.ndarray:
+        return render.edge_readings(electron, cubical, 1)
 
-    def gallery_sequences(time_samples: core.Scalar) -> tuple[Iterator[core.Electron], ...]:
-        return (
-            single_mode_sequence(solution.sigma_1s_g.top_mode, solution.sigma_1s_g.energy, time_samples, ideal_display_angle),
-            single_mode_sequence(solution.sigma_2p_g.top_mode, solution.sigma_2p_g.energy, time_samples, ideal_display_angle),
-            single_mode_sequence(solution.pi_2p_u32.top_mode, solution.pi_2p_u32.energy, time_samples, ideal_display_angle),
-            cloverleaf_sequence(
-                solution.pi_2p_g12.modes, solution.pi_2p_g12.energy,
-                solution.pi_2p_g32.modes, solution.pi_2p_g32.energy,
-                cubical, lengths, time_samples, ideal_display_angle,
-            ),
+    # Of each shown level the state that travels most along the lattice's links, with the most colour at a steady brightness.
+    ground, axial, ring, circulating = (
+        staggered.displayed_state(copies.map(lambda chain: chain[level]), mv.sa, readings, cubical, True)
+        for copies, level in (
+            (gerade_copies, shells.sigma_1s_g), (gerade_copies, shells.sigma_2p_g),
+            (ungerade_copies, shells.pi_2p_u32), (gerade_copies, shells.pi_2p_g32),
         )
+    )
+    # The cloverleaf superposes a circulating `2p pi_g*` state with its partner in the level of `|J_x| = 1/2`.
+    partner = core.cloverleaf_partner(
+        circulating, gerade_copies.map(lambda chain: chain[shells.pi_2p_g12]), placed.centres,
+    )
+    cloverleaf = (circulating + partner) / np.sqrt(2.0)
+    numerical.store(
+        drawn_path,
+        gallery=MultiChain(*(stack(chains) for chains in zip(ground, axial, ring, cloverleaf))), circulating=circulating,
+        ring_energy=ungerade_energies[shells.pi_2p_u32].mean(), closeup_energy=gerade_energies[shells.pi_2p_g32].mean(),
+    )
 
+    # checks
+    # Every solved level is bound below the mass, the circulating shells hold `|J_x| = 3/2`, and bonding lies below antibonding.
+    assert gerade_residuals.max() < 1e-4 and ungerade_residuals.max() < 1e-4
+    assert (gerade_energies < electron_mass).all() and (ungerade_energies < electron_mass).all()
+    assert (gerade_momenta[shells.pi_2p_g32] - 1.5).abs() < 0.08 and (ungerade_momenta[shells.pi_2p_u32] - 1.5).abs() < 0.08
+    assert gerade_energies[shells.sigma_1s_g].max() < ungerade_energies[shells.sigma_1s_u].min()
+
+
+def draw_orbitals(cinema: bool) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
+    """This runner steps the states stored in `drawn_path`, writes the 2x2 gallery and the closeup, and checks what they show. It hands back the closeup run's readouts for the chart: the turns of the phase at its frames (`[n_frames]`), the distance of the stepped orbital from the same state turned in `sa`, and the drift of its norm (`[n_frames] Scalar+` each)."""
+    from examples.standard_model.molecular_orbitals import render
+
+    n_frames = n_cinema_frames if cinema else n_local_frames
+    n_substeps = n_cinema_substeps if cinema else n_local_substeps
+    placed = molecule(render_separation, molecule_shape, spacing)
+    cubical, nuclei = placed.cubical, placed.nuclei
+    gallery_states = numerical.stored_chain(drawn_path, "gallery", core.ctx, core.Electron)   # [4] MultiChain
+    circulating = numerical.stored_chain(drawn_path, "circulating", core.ctx, core.Electron)
+    ring_energy, closeup_energy = (
+        numerical.stored(drawn_path, name, core.ctx, core.Scalar) for name in ("ring_energy", "closeup_energy")
+    )
+
+    # All four orbitals step on one clock, through `n_turns` of the phase of the circulating `2p pi_u` orbital.
+    gallery_run, closeup_run = [], []
     gallery_gif_panel = render.cinema_gallery_gif_panel if cinema else render.local_gallery_panel
-    save_animation(
+    save_stepped(
         render.animate_gallery(
-            gallery_sequences(times), gallery_sequences(sample_times), rgb_planes, cubical, lengths, nuclei,
-            n_frames, panel_size=gallery_gif_panel, surface_mode=False,
+            handed_back(turning_states(placed, ring_energy, gallery_states, n_frames, n_substeps), gallery_run),
+            turned_copies(gallery_states), cubical, spacing, nuclei, panel_size=gallery_gif_panel, surface_mode=False,
         ),
-        "molecular_orbitals_2p_gallery", duration_ms=frame_duration_ms, colors=n_animation_colours,
+        "molecular_orbitals_2p_gallery", n_frames,
+    )
+    # The closeup's run hands back the states it drew, from which the chart reads the leapfrog against the turned state.
+    closeup_gif_panel = render.cinema_closeup_gif_panel if cinema else render.local_closeup_panel
+    save_stepped(
+        render.animate_closeup(
+            handed_back(turning_states(placed, closeup_energy, circulating, n_frames, n_substeps), closeup_run),
+            turned_copies(circulating), cubical, spacing, nuclei, render.closeup_frame, render.closeup_lift,
+            panel_size=closeup_gif_panel,
+        ),
+        "molecular_orbitals_2p_closeup", n_frames,
     )
     if cinema:
-        mp4_width = 2 * render.cinema_gallery_mp4_panel[0] + render.panel_gap
-        mp4_height = 2 * render.cinema_gallery_mp4_panel[1] + render.panel_gap
         render.save_mp4(
             render.animate_gallery(
-                gallery_sequences(times), gallery_sequences(sample_times), rgb_planes, cubical, lengths, nuclei,
-                n_frames, panel_size=render.cinema_gallery_mp4_panel, surface_mode=False,
+                gallery_run, turned_copies(gallery_states), cubical, spacing, nuclei,
+                panel_size=render.cinema_gallery_mp4_panel, surface_mode=False,
             ),
-            "molecular_orbitals_2p_gallery", mp4_width, mp4_height, fps=25, crf=16,
+            "molecular_orbitals_2p_gallery",
+            2 * render.cinema_gallery_mp4_panel[0] + render.panel_gap, 2 * render.cinema_gallery_mp4_panel[1] + render.panel_gap,
+            fps=25, crf=16,
         )
-
-    # Render the circulating 2p pi_g* twin rings as a volume beside the surface of their density.
-    closeup_energy = solution.pi_2p_g32.energy                                # [] Scalar+
-    closeup_span = (4.0 * np.pi) / closeup_energy                             # [] Scalar+
-    closeup_times = closeup_span * np.linspace(0.0, 1.0, n_frames, endpoint=False)   # [n_frames] Scalar+
-    closeup_samples = closeup_span * np.linspace(0.0, 1.0, 8, endpoint=False)        # [8] Scalar+
-
-    def closeup_sequence(time_samples: core.Scalar) -> Iterator[core.Electron]:
-        return single_mode_sequence(solution.pi_2p_g32.top_mode, closeup_energy, time_samples, ideal_display_angle)
-
-    closeup_gif_panel = render.cinema_closeup_gif_panel if cinema else render.local_closeup_panel
-    save_animation(
-        render.animate_closeup(
-            closeup_sequence(closeup_times), closeup_sequence(closeup_samples), rgb_planes, cubical, lengths, nuclei,
-            n_frames, panel_size=closeup_gif_panel,
-        ),
-        "molecular_orbitals_2p_closeup", duration_ms=frame_duration_ms, colors=n_animation_colours,
-    )
-    if cinema:
-        mp4_width = 2 * render.cinema_closeup_mp4_panel[0] + render.panel_gap
-        mp4_height = render.cinema_closeup_mp4_panel[1]
         render.save_mp4(
             render.animate_closeup(
-                closeup_sequence(closeup_times), closeup_sequence(closeup_samples), rgb_planes, cubical, lengths, nuclei,
-                n_frames, panel_size=render.cinema_closeup_mp4_panel,
+                closeup_run, turned_copies(circulating), cubical, spacing, nuclei, render.closeup_frame, render.closeup_lift,
+                panel_size=render.cinema_closeup_mp4_panel,
             ),
-            "molecular_orbitals_2p_closeup", mp4_width, mp4_height, fps=25, crf=16,
+            "molecular_orbitals_2p_closeup",
+            2 * render.cinema_closeup_mp4_panel[0] + render.panel_gap, render.cinema_closeup_mp4_panel[1], fps=25, crf=16,
         )
 
-    save_spectrum_chart(cinema, solution)
+    stepped = MultiChain(*(stack(chains) for chains in zip(*closeup_run)))    # [n_frames] MultiChain
+    turns = n_turns * np.arange(n_frames) / n_frames                          # [n_frames]
+    turned = (mv.sa * (-2.0 * np.pi * turns)).exp() * circulating             # [n_frames] MultiChain
+    difference = stepped - turned
+    step_errors = (core.electron_duality(difference) & difference).select[0].square_root()   # [n_frames] Scalar+
+    norm_drifts = ((core.electron_duality(stepped) & stepped).select[0] - 1.0).abs()         # [n_frames] Scalar+
+
+    # checks
+    # The Hamiltonian itself reads a positive energy on every drawn state.
+    assert ((core.electron_duality(gallery_states) & placed.hamiltonian(gallery_states)).select[0] > 0.0).all()
+    # The stepped orbital stays near the turned one over its turns, and keeps its norm.
+    assert step_errors.max() < 5e-2
+    assert norm_drifts.max() < 1e-2
+    return turns, step_errors, norm_drifts
+
+
+def draw_spectrum(turns: np.ndarray, step_errors: core.Scalar, norm_drifts: core.Scalar) -> None:
+    """This runner draws the three-panel chart from the shell energies in `atom_path`, the levels and readouts in `separation_path` and the closeup run's readouts, and checks the order of the shells."""
+    from examples.standard_model.molecular_orbitals import render
+    from examples.util.animation import save_figure
+
+    shell_1s, shell_2s, shell_2p12, shell_2p32 = (
+        numerical.stored(atom_path, name, core.ctx, core.Scalar) for name in ("shell_1s", "shell_2s", "shell_2p12", "shell_2p32")
+    )
+    sigma_1s_g, sigma_1s_u, pi_2p_u12, pi_2p_u32, sigma_2_g, sigma_3_g, pi_2p_g32 = named_branches(*(
+        numerical.stored(separation_path, name, core.ctx, core.Scalar)
+        for name in (
+            "gerade_energies", "gerade_momenta", "gerade_orbitals", "gerade_elongations",
+            "ungerade_energies", "ungerade_momenta", "ungerade_orbitals",
+        )
+    ))
+    save_figure(
+        render.spectrum_figure(
+            electron_mass, nuclear_radii, shell_2s, shell_2p12, shell_2p32,
+            separations, sigma_1s_g, sigma_1s_u, pi_2p_u12, pi_2p_u32, sigma_2_g, sigma_3_g, pi_2p_g32,
+            render_separation, turns, step_errors, norm_drifts,
+        ),
+        "molecular_orbitals_spectrum",
+    )
+
+    # checks
+    # One nucleus: `1s_1/2` lies lowest, and `2p_1/2` below both `2p_3/2` and `2s_1/2`, all bound.
+    assert (shell_1s.mean(axis=1) < shell_2p12.mean(axis=1)).all()
+    assert (shell_2p32.mean(axis=1) > shell_2p12.mean(axis=1)).all() and (shell_2s.mean(axis=1) > shell_2p12.mean(axis=1)).all()
+    assert (shell_2p32 < electron_mass).all()
+    # Two nuclei: bonding lies below antibonding, spin and orbit split the `2p pi_u` shell, and the two `sigma_g` levels keep apart.
+    assert (sigma_1s_g.mean(axis=1) < sigma_1s_u.mean(axis=1)).all()
+    assert (pi_2p_u12.mean(axis=1) < pi_2p_u32.mean(axis=1)).all()
+    assert (sigma_2_g.mean(axis=1) < sigma_3_g.mean(axis=1)).all()
+
+
+def run_all(cinema: bool, stored: bool) -> None:
+    """This runner solves the levels and picks the drawn states unless `stored`, and draws the spread chart, the 2x2 gallery, the closeup and the three-panel chart from the stored states and energies."""
+    if not stored:
+        store_spreads()
+    draw_spreads()
+    if not stored:
+        store_molecule()
+        store_drawn()
+    turns, step_errors, norm_drifts = draw_orbitals(cinema)
+    if not stored:
+        store_atom()
+        store_separations()
+    draw_spectrum(turns, step_errors, norm_drifts)
 
 
 def main() -> None:
-    """This entry point runs the relativistic molecular-orbital scenarios locally or in `--cinema` GPU mode."""
-    run_all(cinema="--cinema" in sys.argv[1:])
+    """This entry point runs the molecular-orbital scenarios; `--stored` draws from the stored states, `--cinema` draws the larger pictures."""
+    run_all(cinema="--cinema" in sys.argv[1:], stored="--stored" in sys.argv[1:])
 
 
 if __name__ == "__main__":

@@ -1,112 +1,117 @@
-"""This module provides contained real numerical escapes for periodic spectral operators on a three-dimensional `Cubical` torus.
+"""This module provides the plumbing between the molecular orbitals and their eigen-solve, their readouts and their stored states.
 
-The orthonormal cosine-sine Fourier helpers (`wavenumber_squared`, `spectral_partial`, `spectral_derivative`, and `spectral_filter`) differentiate and precondition periodic vertex fields (`T[V]`) while preserving arbitrary leading batch axes and algebraic traits. `reflect_sites` reverses every spatial axis (`r -> -r`) on the vertex field for parity projection.
+A block eigen-solver works on one extensor with a leading axis of states, so `stacked` lays the cells of every grade of a `MultiChain` side by side and `unstacked` hands them back. The solve converges fast when its residuals are divided by an operator close to the squared Hamiltonian. On a periodic cubical torus that operator is the lattice Laplacian `d0.adjugate() * d0` plus a constant, the same for every kind of cell and every internal component, and it is diagonal in the torus's Fourier basis: `lattice_wavenumbers_squared` gives its diagonal there and `lattice_filter` multiplies a field by a function of it. `reflection_pullback` is the mirror of the torus in some of its axes as a map of cochains, by which the solve is split into blocks. `fourier_slope` differentiates an electron brought to the vertices, for the readout of its angular momentum. The Fourier transforms here belong to the solver and to that readout, and take no part in the electron's equation. `store` and its readers keep solved states and energies in a file, so that a picture is drawn without a new solve.
 """
 
 from __future__ import annotations
 
-from functools import cache, reduce
-import math
-from operator import add
+from functools import cache
+from pathlib import Path
 
 import numpy as np
 
+from numga import Context, GAType, concatenate
+from numga.chains import ChainMap, MultiChain
 from numga.extensor import Extensor
 from numga.topology import Cubical
 
 
 # --- plumbing -------------------------------------------------------------------------
+def stacked(chain: MultiChain) -> Extensor:
+    """The values of `chain` on all its cells side by side, grade after grade (`[..., N] T`)."""
+    return concatenate([cells.batch() for cells in chain], axis=-1)
+
+
+def unstacked(cells: Extensor, cubical: Cubical) -> MultiChain:
+    """Values on all cells side by side (`[..., N] T`), handed back to the cells of each grade of `cubical`."""
+    bounds = np.cumsum((0,) + cubical.n_elements).tolist()
+    return MultiChain(*(cells[..., start:stop].field() for start, stop in zip(bounds[:-1], bounds[1:])))
+
+
 @cache
-def _real_fourier_1d(n: int, length: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """One-dimensional periodic spectral matrices give the orthonormal cosine-sine transform `[n, n]`, skew-symmetric derivative `[n, n]`, and wavenumbers `[n]` across `n` sites spanning `length`."""
-    spacing = length / n
-    coords = (np.arange(n) - n // 2) * spacing                                # [n]
-    rows = [np.full(n, 1.0 / np.sqrt(n), dtype=np.float64)]
-    wavenumbers = [0.0]
-    skew = np.zeros((n, n), dtype=np.float64)                                 # [n, n]
-    n_pairs = (n - 1) // 2
-    col = 1
-    for mode in range(1, n_pairs + 1):
-        km = 2.0 * np.pi * mode / length
-        rows.append(np.sqrt(2.0 / n) * np.cos(km * coords))
-        rows.append(np.sqrt(2.0 / n) * np.sin(km * coords))
-        wavenumbers.extend([km, km])
-        skew[col + 1, col] = -km
-        skew[col, col + 1] = km
-        col += 2
-    if n % 2 == 0:
-        rows.append(((-1.0) ** np.arange(n)) / np.sqrt(n))
-        wavenumbers.append(np.pi / spacing)
-    fourier = np.stack(rows, axis=0)                                          # [n, n]
-    derivative = fourier.T @ skew @ fourier                                   # [n, n]
-    return fourier, derivative, np.asarray(wavenumbers, dtype=np.float64)
+def reflection_pullback(cubical: Cubical, axes: tuple[int, ...]) -> ChainMap:
+    """The pullback of a cochain by the mirror of `cubical` through its middle vertex along `axes`: every cell reads the cell its corners are mirrored onto, with a sign for each mirrored axis it spans."""
+    shape = np.asarray(cubical.shape)
+    mirrored = np.isin(np.arange(cubical.n_dim), axes)                        # [n_dim]
+    blocks = {}
+    for grade, corners in enumerate(cubical.elements):
+        anchors = cubical.coordinates[cubical.anchors[grade]]                 # [N[grade], n_dim]
+        # A cell reaches one step from its anchor to its far corner along each axis it spans.
+        spans = (cubical.coordinates[corners[:, -1]] - anchors) % shape       # [N[grade], n_dim]
+        # Along a mirrored axis the far corner's image is the anchor of the image cell.
+        image_anchors = np.where(mirrored, 2 * (shape // 2) - anchors - spans, anchors) % shape
+        # A cell is known by the axes it spans and its anchor vertex.
+        kinds = spans @ (2 ** np.arange(cubical.n_dim)) * cubical.n_vertices  # [N[grade]]
+        keys = kinds + cubical.anchors[grade]
+        order = np.argsort(keys)
+        images = order[np.searchsorted(keys[order], kinds + np.ravel_multi_index(image_anchors.T, cubical.shape))]
+        signs = (-1.0) ** (spans @ mirrored)                                  # [N[grade]]
+        blocks[(grade, grade)] = cubical.reading(images, grade) * signs
+    return ChainMap(blocks, n_grades=cubical.n_dim + 1)
 
 
-def wavenumber_squared(cubical: Cubical, lengths: tuple[float, ...]) -> np.ndarray:
-    """Squared cosine-sine wavenumbers (`[V]`) span the periodic `cubical` torus of `lengths`."""
-    k_axes = [_real_fourier_1d(n, length)[2] for n, length in zip(cubical.shape, lengths)]
-    grids = np.meshgrid(*k_axes, indexing="ij")
-    return sum(grid ** 2 for grid in grids).reshape(-1)
+def lattice_wavenumbers_squared(cubical: Cubical, spacing: float) -> np.ndarray:
+    """The lattice Laplacian `d0.adjugate() * d0 / spacing ** 2` of `cubical` in its Fourier basis (`[*shape]`), where it is diagonal."""
+    along_axes = [(2.0 / spacing * np.sin(np.pi * np.fft.fftfreq(n))) ** 2 for n in cubical.shape]
+    return sum(np.meshgrid(*along_axes, indexing="ij"))
 
 
-def _apply_axis_matrix(field: Extensor, shape: tuple[int, ...], matrix: np.ndarray, axis: int) -> Extensor:
-    """Axis contraction applies a real `[shape[axis], shape[axis]]` matrix along spatial `axis` of a vertex field `T[V]`."""
-    xp = field.context.xp
-    op = xp.asarray(matrix, dtype=xp.float64)
-    batch_shape = field.shape
-    blade_shape = field.structural_shape[1:]
-    grid_axis = len(batch_shape) + axis
+def lattice_filter(cells: Extensor, cubical: Cubical, weights: np.ndarray) -> Extensor:
+    """Every component of `cells` (`[..., n_cells] T`, the cells of each kind in the order of their anchor vertices) multiplied by `weights` (`[*shape]`) in the Fourier basis of `cubical`."""
+    xp = cells.context.xp
+    n_dim = cubical.n_dim
 
     def transform(data):
-        grid = xp.reshape(data, batch_shape + shape + blade_shape)
-        acted = xp.moveaxis(xp.tensordot(op, grid, axes=([1], [grid_axis])), 0, grid_axis)
-        return xp.reshape(acted, batch_shape + (math.prod(shape),) + blade_shape)
+        grid = xp.reshape(data, data.shape[:-2] + (-1,) + cubical.shape + data.shape[-1:])
+        grid_axes = tuple(range(grid.ndim - 1 - n_dim, grid.ndim - 1))
+        weighed = xp.fft.fftn(grid, axes=grid_axes) * xp.asarray(weights)[..., None]
+        return xp.reshape(xp.fft.ifftn(weighed, axes=grid_axes).real, data.shape)
+
+    return cells.map_kernel(transform, preserve_traits=True)
+
+
+def fourier_slope(field: Extensor, cubical: Cubical, spacing: float, axis: int) -> Extensor:
+    """The slope along `axis` of a periodic field on the vertices of `cubical` (`[...] T[V]`), each wave weighed by its own wavenumber in the torus's Fourier basis."""
+    xp = field.context.xp
+    n = cubical.shape[axis]
+    wavenumbers = 2.0 * np.pi * np.fft.rfftfreq(n, spacing)                   # [n // 2 + 1]
+
+    def transform(data):
+        grid = xp.reshape(data, data.shape[:-2] + cubical.shape + data.shape[-1:])
+        place = grid.ndim - 1 - cubical.n_dim + axis
+        spectrum = xp.moveaxis(xp.fft.rfft(grid, axis=place), place, -1) * (1j * xp.asarray(wavenumbers))
+        return xp.reshape(xp.moveaxis(xp.fft.irfft(spectrum, n=n, axis=-1), -1, place), data.shape)
 
     return field.map_kernel(transform, preserve_traits=True)
 
 
-def spectral_partial(field: Extensor, cubical: Cubical, lengths: tuple[float, ...], axis: int) -> Extensor:
-    """The spectral partial derivative differentiates a periodic vertex field `T[V]` along `axis` in the real cosine-sine basis."""
-    _, derivative, _ = _real_fourier_1d(cubical.shape[axis], lengths[axis])
-    return _apply_axis_matrix(field, cubical.shape, derivative, axis)
+def store(path: Path, **values: Extensor | MultiChain | np.ndarray) -> None:
+    """This helper writes each named value to the file `path`: an extensor as its components, a cochain as the components on the cells of each grade in single precision, and a plain array as it is."""
+    arrays = {}
+    for name, value in values.items():
+        if isinstance(value, MultiChain):
+            arrays.update({f"{name}_{grade}": np.asarray(cells.kernel, dtype=np.float32) for grade, cells in value.items()})
+        elif isinstance(value, Extensor):
+            arrays[name] = np.asarray(value.kernel)
+        else:
+            arrays[name] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, **arrays)
 
 
-def spectral_derivative(
-    field: Extensor,
-    axes: Extensor,
-    cubical: Cubical,
-    lengths: tuple[float, ...],
-) -> Extensor:
-    """The coordinate-free spectral geometric derivative sums `axes[k] * d_k(field)` across the axes of `cubical`."""
-    terms = [axes[ax] * spectral_partial(field, cubical, lengths, ax) for ax in range(cubical.n_dim)]
-    return reduce(add, terms)
+def stored_array(path: Path, name: str) -> np.ndarray:
+    """The plain array that `store` wrote to `path` under `name`."""
+    with np.load(path) as arrays:
+        return arrays[name]
 
 
-def spectral_filter(field: Extensor, cubical: Cubical, lengths: tuple[float, ...], weights) -> Extensor:
-    """Spectral filtering applies diagonal frequency `weights` (`[V]`) to a vertex field `T[V]` in the separable real cosine-sine Fourier basis on `cubical`."""
-    xp = field.context.xp
-    fouriers = [_real_fourier_1d(n, length)[0] for n, length in zip(cubical.shape, lengths)]
-    batch_shape = field.shape
-    blade_shape = field.structural_shape[1:]
-    shape = cubical.shape
-    w_grid = xp.reshape(xp.asarray(weights, dtype=xp.float64), (1,) * len(batch_shape) + shape + (1,) * len(blade_shape))
-
-    def transform(data):
-        grid = xp.reshape(data, batch_shape + shape + blade_shape)
-        for ax, mat in enumerate(fouriers):
-            grid_axis = len(batch_shape) + ax
-            grid = xp.moveaxis(xp.tensordot(xp.asarray(mat, dtype=xp.float64), grid, axes=([1], [grid_axis])), 0, grid_axis)
-        grid = grid * w_grid
-        for ax, mat in enumerate(fouriers):
-            grid_axis = len(batch_shape) + ax
-            grid = xp.moveaxis(xp.tensordot(xp.asarray(mat.T, dtype=xp.float64), grid, axes=([1], [grid_axis])), 0, grid_axis)
-        return xp.reshape(grid, batch_shape + (math.prod(shape),) + blade_shape)
-
-    return field.map_kernel(transform, preserve_traits=True)
+def stored(path: Path, name: str, context: Context, gatype: GAType) -> Extensor:
+    """The extensor of type `gatype` that `store` wrote to `path` under `name`."""
+    return context.extensor(gatype, context.xp.asarray(stored_array(path, name), dtype=context.dtype))
 
 
-def reflect_sites(field: Extensor, cubical: Cubical) -> Extensor:
-    """Spatial reflection reverses every spatial axis (`r -> -r`) of a periodic vertex field `T[V]` on `cubical` while preserving leading batch axes and algebraic traits."""
-    xp = field.context.xp
-    site_axis = len(field.shape)
-    return field.map_kernel(lambda data: xp.flip(data, axis=site_axis), preserve_traits=True)
+def stored_chain(path: Path, name: str, context: Context, gatype: GAType) -> MultiChain:
+    """The cochain of values of type `gatype` that `store` wrote to `path` under `name`."""
+    with np.load(path) as arrays:
+        grades = sorted(int(key.removeprefix(f"{name}_")) for key in arrays.files if key.startswith(f"{name}_"))
+    return MultiChain(*(stored(path, f"{name}_{grade}", context, gatype).field() for grade in grades))

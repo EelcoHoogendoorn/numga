@@ -1,19 +1,17 @@
 """This module provides contained real numerical escapes for the covalent hydrogen molecule examples.
 
-`chain_eigsh` extracts ascending eigenpairs of a symmetric `ChainMap` on a `MultiChain` subspace through SciPy's sparse Lanczos solver (using shift-invert factorization when `shift` is supplied), returning typed `Scalar+` eigenvalues and unpacked `MultiChain` modes. The real orthonormal cosine-sine Fourier helpers (`wavenumber_squared`, `spectral_partial`, `spectral_gradient`, `spectral_derivative`, `spectral_filter`, `poisson`, and `translate`) differentiate, precondition, shift, and solve periodic Poisson equations on vertex fields (`T[V]`) over a `Cubical` torus while preserving arbitrary leading batch axes and field traits.
+`chain_eigsh` extracts ascending eigenpairs of a symmetric `ChainMap` on a `MultiChain` subspace through SciPy's sparse Lanczos solver (using shift-invert factorization when `shift` is supplied), returning typed `Scalar+` eigenvalues and unpacked `MultiChain` modes. An iterative eigen-solver works on one extensor, so `stacked` lays the cells of every grade of a `MultiChain` side by side and `unstacked` hands them back. On a periodic cubical torus the lattice Laplacian `d0.adjugate() * d0 / spacing ** 2` is diagonal in the torus's Fourier basis: `lattice_wavenumbers_squared` gives its diagonal there, `lattice_filter` multiplies a field by a function of it, which is the eigen-solve's preconditioner, and `lattice_poisson` divides a vertex density by it, which is the linear solve for a potential. Neither Fourier transform takes a derivative: the electron's equation takes its differences from the coboundary.
 """
 
 from __future__ import annotations
 
 import math
-from functools import cache, reduce
-from operator import add
 
 import numpy as np
 from scipy.sparse import csc_matrix
 from scipy.sparse.linalg import eigsh
 
-from numga import stack
+from numga import concatenate
 from numga.chains import ChainMap, MultiChain
 from numga.extensor import Extensor
 from numga.sparse import SparseExtensor
@@ -77,124 +75,39 @@ def chain_eigsh(
     return eigenvalues, modes
 
 
-@cache
-def _real_fourier_1d(n: int, length: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """One-dimensional periodic spectral matrices give the orthonormal cosine-sine transform `[n, n]`, skew-symmetric derivative `[n, n]`, and wavenumbers `[n]` across `n` sites spanning `length`."""
-    spacing = length / n
-    coords = (np.arange(n) - n // 2) * spacing                                # [n]
-    rows = [np.full(n, 1.0 / np.sqrt(n), dtype=np.float64)]
-    wavenumbers = [0.0]
-    skew = np.zeros((n, n), dtype=np.float64)                                 # [n, n]
-    n_pairs = (n - 1) // 2
-    col = 1
-    for mode in range(1, n_pairs + 1):
-        km = 2.0 * np.pi * mode / length
-        rows.append(np.sqrt(2.0 / n) * np.cos(km * coords))
-        rows.append(np.sqrt(2.0 / n) * np.sin(km * coords))
-        wavenumbers.extend([km, km])
-        skew[col + 1, col] = -km
-        skew[col, col + 1] = km
-        col += 2
-    if n % 2 == 0:
-        rows.append(((-1.0) ** np.arange(n)) / np.sqrt(n))
-        wavenumbers.append(np.pi / spacing)
-    fourier = np.stack(rows, axis=0)                                          # [n, n]
-    derivative = fourier.T @ skew @ fourier                                   # [n, n]
-    return fourier, derivative, np.asarray(wavenumbers, dtype=np.float64)
+def stacked(chain: MultiChain) -> Extensor:
+    """The values of `chain` on all its cells side by side, grade after grade (`[..., N] T`)."""
+    return concatenate([cells.batch() for cells in chain], axis=-1)
 
 
-def wavenumber_squared(cubical: Cubical, lengths: tuple[float, ...]) -> np.ndarray:
-    """Squared cosine-sine wavenumbers (`[V]`) span the periodic `cubical` torus of `lengths`."""
-    k_axes = [_real_fourier_1d(n, length)[2] for n, length in zip(cubical.shape, lengths)]
-    grids = np.meshgrid(*k_axes, indexing="ij")
-    return sum(grid ** 2 for grid in grids).reshape(-1)
+def unstacked(cells: Extensor, cubical: Cubical) -> MultiChain:
+    """Values on all cells side by side (`[..., N] T`), handed back to the cells of each grade of `cubical`."""
+    bounds = np.cumsum((0,) + cubical.n_elements).tolist()
+    return MultiChain(*(cells[..., start:stop].field() for start, stop in zip(bounds[:-1], bounds[1:])))
 
 
-def _apply_axis_matrix(field: Extensor, shape: tuple[int, ...], matrix: np.ndarray, axis: int) -> Extensor:
-    """Axis contraction applies a real `[shape[axis], shape[axis]]` matrix along spatial `axis` of a vertex field `T[V]`."""
-    xp = field.context.xp
-    op = xp.asarray(matrix, dtype=xp.float64)
-    batch_shape = field.shape
-    blade_shape = field.structural_shape[1:]
-    grid_axis = len(batch_shape) + axis
+def lattice_wavenumbers_squared(cubical: Cubical, spacing: float) -> np.ndarray:
+    """The lattice Laplacian `d0.adjugate() * d0 / spacing ** 2` of `cubical` in its Fourier basis (`[*shape]`), where it is diagonal."""
+    along_axes = [(2.0 / spacing * np.sin(np.pi * np.fft.fftfreq(n))) ** 2 for n in cubical.shape]
+    return sum(np.meshgrid(*along_axes, indexing="ij"))
+
+
+def lattice_filter(cells: Extensor, cubical: Cubical, weights: np.ndarray) -> Extensor:
+    """Every component of `cells` (`[..., n_cells] T`, the cells of each kind in the order of their anchor vertices) multiplied by `weights` (`[*shape]`) in the Fourier basis of `cubical`."""
+    xp = cells.context.xp
+    n_dim = cubical.n_dim
 
     def transform(data):
-        grid = xp.reshape(data, batch_shape + shape + blade_shape)
-        acted = xp.moveaxis(xp.tensordot(op, grid, axes=([1], [grid_axis])), 0, grid_axis)
-        return xp.reshape(acted, batch_shape + (math.prod(shape),) + blade_shape)
+        grid = xp.reshape(data, data.shape[:-2] + (-1,) + cubical.shape + data.shape[-1:])
+        grid_axes = tuple(range(grid.ndim - 1 - n_dim, grid.ndim - 1))
+        weighed = xp.fft.fftn(grid, axes=grid_axes) * xp.asarray(weights)[..., None]
+        return xp.reshape(xp.fft.ifftn(weighed, axes=grid_axes).real, data.shape)
 
-    return field.map_kernel(transform, preserve_traits=True)
-
-
-def spectral_partial(field: Extensor, cubical: Cubical, lengths: tuple[float, ...], axis: int) -> Extensor:
-    """The spectral partial derivative differentiates a periodic vertex field `T[V]` along `axis` in the real cosine-sine basis."""
-    _, derivative, _ = _real_fourier_1d(cubical.shape[axis], lengths[axis])
-    return _apply_axis_matrix(field, cubical.shape, derivative, axis)
+    return cells.map_kernel(transform, preserve_traits=True)
 
 
-def spectral_gradient(field: Extensor, cubical: Cubical, lengths: tuple[float, ...]) -> Extensor:
-    """Stacked spectral partial derivatives (`[..., n_dim] T[V]`) differentiate `field` across every axis of `cubical`."""
-    return stack([spectral_partial(field, cubical, lengths, ax) for ax in range(cubical.n_dim)], axis=-1)
-
-
-def spectral_derivative(
-    field: Extensor,
-    axes: Extensor,
-    cubical: Cubical,
-    lengths: tuple[float, ...],
-) -> Extensor:
-    """The coordinate-free spectral geometric derivative sums `axes[k] * d_k(field)` across the axes of `cubical`."""
-    terms = [axes[ax] * spectral_partial(field, cubical, lengths, ax) for ax in range(cubical.n_dim)]
-    return reduce(add, terms)
-
-
-def spectral_filter(field: Extensor, cubical: Cubical, lengths: tuple[float, ...], weights) -> Extensor:
-    """Spectral filtering applies diagonal frequency `weights` (`[V]`) to a vertex field `T[V]` in the separable real cosine-sine Fourier basis on `cubical`."""
-    xp = field.context.xp
-    fouriers = [_real_fourier_1d(n, length)[0] for n, length in zip(cubical.shape, lengths)]
-    batch_shape = field.shape
-    blade_shape = field.structural_shape[1:]
-    shape = cubical.shape
-    w_grid = xp.reshape(xp.asarray(weights, dtype=xp.float64), (1,) * len(batch_shape) + shape + (1,) * len(blade_shape))
-
-    def transform(data):
-        grid = xp.reshape(data, batch_shape + shape + blade_shape)
-        for ax, mat in enumerate(fouriers):
-            grid_axis = len(batch_shape) + ax
-            grid = xp.moveaxis(xp.tensordot(xp.asarray(mat, dtype=xp.float64), grid, axes=([1], [grid_axis])), 0, grid_axis)
-        grid = grid * w_grid
-        for ax, mat in enumerate(fouriers):
-            grid_axis = len(batch_shape) + ax
-            grid = xp.moveaxis(xp.tensordot(xp.asarray(mat.T, dtype=xp.float64), grid, axes=([1], [grid_axis])), 0, grid_axis)
-        return xp.reshape(grid, batch_shape + (math.prod(shape),) + blade_shape)
-
-    return field.map_kernel(transform, preserve_traits=True)
-
-
-def poisson(density: Extensor, cubical: Cubical, lengths: tuple[float, ...]) -> Extensor:
-    """The zero-mean periodic Poisson potential solves `-laplacian phi == 4 pi density` on `cubical`."""
-    k2 = wavenumber_squared(cubical, lengths)                                 # [V]
-    positive = k2 > 0.0
-    green = np.where(positive, 4.0 * np.pi / np.where(positive, k2, 1.0), 0.0)
-    return spectral_filter(density, cubical, lengths, green)
-
-
-def translate(field: Extensor, delta: float, axis: int, cubical: Cubical, lengths: tuple[float, ...]) -> Extensor:
-    """Cosine-sine phase rotations shift a periodic vertex field `T[V]` continuously by `delta` along `axis`."""
-    n = cubical.shape[axis]
-    length = lengths[axis]
-    fourier, _, _ = _real_fourier_1d(n, length)
-    rotation = np.eye(n, dtype=np.float64)                                    # [n, n]
-    col = 1
-    for mode in range(1, (n - 1) // 2 + 1):
-        angle = 2.0 * np.pi * mode * delta / length
-        cos_a, sin_a = np.cos(angle), np.sin(angle)
-        rotation[col, col] = cos_a
-        rotation[col, col + 1] = sin_a
-        rotation[col + 1, col] = -sin_a
-        rotation[col + 1, col + 1] = cos_a
-        col += 2
-    if n % 2 == 0:
-        rotation[-1, -1] = np.cos(np.pi * delta / (length / n))
-    shift_matrix = fourier.T @ rotation @ fourier                             # [n, n]
-    return _apply_axis_matrix(field, cubical.shape, shift_matrix, axis)
+def lattice_poisson(density: Extensor, cubical: Cubical, spacing: float) -> Extensor:
+    """The potential of zero mean (`[...] Scalar+[V]`) whose lattice Laplacian `d0.adjugate() * d0 / spacing ** 2` is `4 pi` times `density` (`[...] Scalar+[V]`) less its mean, solved in the Fourier basis of `cubical`, where that Laplacian is diagonal."""
+    laplacian = lattice_wavenumbers_squared(cubical, spacing)                 # [*shape]
+    enclosed = laplacian > 0.0
+    return lattice_filter(density, cubical, np.where(enclosed, 4.0 * np.pi / np.where(enclosed, laplacian, 1.0), 0.0))

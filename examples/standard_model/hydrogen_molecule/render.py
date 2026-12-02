@@ -1,6 +1,6 @@
 """This module renders volumetric pictures of a live three-dimensional covalent hydrogen molecule inside its periodic box and plots shared-style verification charts.
 
-Three bivector planes spaced a third of a turn apart across `(xt, yt)` and the protons' baryon density are read at the torus vertices at the render boundary, upsampled with `numga.render.volumes.upsample`, and traced as one volume by `numga.render.volumes.torus` from a stationary eye using `volumes.blade_inks` (red, green, blue) for the electron cloud beside faintly visible pale-grey nuclei. A three-panel physics verification chart follows `examples.util.charts` at the shared 800 px column typography.
+The electron's components sit on the cells of the torus, half a step apart along the axes their cells span. At the render boundary its signed scalar parts on the three kinds of edge, the electron's components through `xt`, `yt` and `zt`, are brought to the vertices by a shift in the torus's Fourier basis and read `refinement` times as finely in the same pass (`examples.util.staggered`), before magnitudes are taken. Together with the protons' baryon density, read at the vertices and upsampled with `numga.render.volumes.upsample`, they are traced as one volume by `numga.render.volumes.torus` from a stationary eye using `volumes.blade_inks` (red, green, blue) for the electron cloud beside faintly visible pale-grey nuclei. A three-panel physics verification chart follows `examples.util.charts` at the shared 800 px column typography.
 """
 
 from __future__ import annotations
@@ -15,8 +15,9 @@ import numpy as np
 
 from examples import PLOT_DIR
 from examples.standard_model.hydrogen_molecule import core
-from examples.util import charts
+from examples.util import charts, staggered
 from numga import stack
+from numga.chains import MultiChain
 from numga.render import volumes
 from numga.topology import Cubical
 
@@ -25,13 +26,12 @@ notebook_panel_width, notebook_panel_height = 180, 180
 preview_panel_width, preview_panel_height = 301, 300
 panel_gap = 2
 
-# Three unit bivector planes spaced a third of a turn apart across `(xt, yt)`, mapped directly to RGB via `volumes.blade_inks`.
-phase_angles = 2.0 * np.pi / 3.0 * np.arange(3)
-electron_planes = stack(tuple(float(np.cos(angle)) * core.mv.xt + float(np.sin(angle)) * core.mv.yt for angle in phase_angles))  # [3] Electron+
+# The four internal blades an even element of `t- s+ a+` has a component on.
+internal_blades = stack((core.mv.scalar(), core.mv.ts, core.mv.ta, core.mv.sa))   # [4] Electron+
 # Faint pale-grey proton ink, display floor share of peak baryon density, and soft nuclear optical strength.
 proton_ink = np.full(3, 0.85)                                                 # [3]
 proton_floor, proton_strength = 0.28, 2.0
-# Trigonometric upsampling factor before ray tracing, calibration phase samples, and active-site exposure percentile.
+# How many times as finely as the vertices the fields are read before ray tracing, calibration phase samples, and active-site exposure percentile.
 refinement = 3
 n_exposure_phases = 6
 exposure_percentile = 99.4
@@ -43,20 +43,30 @@ floor, opacity = 0.34, 0.50
 
 
 # --- plumbing -------------------------------------------------------------------------
-def read_electron_components(electron: core.Electron, cubical: Cubical) -> np.ndarray:
-    """Vertex readouts extract signed electron components on `electron_planes` (`[n_x, n_y, n_z, 3]`)."""
-    return np.asarray(
-        (core.electron_duality(electron_planes) & electron.batch()[..., None]).select[0].to_array(),
-        dtype=np.float64,
-    ).reshape(cubical.shape + (3,))
+def edge_readings(electron: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
+    """The signed scalar parts of `electron` (`[...] MultiChain`) on the edges along `x`, `y` and `z`, its components through `xt`, `yt` and `zt`, brought to the vertices and read `factor` times as finely (`[..., 3, *shape * factor]`)."""
+    scalars = np.asarray(electron[1].select[0].batch().to_array(), dtype=np.float64)   # [..., E]
+    return staggered.brought_to_sites(scalars, cubical, 1, factor)
 
 
-def phase_exposure(electron: core.Electron, cubical: Cubical) -> float:
-    """Calibrating exposure over active sites (`> 5%` of peak) across one half-turn of `core.charge_plane` sets a steady phase-invariant RGB scale."""
+def middle_density(electron: MultiChain, cubical: Cubical) -> float:
+    """The density of `electron` at the middle vertex of `cubical`, every component brought from its cell to the vertices before it is squared."""
+    density = 0.0
+    for grade, chain in electron.items():
+        components = np.asarray(
+            (core.electron_duality(internal_blades)[:, None] & chain.batch()[None]).select[0].to_array(),
+            dtype=np.float64,
+        )                                                                     # [4, N[grade]]
+        density = density + (staggered.brought_to_sites(components, cubical, grade, 1) ** 2).sum(axis=(0, 1))
+    return float(density[tuple(n // 2 for n in cubical.shape)])
+
+
+def phase_exposure(electron: MultiChain, cubical: Cubical) -> float:
+    """Calibrating exposure over active sites (`> 5%` of peak) across one half-turn in the charge plane `sa` sets a steady phase-invariant RGB scale."""
     samples = []
     for angle in np.linspace(0.0, np.pi, n_exposure_phases, endpoint=False):
-        turned = ((-core.charge_plane * float(angle)).exp() * electron.batch()).field()   # Electron+[V]
-        magnitudes = np.abs(read_electron_components(turned, cubical))         # [n_x, n_y, n_z, 3]
+        turned = (-core.mv.sa * float(angle)).exp() * electron
+        magnitudes = np.abs(np.moveaxis(edge_readings(turned, cubical, 1), 0, -1))   # [n_x, n_y, n_z, 3]
         peak = float(magnitudes.max())
         if peak > 1e-12:
             active = magnitudes[magnitudes.max(axis=-1) > 0.05 * peak]
@@ -69,29 +79,28 @@ def phase_exposure(electron: core.Electron, cubical: Cubical) -> float:
 
 def molecule_fields(
     chiral: core.Chiral,
-    electron: core.Electron,
+    electron: MultiChain,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
 ) -> np.ndarray:
-    """Vertex readouts upsample the electron's signed components on `electron_planes` and the protons' baryon density `refinement` times per axis (`[n * refinement, n * refinement, n * refinement, 4]`)."""
-    components = read_electron_components(electron, cubical)                  # [n_x, n_y, n_z, 3]
+    """The electron's signed components on the three kinds of edge and the protons' baryon density, all read `refinement` times as finely as the vertices (`[n * refinement, n * refinement, n * refinement, 4]`)."""
+    components = np.moveaxis(edge_readings(electron, cubical, refinement), 0, -1)   # [..., 3]
     baryon = np.asarray(
-        core.baryon_density(chiral, cubical, lengths).batch().to_array(),
+        core.baryon_density(chiral, cubical, spacing).batch().to_array(),
         dtype=np.float64,
     ).reshape(cubical.shape)                                                  # [n_x, n_y, n_z]
-    fields = np.concatenate((components, baryon[..., None]), axis=-1)         # [n_x, n_y, n_z, 4]
-    return volumes.upsample(fields, refinement)
+    return np.concatenate((components, volumes.upsample(baryon, refinement)[..., None]), axis=-1)
 
 
 def render_molecule_panel(
     readings: np.ndarray,
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
     width: int,
     height: int,
 ) -> np.ndarray:
-    """One native `uint8` RGB panel (`[height, width, 3]`) traces `readings` (`[..., 4]`) as a volume showing the electron's three bivector components in red, green, and blue beside faintly visible pale-grey protons."""
-    periods = np.asarray(lengths, dtype=float)
+    """One native `uint8` RGB panel (`[height, width, 3]`) traces `readings` (`[..., 4]`) as a volume showing the electron's three edge components in red, green, and blue beside faintly visible pale-grey protons."""
+    periods = spacing * np.asarray(cubical.shape, dtype=float)
     middle = volumes.mv.vector(periods * (np.asarray(cubical.shape) // 2) / cubical.shape).dual()   # [] Point-
     view = volumes.looking(
         middle, eye_distance * periods[0], azimuth, elevation, half_angle, reach * periods[0], (height, width),
@@ -111,10 +120,10 @@ def compose_dual_panel(left_img: np.ndarray, right_img: np.ndarray, gap: int) ->
 
 
 def dual_molecule_frames(
-    left_states: Iterable[tuple[core.Chiral, core.Momentum, core.Electron]],
-    right_states: Iterable[tuple[core.Chiral, core.Momentum, core.Electron]],
+    left_states: Iterable[tuple[core.Chiral, core.Momentum, MultiChain]],
+    right_states: Iterable[tuple[core.Chiral, core.Momentum, MultiChain]],
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
     panel_width: int,
     panel_height: int,
     gap: int,
@@ -132,8 +141,8 @@ def dual_molecule_frames(
                 phase_exposure(right_electron, cubical) if right_has_electron else 1.0,
             )
         fields = shown[:, None, None, None, :] * np.stack((
-            molecule_fields(left_chiral, left_electron, cubical, lengths),
-            molecule_fields(right_chiral, right_electron, cubical, lengths),
+            molecule_fields(left_chiral, left_electron, cubical, spacing),
+            molecule_fields(right_chiral, right_electron, cubical, spacing),
         ))                                                                    # [2, ..., 4]
         components, baryon = fields[..., :3], np.maximum(fields[..., 3], 0.0)
         if baryon_peak is None:
@@ -141,36 +150,36 @@ def dual_molecule_frames(
         protons = proton_strength * np.clip((baryon / baryon_peak - proton_floor) / (1.0 - proton_floor), 0.0, 1.0)
         left_readings = np.concatenate((components[0] / exposures[0], protons[0, ..., None]), axis=-1)
         right_readings = np.concatenate((components[1] / exposures[1], protons[1, ..., None]), axis=-1)
-        left_img = render_molecule_panel(left_readings, cubical, lengths, panel_width, panel_height)
-        right_img = render_molecule_panel(right_readings, cubical, lengths, panel_width, panel_height)
+        left_img = render_molecule_panel(left_readings, cubical, spacing, panel_width, panel_height)
+        right_img = render_molecule_panel(right_readings, cubical, spacing, panel_width, panel_height)
         yield compose_dual_panel(left_img, right_img, gap)
 
 
 def covalent_bond_frames(
-    bare_states: Iterable[tuple[core.Chiral, core.Momentum, core.Electron]],
-    bonding_states: Iterable[tuple[core.Chiral, core.Momentum, core.Electron]],
+    bare_states: Iterable[tuple[core.Chiral, core.Momentum, MultiChain]],
+    bonding_states: Iterable[tuple[core.Chiral, core.Momentum, MultiChain]],
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
     panel_width: int = notebook_panel_width,
     panel_height: int = notebook_panel_height,
 ) -> Iterator[np.ndarray]:
     """Each yielded side-by-side frame compares bare repelling protons on the left against protons inside a bonding `sigma_g` electron cloud on the right."""
     return dual_molecule_frames(
-        bare_states, bonding_states, cubical, lengths, panel_width, panel_height, panel_gap, False, True,
+        bare_states, bonding_states, cubical, spacing, panel_width, panel_height, panel_gap, False, True,
     )
 
 
 def bonding_vs_antibonding_frames(
-    bonding_states: Iterable[tuple[core.Chiral, core.Momentum, core.Electron]],
-    antibonding_states: Iterable[tuple[core.Chiral, core.Momentum, core.Electron]],
+    bonding_states: Iterable[tuple[core.Chiral, core.Momentum, MultiChain]],
+    antibonding_states: Iterable[tuple[core.Chiral, core.Momentum, MultiChain]],
     cubical: Cubical,
-    lengths: tuple[float, float, float],
+    spacing: float,
     panel_width: int = notebook_panel_width,
     panel_height: int = notebook_panel_height,
 ) -> Iterator[np.ndarray]:
     """Each yielded side-by-side frame compares a bonding `sigma_g` cloud on the left against a nodal `sigma_u*` antibonding orbital on the right."""
     return dual_molecule_frames(
-        bonding_states, antibonding_states, cubical, lengths, panel_width, panel_height, panel_gap, True, True,
+        bonding_states, antibonding_states, cubical, spacing, panel_width, panel_height, panel_gap, True, True,
     )
 
 
@@ -213,8 +222,8 @@ def morse_verification_figure(
     r_sigma_u: core.Scalar,
     rel_energy_drift: core.Scalar,
     baryon_history: core.Scalar,
-    bridge_g: core.Scalar,
-    bridge_u: core.Scalar,
+    bridge_g: np.ndarray,
+    bridge_u: np.ndarray,
 ) -> plt.Figure:
     """A three-panel verification figure plots Morse chemical-bond curves `E(R) - 2 E(^1H)`, live three-dimensional proton-proton separation `R(t)`, and conservation of total energy, baryon winding `B(t) == 2`, and midpoint covalent electron bridge density."""
     seps = np.asarray(separations, dtype=np.float64)
@@ -227,8 +236,8 @@ def morse_verification_figure(
     sep_u = np.asarray(r_sigma_u.to_array(), dtype=np.float64)
     drift = np.asarray(rel_energy_drift.to_array(), dtype=np.float64)
     baryons = np.asarray(baryon_history.to_array(), dtype=np.float64)
-    mid_g = np.asarray(bridge_g.to_array(), dtype=np.float64)
-    mid_u = np.asarray(bridge_u.to_array(), dtype=np.float64)
+    mid_g = np.asarray(bridge_g, dtype=np.float64)
+    mid_u = np.asarray(bridge_u, dtype=np.float64)
 
     fig, (ax_morse, ax_sep, ax_cons) = charts.subplots(800, 290, ncols=3, constrained_layout=True)
 

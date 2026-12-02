@@ -14,24 +14,20 @@ def test_real_algebra_duality_current_and_skew_adjoint_generator():
     symmetric, spin projectors partition probability density identically, and `probability_current`
     pairs with `t` and spatial planes."""
     n_basis = 32
-    full_basis = core.context.extensor(core.Electron, np.eye(n_basis, dtype=np.float64))   # [n_basis] Electron+
-    diag = (core.electron_duality(full_basis) & full_basis).select[0]         # [n_basis] Scalar+
-    assert (diag - 1.0).abs().max() < 1e-14
-
-    basis = core.sector_basis                                                 # [8] Electron+
-    gram = (core.electron_duality(basis)[:, None] & basis[None, :]).select[0] # [8, 8] Scalar+
-    assert (gram - np.eye(8)).abs().max() < 1e-13
+    basis = core.context.extensor(core.Electron, np.eye(n_basis, dtype=np.float64))   # [n_basis] Electron+
+    gram = (core.electron_duality(basis)[:, None] & basis[None, :]).select[0] # [n_basis, n_basis] Scalar+
+    assert (gram - np.eye(n_basis)).abs().max() < 1e-13
 
     # Pointwise mass, electrostatic voltage, and symmetric-gauge magnetic potential are skew-adjoint.
     pos = (core.mv.x + 2.0 * core.mv.y - 0.5 * core.mv.z).dual()              # [] Point-
     pot = 0.4 * core.mv.t + core.magnetic_potential(pos, 0.7 * core.spin_plane)   # [] SpacetimeVector+
-    zero_deriv = 0.0 * core.mv.x * basis                                      # [8] OddElectron+
-    gen = core.dirac_generator(basis, zero_deriv, core.mv.scalar(), pot)      # [8] Electron+
-    ham = core.dirac_hamiltonian(basis, zero_deriv, core.mv.scalar(), pot)    # [8] Electron+
-    g_left = (core.electron_duality(basis)[:, None] & gen[None, :]).select[0] # [8, 8] Scalar+
-    g_right = (core.electron_duality(gen)[:, None] & basis[None, :]).select[0]   # [8, 8] Scalar+
-    h_left = (core.electron_duality(basis)[:, None] & ham[None, :]).select[0] # [8, 8] Scalar+
-    h_right = (core.electron_duality(ham)[:, None] & basis[None, :]).select[0]   # [8, 8] Scalar+
+    zero_deriv = 0.0 * core.mv.x * basis                                      # [n_basis] OddElectron+
+    gen = core.dirac_generator(basis, zero_deriv, core.mv.scalar(), pot)      # [n_basis] Electron+
+    ham = core.dirac_hamiltonian(basis, zero_deriv, core.mv.scalar(), pot)    # [n_basis] Electron+
+    g_left = (core.electron_duality(basis)[:, None] & gen[None, :]).select[0] # [n_basis, n_basis] Scalar+
+    g_right = (core.electron_duality(gen)[:, None] & basis[None, :]).select[0]   # [n_basis, n_basis] Scalar+
+    h_left = (core.electron_duality(basis)[:, None] & ham[None, :]).select[0] # [n_basis, n_basis] Scalar+
+    h_right = (core.electron_duality(ham)[:, None] & basis[None, :]).select[0]   # [n_basis, n_basis] Scalar+
     assert (g_left + g_right).abs().max() < 1e-13
     assert (h_left - h_right).abs().max() < 1e-13
 

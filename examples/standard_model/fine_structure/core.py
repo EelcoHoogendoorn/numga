@@ -1,6 +1,6 @@
 """This module models relativistic hydrogen fine structure, anomalous Zeeman splitting, and the Paschen–Back crossover in real geometric algebra.
 
-An even-grade electron field `electron` in the spacetime-and-charge algebra `x+ y+ z+ t- s+ a+` obeys the covariant first-order equation `(spacetime_derivative - potential * sa) electron + electron * (mass_field * s) == 0`. Left multiplication by `t` isolates a real skew-adjoint time-evolution generator `dirac_generator` under the positive-definite complementary duality map `(t >> Electron).dual_inverse()`, and multiplying by the charge plane `sa` yields the real symmetric Hamiltonian. Projecting onto the joint `+1` eigenspace of right `zt` and two-sided `xyzt * electron * sa` selects an eight-real-dimensional irreducible relativistic electron sector.
+An even-grade electron field `electron` in the spacetime-and-charge algebra `x+ y+ z+ t- s+ a+` obeys the covariant first-order equation `(spacetime_derivative - potential * sa) electron + electron * (mass_field * s) == 0`. Left multiplication by `t` isolates a real skew-adjoint time-evolution generator `dirac_generator` under the positive-definite complementary duality map `(t >> Electron).dual_inverse()`, and multiplying by the charge plane `sa` yields the real symmetric Hamiltonian.
 
 Writing the spatial gradient as `r_unit * (d_r - (1 - r ^ grad) / r)` exposes the spin-orbit operator `1 - r ^ grad` directly inside the geometric product, while pairing an intrinsic position regressively with a uniform magnetic bivector `B * xy` forms the symmetric-gauge magnetic potential `-0.5 * (position & magnetic_field)`. Fine-structure splitting (`2P_{3/2} - 2P_{1/2}`), relativistic Breit Landé factors (`g(1S_{1/2})`, `g(2S_{1/2})`, `g(2P_{1/2})`, `g(2P_{3/2})`), intermediate avoided crossings, strong-field Paschen–Back decoupling, and vanishing spin-orbit coupling at equal vector and scalar wells (`V = S`) all follow from this single real operator.
 """
@@ -27,35 +27,18 @@ Current = (mv.x + mv.y + mv.z + mv.t).dual().gatype                           # 
 # Positive-definite complementary duality map turning every even electron into its intrinsic dual readout.
 electron_duality = (mv.t >> Electron).dual_inverse()                          # [] Electron- <- Electron+
 
-# Canonical pseudoscalar, U(1) charge plane, compact mass axis, spin plane, and minimal-ideal seeds.
-spacetime_pseudoscalar = mv.xyzt                                              # [] Electron+
+# Every state of the electron takes this many real states of the even field, which carries four copies of the
+# electron, each state beside its `sa` partner.
+n_copies = 8
+
+# U(1) charge plane, compact mass axis, spin plane, and spatial axes.
 charge_plane = mv.sa                                                          # [] Electron+
 mass_axis = mv.s                                                              # [] Vector+
-ideal_axis = mv.zt                                                            # [] Electron+
 spin_plane = mv.xy                                                            # [] Bivector+
 space_axes = stack((mv.x, mv.y, mv.z))                                        # [3] SpacetimeVector+
-ideal_seeds = stack((mv.scalar(), mv.xz, mv.ts, mv.xs))                       # [4] Electron+
 
 
 # --- math -----------------------------------------------------------------------------
-def project_electron_sector(electron: Electron) -> Electron:
-    """The projection onto the joint `+1` eigenspace of right `zt` and two-sided `xyzt * electron * sa` isolates an eight-real-dimensional irreducible electron sector (`[...] Electron+`)."""
-    spin_half = 0.5 * (electron + electron * ideal_axis)                      # [...] Electron+
-    return 0.5 * (spin_half + spacetime_pseudoscalar * spin_half * charge_plane)
-
-
-def electron_sector_basis() -> Electron:
-    """Eight orthonormal real elements (`[8] Electron+`) span the irreducible relativistic electron sector, ordered as four primary states followed by their `sa`-rotated partners."""
-    primary = project_electron_sector(ideal_seeds) * 2.0                      # [4] Electron+
-    partner = charge_plane * primary                                          # [4] Electron+
-    return stack((primary, partner), axis=0).reshape(8)
-
-
-# Cached canonical orthonormal sector basis and its complementary dual readout basis.
-sector_basis = electron_sector_basis()                                        # [8] Electron+
-sector_dual_basis = electron_duality(sector_basis)                            # [8] Electron-
-
-
 def magnetic_potential(position: Point, magnetic_field: Bivector) -> SpacetimeVector:
     """The symmetric-gauge magnetic potential `-0.5 * (position & magnetic_field)` (`[...] SpacetimeVector+`) couples an electron of charge `-1` to a uniform spatial magnetic bivector."""
     return -0.5 * (position & magnetic_field)

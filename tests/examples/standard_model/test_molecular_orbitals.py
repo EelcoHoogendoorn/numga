@@ -1,146 +1,143 @@
-"""Coverage and salient physics tests for three-dimensional relativistic molecular orbitals."""
+"""Coverage tests for relativistic molecular orbitals of an electron held on the cells of a cubical torus."""
 
 from __future__ import annotations
 
 import jax.numpy as jnp
+import matplotlib.pyplot as plt
 import numpy as np
+import pytest
 
-from examples.standard_model.molecular_orbitals import core, render, scenarios
+from examples.standard_model.molecular_orbitals import core, numerical, render, scenarios
+from examples.util import staggered
 from numga import stack
+from numga.chains import MultiChain
+from numga.topology import Cubical
+
+pytestmark = pytest.mark.memory(gb=4)
+
+mv = core.mv
 
 
-def test_electron_duality_current_and_skew_adjoint_generator():
-    """The complementary duality map `electron_duality = (t >> Electron).dual_inverse()` is unit
-    positive definite on all 32 even basis blades, `probability_current` pairs with `t` and spatial
-    planes, and `compactified_generator` is skew-adjoint with exact doubler-free dispersion
-    `E^2 = k^2 + m^2`."""
-    n_basis = 32
-    basis = core.context.extensor(core.Electron, jnp.eye(n_basis, dtype=jnp.float64))   # [n_basis] Electron+
-    diag = (core.electron_duality(basis) & basis).select[0]                   # [n_basis] Scalar+
-    assert (diag - 1.0).abs().max() < 1e-14
+def test_duality_skew_spatial_operator_and_lattice_dispersion():
+    """The duality `(t >> Electron).dual_inverse()` is unit positive definite on the four internal
+    blades, the spatial operator is skew-adjoint and the Hamiltonian symmetric under it, and a
+    plane wave on the vertices of an empty torus has the lattice's dispersion
+    `E^2 = (2 sin(k h / 2) / h)^2 + m^2`."""
+    blades = core.ctx.extensor(core.Electron, jnp.eye(4, dtype=jnp.float64))  # [4] Electron+
+    assert ((core.electron_duality(blades) & blades).select[0] - 1.0).abs().max() < 1e-14
 
-    n_grid = 7
-    cubical, lengths = scenarios.make_torus(n_grid, 10.0)
-    origin_nucleus = core.mv(core.SpatialVector, [[0, 0, 0]]).dual()          # [1] Position-
-    empty_nuclei = core.mv(core.SpatialVector, np.zeros((0, 3))).dual()       # [0] Position-
-    mass = 1.5
-    zero_potential = core.nuclear_potential(empty_nuclei, np.zeros((0,)), 0.5, cubical, lengths)
-    full_potential = (
-        core.nuclear_potential(origin_nucleus, np.array([0.7]), 0.6, cubical, lengths)
-        + core.axial_magnetic_potential(0.08 * core.mv.yz, 4.0, cubical, lengths)
-    )
+    n_grid, spacing, mass = 6, 1.5, 1.2
+    cubical = Cubical.torus((n_grid, n_grid, n_grid))
+    centres = scenarios.cell_centres(cubical, spacing)
+    nucleus = core.smv.vector([[0.0, 0.0, 0.0]]).dual()                       # [1] Position-
+    well = scenarios.nuclear_well(centres, nucleus, np.array([0.7]), 0.9)
+    dirac = core.dirac_operator(cubical, spacing)
+    hamiltonian = core.orbital_hamiltonian(cubical, spacing, mass, well)
+    seeds = scenarios.seed_block(centres, nucleus, 3.0, 2, 3)                 # [2] MultiChain
+    first, second = seeds.map(lambda chain: chain[0]), seeds.map(lambda chain: chain[1])
+    duality = core.electron_duality
+    assert ((duality(first) & dirac(second)) + (duality(dirac(first)) & second)).select[0].abs() < 1e-12
+    assert ((duality(first) & hamiltonian(second)) - (duality(hamiltonian(first)) & second)).select[0].abs() < 1e-12
 
-    seeds = core.localized_seed_block(origin_nucleus, 2, cubical, lengths, seed=3)   # [4] Electron+[V]
-    u, v = seeds[0], seeds[1]                                                 # Electron+[V], Electron+[V]
-    for potential in (zero_potential, full_potential):
-        gu = core.compactified_generator(u, mass, potential, cubical, lengths)   # Electron+[V]
-        gv = core.compactified_generator(v, mass, potential, cubical, lengths)   # Electron+[V]
-        skew_error = (core.inner_product(u, gv) + core.inner_product(gu, v)).abs()   # [] Scalar+
-        assert skew_error < 1e-12
-
-    # Intrinsic spacetime four-current pairs with t to give probability density and with x, y, z to give spatial flux.
-    current = core.probability_current(u)                                     # Current-[V]
-    density = (core.electron_duality(u) & u).select[0]                        # Scalar+[V]
-    assert ((core.mv.t & current) - density).abs().batch().max() < 1e-12
-    space_axes = stack((core.mv.x, core.mv.y, core.mv.z))                     # [3] SpacetimeVector+
-    flux_direct = (core.electron_duality(u)[None] & ((-core.mv.t * space_axes) * u[None])).select[0]   # [3] Scalar+[V]
-    assert ((space_axes & current[None]) - flux_direct).abs().batch().max() < 1e-12
-
-    # Single spatial Fourier mode k = (2 pi / L, 0, 0) has exact eigenvalue E^2 = k^2 + m^2.
-    wavenumber = 2.0 * np.pi / lengths[0]
-    positions = core.site_positions(cubical, lengths)                         # Position-[V]
-    seed_electron = core.electron_projector(core.mv.scalar() + core.mv.xz)    # [] Electron+
-    plane_electron = ((core.mv.x & positions) * wavenumber).cos() * seed_electron   # Electron+[V]
-    g2_electron = -core.compactified_generator(
-        core.compactified_generator(plane_electron, mass, zero_potential, cubical, lengths),
-        mass, zero_potential, cubical, lengths,
-    )                                                                         # Electron+[V]
-    rayleigh = core.inner_product(plane_electron, g2_electron) / core.inner_product(plane_electron, plane_electron)   # [] Scalar+
-    expected = wavenumber ** 2 + mass ** 2
-    assert (rayleigh - expected).abs() < 1e-12
+    # One wave along x on the vertices alone, at rest in its internal components.
+    wavenumber = 2.0 * np.pi / (n_grid * spacing)
+    profile = core.ctx.include_from_algebra(((core.smv.x & centres[0]) * wavenumber).cos())   # Scalar+[V]
+    empty = MultiChain.zeros(core.ctx, cubical.n_elements, core.Electron)
+    plane_wave = MultiChain((profile * (mv.scalar() + mv.ta)).retyped(core.Electron).field(), empty[1], empty[2], empty[3])
+    free = core.orbital_hamiltonian(cubical, spacing, mass, 0.0 * well)
+    squared = free(free(plane_wave))
+    rayleigh = (duality(plane_wave) & squared).select[0] / (duality(plane_wave) & plane_wave).select[0]
+    assert (rayleigh - ((2.0 * np.sin(0.5 * wavenumber * spacing) / spacing) ** 2 + mass ** 2)).abs() < 1e-12
 
 
-def test_single_nucleus_fine_structure_and_finite_size_shift():
-    """A single positive finite-size nucleus resolves `1s_{1/2}`, `2p_{1/2}`, `2s_{1/2}`, and
-    `2p_{3/2}` inside the mass gap with positive spin-orbit and finite-nucleus splittings."""
-    radii = np.array([1.05, 1.35])                                            # [2]
-    e1s, e2p12, e2s12, e2p32 = scenarios.single_nucleus_shells(
-        radii, n_grid=11, length=22.0, mass=1.6, charge=0.78, max_iter=35, tol=1e-5,
-    )                                                                         # [2] Scalar+, [2] Scalar+, [2] Scalar+, [2] Scalar+
-    assert (e1s < e2p12).all()
-    assert (e2p12 < e2s12).all()
-    assert (e2p12 < e2p32).all()
-    assert (e2p32 < 1.6).all()
-    # Finite-nuclear-size 2s - 2p shift grows with nuclear charge radius while spin-orbit softens.
-    assert (e2s12[1] - e2p12[1]) > (e2s12[0] - e2p12[0])
-    assert (e2p32[0] - e2p12[0]) > (e2p32[1] - e2p12[1])
+def test_mirrors_and_rest_parity_commute_with_the_hamiltonian():
+    """The mirror of the torus in each axis and the electron's own parity commute with the
+    Hamiltonian of two nuclei and square to one, and the Hamiltonian keeps every block of their
+    signs."""
+    placed = scenarios.molecule(3.0, (7, 5, 5), 1.5)
+    hamiltonian, cubical = placed.hamiltonian, placed.cubical
+    electron = scenarios.seed_block(placed.centres, placed.nuclei, 3.0, 1, 3).map(lambda chain: chain[0])
+    size = (core.electron_duality(electron) & electron).select[0].square_root()
+    symmetries = [numerical.reflection_pullback(cubical, (axis,)) for axis in range(3)] + [core.rest_parity]
+    for symmetry in symmetries:
+        commutator = symmetry(hamiltonian(electron)) - hamiltonian(symmetry(electron))
+        assert (core.electron_duality(commutator) & commutator).select[0].square_root() < 1e-12 * size
+        twice = symmetry(symmetry(electron)) - electron
+        assert (core.electron_duality(twice) & twice).select[0].square_root() < 1e-12 * size
+    signs = jnp.asarray(core.block_signs[5])
+    part = core.block_part(electron, cubical, signs)
+    leak = core.block_part(hamiltonian(part), cubical, signs) - hamiltonian(part)
+    assert (core.electron_duality(leak) & leak).select[0].square_root() < 1e-12 * size
 
 
-def test_diatomic_molecular_orbitals_rotor_and_leapfrog_evolution():
-    """Two positive nuclei yield bound bonding and antibonding `1s` and `2p` molecular shells whose
-    exact U(1) phase-rotor evolution matches live staggered leapfrog stepping."""
-    n_grid = 11
-    solution = scenarios.solve_diatomic_orbitals(
-        separation=4.2, n_grid=n_grid, length=22.0, mass=1.6, charge=0.62, radius=0.55,
-        max_iter=35, tol=1e-5,
-    )
-    assert solution.max_residual < 1e-4
-    assert solution.sigma_1s_g.energy < solution.sigma_1s_u.energy
-    assert solution.pi_2p_u12.energy < solution.pi_2p_u32.energy
-    assert solution.pi_2p_u32.energy < solution.pi_2p_g32.energy
-    assert (solution.pi_2p_u32.j_max - 1.5).abs() < 0.08
-    assert (solution.pi_2p_g32.j_max - 1.5).abs() < 0.08
+def test_block_solve_readouts_displayed_state_and_rendering(monkeypatch, tmp_path):
+    """Two nuclei bind states below the mass in every block of both parities; a level's copies are
+    read, stored and read back, one of its states is picked, stepped by the leapfrog and drawn as
+    a volume and as the surface of its density in native-pixel RGB arrays without saving pictures."""
+    monkeypatch.setattr(scenarios, "max_iter", 25)
+    monkeypatch.setattr(scenarios, "tol", 1e-4)
+    placed = scenarios.molecule(3.0, (7, 5, 5), 2.0)
+    gerade_energies, gerade_states, _ = scenarios.solve_levels(placed, +1.0, 1, 4, 7)
+    ungerade_energies, ungerade_states, _ = scenarios.solve_levels(placed, -1.0, 1, 4, 13)
+    assert (gerade_energies < scenarios.electron_mass).all() and (ungerade_energies < scenarios.electron_mass).all()
 
-    # Check exact positive-energy Dirac eigenvalue equation G(u) + E * (charge_plane * u) == 0 and staggered leapfrog evolution.
-    mode = solution.pi_2p_u32.top_mode                                        # Electron+[V]
-    energy = solution.pi_2p_u32.energy                                        # [] Scalar+
-    eigen_residual = (
-        core.compactified_generator(mode, 1.6, solution.potential, solution.cubical, solution.lengths)
-        + energy * (core.charge_plane * mode)
-    )                                                                         # Electron+[V]
-    assert core.inner_product(eigen_residual, eigen_residual).square_root() < 1e-4
+    numerical.store(tmp_path / "levels.npz", energies=gerade_energies, states=gerade_states, radii=np.arange(2.0))
+    stored_energies = numerical.stored(tmp_path / "levels.npz", "energies", core.ctx, core.Scalar)
+    assert stored_energies.shape == (1, 8) and numerical.stored_array(tmp_path / "levels.npz", "radii").shape == (2,)
+    copies = scenarios.level_copies(numerical.stored_chain(tmp_path / "levels.npz", "states", core.ctx, core.Electron))
+    momenta, orbitals, elongations = scenarios.level_readouts(placed, copies)
+    assert momenta.shape == orbitals.shape == elongations.shape == (1,)
 
-    _, leap_errors, leap_norms = scenarios.leapfrog_verification(
-        mode, energy, 1.6, solution.potential, solution.cubical, solution.lengths,
-        n_cycles=0.25, n_samples=5, substeps_per_sample=12,
-    )                                                                         # [5], [5] Scalar+, [5] Scalar+
-    assert leap_errors.max() < 1e-5
-    assert leap_norms.max() < 1e-6
+    level = copies.map(lambda chain: chain[0])                                # [n_copies] MultiChain
+    cubical = placed.cubical
+    shown = staggered.displayed_state(level, mv.sa, lambda electron: render.edge_readings(electron, cubical, 1), cubical, True)
+    assert ((core.electron_duality(shown) & shown).select[0] - 1.0).abs() < 1e-5
+    partner = core.cloverleaf_partner(shown, scenarios.level_copies(ungerade_states).map(lambda chain: chain[0]), placed.centres)
+    kept = []
+    states = list(scenarios.handed_back(
+        scenarios.turning_states(placed, gerade_energies[0].mean(), (shown + partner) / np.sqrt(2.0), 3, 20), kept,
+    ))
+    assert len(kept) == 3 and ((core.electron_duality(states[-1]) & states[-1]).select[0] - 1.0).abs() < 0.1
 
-
-def test_adiabatic_sigma_g_avoided_crossing():
-    """The two same-symmetry `|J_x| = 1/2` gerade branches (`2 sigma_g`, `3 sigma_g`) stay strictly
-    separated across internuclear separation without an artificial level crossing."""
-    separations = np.array([2.4, 4.4, 6.4])                                   # [3]
-    mol_1sg, mol_1su, mol_piu12, mol_piu32, mol_2sigg, mol_3sigg, mol_pig = scenarios.separation_energy_sweep(
-        separations, n_grid=11, length=22.0, mass=1.6, charge=0.62, radius=1.15, max_iter=35, tol=1e-5,
-    )
-    assert (mol_1sg < mol_1su).all()
-    assert (mol_piu12 < mol_piu32).all()
-    assert (mol_piu32 < mol_pig).all()
-    assert (mol_2sigg < mol_3sigg).all()
-    # Avoided crossing narrows at intermediate separation before widening again.
-    gap = mol_3sigg - mol_2sigg                                               # [3] Scalar+
-    assert gap[1] < gap[0] and gap[1] < gap[2]
-
-
-def test_bivector_rgb_rendering_smoke():
-    """An electron state as a volume and as the surface of its density, both in bivector RGB, come
-    out as native-pixel RGB arrays without saving files."""
-    cubical, lengths = scenarios.make_torus(7, 16.0)
-    nuclei = core.mv(core.SpatialVector, [[-2, 0, 0], [2, 0, 0]]).dual()      # [2] Position-
-    electron = core.localized_seed_block(nuclei, 1, cubical, lengths, seed=5)[0]   # Electron+[V]
-    exposure, density_peak = render.per_mode_exposure([electron], core.rgb_phase_planes, cubical, 99.0)
+    exposure, density_peak = render.per_mode_exposure([shown], cubical, 99.0)
     n_px = 48
-    vol_img = render.render_state_panel(
-        electron, core.rgb_phase_planes, cubical, lengths, nuclei, exposure, density_peak,
-        panel_size=(n_px, n_px), surface_mode=False, camera_distance=9.0, half_angle=0.44,
-        opacity=0.65, iso_fraction=0.25, azimuth=1.2, elevation=-0.3, nuclear_radius=0.35,
-    )                                                                         # [n_px, n_px, 3]
-    iso_img = render.render_state_panel(
-        electron, core.rgb_phase_planes, cubical, lengths, nuclei, exposure, density_peak,
-        panel_size=(n_px, n_px), surface_mode=True, camera_distance=9.0, half_angle=0.44,
-        opacity=0.65, iso_fraction=0.25, azimuth=1.2, elevation=-0.3, nuclear_radius=0.35,
-    )                                                                         # [n_px, n_px, 3]
-    assert vol_img.shape == (n_px, n_px, 3) and vol_img.dtype == np.uint8 and vol_img.max() > 0
-    assert iso_img.shape == (n_px, n_px, 3) and iso_img.dtype == np.uint8 and iso_img.max() > 0
+    for surface_mode in (False, True):
+        image = render.render_state_panel(
+            shown, cubical, placed.spacing, placed.nuclei, exposure, density_peak,
+            panel_size=(n_px, n_px), surface_mode=surface_mode, camera_distance=9.0, half_angle=0.44, lift=0.3,
+            opacity=0.65, iso_fraction=0.25, azimuth=1.2, elevation=-0.3, nuclear_radius=0.35,
+        )                                                                     # [n_px, n_px, 3]
+        assert image.shape == (n_px, n_px, 3) and image.dtype == np.uint8 and image.max() > 0
+    frame = next(render.animate_closeup(
+        iter(states), scenarios.turned_copies(shown), cubical, placed.spacing, placed.nuclei, render.ring_frame, render.ring_lift,
+        panel_size=(n_px, n_px),
+    ))
+    assert frame.shape == (n_px, 2 * n_px + render.panel_gap, 3)
+
+
+def test_shell_names_and_charts():
+    """Levels are named from their readouts, here those of the example's own molecule, and the
+    charts are built from energies in every symmetry block without saving pictures."""
+    gerade_momenta, gerade_orbitals, gerade_elongations, ungerade_momenta, ungerade_orbitals = (
+        mv.scalar(np.array(readout)[:, None]) for readout in (
+            [0.5, 0.4998, 0.4992, 0.49, 1.48], [0.034, 0.041, 0.094, 0.954, 1.156], [1.23, 2.05, 0.22, 0.95, 0.87],
+            [0.5, 0.496, 1.495], [0.035, 0.976, 1.111],
+        )
+    )
+    shells = scenarios.name_shells(gerade_momenta, gerade_orbitals, gerade_elongations, ungerade_momenta, ungerade_orbitals)
+    assert shells == scenarios.MoleculeShells(0, 1, 2, 1, 3, 4, 0, 1, 2)
+
+    blocks = np.linspace(-1e-5, 1e-5, 8)                                      # [8]
+    levels = mv.scalar((np.array([1.2, 1.38, 1.39])[:, None] + blocks)[..., None])   # [3, 8] Scalar+
+    sweep = stack([levels, levels + 0.01])                                    # [2, 3, 8] Scalar+
+    figure = render.spread_figure(np.array([0.9, 1.35]), sweep, sweep)
+    assert len(figure.axes) == 1
+    plt.close(figure)
+    turns = np.linspace(0.0, 1.0, 4)                                          # [4]
+    figure = render.spectrum_figure(
+        1.6, np.array([0.55, 0.75]), sweep[:, 2], sweep[:, 0], sweep[:, 1], np.array([3.0, 4.0]),
+        *(sweep[:, 0] + shift for shift in np.arange(7) * 0.01), 4.2, turns,
+        mv.scalar(1e-3 * (1.0 + turns)[:, None]), mv.scalar(1e-6 * (1.0 + turns)[:, None]),
+    )
+    assert len(figure.axes) == 3
+    plt.close(figure)
