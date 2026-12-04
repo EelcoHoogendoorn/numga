@@ -178,6 +178,9 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how examples and notebooks are orga
 - [Magnetic flux advection](electromagnetism/lie_advection/) — Swept edge patches and Cartan's decomposition transport magnetic circulation and conserve total flux across a swirling conductor.
 - [Force-free Beltrami fields](electromagnetism/beltrami_fields/) — Tetrahedral Whitney forms carry magnetic energy and helicity; selective modal decay at fixed helicity reveals a force-free state inside a torus.
 - [A dynamo in a planet's core](electromagnetism/dynamo/dynamo.ipynb) — A stirred fluid shell in a conducting ball grows a seed field until the field's force on the current, the adjugate of the motional map, brakes the flow; flow and field then trade energy back and forth.
+- [Twisted symplectic orbits](electromagnetism/vlasov/twisted_orbits.ipynb) — Joining planar spacetime with two degenerate momentum directions adds the magnetic field directly to the canonical symplectic bivector, driving charged-particle cyclotron drift while conserving twisted loop area across a magnetic gradient.
+- [Electrostatic two-stream instability](electromagnetism/vlasov/two_stream.ipynb) — In the unmagnetized limit of the joined spacetime-momentum algebra, two counter-streaming electron beams roll into cat's-eye phase-space vortices and coalesce under self-consistent Gauss's law.
+- [Magnetized diocotron vortices](electromagnetism/vlasov/diocotron.ipynb) — In the strong-field limit of the same twisted symplectic bivector, a hollow electron ring inside a circular conducting trap breaks into orbiting plasma vortices that merge and filament.
 
 ## Optics
 
