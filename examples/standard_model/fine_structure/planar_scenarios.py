@@ -48,12 +48,12 @@ frame_duration_ms = 40
 # The rollout that makes the exact modes spans `n_gap_turns` turns of the phase between the shell and the nearest solved
 # state outside it, over `n_rounds` rounds of filtering and Rayleigh–Ritz (`n_start_rounds` for the flow's start).
 n_gap_turns, n_rounds, n_start_rounds = 3.0, 1, 3
-# The flow along the field: the flux it starts at, the first at which the field tells the levels apart, the leapfrog's
-# step, and the settings of the reference's newest runs (`save_even_cavity_2d_sweep.py`) but for the weight of the modes'
-# orthonormality. Under a well on the time links the step keeps its inner product only nearly, and its exact modes lie
-# apart from orthonormal in it by about 4e-4, so the weight is that of the reference's own Zeeman run in a field
-# (`zeeman_axial_2d.py`), low enough that each mode's residual decides.
-flow_start = 1
+# The flow along the field: the flux it starts at, the strongest, where the field holds the levels furthest apart, the
+# leapfrog's step, and the settings of the reference's newest runs (`save_even_cavity_2d_sweep.py`) but for the weight
+# of the modes' orthonormality. Under a well on the time links the step keeps its inner product only nearly, and its
+# exact modes lie apart from orthonormal in it by about 4e-4, so the weight is that of the reference's own Zeeman run in
+# a field (`zeeman_axial_2d.py`), low enough that each mode's residual decides.
+flow_start = n_fields - 1
 flow_step = 0.3
 flow_settings = mode_flow.Settings(
     span=8.0, span_limit=32.0, margin=0.1, step_tol=2e-6, passes=8, rounds=8, progress=0.1, patience=1, rank_tol=1e-3, orth=1e-2,
