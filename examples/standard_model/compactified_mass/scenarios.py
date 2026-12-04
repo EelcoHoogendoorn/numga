@@ -369,10 +369,8 @@ def spectral_flow(cubical: Cubical, baryon: int) -> mode_flow.Flowed:
     gap = float((energies[outside][:, None] - energies[carried][None, :]).abs().min().to_array())
     found, block, residuals = exact_at(hamiltonian, free, cubical, states.map(lambda chain: chain[carried]), energies[carried], flow_step, gap, n_rounds)
     print(f"winding {baryon}: {len(carried)} of {energies.shape[0]} states carried, {gap:.4f} from the nearest outside; largest exact-mode residual {float(residuals.max().to_array()):.2e}", flush=True)
-    # The block holds each mode beside its turn; the flow carries one field for each.
-    modes = block.map(lambda chain: chain[::2])
     return mode_flow.flow(
-        step_of, mass_direction_at, flow_radii, flow_start, modes, split, core.mv.sa,
+        step_of, mass_direction_at, flow_radii, flow_start, block, split, core.mv.sa,
         lambda radius: flow_step, lambda radius: spacing_share * fermion_mass, flow_settings,
     )
 
@@ -463,14 +461,14 @@ def main() -> None:
     for name, baryon in (("winding", 1), ("lump", 0)):
         # Each flow is drawn as soon as it is carried, so that a later failure takes none of its pictures with it.
         flowed = flows[name] = spectral_flow(cubical, baryon)
-        requested = np.isin(flowed.values, flow_radii)
-        start = int(np.flatnonzero(flowed.values == flow_radii[flow_start])[0])
+        requested = flowed.at(flow_radii)
+        start = flowed.index(flow_radii[flow_start])
         ranks, above = level_ranks(flowed.energies[start]), np.asarray((flowed.energies[start] > 0.0)).ravel()   # [k], [k]
         # One mode of each level that starts above zero; its partner below zero has the same density.
         shown = [int(np.flatnonzero((ranks == rank) & above)[0]) for rank in np.unique(ranks[above])]
-        mass_directions = stack([skyrmion_mass_field(baryon, vertices, float(radius), np.pi) for radius in flowed.values[requested]])   # [n_shown] MassVector+[V]
+        mass_directions = stack([skyrmion_mass_field(baryon, vertices, float(radius), np.pi) for radius in requested.values])   # [n_shown] MassVector+[V]
         save_animation(
-            render.spectral_flow_frames(cubical, mass_directions, flowed.modes.map(lambda chain: chain[requested][:, shown]), box_half, flow_panel_px),
+            render.spectral_flow_frames(cubical, mass_directions, requested.modes.map(lambda chain: chain[:, shown]), box_half, flow_panel_px),
             f"compactified_mass_spectral_flow_{name}_modes" + flowed.crash_label, flow_frame_ms, forward_then_back=True, stepped=True,
         )
         for note in flowed.notes:

@@ -94,6 +94,17 @@ class Flowed(NamedTuple):
     bounces: np.ndarray
     stopped: dict[str, float]
 
+    def at(self, requested: np.ndarray) -> Flowed:
+        """The flow at the values of `requested` alone (`[n_requested]`, each a value it took), as a sweep's frames show it:
+        the steps halved between them left out."""
+        taken = np.isin(self.values, requested)
+        return self._replace(values=self.values[taken], energies=self.energies[taken], residuals=self.residuals[taken],
+                             modes=self.modes.map(lambda chain: chain[taken]))
+
+    def index(self, value: float) -> int:
+        """Where the flow took `value`, among the values it took."""
+        return int(np.flatnonzero(self.values == value)[0])
+
     @property
     def crash_label(self) -> str:
         """The suffix of a picture's name: empty for a flow that went the whole way, else where each way stopped."""
@@ -524,6 +535,12 @@ def coupled_crossing(old: Packed, new: Packed, before: tuple, after: tuple, coup
     return None
 
 
+def level_spacing(energies: Extensor, lower: np.ndarray, upper: np.ndarray) -> float:
+    """The spacing of the levels of the states at `lower` and at `upper` among `energies` (`[n] Scalar+`), the difference
+    of their mean energies, as the number that sets a flow's band filter and the pull of its heading."""
+    return float(np.asarray((energies[upper].mean() - energies[lower].mean()).to_array()))
+
+
 def start_guard(energies: np.ndarray, residuals: np.ndarray, step: float, spacing: float, settings: Settings) -> np.ndarray:
     """How far each start mode can be mixed with a near neighbour, at most its residual over its gap to the nearest mode
     outside its own level (those within `level_tol` spacings of it, any combination of which is a mode), the gap as a
@@ -599,21 +616,22 @@ def flow(
     parameter_at: Callable[[float], Any],
     values: np.ndarray,
     start: int,
-    modes: MultiChain,
+    block: MultiChain,
     split: ChainMap,
     turn: Extensor,
     step_at: Callable[[float], float],
     spacing: Callable[[float], float],
     settings: Settings,
 ) -> Flowed:
-    """The exact modes `modes` (`[k] MultiChain`, one field for each mode, its turn the same mode at another phase) of
-    the step `step_of(field, parameter_at(values[start]))` carried along `values` (`[n_values]`, increasing), the step
+    """The exact modes of `block` (`[2 k] MultiChain`, each mode beside its quarter turn, as `exact_modes.step_modes`
+    gives them; the flow carries one field for each mode, its turn the same mode at another phase) of the step `step_of(field, parameter_at(values[start]))` carried along `values` (`[n_values]`, increasing), the step
     compiled once for every value, up from `values[start]` and
     then from it down, each step continuous (`settle`) and checked, a failing step halved: some residual over
     `residual_limit` or the modes further than `orthogonality_limit` from orthonormal, two coupled modes trading places
     (`coupled_crossing`), or a mode bending more than `trend` times its last bend plus `trend_floor` (a flag only, once
     a 64th of the step cannot help). `spacing(value)` is the level spacing at a value, which sets the band filter's
     length and width and the pull of the heading there."""
+    modes = block.map(lambda chain: chain[::2])                               # [k] MultiChain
     template = modes
     stepped_with = compiled(template, step_of, split, turn)
     cache: dict[float, Packed] = {}

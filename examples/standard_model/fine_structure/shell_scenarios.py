@@ -12,14 +12,12 @@ Running `python -m examples.standard_model.fine_structure.shell_scenarios` carri
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import partial
 
 import numpy as np
 
 from examples.standard_model.compactified_mass import numerical as chain_numerical
 from examples.standard_model.fine_structure import planar
 from examples.util import exact_modes, mode_flow, staggered
-from numga import stack
 from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical
 
@@ -115,20 +113,19 @@ def mass_well_flow(
     def step_of(electron: MultiChain, parameter: tuple) -> MultiChain:
         # One step of the well whose masses, edge angles and step are `parameter`, compiled once for every value.
         masses, angles, step = parameter
-        return planar.leapfrog_step(planar.mass_well_hamiltonian(cubical, spacing, masses, angles), no_well, split, electron, step)
+        return planar.leapfrog_step(planar.mass_well_hamiltonian(cubical, spacing, masses, ChainMap.coboundary(cubical, (angles * planar.mv.sa).exp() * planar.Electron)), no_well, split, electron, step)
 
     def parameter_at(value: float) -> tuple:
         xp = planar.ctx.xp
         return masses_at(value), xp.asarray(angles_at(value)), xp.asarray(step_at(value))
 
     first = float(values[start])
-    hamiltonian = planar.mass_well_hamiltonian(cubical, spacing, masses_at(first), angles_at(first))
+    hamiltonian = planar.mass_well_hamiltonian(cubical, spacing, masses_at(first), ChainMap.coboundary(cubical, (angles_at(first) * planar.mv.sa).exp() * planar.Electron))
     # No state lies below the mass, so the states nearest it are the lowest of the well; made exact modes of the step,
     # each pair of a state and its turn in `sa` one mode.
     energies, states = chain_numerical.chain_eigsh(hamiltonian, template, n_carried, mass_at(first))
     _, block, _, _ = exact_at(hamiltonian, no_well, split, states, energies, step_at(first))
-    modes = block.map(lambda chain: chain[::2])
-    flowed = mode_flow.flow(step_of, parameter_at, values, start, modes, split, planar.mv.sa, step_at, omega_at, flow_settings)
+    flowed = mode_flow.flow(step_of, parameter_at, values, start, block, split, planar.mv.sa, step_at, omega_at, flow_settings)
     masses = np.array([mass_at(value) for value in flowed.values])           # [n_taken]
     omegas = np.array([omega_at(value) for value in flowed.values])          # [n_taken]
     return flowed, (flowed.energies - masses[:, None]) / omegas[:, None]
@@ -267,18 +264,17 @@ def main() -> None:
         mass_at, omega_at, n_states,
     )
     speeds_taken = speed_flow.values
-    at_start = int(np.flatnonzero(speeds_taken == speeds[speed_start])[0])
+    at_start = speed_flow.index(speeds[speed_start])
     speed_levels, speed_shells = start_levels(levels[at_start], n_shells)
     save_figure(
         planar_render.level_tree_figure(speeds_taken, levels, speed_levels, speed_shells, bounces_above_mass(speed_flow, mass_at, omega_at), "speed over the speed of light"),
         "fine_structure_shells_against_speed" + speed_flow.crash_label,
     )
-    requested = np.isin(speeds_taken, speeds)
+    requested = speed_flow.at(speeds)
     # The state shown for each line: picked from the line's modes where the flow started, the same combination after.
-    readings = lambda states: shell_render.blade_readings(states, cubical, 1)
+    readings = lambda states: shell_render.density_components(states, cubical, 1)
     shown = staggered.displayed_lines(
-        speed_flow.modes.map(lambda chain: chain[requested]), levels[at_start], level_tol,
-        int(np.flatnonzero(speeds_taken[requested] == speeds[speed_start])[0]), planar.mv.sa,
+        requested.modes, levels[at_start], level_tol, requested.index(speeds[speed_start]), planar.mv.sa,
         planar.magnetic_half_turn(cubical, np.zeros(cubical.n_elements[1])), readings, cubical, False,
     )                                                                         # [n_requested, n_lines] MultiChain
     save_animation(
@@ -296,15 +292,14 @@ def main() -> None:
         lambda flux: mass_at(field_speed), lambda flux: omega_at(field_speed), n_states,
     )
     fluxes_taken = field_flow.values
-    field_levels, field_shells = start_levels(fan[int(np.flatnonzero(fluxes_taken == fluxes[field_start])[0])], n_shells)
+    field_levels, field_shells = start_levels(fan[field_flow.index(fluxes[field_start])], n_shells)
     save_figure(
         planar_render.level_tree_figure(fluxes_taken, fan, field_levels, field_shells, bounces_above_mass(field_flow, lambda flux: mass_at(field_speed), lambda flux: omega_at(field_speed)), "flux quanta through the torus"),
         "fine_structure_shells_against_field" + field_flow.crash_label,
     )
-    requested = np.isin(fluxes_taken, fluxes)
+    requested = field_flow.at(fluxes)
     shown = staggered.displayed_lines(
-        field_flow.modes.map(lambda chain: chain[requested]), fan[int(np.flatnonzero(fluxes_taken == fluxes[field_start])[0])], level_tol,
-        int(np.flatnonzero(fluxes_taken[requested] == fluxes[field_start])[0]), planar.mv.sa,
+        requested.modes, fan[field_flow.index(fluxes[field_start])], level_tol, requested.index(fluxes[field_start]), planar.mv.sa,
         planar.magnetic_half_turn(cubical, planar.tapered_field_angles(cubical, positions, spacing, box, np.array([fluxes[field_start]]), taper_edge, taper_width)[0]),
         readings, cubical, False,
     )                                                                         # [n_requested, n_lines] MultiChain
@@ -328,7 +323,7 @@ def main() -> None:
     # Every mode falls relative to `omega` as the speed grows.
     assert (levels[-1] < levels[0]).all()
     # Without a field the modes lie on those of the speed sweep at the same speed.
-    same_speed = int(np.flatnonzero(speeds_taken == speeds[speed_start])[0])
+    same_speed = speed_flow.index(speeds[speed_start])
     without_field = fan[0, fan[0].argsort()]                                  # [n_states / 2] Scalar+
     at_same_speed = levels[same_speed, levels[same_speed].argsort()]
     assert ((without_field - at_same_speed).abs() < 1e-4).all()

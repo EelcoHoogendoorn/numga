@@ -22,7 +22,7 @@ from examples.util import exact_modes, staggered
 from numga import Algebra, where
 from numga.backend.jax import JaxContext
 from numga.chains import ChainMap, MultiChain
-from numga.sparse import Sparse
+from numga.sparse import Sparse, SparseExtensor
 from numga.topology import Cubical
 
 jax.config.update("jax_enable_x64", True)
@@ -164,15 +164,39 @@ def well_hamiltonian(
     return mv.sa * dirac - grade_parity * (mv.tsa * Electron * (mass * mv.s)) + well
 
 
+def half_link_coboundary(cubical: Cubical, angles: np.ndarray) -> ChainMap:
+    """The coboundary (`ChainMap`) of an electron whose value on each cell is held in the frame of the cell's middle,
+    for the field whose angle along each edge is `angles` (`[E]`): each facet's value is carried to the cell's middle by
+    a half link, the turn in `sa` along the half edge between their middles. A facet across the direction `d` lies half
+    a step from the cell's middle along `d`, and the half edge's angle is half the mean angle of the cell's edges along
+    `d`, positive from the far facet and negative from the near one. A half turn about the middle takes cell middles to
+    cell middles and half edges to half edges, so in a field it maps onto itself, this coboundary commutes with it."""
+    n_sites = int(np.prod(cubical.shape))
+    spans = [staggered.cell_kinds(cubical, grade)[np.arange(count) // n_sites].astype(bool) for grade, count in enumerate(cubical.n_elements)]   # [N[k], n_dim] each
+    # The mean angle along each axis of each cell's edges along it, up the grades: an edge's own angle, then over the
+    # facets of a cell that span the axis.
+    means = [None, spans[1] * np.asarray(angles)[:, None]]                    # [N[1], n_dim]
+    for grade in range(2, cubical.n_dim + 1):
+        incidence = cubical.d[grade - 1]
+        parallel = [Sparse(spans[grade - 1][incidence.columns, axis].astype(float), incidence.rows, incidence.columns, incidence.shape) for axis in range(cubical.n_dim)]
+        means.append(np.stack([part(means[grade - 1][:, axis]) / np.maximum(part(np.ones(incidence.shape[1])), 1) for axis, part in enumerate(parallel)], axis=-1))
+    blocks = []
+    for grade, (incidence, shifted) in enumerate(zip(cubical.d, cubical.coboundary_edges)):
+        # The direction each entry crosses: the axis its cell spans and its facet does not.
+        crossed = np.argmax(spans[grade + 1][incidence.rows] & ~spans[grade][incidence.columns], axis=-1)   # [n_entries]
+        half = 0.5 * means[grade + 1][incidence.rows, crossed] * np.where(shifted >= 0, 1.0, -1.0)   # [n_entries]
+        turns = ((half * mv.sa).exp() * Electron).batch()                     # [n_entries] Electron+ <- Electron+
+        blocks.append(SparseExtensor(turns * incidence.cells, incidence.rows, incidence.columns, incidence.shape))
+    return ChainMap.from_shift(blocks, shift=1)
+
+
 def mass_well_hamiltonian(
     cubical: Cubical,
     spacing: float,
     masses: MultiChain,
-    angles: np.ndarray,
+    covariant: ChainMap,
 ) -> ChainMap:
-    """The real symmetric planar Hamiltonian (`ChainMap`) of an electron whose mass varies from place to place combines the gauge-coupled spatial operator with the grade-alternating rest mass `tsa * Electron * (mass * s)`, the mass read on every cell from `masses` (`Scalar+` on the cells of each grade)."""
-    links = (angles * mv.sa).exp()                                            # [E] PhaseRotor+
-    covariant = ChainMap.coboundary(cubical, links * Electron)
+    """The real symmetric planar Hamiltonian (`ChainMap`) of an electron whose mass varies from place to place combines the gauge-coupled spatial operator, from the coboundary `covariant` that carries the field (`ChainMap.coboundary` with the edges' rotors, cells held in their first corners' frames, or `half_link_coboundary`, cells held in their middles' frames), with the grade-alternating rest mass `tsa * Electron * (mass * s)`, the mass read on every cell from `masses` (`Scalar+` on the cells of each grade)."""
     codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
     dirac = (covariant - codifferential) / spacing
     grade_parity = ChainMap.parity(cubical.n_elements)

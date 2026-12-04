@@ -100,12 +100,20 @@ def flow_figure(fluxes: np.ndarray, energies: planar.Scalar, spins: planar.Scala
 
 
 def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) -> Iterator[np.ndarray]:
-    """One frame for each value a flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`) in the house colours (`shell_render.colour_samples`: red, green and blue the magnitudes of the `xt`, `yt` and `sa` components, read `factor` times as finely as the vertices), each line in its own tile with one exposure for all its frames, `columns` tiles across, x across and y up."""
-    from examples.standard_model.fine_structure.shell_render import colour_samples, exposure_percentile, tile_gap
+    """One frame for each value a flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`), each line in its own tile, coloured by a linear projection of all its components chosen for that tile (`shell_render.panel_rotations`), read `factor` times as finely as the vertices."""
+    from examples.standard_model.fine_structure.shell_render import frame_pairs, panel_rotations, projected_colours
 
-    samples = colour_samples(modes, cubical, factor)                          # [n_taken, k, 3, nx, ny]
-    exposures = np.percentile(samples, exposure_percentile, axis=(0, 2, 3, 4), keepdims=True)
-    levels = np.clip(samples / np.maximum(exposures, 1e-12), 0.0, 1.0)
+    # The choice weighs moments over the sites of every frame, which the vertices give without the finer reading.
+    pairs = frame_pairs(modes, cubical, factor)                               # [n_taken, n_lines, 8, nx, ny]
+    return coloured_frames(projected_colours(pairs, panel_rotations(frame_pairs(modes, cubical, 1))), columns)
+
+
+def coloured_frames(colours: np.ndarray, columns: int) -> Iterator[np.ndarray]:
+    """One frame for each value a flow took, from the colours of each of its lines there (`[n_taken, n_lines, 3, nx, ny]`, non-negative), each line in its own tile with one exposure for all its frames, `columns` tiles across, x across and y up."""
+    from examples.standard_model.fine_structure.shell_render import exposure_percentile, tile_gap
+
+    exposures = np.percentile(colours, exposure_percentile, axis=(0, 2, 3, 4), keepdims=True)
+    levels = np.clip(colours / np.maximum(exposures, 1e-12), 0.0, 1.0)
     pixels = (255 * np.moveaxis(levels, 2, -1)).round().astype(np.uint8)     # [n_taken, k, nx, ny, 3]
     pixels = np.swapaxes(pixels, 2, 3)[:, :, ::-1]                             # [n_taken, k, ny, nx, 3], y up
     n_taken, k, height, width, _ = pixels.shape
@@ -117,6 +125,16 @@ def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) 
             top, left = row * (height + tile_gap), column * (width + tile_gap)
             canvas[top:top + height, left:left + width] = pixels[frame, mode]
         yield canvas
+
+
+def gridded_frames(grid: list[list[Iterator[np.ndarray]]]) -> Iterator[np.ndarray]:
+    """The frames of several animations of one size laid out as a grid (rows of columns of frame iterators), with the
+    tiles' gap between them, one frame at a time."""
+    from examples.standard_model.fine_structure.shell_render import tile_gap
+
+    for frames in zip(*(zip(*row) for row in grid)):
+        rows = [np.concatenate([np.pad(frame, ((0, 0), (0, 2 * tile_gap), (0, 0))) for frame in row], axis=1)[:, :-2 * tile_gap] for row in frames]
+        yield np.concatenate([np.pad(row, ((0, 2 * tile_gap), (0, 0), (0, 0))) for row in rows], axis=0)[:-2 * tile_gap]
 
 
 @charts.style()
@@ -137,6 +155,91 @@ def parity_tree_figure(parameters: np.ndarray, energies: planar.Scalar, parities
     axis.set_xlabel(parameter_label)
     axis.set_ylabel("energy above the mass / omega")
     return figure
+
+
+# Each line's character chart: its size, and the inks of the kinds of cell, those of the colours that read them, and of
+# the spin.
+character_size = (300, 190)
+cell_inks = ("#2563eb", "#dc2626", "#16a34a", "#94a3b8")
+cell_labels = ("vertices", "edges along x", "edges along y", "faces")
+character_spin_ink = "#0f172a"
+
+
+@charts.style()
+def line_character_figure(parameters: np.ndarray, lines: MultiChain, cubical: Cubical, parities: np.ndarray, multiplicities: list[int], columns: int, parameter_label: str) -> Figure:
+    """For each line shown (`[n_taken, n_lines] MultiChain`, the electron on the cells), a chart of its state's
+    character against the parameter (`[n_taken]`), `columns` across in the order of the tiles of its animation: the
+    share of its density on the vertices, the edges along `x`, the edges along `y` and the faces, and its spin read at
+    every site (`shell_render.site_spin`), between minus one and one. Each chart is titled by its line, the number of
+    carried modes the line holds (`multiplicities`) and its parity under the half turn (`[n_taken, n_lines]`), the
+    same at every value."""
+    from examples.standard_model.fine_structure.shell_render import density_components, phase_pairs, site_spin
+
+    red, green, blue = np.moveaxis(density_components(lines, cubical, 1), -4, 0)   # [n_taken, n_lines, 8, nx, ny] each
+    by_kind = np.stack([
+        (blue[:, :, :4] ** 2).sum(axis=(2, 3, 4)), (red ** 2).sum(axis=(2, 3, 4)),
+        (green ** 2).sum(axis=(2, 3, 4)), (blue[:, :, 4:] ** 2).sum(axis=(2, 3, 4)),
+    ], axis=-1)                                                               # [n_taken, n_lines, 4]
+    shares = by_kind / by_kind.sum(axis=-1, keepdims=True)
+    pairs = phase_pairs(lines, cubical, 1)                                    # [n_taken, n_lines, 8, nx, ny]
+    spins = np.einsum("tlixy,ij,tljxy->tl", pairs.conj(), site_spin(), pairs).real / (np.abs(pairs) ** 2).sum(axis=(2, 3, 4))
+    n_lines = shares.shape[1]
+    n_rows = -(-n_lines // columns)
+    figure, axes = charts.subplots(columns * character_size[0], n_rows * character_size[1], nrows=n_rows, ncols=columns, sharex=True, sharey=True, layout="constrained")
+    for line, axis in enumerate(axes.ravel()):
+        axis.axhline(0.0, color=level_ink, linewidth=charts.FRAME_WIDTH)
+        for kind in range(len(cell_inks)):
+            axis.plot(parameters, shares[:, line, kind], color=cell_inks[kind], label=cell_labels[kind])
+        axis.plot(parameters, spins[:, line], color=character_spin_ink, linestyle="--", label="spin")
+        parity = "even" if parities[0, line] > 0 else "odd"
+        axis.set_title(f"line {line}: {multiplicities[line]} mode{'s' if multiplicities[line] > 1 else ''}, {parity}")
+        axis.spines[["top", "right"]].set_visible(False)
+    axes[0, 0].set_ylim(-1.05, 1.05)
+    axes[0, 0].legend(loc="lower left", frameon=False, ncols=2)
+    figure.supxlabel(parameter_label)
+    return figure
+
+
+# The sweep of the level chart over the field: the size of its frames, and of the chart of its check.
+sweep_size = (640, 420)
+interpolation_size = (640, 300)
+
+
+@charts.style()
+def interpolation_figure(parameters: np.ndarray, fields: np.ndarray, misses: np.ndarray, limits: tuple[float, float], parameter_label: str) -> Figure:
+    """How far each left-out field's energies (`fields`, `[n_left_out]` flux quanta) lie from the straight lines between
+    its neighbours' (`misses`, `[n_left_out, n_taken]`, the largest over the modes, in units of the well's `omega`),
+    against the parameter (`[n_taken]`), beside the energy one pixel of the sweep's chart spans (its `limits`)."""
+    figure, axis = charts.subplots(*interpolation_size, layout="constrained")
+    for field, miss in zip(fields, misses):
+        axis.plot(parameters, miss, label=f"{field:g} quanta")
+    pixel = (limits[1] - limits[0]) / sweep_size[1]
+    axis.axhline(pixel, color=level_ink, linestyle="--", linewidth=charts.FRAME_WIDTH, label="one pixel of the sweep")
+    axis.set_yscale("log")
+    axis.set_xlabel(parameter_label)
+    axis.set_ylabel("largest miss / omega")
+    axis.legend(frameon=False)
+    axis.spines[["top", "right"]].set_visible(False)
+    return figure
+
+
+def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, shells: np.ndarray, limits: tuple[float, float], parameter_label: str) -> Iterator[np.ndarray]:
+    """One frame of the level chart for each field of a sweep: every mode's energy above the mass in units of the
+    well's `omega` against the parameter (`energies`, `[n_frames, n_taken, k]`, `parameters` `[n_taken]`), coloured by
+    the shell it starts in (`shells`, `[k]`), on the same axes (`limits`) in every frame."""
+    from examples.util.animation import capture
+
+    with charts.style():
+        figure, axis = charts.subplots(*sweep_size, layout="constrained")
+        lines = [axis.plot(parameters, energies[0, :, mode], color=shell_inks[shells[mode] % len(shell_inks)], linewidth=0.5 * charts.LINE_WIDTH)[0] for mode in range(energies.shape[2])]
+        axis.set_ylim(*limits)
+        axis.set_xlabel(parameter_label)
+        axis.set_ylabel("energy above the mass / omega")
+        axis.spines[["top", "right"]].set_visible(False)
+        for frame in energies:
+            for mode, line in enumerate(lines):
+                line.set_ydata(frame[:, mode])
+            yield capture(figure)
 
 
 @charts.style()

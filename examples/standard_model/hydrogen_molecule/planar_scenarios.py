@@ -14,7 +14,6 @@ import numpy as np
 
 from examples.standard_model.hydrogen_molecule import planar
 from examples.util import exact_modes, mode_flow, staggered
-from numga import stack
 from numga.chains import ChainMap, MultiChain
 from numga.sparse import Sparse
 from numga.topology import Cubical
@@ -142,7 +141,7 @@ def bond_flow(cubical: Cubical) -> tuple[mode_flow.Flowed, int]:
     n_carried = len(levels[0]) + len(levels[1])
     # The level spacing sets the flow's band filter and the pull of its heading: from the bonding level to the nearest
     # state above the antibonding one.
-    level_spacing = float((energies[n_carried] - energies[levels[0]].mean()).to_array())
+    level_spacing = mode_flow.level_spacing(energies, levels[0], np.array([n_carried]))
     gap = float((energies[n_carried] - energies[n_carried - 1]).to_array())
     # The two levels at the start, made exact modes of the step by rollouts that turn a few times against the nearest
     # state above them; the block holds each mode beside its turn, and the flow carries one field for each.
@@ -150,8 +149,7 @@ def bond_flow(cubical: Cubical) -> tuple[mode_flow.Flowed, int]:
         states.map(lambda chain: chain[:n_carried]), energies[:n_carried], partial(step_of, cell_potential=potential_at(first)), split, mv.sa, flow_step,
         int(np.ceil(n_gap_turns * 2 * np.pi / (flow_step * gap))), n_start_rounds,
     )
-    modes = block.map(lambda chain: chain[::2])
-    flowed = mode_flow.flow(step_of, potential_at, separations, 0, modes, split, mv.sa, lambda separation: flow_step, lambda separation: level_spacing, flow_settings)
+    flowed = mode_flow.flow(step_of, potential_at, separations, 0, block, split, mv.sa, lambda separation: flow_step, lambda separation: level_spacing, flow_settings)
     return flowed, len(levels[0]) // 2
 
 
@@ -169,11 +167,11 @@ def main() -> None:
     bounce_repulsion = np.asarray(repulsion.to_array()).reshape(-1)[np.searchsorted(taken, flowed.bounces[:, 0])]
     bounces = flowed.bounces + np.stack([0 * bounce_repulsion, bounce_repulsion], axis=-1)
     save_figure(planar_render.energies_figure(taken * spacing, energies, n_bonding, bounces, mass), "hydrogen_molecule_planar_energies" + flowed.crash_label)
-    requested = np.isin(taken, separations)
+    requested = flowed.at(separations)
     # The state shown for each line: picked from the line's modes at the closest separation, the same combination after.
     shown = staggered.displayed_lines(
-        flowed.modes.map(lambda chain: chain[requested]), flowed.energies[requested][0], level_gap, 0,
-        mv.sa, staggered.reflection_pullback(cubical, (0, 1)), lambda states: planar_render.blade_readings(states, cubical, 1), cubical, False,
+        requested.modes, requested.energies[0], level_gap, 0,
+        mv.sa, staggered.reflection_pullback(cubical, (0, 1)), lambda states: planar_render.blade_readings(states, cubical, 1)[:, :, None], cubical, False,
     )                                                                         # [n_requested, n_lines] MultiChain
     save_animation(
         planar_render.flow_frames(cubical, shown, 1, 4),

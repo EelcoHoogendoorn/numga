@@ -18,6 +18,8 @@ from collections.abc import Callable
 from functools import reduce
 from operator import add, xor
 
+import jax
+import jax.numpy as jnp
 import numpy as np
 
 from numga import concatenate
@@ -30,6 +32,8 @@ grid_weight = 10.0
 # The room beside the extreme link flow that a displayed state may use, in hundredths.
 flow_room = 0.05
 n_phases = 4
+# How many values of a flow, spread over its whole run, a line's displayed combination is chosen over.
+n_pick_frames = 6
 
 
 def reflection_pullback(cubical: Cubical, axes: tuple[int, ...]) -> ChainMap:
@@ -216,77 +220,87 @@ def representative_state(
     return copies.map(lambda chain: (chosen[:, None] * chain.batch()).sum(axis=0).field())
 
 
-def displayed_state(
-    copies: MultiChain,
+def displayed_combination(
+    frames: list[MultiChain],
     turn: Extensor,
     readings: Callable[[MultiChain], np.ndarray],
     cubical: Cubical,
     travelling: bool,
-) -> MultiChain:
-    """One state of a level for display, after `constrained_pick` in `geometric_calculus/discrete/numpy/exact_modes.py`.
+) -> np.ndarray:
+    """The coefficients (`[k]`, of unit size) of one state for display, the same on every frame, after `constrained_pick`
+    in `geometric_calculus/discrete/numpy/exact_modes.py`.
 
-    `copies` (`[k] MultiChain`) span one level, orthonormal and closed under `turn * copy`, the plane a
-    state's phase turns in; any sum of them is a state of the level. A `travelling` state has the most
-    flow along the lattice's links that the level allows, a standing one the least, either within
-    `flow_room`. Among those the state shown is the one whose three shown `readings` (`[k, 3, *shape]`
-    at the vertices) span the most colour over half a turn of its phase, with the steadiest brightness
-    and the least pattern at the scale of the lattice's cells."""
+    Each frame (`[k] MultiChain`) holds the same `k` states of one line at another value of a flow, orthonormal and
+    closed under `turn * copy`, the plane a state's phase turns in; a single frame is one level. A `travelling` state has
+    the most flow along the lattice's links, averaged over the frames, that the line allows, a standing one the least,
+    either within `flow_room`. Among those the state shown is the one whose three colours span the most of colour space
+    over half a turn of its phase across all the frames together, with the steadiest brightness and the least pattern at
+    the scale of the lattice's cells. `readings` gives each colour's components at the vertices (`[k, 3, n_components,
+    *shape]`), and a colour's value is the root of the sum of its components' squares, so the pick is made in the colours
+    the picture shows."""
     from scipy.optimize import minimize
 
     shape, n_dim = cubical.shape, cubical.n_dim
-    k = copies.shape[0]
-    turned = turn * copies
-    ratio = flow_ratio(copies, turn, cubical)
+    k = frames[0].shape[0]
+    ratios = [flow_ratio(copies, turn, cubical) for copies in frames]
     sign = -1.0 if travelling else 1.0
 
     def flow(a: np.ndarray) -> tuple[float, np.ndarray]:
-        value, gradient = ratio(a)
-        return sign * 1e2 * value, sign * 1e2 * gradient
+        values, gradients = zip(*(ratio(a) for ratio in ratios))
+        return sign * 1e2 * float(np.mean(values)), sign * 1e2 * np.mean(gradients, axis=0)
 
-    # The three shown readings of every copy and of its quarter turn, at the vertices.
-    shown, shown_turned = readings(copies), readings(turned)                  # [k, 3, *shape] each
+    # The components of the three colours, for every copy and its quarter turn, at the vertices of every frame.
+    parts = [(readings(copies), readings(turn * copies)) for copies in frames]   # [k, 3, n_components, *shape] each
+    n_components = parts[0][0].shape[2]
+    shown = np.concatenate([part.reshape(k, 3, n_components, -1) for part, _ in parts], axis=-1)            # [k, 3, n_components, n_sites]
+    shown_turned = np.concatenate([part.reshape(k, 3, n_components, -1) for _, part in parts], axis=-1)    # [k, 3, n_components, n_sites]
     angles = np.pi * np.arange(n_phases) / n_phases
     basis = (
-        np.cos(angles)[:, None, None, None] * np.moveaxis(shown.reshape(k, 3, -1), 0, -1)[None]
-        + np.sin(angles)[:, None, None, None] * np.moveaxis(shown_turned.reshape(k, 3, -1), 0, -1)[None]
-    )                                                                         # [n_phases, 3, n_sites, k]
+        np.cos(angles)[:, None, None, None, None] * np.moveaxis(shown, 0, -1)[None]
+        + np.sin(angles)[:, None, None, None, None] * np.moveaxis(shown_turned, 0, -1)[None]
+    )                                                                         # [n_phases, 3, n_components, n_sites, k]
+
+    def colours(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        # Each colour's value, the root of the sum of its components' squares, and the components themselves.
+        signed = basis @ a                                                    # [n_phases, 3, n_components, n_sites]
+        return np.sqrt((signed ** 2).sum(axis=2) + 1e-30), signed
 
     def colour_volume(a: np.ndarray) -> tuple[float, np.ndarray]:
         norm = np.linalg.norm(a)
         unit = a / norm
-        signed = basis @ unit                                                 # [n_phases, 3, n_sites]
-        rgb = np.abs(signed)
+        rgb, signed = colours(unit)                                           # [n_phases, 3, n_sites], [n_phases, 3, n_components, n_sites]
         gram = np.einsum("tcp,tdp->cd", rgb, rgb) / len(rgb)
         cofactors = np.stack([np.cross(gram[1], gram[2]), np.cross(gram[2], gram[0]), np.cross(gram[0], gram[1])])
-        derivative = 2 * np.einsum("cd,tdp->tcp", cofactors, rgb) * np.sign(signed) / len(rgb)
-        gradient = np.einsum("tcp,tcpi->i", derivative, basis)
+        derivative = 2 * np.einsum("cd,tdp->tcp", cofactors, rgb) / len(rgb)  # of the volume by each colour's value
+        gradient = np.einsum("tcp,tcqp,tcqpi->i", derivative / rgb, signed, basis)
         return max(float(gram[0] @ cofactors[0]), 0.0), (gradient - unit * (unit @ gradient)) / norm
 
     def brightness_variance(a: np.ndarray) -> tuple[float, np.ndarray]:
         norm = np.linalg.norm(a)
         unit = a / norm
-        field = basis @ unit                                                  # [n_phases, 3, n_sites]
-        intensity = (field ** 2).sum(axis=1)
+        field = basis @ unit                                                  # [n_phases, 3, n_components, n_sites]
+        intensity = (field ** 2).sum(axis=(1, 2))
         mean = intensity.mean(axis=0)
         deviation = intensity - mean
         numerator = np.mean((deviation ** 2).sum(axis=1))
         denominator = max(float(mean @ mean), 1e-30)
-        d_numerator = 4 * np.einsum("tp,tcp,tcpi->i", deviation, field, basis) / len(field)
-        d_denominator = 4 * np.einsum("p,tcp,tcpi->i", mean, field, basis) / len(field)
+        d_numerator = 4 * np.einsum("tp,tcqp,tcqpi->i", deviation, field, basis) / len(field)
+        d_denominator = 4 * np.einsum("p,tcqp,tcqpi->i", mean, field, basis) / len(field)
         value = numerator / denominator
         gradient = (d_numerator - value * d_denominator) / denominator
         return float(value), (gradient - unit * (unit @ gradient)) / norm
 
-    # The shown readings' power in the upper half of the lattice's wavenumbers, against all of it.
-    grid_axes = tuple(range(2, 2 + n_dim))
+    # The shown components' power in the upper half of the lattice's wavenumbers, against all of it, over every frame.
+    grid_axes = tuple(range(3, 3 + n_dim))
     high = np.zeros(shape, dtype=bool)
     for place, n in enumerate(shape):
         high |= (np.abs(np.fft.fftfreq(n) * n) > n / 4).reshape([-1 if other == place else 1 for other in range(n_dim)])
     high_power, all_power = np.zeros((k, k)), np.zeros((k, k))
-    for part in (shown, shown_turned):
-        spectrum = np.fft.fftn(part, axes=grid_axes, norm="ortho")
-        high_power += np.einsum("icp,jcp->ij", spectrum[:, :, high].conj(), spectrum[:, :, high]).real
-        all_power += np.einsum("icp,jcp->ij", spectrum.reshape(k, 3, -1).conj(), spectrum.reshape(k, 3, -1)).real
+    for frame in parts:
+        for part in frame:
+            spectrum = np.fft.fftn(part, axes=grid_axes, norm="ortho")       # [k, 3, n_components, *shape]
+            high_power += np.einsum("icqp,jcqp->ij", spectrum[..., high].conj(), spectrum[..., high]).real
+            all_power += np.einsum("icqp,jcqp->ij", spectrum.reshape(k, 3, n_components, -1).conj(), spectrum.reshape(k, 3, n_components, -1)).real
 
     def preference(a: np.ndarray) -> tuple[float, np.ndarray]:
         volume, d_volume = colour_volume(a)
@@ -308,8 +322,193 @@ def displayed_state(
         if np.all(np.isfinite(result.x)) and flow(result.x)[0] <= bound + 1e-9:
             pool.append(result.x)
     chosen = min(pool, key=lambda a: preference(a)[0]) if pool else extreme.x
-    chosen = chosen / np.linalg.norm(chosen)
+    return chosen / np.linalg.norm(chosen)
+
+
+def displayed_state(
+    copies: MultiChain,
+    turn: Extensor,
+    readings: Callable[[MultiChain], np.ndarray],
+    cubical: Cubical,
+    travelling: bool,
+) -> MultiChain:
+    """One state of a level for display (`displayed_combination` on the level's `copies` alone, `[k] MultiChain`,
+    orthonormal and closed under `turn * copy`), its three colours the signed `readings` (`[k, 3, *shape]`), each
+    shown by its size."""
+    chosen = displayed_combination([copies], turn, lambda states: readings(states)[:, :, None], cubical, travelling)
     return copies.map(lambda chain: (chosen[:, None] * chain.batch()).sum(axis=0).field())
+
+
+# The colours of a projection: the first rows of the rotated pairs of a site, one row for each colour.
+colour_groups = (1, 1, 1)
+# How strongly a projection is held to show the state at a steady amplitude: the share of the density its colours
+# hold, frame by frame, is asked to stay the same over the run and close to the whole.
+amplitude_weight = 10.0
+
+
+# The plane across the grey axis of colour space, two orthonormal directions in it: a colour's offset there is its hue
+# and saturation, nothing of its brightness.
+hue_plane = np.array([[1.0, -1.0, 0.0], [1.0, 1.0, -2.0]]) / np.sqrt([[2.0], [6.0]])   # [2, 3]
+# The floor under each of a frame's two spreads of hue, against the squared saturation of a primary, `2 / 3`: a frame of
+# two colours, whose hues spread along one line, ranks above a frame of one colour and below one of three or more.
+hue_floor = 0.05
+
+
+def frame_colour_volumes(colours: jax.Array) -> jax.Array:
+    """How many colours each frame of each line shows at once (`[n_lines, n_frames]`), from the colours (`[3, n_lines,
+    n_frames, n_sites]`, non-negative): in each frame each site's colour direction is placed in the plane across the
+    grey axis (`hue_plane`), and the frame's colour volume is the area of their spread about the frame's mean colour
+    there, each site weighted by its brightness (a determinant, over `hue_floor`). A frame of one colour, white, grey or
+    any single hue, has no spread and the least volume; saturated colours side by side in one frame the most."""
+    brightness = colours.sum(axis=0)                                          # [n_lines, n_frames, n_sites]
+    # Each site's colour as a direction, the darkest sites, which weigh nothing, kept finite.
+    directions = colours / jnp.sqrt((colours ** 2).sum(axis=0) + (1e-6 * brightness.mean()) ** 2)
+    hues = jnp.einsum("hc,clfs->lfsh", hue_plane, directions)                # [n_lines, n_frames, n_sites, 2]
+    weights = brightness / brightness.sum(axis=2, keepdims=True)              # [n_lines, n_frames, n_sites]
+    offsets = hues - jnp.einsum("lfs,lfsh->lfh", weights, hues)[:, :, None]   # [n_lines, n_frames, n_sites, 2]
+    spreads = jnp.einsum("lfs,lfsh,lfsk->lfhk", weights, offsets, offsets)   # [n_lines, n_frames, 2, 2]
+    return jnp.linalg.det(spreads + hue_floor * jnp.eye(2))
+
+
+def colour_measure(colours: jax.Array, whole: jax.Array) -> jax.Array:
+    """Minus the mean over every frame of every line of the log of how many colours the frame shows at once
+    (`frame_colour_volumes` of the colours, `[3, n_lines, n_frames, n_sites]`): a projection that shows many colours in
+    every frame shows many over the run. Added is `amplitude_weight` times the worst line's spread of the share of its
+    density (`whole`, `[n_lines, n_frames, n_sites]`) the colours hold from frame to frame, over its mean, and its
+    shortfall from the whole: a projection through which any line passes into darkness scores badly however colourful
+    it is."""
+    shares = colours.sum(axis=(0, 3)) / whole.sum(axis=2)                    # [n_lines, n_frames]
+    mean = shares.mean(axis=1)
+    return -jnp.log(frame_colour_volumes(colours)).mean() + amplitude_weight * (shares.std(axis=1) / mean + 1 - mean).max()
+
+
+def component_measure(colours: jax.Array) -> jax.Array:
+    """Minus the mean over every frame of every line of the log of how many colours the frame shows at once
+    (`frame_colour_volumes` of the colours, `[3, n_lines, n_frames, n_sites]`, each the size of one real combination of
+    a site's components), plus `amplitude_weight` times the worst line's spread of its brightness from frame to frame,
+    over its mean: the colours need hold no set share of the field, only show each line at a steady brightness."""
+    brightness = colours.sum(axis=(0, 3))                                     # [n_lines, n_frames]
+    return -jnp.log(frame_colour_volumes(colours)).mean() + amplitude_weight * (brightness.std(axis=1) / brightness.mean(axis=1)).max()
+
+
+@jax.jit
+def component_spread(generator: jax.Array, components: jax.Array, first: jax.Array) -> jax.Array:
+    """The component measure (`component_measure`) of the rotation `first @ exp(A)` of a site's real components
+    (`components`, `[m, n_lines, n_frames, n_sites]`), `A` the antisymmetric part of `generator` (`[m, m]`) and `first`
+    (`[m, m]`, orthogonal) the rotation it turns from: the colours are the sizes of the rotated components' first three
+    rows."""
+    rotation = first @ jax.scipy.linalg.expm((generator - generator.T) / 2)
+    return component_measure(jnp.abs(jnp.einsum("ij,jlfp->ilfp", rotation[:3], components)))
+
+
+component_spread_and_gradient = jax.jit(jax.value_and_grad(component_spread))
+
+
+def component_rotation(components: np.ndarray, first: np.ndarray) -> np.ndarray:
+    """The rotation (`[m, m]`, orthogonal) of every site's real components whose first three rows are a picture's red,
+    green and blue, each the size of its real combination of the components (`components`, `[m, n_lines, n_frames,
+    n_sites]`, the frames of the lines shown with it, read at one phase), chosen once for a whole run for the most
+    colours in every frame at a steady brightness (`component_measure`), turning from the rotation `first` (`[m, m]`):
+    started there, the choice scores at least as well as `first` does."""
+    from scipy.optimize import minimize
+
+    m = components.shape[0]
+    arguments = (jnp.asarray(components, dtype=jnp.float64), jnp.asarray(first, dtype=jnp.float64))
+
+    def objective(flat: np.ndarray) -> tuple[float, np.ndarray]:
+        value, gradient = component_spread_and_gradient(jnp.asarray(flat.reshape(m, m)), *arguments)
+        return float(value), np.asarray(gradient, dtype=float).ravel()
+
+    best = minimize(objective, np.zeros(m * m), jac=True, method="L-BFGS-B", options={"maxiter": 300})
+    generator = best.x.reshape(m, m)
+    return first @ np.asarray(jax.scipy.linalg.expm(jnp.asarray((generator - generator.T) / 2)))
+
+
+@jax.jit
+def colour_spread(generator: jax.Array, pairs: jax.Array) -> jax.Array:
+    """The colour measure (`colour_measure`) of the rotation `exp(i H)` (`H` Hermitian, its real and imaginary
+    parts the two halves of `generator`, `[2, m, m]`): the squared sizes of the first rows of the rotated `pairs`
+    (`[m, n_lines, n_frames, n_sites]` complex), one row for each colour (`colour_groups`), are the three colours."""
+    real, imaginary = generator[0], generator[1]
+    hermitian = (real + real.T) / 2 + 1j * (imaginary - imaginary.T) / 2
+    rotation = jax.scipy.linalg.expm(1j * hermitian)
+    densities = jnp.abs(jnp.einsum("ij,jlfp->ilfp", rotation, pairs)) ** 2    # [m, n_lines, n_frames, n_sites]
+    bounds = np.cumsum((0,) + colour_groups)
+    colours = jnp.stack([densities[start:end].sum(axis=0) for start, end in zip(bounds[:-1], bounds[1:])])   # [3, n_lines, n_frames, n_sites]
+    return colour_measure(colours, (jnp.abs(pairs) ** 2).sum(axis=0))
+
+
+colour_spread_and_gradient = jax.jit(jax.value_and_grad(colour_spread))
+
+
+def colour_rotation(pairs: np.ndarray) -> np.ndarray:
+    """The unitary rotation (`[m, m]` complex) of every site's phase pairs whose first rows are a picture's colours
+    (`colour_groups`), chosen once for a whole run: the one whose colours walk most widely around the hues over `pairs`
+    (`[m, n_lines, n_frames, n_sites]` complex, the pairs of the sites of the frames of the lines shown with it, each
+    pair turned alike by any turn of the phase), every line at a steady brightness (`colour_measure`). Each colour is the squared size of one fixed complex combination of all of a site's components, so the
+    picture is a linear projection of the field itself, unchanged by any turn of the phase or the gauge, and the three
+    colours together hold as much of the density as three such combinations can."""
+    from scipy.optimize import minimize
+
+    m = pairs.shape[0]
+    pairs = jnp.asarray(pairs, dtype=jnp.complex128)
+
+    def objective(flat: np.ndarray) -> tuple[float, np.ndarray]:
+        value, gradient = colour_spread_and_gradient(jnp.asarray(flat.reshape(2, m, m)), pairs)
+        return float(value), np.asarray(gradient, dtype=float).ravel()
+
+    best = minimize(objective, np.zeros(2 * m * m), jac=True, method="L-BFGS-B", options={"maxiter": 300})
+    real, imaginary = best.x.reshape(2, m, m)
+    hermitian = (real + real.T) / 2 + 1j * (imaginary - imaginary.T) / 2
+    return np.asarray(jax.scipy.linalg.expm(1j * jnp.asarray(hermitian)))
+
+
+@jax.jit
+def spin_spread(parameters: jax.Array, pairs: jax.Array, up: jax.Array, down: jax.Array) -> jax.Array:
+    """The colour measure (`colour_measure`) of a projection that respects spin: red a combination of the spin-up pairs
+    (`up`, `[4, m]`, orthonormal rows), blue a combination of the spin-down pairs (`down`), green any combination
+    orthogonal to both; each colour the squared size of its combination of `pairs` (`[m, n_lines, n_frames, n_sites]` complex). The red
+    and blue combinations and green's direction are the real and imaginary halves of `parameters` (`[2, 4 + 4 + m]`)."""
+    weights = parameters[0] + 1j * parameters[1]
+    red = weights[:4] @ up
+    red = red / jnp.linalg.norm(red)
+    blue = weights[4:8] @ down
+    blue = blue / jnp.linalg.norm(blue)
+    green = weights[8:] - (jnp.vdot(red, weights[8:]) * red + jnp.vdot(blue, weights[8:]) * blue)
+    green = green / jnp.linalg.norm(green)
+    colours = jnp.abs(jnp.einsum("ci,ilfp->clfp", jnp.stack([red, green, blue]).conj(), pairs)) ** 2   # [3, n_lines, n_frames, n_sites]
+    return colour_measure(colours, (jnp.abs(pairs) ** 2).sum(axis=0))
+
+
+spin_spread_and_gradient = jax.jit(jax.value_and_grad(spin_spread))
+
+
+def spin_projection(pairs: np.ndarray, spin: np.ndarray) -> np.ndarray:
+    """The three rows (`[3, m]` complex) of a projection of every site's phase pairs that respects spin, chosen once for
+    a whole run for the widest walk around the hues over `pairs` (`[m, n_lines, n_frames, n_sites]` complex): red from the pairs of spin up, blue
+    from those of spin down, green any combination orthogonal to both, where `spin` (`[m, m]` Hermitian, squaring to
+    one) is the spin read at a site. A state of one spin shows in red and green or in blue and green, a mixture in all
+    three."""
+    from scipy.optimize import minimize
+
+    values, vectors = np.linalg.eigh(spin)
+    up, down = vectors[:, values > 0].T, vectors[:, values < 0].T            # [4, m] each
+    m = pairs.shape[0]
+    arguments = (jnp.asarray(pairs, dtype=jnp.complex128), jnp.asarray(up), jnp.asarray(down))
+
+    def objective(flat: np.ndarray) -> tuple[float, np.ndarray]:
+        value, gradient = spin_spread_and_gradient(jnp.asarray(flat.reshape(2, -1)), *arguments)
+        return float(value), np.asarray(gradient, dtype=float).ravel()
+
+    start = np.random.default_rng(0).normal(size=(2, 8 + m))
+    best = minimize(objective, start.ravel(), jac=True, method="L-BFGS-B", options={"maxiter": 300})
+    weights = best.x.reshape(2, -1)[0] + 1j * best.x.reshape(2, -1)[1]
+    red = weights[:4] @ up
+    red = red / np.linalg.norm(red)
+    blue = weights[4:8] @ down
+    blue = blue / np.linalg.norm(blue)
+    green = weights[8:] - (np.vdot(red, weights[8:]) * red + np.vdot(blue, weights[8:]) * blue)
+    return np.stack([red, green / np.linalg.norm(green), blue])
 
 
 def displayed_lines(
@@ -324,14 +523,14 @@ def displayed_lines(
     travelling: bool,
 ) -> MultiChain:
     """The state shown for each line of a flow at every value the flow took (`[n_taken, n_lines] MultiChain`, the lines in
-    ascending order). The carried `modes` (`[n_taken, k] MultiChain`) fall into lines at the value `start` by their
-    `energies` there (`[k] Scalar+`), modes within `tolerance` of each other one line. Each line's state is picked there within
-    one sector of `symmetry`, a map of the problem's that squares to one (such as the half turn about the middle, which
-    takes one well onto the other), the sector holding more of the line, so that the state has the symmetry's balance:
-    a mixture of the two sectors would weigh the wells unevenly. The pick is the one with the most colour at the
-    steadiest brightness (`displayed_state`), and from the start it is carried to each neighbouring value as the state
-    of the line there nearest it, so that it changes only as the line's states do, however the flow turned its carried
-    modes among themselves."""
+    ascending order): one combination of the line's carried modes and their quarter turns, the same coefficients at
+    every value. The carried `modes` (`[n_taken, k] MultiChain`, each keeping its identity along the flow) fall into
+    lines at the value `start` by their `energies` there (`[k] Scalar+`), modes within `tolerance` of each other one
+    line. The combinations allowed lie in one sector of `symmetry` at the start, a map of the problem's that squares to
+    one (such as the half turn about the middle, which takes one well onto the other), the sector holding more of the
+    line, so that the state has the symmetry's balance. Among them the one shown is chosen once, over `n_pick_frames`
+    values spread over the whole run, for the most colour in the picture's own colours: `readings` gives each colour's
+    components at the vertices (`[k, 3, n_components, *shape]`, `displayed_combination`)."""
     xp = turn.context.xp
     values = np.asarray(energies.to_array()).ravel()                         # [k]
     order = np.argsort(values)
@@ -339,24 +538,21 @@ def displayed_lines(
     template = modes.map(lambda chain: chain[0, 0])
     rows, turned = modes.pack(), (turn * modes).pack()                       # [n_taken, k, dof] each
     n_taken = rows.shape[0]
+    sampled = np.unique(np.round(np.linspace(0, n_taken - 1, n_pick_frames)).astype(int))
     shown = []
     for line in lines:
         basis = np.asarray(xp.concatenate([rows[:, line], turned[:, line]], axis=1), dtype=np.float64)   # [n_taken, 2 m, dof]
-        # The line's span at the start, split by the symmetry: the projections onto the two sectors, the larger kept.
+        # The symmetry on the line's span at the start, as a map of the coefficients on its modes and their turns, and
+        # the projections onto its two sectors; the one holding more of the line is kept.
         mirrored = np.asarray(symmetry(template.unpack(xp.asarray(basis[start], dtype=rows.dtype))).pack(), dtype=np.float64)
-        sectors = [0.5 * (basis[start] + sign * mirrored) for sign in (1.0, -1.0)]
-        kept = max(sectors, key=lambda projected: float(np.sum(projected ** 2)))
-        left, values, right = np.linalg.svd(kept, full_matrices=False)
-        span = right[values > 1e-3 * values[0]]                              # [r, dof], orthonormal
-        copies = template.unpack(xp.asarray(span, dtype=rows.dtype))
-        pick = np.asarray(displayed_state(copies, turn, readings, cubical, travelling).pack(), dtype=np.float64)
-        states = np.empty((n_taken,) + pick.shape)
-        states[start] = pick
-        # Carried both ways from the start, each value's state the one of the line's span there nearest the last.
-        for step in (1, -1):
-            for index in range(start + step, n_taken if step == 1 else -1, step):
-                coefficients, *_ = np.linalg.lstsq(basis[index].T, states[index - step], rcond=None)
-                state = coefficients @ basis[index]
-                states[index] = state * (np.linalg.norm(pick) / np.linalg.norm(state))
-        shown.append(states)
+        on_basis, *_ = np.linalg.lstsq(basis[start].T, mirrored.T, rcond=None)
+        sectors = [0.5 * (np.eye(len(on_basis)) + sign * on_basis.T) for sign in (1.0, -1.0)]
+        kept = max(sectors, key=lambda projector: float(np.sum((projector @ basis[start]) ** 2)))
+        # The kept sector as coefficients of an orthonormal span at the start (`[r, 2 m]`), the same at every value.
+        left, sizes, _ = np.linalg.svd(kept @ basis[start], full_matrices=False)
+        significant = sizes > 1e-3 * sizes[0]
+        coefficients = (left[:, significant] / sizes[significant]).T @ kept   # [r, 2 m]
+        frames = [template.unpack(xp.asarray(coefficients @ basis[index], dtype=rows.dtype)) for index in sampled]
+        chosen = displayed_combination(frames, turn, readings, cubical, travelling) @ coefficients   # [2 m]
+        shown.append(np.einsum("m,tmd->td", chosen, basis))                  # [n_taken, dof]
     return template.unpack(xp.asarray(np.stack(shown, axis=1), dtype=rows.dtype))

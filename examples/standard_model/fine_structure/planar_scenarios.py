@@ -7,7 +7,7 @@ The dumbbell is a state of the first circling shell, its two levels together, pi
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from functools import partial
 
 import numpy as np
@@ -101,12 +101,12 @@ def zeeman_flow(
         return planar.leapfrog_step(planar.well_hamiltonian(cubical, spacing, mass, well, angles), well, split, electron, flow_step)
 
     def angles_at(flux: float) -> object:
-        return planar.ctx.xp.asarray(planar.tapered_field_angles(cubical, positions, spacing, box, np.array([flux]), taper_edge, taper_width)[0])   # [E]
+        return planar.tapered_field_angles(cubical, positions, spacing, box, np.array([flux]), taper_edge, taper_width)[0]   # [E]
 
     levels = planar.levels(zero_field_energies, level_gap)
     n_carried = sum(len(level) for level in levels[:3])
     # The level spacing sets the flow's band filter and the pull of its heading: from the ground level to the circling ones.
-    level_spacing = float((zero_field_energies[levels[1]].mean() - zero_field_energies[levels[0]].mean()).to_array())
+    level_spacing = mode_flow.level_spacing(zero_field_energies, levels[0], levels[1])
     # At the start the Hamiltonian's lowest states, made exact modes of the step by rollouts that turn a few times against
     # the nearest state above them.
     angles = angles_at(float(fluxes[flow_start]))                             # [E]
@@ -116,9 +116,7 @@ def zeeman_flow(
         electrons.map(lambda chain: chain[:n_carried]), energies[:n_carried], partial(step_of, angles=angles), split, mv.sa,
         flow_step, planar.rollout_length(gap, flow_step, n_gap_turns), n_start_rounds,
     )
-    # The block holds each mode beside its turn; the flow carries one field for each.
-    modes = block.map(lambda chain: chain[::2])
-    return mode_flow.flow(step_of, angles_at, fluxes, flow_start, modes, split, mv.sa, lambda flux: flow_step, lambda flux: level_spacing, flow_settings)
+    return mode_flow.flow(step_of, angles_at, fluxes, flow_start, block, split, mv.sa, lambda flux: flow_step, lambda flux: level_spacing, flow_settings)
 
 
 def shell_modes(
@@ -176,13 +174,13 @@ def main() -> None:
     taken, flow_energies, flow_residuals = flowed.values, flowed.energies, flowed.residuals
     flow_spins = planar.spins(star, flowed.modes / (planar.electron_metric(flowed.modes) & flowed.modes).select[0].square_root())   # [n_taken, k] Scalar+
     save_figure(planar_render.flow_figure(taken, flow_energies, flow_spins, flowed.bounces), "fine_structure_planar_zeeman_flow" + flowed.crash_label)
-    requested = np.isin(taken, fluxes)
+    requested = flowed.at(fluxes)
     # The state shown for each line: picked from the line's modes where the flow started, the same combination after.
-    start = int(np.flatnonzero(taken[requested] == fluxes[flow_start])[0])
+    start = requested.index(fluxes[flow_start])
     shown = staggered.displayed_lines(
-        flowed.modes.map(lambda chain: chain[requested]), flow_energies[requested][start], level_gap, start,
+        requested.modes, requested.energies[start], level_gap, start,
         mv.sa, planar.magnetic_half_turn(cubical, planar.tapered_field_angles(cubical, positions, spacing, box, np.array([fluxes[flow_start]]), taper_edge, taper_width)[0]),
-        lambda states: shell_render.blade_readings(states, cubical, 1), cubical, False,
+        lambda states: shell_render.density_components(states, cubical, 1), cubical, False,
     )                                                                         # [n_requested, n_lines] MultiChain
     save_animation(
         planar_render.flow_frames(cubical, shown, 4, 4), "fine_structure_planar_zeeman_modes" + flowed.crash_label,
@@ -231,7 +229,7 @@ def main() -> None:
     order = flow_energies[0].argsort()                                        # [k]
     ascending = flow_energies[0, order]                                       # [k] Scalar+
     levels_without_field = np.split(order, np.flatnonzero((ascending[1:] - ascending[:-1]) > level_gap) + 1)
-    weakest = int(np.flatnonzero(taken == fluxes[1])[0])
+    weakest = flowed.index(fluxes[1])
     against, along = (flow_energies[weakest, level] for level in levels_without_field[1:3])   # [...] Scalar+, [...] Scalar+
     assert against.max() - against.min() < 0.1 * (along.max() - along.min())
     # Without a field both spin dumbbells rotate a quarter turn by half the run; in the field the coral one stands still.

@@ -27,6 +27,7 @@ modes, to round-off, as inverse iteration on the factorised step (`refine_voltag
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from typing import Any
 
 import numpy as np
 
@@ -85,95 +86,133 @@ def step_modes(
     n_filter: int,
     n_rounds: int,
 ) -> tuple[Extensor, MultiChain, Extensor]:
-    """The exact eigenmodes of the leapfrog `stepped` (one step of size `step`, mapping each half of `split` into the
-    other but for the potential's rotors) nearest a block of approximate modes `states` (`[k] MultiChain`, closed
-    under `turn * state`, the plane of the phase) of `energies` (`[k] Scalar+`), such as the symmetric Hamiltonian's
-    eigenvectors: their energies (`[k] Scalar+`, ascending), the modes (`[k] MultiChain`, a mode beside its quarter
-    turn, each of unit size in `conserved`, its moving half half a step on) and the size of what one
-    step leaves outside each mode's turning, over the mode's size (`[k] Scalar+`). Each of `n_rounds` rounds filters
-    the block by a rollout of `n_filter` steps, each field weighed by its mode's turning back and by a Hann window,
-    which keeps the modes near that turning and damps the rest, and keeps the Ritz modes of the filtered block whose
-    energies lie nearest `energies`."""
-    scalar = turn.context.multivector.scalar
-    k = energies.shape[0]
-    targets = np.sort(np.asarray(energies.to_array(), dtype=float).ravel())[::2]   # [k / 2]
-    found = np.asarray(energies.to_array(), dtype=float).ravel()              # [k]
-    window = np.sin(np.pi * (np.arange(n_filter) + 0.5) / n_filter) ** 2      # [n_filter]
+    """The exact eigenmodes of the leapfrog `stepped` nearest `states` of `energies`, solved once (`mode_solver`, its
+    parameter none)."""
+    return mode_solver(lambda field, _: stepped(field), split, turn, step)(states, energies, (), n_filter, n_rounds)
 
-    def advance(carry: tuple[MultiChain, MultiChain], weights: tuple[Extensor, Extensor]) -> tuple[MultiChain, MultiChain]:
+
+def mode_solver(
+    step_of: Callable[[MultiChain, Any], MultiChain],
+    split: ChainMap,
+    turn: Extensor,
+    step: float,
+) -> Callable[[MultiChain, Extensor, Any, int, int], tuple[Extensor, MultiChain, Extensor]]:
+    """The solve of the exact eigenmodes of the leapfrog `step_of(field, parameter)` (one step of size `step`, mapping
+    each half of `split` into the other but for the potential's rotors), as a function of a block of approximate modes
+    `states` (`[k] MultiChain`, closed under `turn * state`, the plane of the phase) of `energies` (`[k] Scalar+`), such
+    as the symmetric Hamiltonian's eigenvectors, of the parameter, and of the rollout's length `n_filter` and rounds
+    `n_rounds`. It gives their energies (`[k] Scalar+`, ascending), the modes (`[k] MultiChain`, a mode beside its
+    quarter turn, each of unit size in `conserved`, its moving half half a step on) and the size of what one step leaves
+    outside each mode's turning, over the mode's size (`[k] Scalar+`). Each round filters the block by a rollout of
+    `n_filter` steps, each field weighed by its mode's turning back and by a Hann window, which keeps the modes near that
+    turning and damps the rest, and keeps the Ritz modes of the filtered block whose energies lie nearest `energies`. On
+    a JAX context the step and the rollout are compiled once for the solver, the parameter an argument of them, so that
+    a solve at every value of a parameter compiles nothing again."""
+    scalar = turn.context.multivector.scalar
+
+    def advance(carry: tuple[MultiChain, MultiChain], weights: tuple[Extensor, Extensor], parameter: Any) -> tuple[MultiChain, MultiChain]:
         # One step of the rollout: the field weighed by the turning back is added in, and the field steps on.
         (filtered, field), (cosine, sine) = carry, weights
-        return filtered + cosine * field + sine * (turn * field), stepped(field)
+        return filtered + cosine * field + sine * (turn * field), step_of(field, parameter)
 
     if getattr(turn.context.xp, "__name__", "") == "jax.numpy":
         import jax
 
+        stepped_with = jax.jit(step_of)
+
         @jax.jit
-        def chunk(carry: tuple[MultiChain, MultiChain], weights: tuple[Extensor, Extensor]) -> tuple[MultiChain, MultiChain]:
+        def chunk(carry: tuple[MultiChain, MultiChain], weights: tuple[Extensor, Extensor], parameter: Any) -> tuple[MultiChain, MultiChain]:
             # A chunk of the rollout compiled as one loop with the step, once for each length of chunk.
-            return jax.lax.scan(lambda inner, row: (advance(inner, row), None), carry, weights)[0]
+            return jax.lax.scan(lambda inner, row: (advance(inner, row, parameter), None), carry, weights)[0]
     else:
-        def chunk(carry: tuple[MultiChain, MultiChain], weights: tuple[Extensor, Extensor]) -> tuple[MultiChain, MultiChain]:
+        stepped_with = step_of
+
+        def chunk(carry: tuple[MultiChain, MultiChain], weights: tuple[Extensor, Extensor], parameter: Any) -> tuple[MultiChain, MultiChain]:
             for count in range(weights[0].shape[0]):
-                carry = advance(carry, (weights[0][count], weights[1][count]))
+                carry = advance(carry, (weights[0][count], weights[1][count]), parameter)
             return carry
-    block = states
-    for _ in range(n_rounds):
-        angles = 2 * np.arcsin(0.5 * step * found)                            # [k]
-        # The rollout turned back by each mode's own turning: a mode turning at that rate adds up, the others cancel.
-        turns = np.outer(np.arange(n_filter), angles)                         # [n_filter, k]
-        cosines = scalar((window[:, None] * np.cos(turns))[..., None])        # [n_filter, k] Scalar+
-        sines = scalar((window[:, None] * np.sin(turns))[..., None])          # [n_filter, k] Scalar+
-        # The rollout in chunks whose lengths are the powers of two that sum to `n_filter`, each length compiled once.
-        carry, start = (0 * block, block), 0
-        for bit in reversed(range(n_filter.bit_length())):
-            if n_filter & (1 << bit):
-                carry = chunk(carry, (cosines[start:start + (1 << bit)], sines[start:start + (1 << bit)]))
-                start += 1 << bit
-        filtered = carry[0]
-        basis = filtered.map(lambda chain: concatenate((chain, (turn * chain)), axis=0))   # [2 k] MultiChain
-        basis_1 = stepped(basis)
-        basis_2 = stepped(basis_1)
-        gram = conserved(basis, basis_1, basis, basis_1, split)              # [2 k, 2 k]
-        stepped_gram = conserved(basis, basis_1, basis_1, basis_2, split)    # [2 k, 2 k]
-        # The quarter turn acts as the imaginary unit: on the filtered fields alone the inner product and the step
-        # are complex, `h(x, y) = B(x, y) + i B(turn x, y)`, and a mode of energy `E` and one of `-E` no longer share
-        # an eigenvalue.
-        complex_gram = gram[:k, :k] + 1j * gram[k:, :k]
-        complex_step = stepped_gram[:k, :k] + 1j * stepped_gram[k:, :k]
-        values, vectors = np.linalg.eigh(0.5 * (complex_gram + complex_gram.conj().T))
-        # A block holding each mode beside its turn spans half as many complex directions as it has fields, the largest
-        # half of the Gram's eigenvalues. The rest measure what the turn leaves unclosed and rounding, and whitening
-        # them would carry their noise into every mode.
-        keep = np.arange(k) >= k - k // 2
-        whitening = vectors[:, keep] / np.sqrt(values[keep])                  # [k, r]
-        ritz_values, ritz_vectors = np.linalg.eig(whitening.conj().T @ complex_step @ whitening)
-        # A mode turns by `theta` per step: its eigenvalue is `exp(-i theta)` and its energy `2 sin(theta / 2) / step`.
-        ritz_energies = 2 / step * np.sin(-0.5 * np.angle(ritz_values))
-        nearest = np.abs(ritz_energies[:, None] - targets[None, :]).min(axis=1)
-        chosen = np.argsort(nearest)[:k // 2]
-        chosen = chosen[np.argsort(ritz_energies[chosen])]
-        # Each Ritz vector has unit size in `conserved`. They are not orthogonalised against each
-        # other: the copies of a level lie apart by a little, and mixing them would undo the modes.
-        modes = whitening @ ritz_vectors[:, chosen]                           # [k, k / 2] complex
-        modes = modes / np.sqrt(np.einsum("in,ij,jn->n", modes.conj(), complex_gram, modes).real)
-        # A complex coefficient `a + i b` on a filtered field stands for `a` of it and `b` of its quarter turn.
-        coefficients = np.concatenate((modes.real, modes.imag)).T             # [k / 2, 2 k]
-        # The combination as one product on the packed fields, never a broadcast of every coefficient over every field.
-        combined = basis.unpack(turn.context.xp.asarray(coefficients, dtype=turn.context.dtype) @ basis.pack())   # [k / 2] MultiChain
-        order = np.stack((np.arange(k // 2), np.arange(k // 2) + k // 2), axis=-1).ravel()   # a mode beside its turn
-        block = combined.map(lambda chain: concatenate((chain, (turn * chain)), axis=0)[order])
-        found = np.repeat(ritz_energies[chosen], 2)                           # [k]
 
-    # What one step leaves outside each mode's turning in the plane of its phase.
-    angles = 2 * np.arcsin(0.5 * step * found)
-    expected = scalar(np.cos(angles)[:, None]) * block - scalar(np.sin(angles)[:, None]) * (turn * block)
-    xp = turn.context.xp
-    misses = np.asarray(xp.linalg.norm((stepped(block) + -1.0 * expected).pack().astype(xp.float64), axis=-1))
-    sizes = np.asarray(xp.linalg.norm(block.pack().astype(xp.float64), axis=-1))
-    output = energies.context.multivector.scalar
-    return output(found[:, None]), block, output((misses / sizes)[:, None])
+    def solved(states: MultiChain, energies: Extensor, parameter: Any, n_filter: int, n_rounds: int) -> tuple[Extensor, MultiChain, Extensor]:
+        xp = turn.context.xp
+        template = states.map(lambda chain: chain[0])
 
+        def padded(field: MultiChain, n_rows: int) -> MultiChain:
+            # The field's rows beside rows of zeros, `n_rows` in all, so that the compiled step and rollout see one shape
+            # for every block whose size rounds up to the same power of two.
+            rows = field.pack()
+            return template.unpack(xp.concatenate([rows, xp.zeros((n_rows - rows.shape[0],) + rows.shape[1:], dtype=rows.dtype)]))
+
+        def stepped(field: MultiChain) -> MultiChain:
+            n_rows = field.shape[0]
+            return stepped_with(padded(field, 1 << (n_rows - 1).bit_length()), parameter).map(lambda chain: chain[:n_rows])
+
+        k = energies.shape[0]
+        n_padded = 1 << (k - 1).bit_length()
+        targets = np.sort(np.asarray(energies.to_array(), dtype=float).ravel())[::2]   # [k / 2]
+        found = np.asarray(energies.to_array(), dtype=float).ravel()          # [k]
+        window = np.sin(np.pi * (np.arange(n_filter) + 0.5) / n_filter) ** 2  # [n_filter]
+        block = states
+        for _ in range(n_rounds):
+            angles = 2 * np.arcsin(0.5 * step * found)                            # [k]
+            # The rollout turned back by each mode's own turning: a mode turning at that rate adds up, the others cancel.
+            turns = np.outer(np.arange(n_filter), angles)                         # [n_filter, k]
+            # The padded rows are weighed by nothing, so they add nothing to the filtered fields.
+            weights = np.zeros((n_filter, n_padded))
+            cosines = scalar(np.concatenate([window[:, None] * np.cos(turns), weights[:, k:]], axis=1)[..., None])   # [n_filter, n_padded] Scalar+
+            sines = scalar(np.concatenate([window[:, None] * np.sin(turns), weights[:, k:]], axis=1)[..., None])     # [n_filter, n_padded] Scalar+
+            # The rollout in chunks whose lengths are the powers of two that sum to `n_filter`, each length compiled once.
+            rows = padded(block, n_padded)
+            carry, start = (0 * rows, rows), 0
+            for bit in reversed(range(n_filter.bit_length())):
+                if n_filter & (1 << bit):
+                    carry = chunk(carry, (cosines[start:start + (1 << bit)], sines[start:start + (1 << bit)]), parameter)
+                    start += 1 << bit
+            filtered = carry[0].map(lambda chain: chain[:k])
+            basis = filtered.map(lambda chain: concatenate((chain, (turn * chain)), axis=0))   # [2 k] MultiChain
+            basis_1 = stepped(basis)
+            basis_2 = stepped(basis_1)
+            gram = conserved(basis, basis_1, basis, basis_1, split)              # [2 k, 2 k]
+            stepped_gram = conserved(basis, basis_1, basis_1, basis_2, split)    # [2 k, 2 k]
+            # The quarter turn acts as the imaginary unit: on the filtered fields alone the inner product and the step
+            # are complex, `h(x, y) = B(x, y) + i B(turn x, y)`, and a mode of energy `E` and one of `-E` no longer share
+            # an eigenvalue.
+            complex_gram = gram[:k, :k] + 1j * gram[k:, :k]
+            complex_step = stepped_gram[:k, :k] + 1j * stepped_gram[k:, :k]
+            values, vectors = np.linalg.eigh(0.5 * (complex_gram + complex_gram.conj().T))
+            # A block holding each mode beside its turn spans half as many complex directions as it has fields, the largest
+            # half of the Gram's eigenvalues. The rest measure what the turn leaves unclosed and rounding, and whitening
+            # them would carry their noise into every mode.
+            keep = np.arange(k) >= k - k // 2
+            whitening = vectors[:, keep] / np.sqrt(values[keep])                  # [k, r]
+            ritz_values, ritz_vectors = np.linalg.eig(whitening.conj().T @ complex_step @ whitening)
+            # A mode turns by `theta` per step: its eigenvalue is `exp(-i theta)` and its energy `2 sin(theta / 2) / step`.
+            ritz_energies = 2 / step * np.sin(-0.5 * np.angle(ritz_values))
+            nearest = np.abs(ritz_energies[:, None] - targets[None, :]).min(axis=1)
+            chosen = np.argsort(nearest)[:k // 2]
+            chosen = chosen[np.argsort(ritz_energies[chosen])]
+            # Each Ritz vector has unit size in `conserved`. They are not orthogonalised against each
+            # other: the copies of a level lie apart by a little, and mixing them would undo the modes.
+            modes = whitening @ ritz_vectors[:, chosen]                           # [k, k / 2] complex
+            modes = modes / np.sqrt(np.einsum("in,ij,jn->n", modes.conj(), complex_gram, modes).real)
+            # A complex coefficient `a + i b` on a filtered field stands for `a` of it and `b` of its quarter turn.
+            coefficients = np.concatenate((modes.real, modes.imag)).T             # [k / 2, 2 k]
+            # The combination as one product on the packed fields, never a broadcast of every coefficient over every field.
+            combined = basis.unpack(turn.context.xp.asarray(coefficients, dtype=turn.context.dtype) @ basis.pack())   # [k / 2] MultiChain
+            order = np.stack((np.arange(k // 2), np.arange(k // 2) + k // 2), axis=-1).ravel()   # a mode beside its turn
+            block = combined.map(lambda chain: concatenate((chain, (turn * chain)), axis=0)[order])
+            found = np.repeat(ritz_energies[chosen], 2)                           # [k]
+
+        # What one step leaves outside each mode's turning in the plane of its phase.
+        angles = 2 * np.arcsin(0.5 * step * found)
+        expected = scalar(np.cos(angles)[:, None]) * block - scalar(np.sin(angles)[:, None]) * (turn * block)
+        xp = turn.context.xp
+        misses = np.asarray(xp.linalg.norm((stepped(block) + -1.0 * expected).pack().astype(xp.float64), axis=-1))
+        sizes = np.asarray(xp.linalg.norm(block.pack().astype(xp.float64), axis=-1))
+        output = energies.context.multivector.scalar
+        return output(found[:, None]), block, output((misses / sizes)[:, None])
+
+
+    return solved
 
 def nearest_in_span(field: MultiChain, span: MultiChain) -> MultiChain:
     """The field in the span of `span` (`[k] MultiChain`) nearest `field` (`MultiChain`), the components compared
