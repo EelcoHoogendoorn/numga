@@ -31,7 +31,10 @@ def chain_eigsh_near(
     """The `n_states` ascending eigenvalues (`[n_states] Scalar+`) and orthonormal modes (`[n_states] MultiChain`) give the spectrum of symmetric `ChainMap` `operator` closest to `floor`."""
     shifted = operator - floor
     squared = shifted * shifted
-    _, vectors = eigsh(squared.to_linear_operator(template), k=n_states, which="SA")   # [..., n_states]
+    # ARPACK starts from a random vector of its own; a fixed start makes the basis it returns for a degenerate level,
+    # and every state picked from that basis, the same in every run.
+    start = np.random.default_rng(0).standard_normal(template.size)
+    _, vectors = eigsh(squared.to_linear_operator(template), k=n_states, which="SA", v0=start)   # [..., n_states]
     # Rayleigh–Ritz projection of `operator` inside the converged subspace recovers signed energies.
     projected = vectors.T @ operator.to_linear_operator(template).matmat(vectors)   # [n_states, n_states]
     values, rotations = eigh(0.5 * (projected + projected.T))                 # [n_states], [n_states, n_states]

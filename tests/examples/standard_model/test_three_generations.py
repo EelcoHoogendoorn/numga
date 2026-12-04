@@ -106,29 +106,30 @@ def test_fermion_evolution_and_rendering_coverage():
     shifts = np.arange(-6, 7, dtype=float)
     lepton_ratios, up_ratios, down_ratios, v_ckm, jarlskog = scenarios.standard_model_benchmark(shifts)
     masses = scenarios.generation_masses_from_torus(scenarios.fermion_torus_tau_i, scenarios.fermion_mass_scale, shifts)
-    ring_loop, positions, spacing = scenarios.fermion_ring(48, 18.0)
-    mass_envelope, flavour_envelope, carrier_angles = scenarios.packet_profiles(
-        positions, -4.0, 1.4, 1.8, scenarios.launch_momentum,
+    ring, places, spacing = scenarios.fermion_ring(48, 18.0)
+    mass_envelopes, flavour_envelopes, carrier_angles = scenarios.packet_profiles(
+        places, -4.0, 1.4, 1.8, scenarios.launch_momentum,
     )
     initial_mass = core.generation_packets(
-        mass_envelope, carrier_angles, spacing, scenarios.launch_momentum, masses,
+        ring, mass_envelopes, carrier_angles, spacing, scenarios.launch_momentum, masses,
     )
     initial_flavour = core.weak_flavour_fermion(
-        flavour_envelope, carrier_angles, spacing, scenarios.launch_momentum, masses[0], v_ckm,
+        ring, flavour_envelopes, carrier_angles, spacing, scenarios.launch_momentum, masses[0], v_ckm,
     )
     states = list(core.evolve_three_generations(
-        ring_loop, initial_mass, initial_flavour, masses, spacing, 0.04, 2, 3,
+        ring, initial_mass, initial_flavour, masses, spacing, 0.04, 2, 3,
     ))
 
-    # Probability norm is conserved and initial weak flavour is purely first generation.
-    initial_weak = core.flavour_densities(states[0][1], v_ckm)
-    assert (initial_weak[0].sites.sum() * spacing - 1).abs() < 1e-12
+    # The packets keep their weight on the cells, and the initial weak flavour is purely first generation.
+    initial_weight = (core.cell_duality(states[0][1]) & states[0][1]).select[0].sum() * spacing
+    assert (initial_weight - 1).abs() < 1e-12
+    initial_weak = core.flavour_densities(states[0][1], v_ckm, ring)
     assert initial_weak[1].sites.sum() * spacing < 1e-14
-    final_densities = core.dirac_adjoint(states[-1][0]).scalar_product(states[-1][0])
-    assert ((final_densities.sites.sum() * spacing - 1).abs() < 1e-2).all()
+    final_weights = (core.cell_duality(states[-1][0]) & states[-1][0]).select[0] * spacing
+    assert ((final_weights - 1).abs() < 1e-2).all()
 
     # Animation frame, 3D GPU torus figure, levels chart, and four-panel chart render cleanly without saving.
-    frame = next(render.propagation_frames(positions, v_ckm, -4.0, 0.08, states[:1]))
+    frame = next(render.propagation_frames(ring, places[0], v_ckm, -4.0, 0.08, states[:1]))
     assert frame.shape == (render.propagation_size[1], render.propagation_size[0], 3)
     assert frame.dtype == np.uint8
 

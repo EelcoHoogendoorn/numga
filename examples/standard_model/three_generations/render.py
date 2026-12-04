@@ -6,7 +6,8 @@ carrying the three localized generation zero-mode bands (cyan, amber-gold, rose-
 a translucent raised emerald-pearl Higgs zero-mode shell peaking over generation 3.
 `propagation_frames` renders four synchronized dark-canvas lanes tracking the three relativistic
 generation fermion packets against a moving light-cone guide above the CKM-rotated weak-flavour
-quark oscillation chamber. `physics_tests_figure` draws the four-panel benchmark chart covering
+quark oscillation chamber, reading every density on the fermion brought from the ring's cells to
+its vertices by half-cell shifts. `physics_tests_figure` draws the four-panel benchmark chart covering
 the flux-counted chiral zero modes and energy gap on the cubical torus, the exponential hierarchy
 versus torus aspect ratio, computed versus measured lepton and quark mass ratios, and the
 three-by-three CKM matrix alongside the Jarlskog CP invariant.
@@ -23,10 +24,11 @@ from matplotlib.figure import Figure
 import numpy as np
 
 from examples.standard_model.three_generations import core
-from examples.util import charts, panels
+from examples.util import charts, panels, staggered
 from examples.util.animation import capture
+from numga.chains import MultiChain
 from numga.render import Scene, meshes, solids
-from numga.topology import Simplicial
+from numga.topology import Cubical, Simplicial
 
 # Shared jewel palette across the 3D torus, live fermion animation, and verification charts.
 obsidian_bg = "#0a0f1e"
@@ -192,31 +194,32 @@ def torus_modes_figure(
     return panels.image_figure(combined)
 
 
-def fermion_densities(fermion: core.Fermion) -> np.ndarray:
-    """The observer reverse reads positive-definite spatial probability densities (`[3, V]`) from
-    `fermion` (`Fermion+[V]`)."""
-    return core.dirac_adjoint(fermion).scalar_product(fermion).batch().to_array()
+def fermion_densities(fermion: MultiChain, ring: Cubical) -> np.ndarray:
+    """The observer reverse reads positive-definite spatial probability densities (`[3, V]`) at the
+    vertices of `ring` from `fermion` (`[3] MultiChain(CellFermion+)`), its edges brought there by
+    half a step."""
+    at_vertices = staggered.colocated(fermion, ring, core.ring_axes, core.fmv.t)   # [3] Fermion+[V]
+    return core.dirac_adjoint(at_vertices).scalar_product(at_vertices).batch().to_array()
 
 
-def flavour_densities(fermion_mass: core.Fermion, v_ckm: core.Phase) -> np.ndarray:
+def flavour_densities(fermion_mass: MultiChain, v_ckm: core.Phase, ring: Cubical) -> np.ndarray:
     """Rotating `fermion_mass` by `v_ckm` yields the weak-flavour spatial probability densities
-    (`[3, V]`)."""
-    v_fermion = fermion_mass.context.include_from_algebra(v_ckm)              # [3, 3] Fermion+
-    weak_fermion = (v_fermion * fermion_mass[None, :]).sum(axis=1)            # [3] Fermion+[V]
-    return fermion_densities(weak_fermion)
+    (`[3, V]`) at the vertices of `ring`."""
+    return core.flavour_densities(fermion_mass, v_ckm, ring).batch().to_array()
 
 
 def propagation_frames(
+    ring: Cubical,
     positions: np.ndarray,
     v_ckm: core.Phase,
     launch_x: float,
     frame_dt: float,
-    states: Iterable[tuple[core.Fermion, core.Fermion]],
+    states: Iterable[tuple[MultiChain, MultiChain]],
 ) -> Iterator[np.ndarray]:
     """Yields `[340, 560, 3]` `uint8` RGB frames of four synchronized lanes showing three
-    relativistic generation fermion packets racing from `launch_x` beside a moving light-cone
-    guide in the top three lanes above the CKM-rotated weak-flavour quark oscillation chamber in
-    the bottom lane."""
+    relativistic generation fermion packets on the cells of `ring`, read at its vertices
+    `positions`, racing from `launch_x` beside a moving light-cone guide in the top three lanes
+    above the CKM-rotated weak-flavour quark oscillation chamber in the bottom lane."""
     x_limit = float(np.abs(positions).max())
     y_top = 1.18
     gen_colours = (gen1_glow, gen2_glow, gen3_glow)
@@ -224,8 +227,8 @@ def propagation_frames(
 
     iterator = iter(states)
     first_mass, first_flavour = next(iterator)
-    gen_peak = max(float(fermion_densities(first_mass).max()), 1e-12)
-    osc_peak = max(float(flavour_densities(first_flavour, v_ckm)[0].max()), 1e-12)
+    gen_peak = max(float(fermion_densities(first_mass, ring).max()), 1e-12)
+    osc_peak = max(float(flavour_densities(first_flavour, v_ckm, ring)[0].max()), 1e-12)
 
     with charts.style():
         figure, axes = charts.subplots(*propagation_size, nrows=4, sharex=True)
@@ -278,7 +281,7 @@ def propagation_frames(
         stream = chain(((first_mass, first_flavour),), iterator)
         for frame_index, (mass_state, flavour_state) in enumerate(stream):
             front = launch_x + frame_index * frame_dt
-            mass_densities = fermion_densities(mass_state)                    # [3, ...]
+            mass_densities = fermion_densities(mass_state, ring)              # [3, ...]
             for idx in range(3):
                 profile = mass_densities[idx] / gen_peak
                 gen_strokes[idx].set_ydata(profile)
@@ -289,7 +292,7 @@ def propagation_frames(
                 )
                 cones[idx].set_xdata([front, front])
 
-            weak_densities = flavour_densities(flavour_state, v_ckm)          # [3, ...]
+            weak_densities = flavour_densities(flavour_state, v_ckm, ring)    # [3, ...]
             down_profile = weak_densities[0] / osc_peak
             strange_profile = weak_densities[1] / osc_peak
             down_fill.remove()

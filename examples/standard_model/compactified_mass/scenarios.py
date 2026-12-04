@@ -1,6 +1,6 @@
 """This module defines scenarios, field constructors, and entry points for a fermion whose mass is a direction on a compact sphere.
 
-Running `python -m examples.standard_model.compactified_mass.scenarios` draws the energy of a free fermion against its momentum for several directions of the mass (`plots/compactified_mass_relation.png`) and the levels of a quark as a Skyrmion wound into the mass's direction grows, for windings of one, minus one, and none (`plots/compactified_mass_spectral_flow.png`). The sign of those levels is read by `core.chiral_phase`, so they are solved with the whole even field on the vertices of a periodic cubical torus. Running it with `film` steps an electron bound in a well of potential, its mass along `s`, beside a quark bound by a doubly wound mass direction, both held on the cells of the torus and stepped by the staggered leapfrog (`plots/compactified_mass_electron_to_baryon.gif`). A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
+Running `python -m examples.standard_model.compactified_mass.scenarios` draws the energy of a free fermion against its momentum for several directions of the mass (`plots/compactified_mass_relation.png`) and carries the exact modes of a quark's levels nearest zero along the size of a Skyrmion wound once into the mass's direction, and of a lump of the same size that does not wind (`mode_flow.flow`). Every mode keeps its index along the sizes, so the level that falls through zero as the winding grows is told apart from its partner of opposite energy rising through it, which the energies alone, the same set for both at every size, cannot do. The run draws every carried mode's energy against the size (`plots/compactified_mass_spectral_flow.png`) and the modes of each flow along it (`plots/compactified_mass_spectral_flow_winding_modes.gif`, `plots/compactified_mass_spectral_flow_lump_modes.gif`). A winding's mirror image has the same energies, so it is not carried. The quark is held on the cells of a periodic cubical torus. Running it with `film` steps an electron bound in a well of potential, its mass along `s`, beside a quark bound by a doubly wound mass direction, both held on the cells of the torus and stepped by the leapfrog with the potential on the time links of that space-time lattice (`plots/compactified_mass_electron_to_baryon.gif`). Each starts as a superposition of a state of a lower and a state of an excited level, formed from the exact modes of that step, so that each level's part turns by one angle every step and only the relative phase of the two moves the density. The step is tuned until one turn of the electron's circling takes the film's steps, so the electron's loop closes; the quark shares the electron's clock, and its circling, at its own rate, does not close. A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
 """
 
 from __future__ import annotations
@@ -13,19 +13,17 @@ import jax.numpy as jnp
 import numpy as np
 
 from examples.standard_model.compactified_mass import core
-from numga import stack, where
+from examples.util import exact_modes, mode_flow
+from numga import concatenate, stack
 from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical
 
-# Torus grid, fermion mass, and spectral-flow sweep parameters.
+# Torus grid and fermion mass.
 n_grid = 11
 box_length = 6.6
 box_half = box_length / 2
-box_lengths = (box_length, box_length, box_length)
 spacing = box_length / n_grid
 fermion_mass = 1.6
-n_mr_points = 9
-sweep_radii = np.linspace(0.35, 1.85, n_mr_points)                            # [n_mr_points]
 
 # The mass and momenta of the free fermions whose energies are drawn, and the direction they travel in.
 relation_mass = 1.0
@@ -48,25 +46,66 @@ baryon_number_scene = 2
 
 # States of a fermion on the cells closer in energy than this share of the mass belong to one level.
 level_tolerance = 1e-3
+# The residual below which a state of the eigen-solve is kept: above the floor a solve on the squared Hamiltonian reaches
+# with fields in single precision, a few hundredths, and below the states it leaves unconverged. The solve only starts
+# the exact modes, which are refined on the step itself.
+solve_residual_bound = 4e-2
 
 # Animation pacing: 75 frames at 40 ms/frame (3.0 s smooth 25 fps forward loop) at 604x300 px, over one turn of the
-# electron's circling on the cells of this torus.
+# electron's circling on the cells of this torus, which the step is tuned to close in `n_frames * n_substeps` steps.
 n_frames = 75
-total_time = 18.2
 n_substeps = 4
 panel_px = 300
 n_animation_colours = 240
+# Each circling superposition's shares of its lower and of its excited level, for the electron and for the quark.
+electron_shares, quark_shares = (0.72, 0.69), (0.76, 0.65)
+# The exact modes of a level. A rollout's filter passes every state closer to the level than about
+# `2 * pi / (n_filter * step)`, and only the Ritz step tells such states apart, so states joined by steps in energy below
+# `cluster_width` are solved together. Each rollout spans `n_gap_turns` turns of the phase between a cluster and the
+# nearest solved state outside it, over `n_rounds` rounds of filtering and Rayleigh–Ritz at each step a cluster is
+# solved at. A residual below `residual_bound` moves a mode by less than a part in ten thousand over the film.
+cluster_width = 0.016
+n_gap_turns = 3.0
+n_rounds = 2
+residual_bound = 1e-5
+
+# The spectral flow: the sizes of the Skyrmion along which a quark's modes are carried, and the size the flow starts
+# from, where the level nearest zero lies well apart from zero and from the mass. Every whole level closer to zero than
+# `carry_limit` of the mass is carried: the bound levels and the box's lowest, at about the mass, below the box's next at
+# about 1.16 of it. They are found by a solve for `n_flow_states` states from `n_flow_seeds` seeds, enough that the
+# lump, whose four lowest levels of 64 states all lie within the limit, has states beyond it. The leapfrog's step
+# is `most_courant` cells and at most `stability` over the mass, the band filter's level spacing `spacing_share` of the
+# mass, and the flow's settings those of the reference's canonical sweep: without a potential the step keeps its inner
+# product exactly, and orthonormality keeps its full weight. The animations show one mode of each level that starts
+# above zero, a frame for each size, forward and back.
+n_flow_radii = 41
+flow_radii = np.linspace(0.35, 1.85, n_flow_radii)                            # [n_flow_radii]
+flow_start = 15
+carry_limit = 1.08
+n_flow_states, n_flow_seeds = 20 * core.n_copies, 22 * core.n_copies
+most_courant, stability = 0.3, 0.5
+flow_step = min(most_courant * spacing, stability / fermion_mass)
+spacing_share = 0.25
+flow_settings = mode_flow.Settings(
+    span=8.0, span_limit=32.0, margin=0.1, step_tol=2e-6, passes=8, rounds=8, progress=0.1, patience=1, rank_tol=1e-3, orth=1.0,
+    heading=0.0025, fit_iterations=3000, fit_target=0.01, residual_limit=2e-5, orthogonality_limit=1e-3, coupling_floor=1e-3,
+    trend=10.0, trend_floor=1e-4, start_step=0.25, level_tol=level_tolerance / spacing_share, guard_limit=1e-2,
+)
+flow_frame_ms = 40
+flow_panel_px = 200
 
 zero_potential = 0.0 * core.mv.t                                              # [] SpacetimeVector+
 
 
 class BoundFermion(NamedTuple):
-    """This record stores the mass direction and the potential energy that bind a fermion, on the cells of every grade, the Hamiltonian they make, and the state the fermion starts from."""
+    """This record stores the mass direction and the potential energy that bind a fermion, on the cells of every grade, the Hamiltonian they make, the state the fermion starts from, the exact energies of the lower and of the excited level it superposes (`[2] Scalar+`, the mean of each level's exact modes), and the residuals of those exact modes (`[n_lower + n_upper] Scalar+`)."""
 
     mass_direction: MultiChain
     well: MultiChain
     hamiltonian: ChainMap
     fermion: MultiChain
+    levels: core.Scalar
+    residuals: core.Scalar
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -117,14 +156,6 @@ def uniform_mass_field(n_sites: int) -> core.MassVector:
     return core.mass_vector(components)
 
 
-def even_seed_modes(cubical: Cubical, n_modes: int, seed: int) -> core.Fermion:
-    """This deterministic initial mode block (`[n_modes] Fermion+[V]`) holds independent normal
-    coefficients on every blade of the even field at every vertex of `cubical`."""
-    rng = np.random.default_rng(seed)
-    coefficients = rng.normal(size=(n_modes, cubical.n_vertices) + core.Fermion.structural_shape)
-    return core.mv(core.Fermion, jnp.asarray(coefficients, dtype=jnp.float64)).field()
-
-
 def seed_block(coordinates: tuple[np.ndarray, ...], width: float, n_seeds: int, seed: int) -> MultiChain:
     """Random even elements on every cell under a Gaussian envelope of `width` about the torus's middle
     (`[n_seeds] MultiChain`) start an eigen-solve in every component of the field; `coordinates`
@@ -134,8 +165,22 @@ def seed_block(coordinates: tuple[np.ndarray, ...], width: float, n_seeds: int, 
     for centres in coordinates:
         envelope = np.exp(-0.5 * (centres ** 2).sum(axis=-1) / width ** 2)    # [N[grade]]
         noise = rng.normal(size=(n_seeds, len(centres)) + core.CellFermion.structural_shape)
-        chains.append(core.mv(core.CellFermion, jnp.asarray(envelope[:, None] * noise, dtype=jnp.float64)).field())
+        chains.append(core.mv(core.CellFermion, jnp.asarray(envelope[:, None] * noise, dtype=core.context.dtype)).field())
     return MultiChain(*chains)
+
+
+def level_cluster(energies: core.Scalar, level: np.ndarray) -> tuple[np.ndarray, float]:
+    """The states joined to the states of `level` (indices into `energies`, `[n_found] Scalar+`) by steps in energy below `cluster_width`, and how far the nearest solved state outside them lies from them."""
+    cluster = next(group for group in degenerate_levels(energies, cluster_width) if np.isin(level, group).all())
+    outside = np.setdiff1d(np.arange(energies.shape[0]), cluster)
+    return np.sort(cluster), float((energies[outside][:, None] - energies[cluster][None, :]).abs().min().to_array())
+
+
+def circling_step(lower_energy: float, upper_energy: float, turn: float) -> float:
+    """The step of the leapfrog at which a mode of `upper_energy` turns by `turn` more each step than a mode of `lower_energy`, a mode of energy `E` turning by `2 * arcsin(E * step / 2)`."""
+    from scipy.optimize import brentq
+
+    return brentq(lambda step: 2.0 * np.arcsin(0.5 * upper_energy * step) - 2.0 * np.arcsin(0.5 * lower_energy * step) - turn, 0.0, 2.0 / upper_energy)
 
 
 def degenerate_levels(energies: core.Scalar, tolerance: float) -> list[np.ndarray]:
@@ -168,10 +213,34 @@ def electron_well_potential(
 
 
 # --- math -----------------------------------------------------------------------------
-def electron_well_scene(cubical: Cubical, spacing: float, mass: float) -> BoundFermion:
+def exact_at(
+    hamiltonian: ChainMap,
+    well: MultiChain,
+    cubical: Cubical,
+    states: MultiChain,
+    energies: core.Scalar,
+    step: float,
+    gap: float,
+    n_rounds: int,
+) -> tuple[core.Scalar, MultiChain, core.Scalar]:
+    """The exact modes of the leapfrog of size `step` of a fermion bound by `hamiltonian` and the potential energy `well`, nearest one level's approximate modes `states` (`[k] MultiChain`, closed under `sa * state`) of `energies` (`[k] Scalar+`): their energies, the modes and their residuals (`exact_modes.step_modes`), over `n_rounds` rounds whose rollouts span `n_gap_turns` turns of the phase between the level and its nearest solved neighbour, `gap` away in energy."""
+    split = ChainMap.parity(cubical.n_elements) * (core.mv.t * core.CellFermion * core.mv.t.inverse())
+    stepped = core.time_link_step(hamiltonian, cubical, well, step)
+    n_filter = int(np.ceil(n_gap_turns * 2.0 * np.pi / (gap * step)))
+    return exact_modes.step_modes(states, energies, stepped, split, core.mv.sa, step, n_filter, n_rounds)
+
+
+def own_modes(found: core.Scalar, level_energy: float, n_level: int) -> np.ndarray:
+    """The places among a cluster's exact modes of `found` energies (`[k] Scalar+`) of one level's `n_level` modes, those nearest `level_energy`."""
+    return np.sort(np.asarray((found - level_energy).abs().argsort())[:n_level])
+
+
+def electron_well_scene(cubical: Cubical, spacing: float, mass: float) -> tuple[BoundFermion, float]:
     """An electron of `mass`, its mass along `s`, bound in a smooth electrostatic well with an axial
     magnetic potential on the cells of `cubical`, starting as the superposition of a state of its
-    lowest level and a state of an excited level whose density circles most strongly."""
+    lowest level and a state of an excited level whose density circles most strongly, each formed
+    from the exact modes of the leapfrog, with the step at which one turn of that circling takes
+    `n_frames * n_substeps` steps."""
     # The lowest level and the three above it are converged, each of two groups of `core.n_copies` states on the cells,
     # in a block with room for one more.
     n_target = 8 * core.n_copies
@@ -182,29 +251,57 @@ def electron_well_scene(cubical: Cubical, spacing: float, mass: float) -> BoundF
     well, links = electron_well_potential(cubical, spacing, places)
     hamiltonian = core.fermion_hamiltonian(cubical, spacing, links, mass, mass_direction, well)
     seeds = seed_block(coordinates, electron_well_radius, n_seed, 7)          # [n_seed] MultiChain
-    energies, states, _ = core.fermion_levels(hamiltonian, cubical, spacing, mass, seeds, n_target, 80, 5e-4, 5e-3)
+    energies, states, residuals = core.fermion_levels(hamiltonian, cubical, spacing, mass, seeds, n_target, 80, 5e-4, solve_residual_bound)
     levels = [level for level in degenerate_levels(energies, level_tolerance * mass) if energies[level].min() > 0.0]
+    print(f"electron: {energies.shape[0]} states solved, largest residual {float(residuals.max().to_array()):.1e}; levels of {[len(level) for level in levels]} states at {[round(float(energies[level].mean().to_array()), 5) for level in levels]}", flush=True)
     lowest = energies[levels[0]].mean()                                       # [] Scalar+
     lower_levels = [level for level in levels if energies[level].mean() < lowest + 0.05 * mass]
     upper_levels = [
         level for level in levels
         if energies[level].mean() >= lowest + 0.12 * mass and energies[level].mean() < 0.96 * mass
     ]
-    # Of every pair of a low and an excited level and both senses, the superposition whose dipole circles most strongly.
-    candidates = [
+    # Of every pair of a low and an excited level and both senses, the one whose dipole circles most strongly.
+    pairs = [(lower, upper, sense) for lower in lower_levels for upper in upper_levels for sense in (1, -1)]
+    strengths = stack([
         core.orbiting_superposition(
-            states.map(lambda chain: chain[lower]), states.map(lambda chain: chain[upper]), places, sense, 0.72, 0.69,
-        )
-        for lower in lower_levels for upper in upper_levels for sense in (1, -1)
+            states.map(lambda chain: chain[lower]), states.map(lambda chain: chain[upper]), places, sense, *electron_shares,
+        )[1]
+        for lower, upper, sense in pairs
+    ])                                                                        # [n_pairs] Scalar+
+    lower, upper, sense = pairs[int(strengths.argmax())]
+    # Each level's exact modes, solved with every state joined to it in its cluster, at the step at which the upper level
+    # turns one turn more than the lower over the film's steps: the density of their superposition moves only with that
+    # relative turn. The step is set at the Hamiltonian's energies, scaled once to the exact ones, and the clusters are
+    # solved again there.
+    levels = (lower, upper)
+    clusters = [level_cluster(energies, level) for level in levels]
+    level_energies = [float(energies[level].mean().to_array()) for level in levels]
+    turn = 2.0 * np.pi / (n_frames * n_substeps)
+    step = circling_step(*level_energies, turn)
+    exact = [
+        exact_at(hamiltonian, well, cubical, states.map(lambda chain: chain[cluster]), energies[cluster], step, gap, n_rounds)
+        for cluster, gap in clusters
     ]
-    electron, _ = max(candidates, key=lambda candidate: candidate[1])
-    return BoundFermion(mass_direction, well, hamiltonian, electron)
+    owns = [own_modes(found, level_energy, len(level)) for (found, _, _), level_energy, level in zip(exact, level_energies, levels)]
+    step = circling_step(*(float(found[own].mean().to_array()) for (found, _, _), own in zip(exact, owns)), turn)
+    exact = [
+        exact_at(hamiltonian, well, cubical, modes, found, step, gap, n_rounds)
+        for (found, modes, _), (_, gap) in zip(exact, clusters)
+    ]
+    owns = [own_modes(found, level_energy, len(level)) for (found, _, _), level_energy, level in zip(exact, level_energies, levels)]
+    (lower_modes, upper_modes) = (modes.map(lambda chain: chain[own]) for (_, modes, _), own in zip(exact, owns))
+    exact_levels = stack([found[own].mean() for (found, _, _), own in zip(exact, owns)])   # [2] Scalar+
+    residuals = concatenate([cluster_residuals for _, _, cluster_residuals in exact])
+    print(f"electron: clusters of {[len(cluster) for cluster, _ in clusters]} states, {[gap for _, gap in clusters]} from the nearest states outside; step {step:.6f}, levels at {exact_levels.to_array().ravel()}, largest residual {float(residuals.max().to_array()):.2e}", flush=True)
+    electron, _ = core.orbiting_superposition(lower_modes, upper_modes, places, sense, *electron_shares)
+    return BoundFermion(mass_direction, well, hamiltonian, electron, exact_levels, residuals), step
 
 
-def baryon_torus_scene(cubical: Cubical, spacing: float, mass: float) -> tuple[BoundFermion, core.Scalar]:
+def baryon_torus_scene(cubical: Cubical, spacing: float, mass: float, step: float) -> tuple[BoundFermion, core.Scalar]:
     """A quark of `mass` bound by a doubly wound toroidal mass direction on the cells of `cubical`,
     starting as a circulating superposition of a state of its lowest level above zero and a state of
-    an excited level, with the winding of the mass direction through each cube (`Scalar+[C]`)."""
+    an excited level, each formed from the exact modes of the leapfrog of size `step`, with the
+    winding of the mass direction through each cube (`Scalar+[C]`)."""
     # Five bound levels are converged, in a block with room for one more.
     n_target = 5 * core.n_copies
     n_seed = n_target + core.n_copies
@@ -218,105 +315,65 @@ def baryon_torus_scene(cubical: Cubical, spacing: float, mass: float) -> tuple[B
     links = (core.mv.sa * np.zeros(cubical.n_elements[1])).exp()              # [E] PhaseRotor+
     hamiltonian = core.fermion_hamiltonian(cubical, spacing, links, mass, mass_direction, free)
     seeds = seed_block(coordinates, box_half, n_seed, 7)                      # [n_seed] MultiChain
-    energies, states, _ = core.fermion_levels(hamiltonian, cubical, spacing, mass, seeds, n_target, 80, 5e-4, 5e-3)
+    energies, states, residuals = core.fermion_levels(hamiltonian, cubical, spacing, mass, seeds, n_target, 80, 5e-4, solve_residual_bound)
     # Without a potential every level has a partner of opposite energy; the quark is read on those that turn one way.
     levels = [level for level in degenerate_levels(energies, level_tolerance * mass) if energies[level].min() > 0.0]
+    print(f"quark: {energies.shape[0]} states solved, largest residual {float(residuals.max().to_array()):.1e}; levels of {[len(level) for level in levels]} states at {[round(float(energies[level].mean().to_array()), 5) for level in levels]}", flush=True)
     valence = levels[0]
     excited = next(
         level for level in levels
         if energies[level].mean() > energies[valence].mean() + 0.25 * mass and energies[level].mean() < 0.85 * mass
     )
-    quark, _ = core.orbiting_superposition(
-        states.map(lambda chain: chain[valence]), states.map(lambda chain: chain[excited]), places, 1, 0.76, 0.65,
-    )
-    return BoundFermion(mass_direction, free, hamiltonian, quark), winding
+    # Without a potential each level's exact modes are its eigenvectors with their moving half half a step on, found with
+    # every state joined to the level in its cluster.
+    levels = (valence, excited)
+    clusters = [level_cluster(energies, level) for level in levels]
+    exact = [
+        exact_at(hamiltonian, free, cubical, states.map(lambda chain: chain[cluster]), energies[cluster], step, gap, 2 * n_rounds)
+        for cluster, gap in clusters
+    ]
+    owns = [own_modes(found, float(energies[level].mean().to_array()), len(level)) for (found, _, _), level in zip(exact, levels)]
+    (valence_modes, excited_modes) = (modes.map(lambda chain: chain[own]) for (_, modes, _), own in zip(exact, owns))
+    exact_levels = stack([found[own].mean() for (found, _, _), own in zip(exact, owns)])   # [2] Scalar+
+    residuals = concatenate([cluster_residuals for _, _, cluster_residuals in exact])
+    print(f"quark: clusters of {[len(cluster) for cluster, _ in clusters]} states, {[gap for _, gap in clusters]} from the nearest states outside; levels at {exact_levels.to_array().ravel()}, largest residual {float(residuals.max().to_array()):.2e}", flush=True)
+    quark, _ = core.orbiting_superposition(valence_modes, excited_modes, places, 1, *quark_shares)
+    return BoundFermion(mass_direction, free, hamiltonian, quark, exact_levels, residuals), winding
 
 
-def spectral_flow_sweep(
-    cubical: Cubical,
-    lengths: tuple[float, ...],
-    mass: float,
-    radii: np.ndarray,
-) -> tuple[np.ndarray, core.Scalar, core.Scalar, core.Scalar, core.Scalar, core.Scalar, core.Scalar]:
-    """This radius sweep evaluates bound levels across `M R` for `B = +1`, its `B = -1` spatial
-    mirror, and a topologically trivial `B = 0` pion lump, with the whole even field on the vertices
-    of `cubical` and the sign of each level read by `core.chiral_phase`."""
-    # The valence state and the three states of the level below it, in a block with room for two more.
-    n_b1_target = 4 * core.n_copies
-    n_b1_modes = n_b1_target + 2 * core.n_copies
-    # One level nearest zero energy, in a block of twice its states.
-    n_valence_modes = 2 * core.n_copies
-    mr_values = mass * radii                                                  # [n_radii]
-    coordinates = core.site_coordinates(cubical, lengths)                     # [V, 3]
+def spectral_flow(cubical: Cubical, baryon: int) -> mode_flow.Flowed:
+    """The exact modes of a quark's whole levels within `carry_limit` of zero, for a mass direction wound `baryon` times, carried along the Skyrmion's sizes `flow_radii` from `flow_radii[flow_start]` (`mode_flow.flow`), each mode keeping its index."""
+    coordinates = core.cell_coordinates(cubical, spacing)
+    free = MultiChain.zeros(core.context, cubical.n_elements, core.Scalar)
+    links = (core.mv.sa * np.zeros(cubical.n_elements[1])).exp()              # [E] PhaseRotor+
+    split = ChainMap.parity(cubical.n_elements) * (core.mv.t * core.CellFermion * core.mv.t.inverse())
+    # Without a potential the time links turn nothing.
+    unturned = free.map(lambda energy: ((core.mv.sa * (-0.5 * flow_step)) * energy).exp())
 
-    # Sweep one topological branch at a time so each compiled XLA solver graph is reused across all radii.
-    warm_b1 = even_seed_modes(cubical, n_b1_modes, 7)                         # [n_b1_modes] Fermion+[V]
-    b1_valence, b1_excited = [], []
-    for radius in radii:
-        n_b1 = skyrmion_mass_field(1, coordinates, float(radius), np.pi)
-        e1_raw, m1_raw, r1, mn1 = core.solve_compactified_modes(
-            n_b1, mass, cubical, lengths, zero_potential, warm_b1, 0.0, n_b1_target, 5e-4, 80,
-        )
-        valid1 = (mn1 > 0.5) & (r1 < 5e-3)                                    # [...]
-        ord1 = where(valid1, e1_raw.abs(), 1e9 * core.mv.scalar()).argsort()  # [...]
-        warm_b1 = m1_raw[ord1[:n_b1_modes]]                                   # [n_b1_modes] Fermion+[V]
-        e1 = e1_raw[valid1] / mass                                            # [...] Scalar+
-        bound = [level for level in degenerate_levels(e1, 0.03) if e1[level].mean().abs() < 0.99]
-        # A level of one state holds `core.n_copies` modes, and a level of several states more.
-        singlets = [e1[level].mean() for level in bound if len(level) <= core.n_copies]
-        if singlets:
-            singlet_vals = stack(singlets)                                    # [...] Scalar+
-            val = singlet_vals[int(singlet_vals.abs().argmin())]              # [] Scalar+
-        else:
-            val = e1[int(e1.abs().argmin())]                                  # [] Scalar+
-        multiplets = [e1[level].mean() for level in bound if len(level) > core.n_copies]
-        below = [ev for ev in multiplets if ev < val - 0.04]
-        exc = below[-1] if below else -1.0 * core.mv.scalar()
-        b1_valence.append(val)
-        b1_excited.append(exc)
+    def mass_direction_at(radius: float) -> MultiChain:
+        return MultiChain(*(skyrmion_mass_field(baryon, centres, radius, np.pi) for centres in coordinates))
 
-    # Spatial x-mirror B = -1 Skyrmion and topologically trivial B = 0 lump share one solver graph.
-    warm_bm1 = even_seed_modes(cubical, n_valence_modes, 7)                   # [n_valence_modes] Fermion+[V]
-    bm1_valence = []
-    for radius in radii:
-        n_bm1 = skyrmion_mass_field(-1, coordinates, float(radius), np.pi)
-        em1_raw, mm1_raw, rm1, mnm1 = core.solve_compactified_modes(
-            n_bm1, mass, cubical, lengths, zero_potential, warm_bm1, 0.0, core.n_copies, 5e-4, 80,
-        )
-        valid_m1 = (mnm1 > 0.5) & (rm1 < 5e-3)
-        ord_m1 = where(valid_m1, em1_raw.abs(), 1e9 * core.mv.scalar()).argsort()
-        warm_bm1 = mm1_raw[ord_m1[:n_valence_modes]]
-        em1 = em1_raw[valid_m1] / mass
-        bm1_valence.append(em1[int(em1.abs().argmin())])
+    def step_of(quark: MultiChain, mass_direction: MultiChain) -> MultiChain:
+        # One step in the mass direction `mass_direction`, compiled once for every size of the Skyrmion.
+        hamiltonian = core.fermion_hamiltonian(cubical, spacing, links, fermion_mass, mass_direction, free)
+        return exact_modes.time_link_stepped(-core.mv.sa * hamiltonian, unturned, split, flow_step)(quark)
 
-    warm_b0 = even_seed_modes(cubical, n_valence_modes, 7)                    # [n_valence_modes] Fermion+[V]
-    b0_upper, b0_lower = [], []
-    for radius in radii:
-        n_b0 = skyrmion_mass_field(0, coordinates, float(radius), np.pi)
-        e0_raw, m0_raw, r0_res, mn0 = core.solve_compactified_modes(
-            n_b0, mass, cubical, lengths, zero_potential, warm_b0, 0.0, core.n_copies, 5e-4, 80,
-        )
-        valid_0 = (mn0 > 0.5) & (r0_res < 5e-3)
-        ord_0 = where(valid_0, e0_raw.abs(), 1e9 * core.mv.scalar()).argsort()
-        warm_b0 = m0_raw[ord_0[:n_valence_modes]]
-        e0 = e0_raw[valid_0] / mass
-        pos0 = e0 > 0.0
-        neg0 = e0 < 0.0
-        b0_upper.append(e0[pos0].min() if np.any(pos0) else 1.0 * core.mv.scalar())
-        b0_lower.append(e0[neg0].max() if np.any(neg0) else -1.0 * core.mv.scalar())
-
-    b1_arr = stack(b1_valence)                                                # [n_radii] Scalar+
-    cross_idx = int(np.flatnonzero((b1_arr[:-1] * b1_arr[1:]) <= 0.0)[0])
-    y0, y1 = b1_arr[cross_idx], b1_arr[cross_idx + 1]                         # [] Scalar+, [] Scalar+
-    mr_crossing = mr_values[cross_idx] + (-y0) * (mr_values[cross_idx + 1] - mr_values[cross_idx]) / (y1 - y0)
-    return (
-        mr_values,
-        b1_arr,
-        stack(b1_excited),
-        stack(bm1_valence),
-        stack(b0_upper),
-        stack(b0_lower),
-        mr_crossing,
+    first = float(flow_radii[flow_start])
+    hamiltonian = core.fermion_hamiltonian(cubical, spacing, links, fermion_mass, mass_direction_at(first), free)
+    seeds = seed_block(coordinates, box_half, n_flow_seeds, 7)                # [n_flow_seeds] MultiChain
+    energies, states, _ = core.fermion_levels(hamiltonian, cubical, spacing, fermion_mass, seeds, n_flow_states, 80, 5e-4, solve_residual_bound)
+    levels = degenerate_levels(energies, level_tolerance * fermion_mass)
+    print(f"winding {baryon} at M R {fermion_mass * first:.3f}: levels of {[len(level) for level in levels]} states at {[round(float(energies[level].mean().to_array()) / fermion_mass, 4) for level in levels]} of the mass", flush=True)
+    carried = np.sort(np.concatenate([level for level in levels if (energies[level].abs() < carry_limit * fermion_mass).all()]))
+    outside = np.setdiff1d(np.arange(energies.shape[0]), carried)
+    gap = float((energies[outside][:, None] - energies[carried][None, :]).abs().min().to_array())
+    found, block, residuals = exact_at(hamiltonian, free, cubical, states.map(lambda chain: chain[carried]), energies[carried], flow_step, gap, n_rounds)
+    print(f"winding {baryon}: {len(carried)} of {energies.shape[0]} states carried, {gap:.4f} from the nearest outside; largest exact-mode residual {float(residuals.max().to_array()):.2e}", flush=True)
+    # The block holds each mode beside its turn; the flow carries one field for each.
+    modes = block.map(lambda chain: chain[::2])
+    return mode_flow.flow(
+        step_of, mass_direction_at, flow_radii, flow_start, modes, split, core.mv.sa,
+        lambda radius: flow_step, lambda radius: spacing_share * fermion_mass, flow_settings,
     )
 
 
@@ -325,15 +382,14 @@ def unitary_comparison_run(
     electron: BoundFermion,
     quark: BoundFermion,
     n_steps: int,
-    duration: float,
+    step: float,
     n_substeps: int,
 ) -> Iterator[MultiChain]:
     """Yields `n_steps` states of the bound electron beside the bound quark (`[2] MultiChain`), each
-    stepped on the cells of `cubical` by the Strang-split staggered leapfrog under its own Hamiltonian
-    through `duration`, `n_substeps` steps apart."""
-    step = duration / (n_steps - 1) / n_substeps
+    stepped on the cells of `cubical` by the leapfrog of size `step` under its own Hamiltonian, its
+    potential on the time links, `n_substeps` steps apart."""
     runs = (
-        core.fermion_states(bound.hamiltonian, cubical, bound.well, bound.fermion, step, n_substeps, n_steps)
+        exact_modes.evolve(bound.fermion, core.time_link_step(bound.hamiltonian, cubical, bound.well, step), n_substeps, n_steps)
         for bound in (electron, quark)
     )
     for pair in zip(*runs):
@@ -353,6 +409,24 @@ def dispersion_relation() -> core.Scalar:
 
 
 # --- plumbing -------------------------------------------------------------------------
+def level_ranks(energies: core.Scalar) -> np.ndarray:
+    """The rank of each mode's level among the levels ordered by the size of their energy (`[k]`, of `energies`, `[k] Scalar+`), a level and its partner of opposite energy sharing a rank, levels apart by more than `level_tolerance` of the mass."""
+    sizes = np.abs(np.asarray(energies.to_array()).ravel())                    # [k]
+    order = np.argsort(sizes)
+    ranks = np.empty(len(sizes), dtype=int)
+    ranks[order] = np.cumsum(np.concatenate(([0], np.diff(sizes[order]) > level_tolerance * fermion_mass)))
+    return ranks
+
+
+def zero_crossings(sizes: np.ndarray, energies: core.Scalar) -> tuple[np.ndarray, float]:
+    """The modes whose energy changes sign along `sizes` (`[n_taken]`, of `energies`, `[n_taken, k] Scalar+`), and the mean of the sizes at which they pass through zero, each on a straight line between the two sizes where its sign changes."""
+    values = np.asarray(energies.to_array()).reshape(len(sizes), -1)         # [n_taken, k]
+    crossing = np.flatnonzero(np.sign(values[0]) != np.sign(values[-1]))
+    before = np.argmax(np.sign(values[:, crossing]) != np.sign(values[:1, crossing]), axis=0) - 1   # [n_crossing]
+    low, high = values[before, crossing], values[before + 1, crossing]
+    return crossing, float(np.mean(sizes[before] - low * (sizes[before + 1] - sizes[before]) / (high - low)))
+
+
 def recorded_frames(states: Iterator[MultiChain], n_steps: int) -> tuple[list[MultiChain], str]:
     """This helper steps `states` and keeps every frame. A run that raises, or leaves the finite
     numbers, before `n_steps` hands back the frames it stepped together with the mark
@@ -374,40 +448,71 @@ def main() -> None:
     import matplotlib.pyplot as plt
 
     from examples.standard_model.compactified_mass import render
-    from examples.util.animation import save_figure
+    from examples.util.animation import save_animation, save_figure
 
     energies = dispersion_relation()                                          # [n_directions, n_momenta] Scalar+
     relation_fig = render.relation_figure(relation_momenta, energies, relation_mass)
     save_figure(relation_fig, "compactified_mass_relation")
     plt.close(relation_fig)
 
-    # The levels of a quark as a Skyrmion in the mass's direction grows, their sign read by the chiral phase.
+    # The modes of a quark's levels nearest zero carried along the size of a Skyrmion that winds once, and of a lump of
+    # the same size that does not wind, each drawn along the sizes it was carried over.
     cubical = Cubical.torus((n_grid, n_grid, n_grid))
-    mr_values, b1_val, b1_exc, bm1_val, b0_up, b0_lo, mr_cross = spectral_flow_sweep(
-        cubical, box_lengths, fermion_mass, sweep_radii,
+    vertices = core.cell_coordinates(cubical, spacing)[0]
+    flows = {}
+    for name, baryon in (("winding", 1), ("lump", 0)):
+        # Each flow is drawn as soon as it is carried, so that a later failure takes none of its pictures with it.
+        flowed = flows[name] = spectral_flow(cubical, baryon)
+        requested = np.isin(flowed.values, flow_radii)
+        start = int(np.flatnonzero(flowed.values == flow_radii[flow_start])[0])
+        ranks, above = level_ranks(flowed.energies[start]), np.asarray((flowed.energies[start] > 0.0)).ravel()   # [k], [k]
+        # One mode of each level that starts above zero; its partner below zero has the same density.
+        shown = [int(np.flatnonzero((ranks == rank) & above)[0]) for rank in np.unique(ranks[above])]
+        mass_directions = stack([skyrmion_mass_field(baryon, vertices, float(radius), np.pi) for radius in flowed.values[requested]])   # [n_shown] MassVector+[V]
+        save_animation(
+            render.spectral_flow_frames(cubical, mass_directions, flowed.modes.map(lambda chain: chain[requested][:, shown]), box_half, flow_panel_px),
+            f"compactified_mass_spectral_flow_{name}_modes" + flowed.crash_label, flow_frame_ms, forward_then_back=True, stepped=True,
+        )
+        for note in flowed.notes:
+            print(f"{name} flow:", note)
+    wound, lump = flows["winding"], flows["lump"]
+    wound_start = int(np.flatnonzero(wound.values == flow_radii[flow_start])[0])
+    crossing, mr_cross = zero_crossings(fermion_mass * wound.values, wound.energies)
+    flow_fig = render.spectral_flow_figure(
+        fermion_mass * wound.values, wound.energies / fermion_mass, level_ranks(wound.energies[wound_start]),
+        np.stack([fermion_mass * wound.bounces[:, 0], wound.bounces[:, 1] / fermion_mass], axis=-1).reshape(-1, 2),
+        fermion_mass * lump.values, lump.energies / fermion_mass, mr_cross,
     )
-    flow_fig = render.spectral_flow_figure(mr_values, b1_val, b1_exc, bm1_val, b0_up, b0_lo, mr_cross)
-    save_figure(flow_fig, "compactified_mass_spectral_flow")
+    save_figure(flow_fig, "compactified_mass_spectral_flow" + "".join(f"_{name}{flowed.crash_label}" for name, flowed in flows.items() if flowed.stopped))
     plt.close(flow_fig)
 
     # checks
     # Whatever the direction of the mass, a free fermion's squared energy equals its squared momentum plus squared mass.
     assert ((energies ** 2 - relation_momenta ** 2 - relation_mass ** 2).abs() < 1e-12).all()
-    assert ((b1_val + bm1_val).abs().max()) < 1e-4
-    assert (b0_up > 0.7).all() and (b0_lo < -0.7).all()
-    assert 1.80 < mr_cross < 2.05
+    # Both flows carried every mode from the smallest Skyrmion to the largest, each an exact mode of the step throughout.
+    for flowed in flows.values():
+        assert flowed.values[0] == flow_radii[0] and flowed.values[-1] == flow_radii[-1]
+        assert (flowed.residuals < flow_settings.residual_limit).all()
+    # As the winding grows, the level nearest zero falls through it while its partner of opposite energy rises through it:
+    # the modes that change sign are those of the two, and no others.
+    nearest = np.flatnonzero(level_ranks(wound.energies[wound_start]) == 0)
+    assert np.array_equal(crossing, nearest)
+    assert 1.70 < mr_cross < 2.10
+    # Without a winding no mode changes sign.
+    assert len(zero_crossings(fermion_mass * lump.values, lump.energies)[0]) == 0
 
 
 def film() -> None:
     from examples.standard_model.compactified_mass import render
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation
 
-    # An electron in a well and a quark in a wound mass direction, each stepped on the cells by the same leapfrog.
+    # An electron in a well and a quark in a wound mass direction, each stepped on the cells by a leapfrog of the step
+    # that closes the electron's circling in the film.
     cubical = Cubical.torus((n_grid, n_grid, n_grid))
-    electron = electron_well_scene(cubical, spacing, fermion_mass)
-    quark, winding = baryon_torus_scene(cubical, spacing, fermion_mass)
+    electron, step = electron_well_scene(cubical, spacing, fermion_mass)
+    quark, winding = baryon_torus_scene(cubical, spacing, fermion_mass, step)
     drawn, crash_mark = recorded_frames(
-        unitary_comparison_run(cubical, electron, quark, n_frames, total_time, n_substeps), n_frames,
+        unitary_comparison_run(cubical, electron, quark, n_frames, step, n_substeps), n_frames,
     )
     vertex_directions = stack((electron.mass_direction[0], quark.mass_direction[0]))   # [2] MassVector+[V]
     frames = render.electron_to_baryon_frames(cubical, vertex_directions, drawn, box_half, panel_px)
@@ -416,6 +521,13 @@ def film() -> None:
     # checks
     assert not crash_mark
     assert (winding.sites.sum() - baryon_number_scene).abs() < 0.15
+    # The exact modes of both levels of the electron and of the quark are modes of the step: one step turns each in
+    # `sa` and leaves little else.
+    assert electron.residuals.max() < residual_bound and quark.residuals.max() < residual_bound
+    # The upper level of the electron turns one turn more than the lower over the film's steps, so its circling density
+    # closes its loop.
+    lower_turn, upper_turn = 2.0 * np.arcsin(0.5 * step * np.asarray(electron.levels.to_array()).ravel())
+    assert abs((upper_turn - lower_turn) * n_frames * n_substeps - 2.0 * np.pi) < 1e-3
     # Both the electron and the quark keep their probability over the run.
     drift = core.inner_product(drawn[-1], drawn[-1]) - core.inner_product(drawn[0], drawn[0])   # [2] Scalar+
     assert (drift.abs() < 1e-2).all()

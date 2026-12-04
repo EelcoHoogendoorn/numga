@@ -2,14 +2,14 @@
 
 In the spacetime algebra `x+ y+ z+ t-` joined with the internal space `s+ a+ d+ e+`, two protons evolve on the vertices of a periodic cubical torus as one unit chiral rotor field `Chiral+[V]` in `a+ d+ e+`. Their left-invariant spatial currents determine the `L_2 + L_4` Skyrme energy, the topological baryon charge density `(L_x * L_y * L_z).select[0] / (2 pi^2)`, and the symmetric positive-definite kinetic duality map `Momentum- <- Turning+`. Conjugate nuclear momentum lives in the intrinsic complementary space `Momentum-[V]`, pairs with turning rates through `momentum & rate`, and obeys an Euler-Poincaré equation inverted directly by `inertia.solve(momentum)`. A rotor at each place is multiplied by its neighbours and by itself in the Skyrme term and has no components to hand out to cells, so the protons stay on the vertices, stepped by an alternating step of rotor and momentum.
 
-Two spin-paired electrons occupy one orbital, held as one graded `MultiChain` of even elements of `t- s+ a+` across the vertices, edges, faces and volumes of the torus. Eight kinds of cell with four internal components each make up the even field of `x+ y+ z+ t- s+ a+`, every component on the cell its spatial blade spans: the three kinds of edge hold the components through `xt`, `yt` and `zt`. The coboundary of that cochain less the same coboundary run back through the positive duality `(t >> Electron).dual_inverse()` is the skew-adjoint spatial operator `dirac`; `sa * dirac`, the rest mass `-grade_parity * (tsa * Electron * (mass * s))` with the sign of the cell's grade, and the potential energy read on every cell make a real symmetric Hamiltonian with bound states in `(0, +mass)`. Every term either takes a difference between neighbouring cells or acts on a cell in place, so the electron steps by a leapfrog of two halves split by `grade_parity * (t * Electron * t.inverse())`, with the potential as an exact local rotor in `sa` on either side.
+Two spin-paired electrons occupy one orbital, held as one graded `MultiChain` of even elements of `t- s+ a+` across the vertices, edges, faces and volumes of the torus. Eight kinds of cell with four internal components each make up the even field of `x+ y+ z+ t- s+ a+`, every component on the cell its spatial blade spans: the three kinds of edge hold the components through `xt`, `yt` and `zt`. The coboundary of that cochain less the same coboundary run back through the positive duality `(t >> Electron).dual_inverse()` is the skew-adjoint spatial operator `dirac`; `sa * dirac`, the rest mass `-grade_parity * (tsa * Electron * (mass * s))` with the sign of the cell's grade, and the potential energy read on every cell make a real symmetric Hamiltonian with bound states in `(0, +mass)`. Every term either takes a difference between neighbouring cells or acts on a cell in place, so the electron steps by a leapfrog of two halves split by `grade_parity * (t * Electron * t.inverse())`, and the potential sits on the time links of that space-time lattice: each half is turned in `sa` by half a step's energy on either side of its own update (`time_link_leapfrog`). With the potential held, steps of one size compose into the leapfrog of `examples.util.exact_modes`, whose exact modes the live run starts from.
 
 The cells' probability densities `(electron_duality(electron) & electron).select[0]`, shared evenly among each cell's corners, are the electron's charge on the vertices. The lattice Laplacian `d0.adjugate() * d0 / spacing ** 2` gives nuclear potential `phi_nuclear` and single-electron potential `phi_electron`, which `vertex_average` lifts back onto the cells of every grade, so that an electron feels `phi_nuclear + phi_electron` while protons feel the neutral total potential `phi_nuclear + 2 * phi_electron`, conserving total coupled energy and topological winding simultaneously.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from functools import cache, partial
 from itertools import product
 from typing import NamedTuple
@@ -19,7 +19,6 @@ import jax.numpy as jnp
 import numpy as np
 
 from examples.standard_model.hydrogen_molecule import numerical
-from examples.util.integrators import leapfrog_step
 from examples.util import solvers
 from numga import Algebra, stack
 from numga.backend.jax import JaxContext, derivative
@@ -34,7 +33,7 @@ spacetime = Algebra("x+y+z+t-")
 mass_sphere = Algebra("s+a+d+e+")
 isospin = Algebra("a+d+e+")
 ga = spacetime * mass_sphere
-context = JaxContext(ga, execution="sparse")
+context = JaxContext(ga, np.float32, execution="sparse")
 mv = context.multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
@@ -65,6 +64,10 @@ n_copies = 16
 gap_share = 0.05
 # Gauss points along each axis of a cube at which the protons' winding through that cube is read.
 n_winding_points = 2
+# The weights of the fourth-order Yoshida composition of a step from three steps.
+yoshida_weights = np.array([
+    1.0 / (2.0 - 2.0 ** (1.0 / 3.0)), -(2.0 ** (1.0 / 3.0)) / (2.0 - 2.0 ** (1.0 / 3.0)), 1.0 / (2.0 - 2.0 ** (1.0 / 3.0)),
+])                                                                            # [3]
 
 
 class MoleculeParameters(NamedTuple):
@@ -97,7 +100,7 @@ def site_coordinates(cubical: Cubical, spacing: float) -> np.ndarray:
 
 def site_positions(cubical: Cubical, spacing: float) -> Point:
     """Intrinsic spatial vertex displacements (`Point-[V]`) centre on the torus midpoint."""
-    coords = jnp.asarray(site_coordinates(cubical, spacing), dtype=jnp.float64)   # [V, 3]
+    coords = jnp.asarray(site_coordinates(cubical, spacing), dtype=context.dtype)   # [V, 3]
     return (spatial_axes.dual() * coords).sum(axis=-1).field()
 
 
@@ -424,7 +427,7 @@ def solve_electron_orbital(
     # The free Hamiltonian squares to the lattice Laplacian plus the squared mass on every kind of cell.
     free_energies = jnp.sqrt(numerical.lattice_wavenumbers_squared(cubical, spacing) + params.electron_mass ** 2)
     preconditioner = 1.0 / ((free_energies - shift) ** 2 + 0.15 * params.electron_mass ** 2)   # [*shape]
-    parity_value = jnp.asarray(parity, dtype=jnp.float64)
+    parity_value = jnp.asarray(parity, dtype=context.dtype)
 
     def hamiltonian(cells: Electron, phi_electron: Scalar) -> Electron:
         electron = numerical.unstacked(cells, cubical)
@@ -457,7 +460,7 @@ def level_copies(
     cubical: Cubical,
     spacing: float,
     mass: float,
-    shift: Scalar,
+    shift: float,
     parity: float,
     seeds: MultiChain,
     n_states: int,
@@ -480,6 +483,49 @@ def level_copies(
 
     _, cells, _ = solvers.lobpcg(folded, preconditioned, numerical.stacked(seeds), n_states, max_iter, tol)
     return numerical.unstacked(cells, cubical)
+
+
+def time_link_leapfrog(
+    electron: MultiChain,
+    rate: ChainMap,
+    split: ChainMap,
+    potential_turn: Callable[[MultiChain, Scalar], MultiChain],
+    step: Scalar,
+) -> MultiChain:
+    """One leapfrog step of size `step` of an electron whose two halves under `split` start and end at one instant: `rate` maps each half into the other, and `potential_turn(state, half_step)` turns a state in `sa` by `half_step` of its potential energy. The moving half is kicked by half a step, both halves cross half a link of the potential, the resting half is kicked by a whole step, both cross the other half link, and the moving half is kicked by the other half step, so each half is turned by half links on either side of its own update. With the potential held, steps of one size compose into the leapfrog with the potential on its time links, the moving half held half a step on between them."""
+    resting = 0.5 * (electron + split(electron))
+    moving = 0.5 * (electron - split(electron))
+    turned = potential_turn(resting + moving + (0.5 * step) * rate(resting), 0.5 * step)
+    resting = 0.5 * (turned + split(turned))
+    moving = 0.5 * (turned - split(turned))
+    turned = potential_turn(resting + step * rate(moving) + moving, 0.5 * step)
+    resting = 0.5 * (turned + split(turned))
+    return turned + (0.5 * step) * rate(resting)
+
+
+def held_potential_step(
+    params: MoleculeParameters,
+    cubical: Cubical,
+    spacing: float,
+    well: MultiChain,
+    step_dt: float,
+) -> Callable[[MultiChain], MultiChain]:
+    """The electron's part of one step of `advance_coupled` of size `step_dt` with the protons held and the potential energy held at `well` (`Scalar+` on the cells of every grade), compiled (`[...] MultiChain`): the six leapfrog steps of the composition, each with the potential on its time links."""
+    split = ChainMap.parity(cubical.n_elements) * (mv.t * Electron * mv.t.inverse())
+    # Without the potential, the rate maps each half of `split` strictly into the other.
+    free_rate = -mv.sa * free_hamiltonian(cubical, spacing, params.electron_mass)
+
+    def held_turn(state: MultiChain, half_step: Scalar) -> MultiChain:
+        return well.map(lambda energy: ((mv.sa * (-half_step)) * energy).exp()) * state
+
+    @jax.jit
+    def stepped(electron: MultiChain) -> MultiChain:
+        for weight in yoshida_weights:
+            for _ in range(2):
+                electron = time_link_leapfrog(electron, free_rate, split, held_turn, 0.5 * weight * step_dt)
+        return electron
+
+    return stepped
 
 
 def skyrme_torque(
@@ -525,11 +571,10 @@ def advance_coupled(
     damping: float,
 ) -> tuple[Chiral, Momentum, MultiChain]:
     """Fourth-order Yoshida composition of a symplectic Strang-split step compiled inside
-    `jax.lax.fori_loop`: explicit Strang-split staggered leapfrog on the electron's cells paired with
-    generalized symplectic Lie-Verlet on the `Spin(3)` Skyrmion protons."""
-    w1 = 1.0 / (2.0 - 2.0 ** (1.0 / 3.0))
-    w0 = -(2.0 ** (1.0 / 3.0)) / (2.0 - 2.0 ** (1.0 / 3.0))
-    yoshida_weights = jnp.asarray([w1, w0, w1], dtype=jnp.float64)
+    `jax.lax.fori_loop`: the staggered leapfrog on the electron's cells with its potential on the
+    time links (`time_link_leapfrog`) paired with generalized symplectic Lie-Verlet on the `Spin(3)`
+    Skyrmion protons."""
+    weights = jnp.asarray(yoshida_weights, dtype=context.dtype)
     partner_weight = jnp.maximum(params.n_electrons - 1.0, 0.0)
     split = ChainMap.parity(cubical.n_elements) * (mv.t * Electron * mv.t.inverse())
     # Without the potential, the rate maps each half of `split` strictly into the other.
@@ -541,12 +586,9 @@ def advance_coupled(
         return well.map(lambda energy: ((mv.sa * (-half_h)) * energy).exp()) * state
 
     def electron_leapfrog(electron_start: MultiChain, phi_nuc: Scalar, h: Scalar) -> MultiChain:
-        # A turn in `sa` keeps the density of every cell, so sandwiching the explicit staggered leapfrog is time-reversible.
-        turned = potential_turn(electron_start, phi_nuc, 0.5 * h)
-        resting = 0.5 * (turned + split(turned))
-        moving = 0.5 * (turned - split(turned))
-        next_resting, next_moving = leapfrog_step(resting, moving, free_rate, free_rate, h)
-        return potential_turn(next_resting + next_moving, phi_nuc, 0.5 * h)
+        # A turn in `sa` keeps the density of every cell and so the electron's own potential, which each turn reads
+        # from the state it turns; every stage undoes itself, and the step is time-reversible.
+        return time_link_leapfrog(electron_start, free_rate, split, lambda state, half_h: potential_turn(state, phi_nuc, half_h), h)
 
     def strang_step(carry: tuple[Chiral, Momentum, MultiChain], h: Scalar) -> tuple[Chiral, Momentum, MultiChain]:
         cur_chiral, cur_momentum, cur_electron = carry
@@ -583,7 +625,7 @@ def advance_coupled(
         return next_chiral, next_momentum, next_electron
 
     def substep(_, carry):
-        return jax.lax.fori_loop(0, 3, lambda k, st: strang_step(st, yoshida_weights[k] * step_dt), carry)
+        return jax.lax.fori_loop(0, 3, lambda k, st: strang_step(st, weights[k] * step_dt), carry)
 
     return jax.lax.fori_loop(0, n_substeps, substep, (chiral, momentum, electron))
 

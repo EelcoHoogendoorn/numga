@@ -64,7 +64,8 @@ def lattice_filter(cells: Extensor, cubical: Cubical, weights: np.ndarray) -> Ex
     def transform(data):
         grid = xp.reshape(data, data.shape[:-2] + (-1,) + cubical.shape + data.shape[-1:])
         grid_axes = tuple(range(grid.ndim - 1 - n_dim, grid.ndim - 1))
-        weighed = xp.fft.fftn(grid, axes=grid_axes) * xp.asarray(weights)[..., None]
+        # The weights in the field's own precision, so that the filtered field keeps it.
+        weighed = xp.fft.fftn(grid, axes=grid_axes) * xp.asarray(weights, dtype=data.dtype)[..., None]
         return xp.reshape(xp.fft.ifftn(weighed, axes=grid_axes).real, data.shape)
 
     return cells.map_kernel(transform, preserve_traits=True)
@@ -79,7 +80,7 @@ def fourier_slope(field: Extensor, cubical: Cubical, spacing: float, axis: int) 
     def transform(data):
         grid = xp.reshape(data, data.shape[:-2] + cubical.shape + data.shape[-1:])
         place = grid.ndim - 1 - cubical.n_dim + axis
-        spectrum = xp.moveaxis(xp.fft.rfft(grid, axis=place), place, -1) * (1j * xp.asarray(wavenumbers))
+        spectrum = xp.moveaxis(xp.fft.rfft(grid, axis=place), place, -1) * (1j * xp.asarray(wavenumbers, dtype=data.dtype))
         return xp.reshape(xp.moveaxis(xp.fft.irfft(spectrum, n=n, axis=-1), -1, place), data.shape)
 
     return field.map_kernel(transform, preserve_traits=True)

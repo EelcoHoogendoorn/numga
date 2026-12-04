@@ -303,11 +303,12 @@ def massive_neutrino_frames(
 def chirality_barrier_frames(
     positions: core.Position,
     w_profile: core.Scalar,
-    states: Iterable[tuple[core.Fermion, core.Fermion]],
+    states: Iterable[core.Fermion],
 ) -> Iterator[np.ndarray]:
     """Yields `[300, 560, 3]` `uint8` RGB frames of a left-handed down-type fermion packet (top)
     converting from cobalt into amber-gold inside an amethyst `W` boson barrier above its
-    right-handed spatial mirror (bottom) passing through unchanged."""
+    right-handed spatial mirror (bottom) passing through unchanged, the two packets at the vertices
+    (`[2] Fermion+[V]` a frame)."""
     coords = (core.mv.z & positions.batch()).to_array()                       # [V]
     profile_arr = w_profile.batch().to_array()                                # [V]
     z_limit = float(np.abs(coords).max())
@@ -364,12 +365,13 @@ def chirality_barrier_frames(
 
         figure.canvas.draw()
         peak_scale = None
-        for fermion_left, fermion_right in states:
-            pair = (fermion_left, fermion_right)
-            for index, (axis, fermion) in enumerate(zip(axes, pair)):
-                up_raw, down_raw = core.flavor_densities(fermion)             # Scalar+[V], Scalar+[V]
-                up_vals = up_raw.batch().to_array()                           # [V]
-                down_vals = down_raw.batch().to_array()                       # [V]
+        for pair in states:
+            up_raw, down_raw = core.flavor_densities(pair)                    # [2] Scalar+[V], [2] Scalar+[V]
+            up_pair = up_raw.batch().to_array()                               # [2, V]
+            down_pair = down_raw.batch().to_array()                           # [2, V]
+            for index, axis in enumerate(axes):
+                up_vals = up_pair[index]                                      # [V]
+                down_vals = down_pair[index]                                  # [V]
                 total_vals = up_vals + down_vals
                 if peak_scale is None:
                     peak_scale = max(float(total_vals.max()), 1e-12)

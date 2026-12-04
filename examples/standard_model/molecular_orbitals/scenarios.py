@@ -1,6 +1,6 @@
 """This module solves, names and steps the bound orbitals of a relativistic electron around one and two nuclei, held on the cells of a three-dimensional periodic cubical torus.
 
-Running this module solves the lowest bound levels around two nuclei block by block, names each level by its parity under inversion, by its angular momentum about the bond and by the shape of its density, and stores the solved states beside the pictures. From the stored states it picks for each shown level the state that travels most along the lattice's links, steps those states by the staggered leapfrog, and writes a 2x2 gallery of four orbitals and a closeup of one as a volume beside the surface of its density to `plots/`. A three-panel chart draws the fine-structure differences of one nucleus against its radius, the levels of two nuclei against their separation, and the distance of the stepped closeup orbital from the same state turned in the charge plane. A fourth picture charts how far the copies of a level lie apart against the nuclear radius in cells. Passing `--stored` draws every picture from the stored states and energies without solving or picking, and `--cinema` draws larger panels over more frames and writes H.264 MP4 movies beside the GIF animations.
+Running this module solves the lowest bound levels around two nuclei block by block, names each level by its parity under inversion, by its angular momentum about the bond and by the shape of its density, and stores the solved states beside the pictures. Each shown level is then stepped by the leapfrog with the nuclei's potential on its time links. The Hamiltonian's eigenvectors are modes of that step only to the square of the step, so the exact modes of the level, all its copies across the symmetry blocks, are found from them at a step tuned until the level closes `n_turns` turns of its phase in the loop's steps. Each orbital has its own step and so its own clock, and every orbital of one level loops seamlessly; the cloverleaf superposes two levels on the clock of its circulating level and turns slowly about the bond. Of each level's exact modes the state drawn is the one that travels most along the lattice's links. The run writes a 2x2 gallery of four orbitals and a closeup of one as a volume beside the surface of its density to `plots/`. A chart of the closeup's run draws its distance from the same state turned in the charge plane, the change of its density and the drift of its norm over its loop. A two-panel chart draws the fine-structure differences of one nucleus against its radius and the levels of two nuclei against their separation. A fourth picture charts how far the copies of a level lie apart against the nuclear radius in cells. Passing `--stored` draws every picture from the stored states and energies without solving or picking, and `--cinema` draws three times as many frames of the same loops, one step apart, in larger panels and writes H.264 MP4 movies beside the GIF animations.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import numpy as np
 
 from examples import PLOT_DIR
 from examples.standard_model.molecular_orbitals import core, numerical
-from examples.util import staggered
+from examples.util import exact_modes, staggered
 from numga import concatenate, stack
 from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical
@@ -34,15 +34,15 @@ render_separation = 4.2
 # The step of the torus: a nucleus is 1.35 cells wide, and `1 / (mass * charge)` is 2.5 cells for two nuclei and 2 for one.
 spacing = 0.406
 # Vertices along the bond and across it for two nuclei, and for one nucleus: the box is 16.6 across, wide enough
-# that the `2p pi_g*` levels keep clear of the levels the box itself shapes. The notebook's torus is smaller.
+# that the `2p pi_g*` levels keep clear of the levels the box itself shapes.
 molecule_shape = (45, 41, 41)
 atom_shape = (41, 41, 41)
-notebook_shape = (33, 33, 33)
 # The width of the eigen-solve's seeds around each nucleus.
 seed_width = 3.0
 # Levels solved in the gerade and the ungerade blocks, and the states in a block's solve: two nuclei at the pictures'
-# separation, two nuclei in the sweep over separations, where more levels crowd in, and one nucleus.
-n_molecule_gerade, n_molecule_ungerade, n_molecule_seeds = 5, 3, 16
+# separation, where the levels just above the shown ones are solved too so that their exact modes know their
+# neighbours, two nuclei in the sweep over separations, where more levels crowd in, and one nucleus.
+n_molecule_gerade, n_molecule_ungerade, n_molecule_seeds = 6, 5, 16
 n_sweep_gerade, n_sweep_ungerade, n_sweep_seeds = 7, 3, 20
 n_atom_gerade, n_atom_ungerade, n_atom_seeds = 2, 3, 12
 # The mean square of the orbital angular momentum about the bond below which a level is `sigma`, and below which `pi`.
@@ -55,13 +55,26 @@ separations = np.array([1.6, 2.4, 3.2, 4.0, 4.8, 5.6, 6.4, 7.2])              # 
 spread_shapes = ((23, 21, 21), (31, 29, 29), (39, 35, 35), (45, 41, 41), (53, 49, 49))
 
 # Frames of the animations, turns of the phase they span, and leapfrog steps between frames, plain and for `--cinema`.
-n_local_frames, n_cinema_frames = 36, 100
-n_turns = 2.0
-n_local_substeps, n_cinema_substeps = 8, 3
+# The cinema draws three times as many frames one step apart, so that both loops take the same `n_loop_steps` steps.
+n_local_frames, n_cinema_frames = 36, 108
+n_turns = 2
+n_local_substeps, n_cinema_substeps = 3, 1
+n_loop_steps = n_local_frames * n_local_substeps
 # Turned copies of a state from which its exposure is set.
 n_exposures = 8
-# Iterations and relative residual at which an eigen-solve stops.
-max_iter, tol = 200, 1e-6
+# Iterations and relative residual at which an eigen-solve stops: the floor of a solve on the squared Hamiltonian
+# with fields in single precision. The solve only starts the exact modes, which are refined on the step itself.
+max_iter, tol = 200, 5e-5
+# The exact modes of a shown level. A rollout's filter passes every level closer to the shown one than about
+# `2 * pi / (n_filter * step)`, and only the Ritz step tells such levels apart, so levels nearer each other than
+# `cluster_width` are solved together, all their copies in one block. Each rollout spans `n_gap_turns` turns of the
+# phase between a cluster and the nearest solved level outside it, over `n_rounds` rounds of filtering and Rayleigh–Ritz
+# at each of the two steps a cluster is solved at. A residual below `residual_bound` moves a mode by less than a part in
+# ten thousand over a loop.
+cluster_width = 0.009
+n_gap_turns = 3.0
+n_rounds = 1
+residual_bound = 1e-5
 
 # Where solved states, drawn states and energies are kept, so that a change of picture needs no new solve.
 state_dir = PLOT_DIR / "states"
@@ -322,16 +335,55 @@ def copy_energies(shapes: tuple[tuple[int, int, int], ...]) -> tuple[np.ndarray,
     return nuclear_radius / steps, gerade, ungerade
 
 
-def turning_states(
+def level_block(energies: core.Scalar, block_states: MultiChain, level: int) -> tuple[core.Scalar, MultiChain]:
+    """The energies and the copies of one `level` (`[n_copies] Scalar+`, `[n_copies] MultiChain`), from the energies of every level in each symmetry block (`[n_levels, n_blocks] Scalar+`) and its state there (`[n_levels, n_blocks] MultiChain`): each block's state, and then the quarter turn `sa * state` of each at the same energy."""
+    return concatenate((energies[level], energies[level])), block_states.map(lambda chain: concatenate((chain[level], mv.sa * chain[level])))
+
+
+def level_cluster(solved: core.Scalar, place: int) -> tuple[np.ndarray, float]:
+    """The places among `solved` (`[n_solved] Scalar+`, the mean of each level's copies) of the levels joined to the one at `place` by steps in energy below `cluster_width`, and how far the nearest level outside them lies from them, infinitely far where none is."""
+    energies = np.asarray(solved.to_array()).ravel()                          # [n_solved]
+    order = np.argsort(energies)
+    clusters = np.split(order, np.flatnonzero(np.diff(energies[order]) >= cluster_width) + 1)
+    members = next(cluster for cluster in clusters if place in cluster)
+    outside = np.delete(energies, members)                                    # [n_solved - n_members]
+    return members, float(np.abs(outside[:, None] - energies[members]).min(initial=np.inf))
+
+
+def exact_at(
     placed: Arrangement,
-    energy: core.Scalar,
-    electrons: MultiChain,
-    n_frames: int,
-    n_substeps: int,
-) -> Iterator[MultiChain]:
-    """Yields `electrons` (`[...] MultiChain`) at `n_frames` evenly spaced moments of `n_turns` of the phase of a state of `energy`, `n_substeps` leapfrog steps apart."""
-    step = (2.0 * np.pi * n_turns) / energy / (n_frames * n_substeps)         # [] Scalar+
-    return core.electron_states(placed.hamiltonian, placed.cubical, placed.well, electrons, step, n_substeps, n_frames)
+    states: MultiChain,
+    energies: core.Scalar,
+    step: float,
+    n_filter: int,
+) -> tuple[core.Scalar, MultiChain, core.Scalar]:
+    """The exact modes of the leapfrog of size `step` around `placed`'s nuclei nearest the approximate modes `states` of one or more levels (`[k] MultiChain`, closed under `sa * state`) of `energies` (`[k] Scalar+`): their energies, the modes and their residuals (`exact_modes.step_modes`), each rollout `n_filter` steps long, over `n_rounds` rounds."""
+    split = ChainMap.parity(placed.cubical.n_elements) * (mv.t * core.Electron * mv.t.inverse())
+    stepped = core.time_link_step(placed.hamiltonian, placed.cubical, placed.well, step)
+    return exact_modes.step_modes(states, energies, stepped, split, mv.sa, step, n_filter, n_rounds)
+
+
+def loop_cluster(
+    placed: Arrangement,
+    states: MultiChain,
+    energies: core.Scalar,
+    level_energy: float,
+    gap: float,
+) -> tuple[float, core.Scalar, MultiChain, core.Scalar, np.ndarray]:
+    """The exact modes of a cluster of levels at the step at which the level of `level_energy` among them closes `n_turns` of its phase in `n_loop_steps` steps, found from the cluster's Hamiltonian eigenvectors `states` (`[k] MultiChain`, closed under `sa * state`) of `energies` (`[k] Scalar+`), each rollout spanning `n_gap_turns` turns of the phase between the cluster and the nearest level outside it, `gap` away in energy. The exact modes are found at the step that closes the loop at the Hamiltonian's energy; the step is then scaled once by how far their turn per step misses, and the modes are found again there. Hands back that step, the modes' energies (`[k] Scalar+`), the modes (`[k] MultiChain`), their residuals (`[k] Scalar+`) and the places among them of the level's own `n_copies` modes, those nearest `level_energy`."""
+    loop_turn = 2.0 * np.pi * n_turns / n_loop_steps
+    # A mode of energy `E` turns by `2 * arcsin(E * step / 2)` per step.
+    step = 2.0 * np.sin(0.5 * loop_turn) / level_energy
+    n_filter = int(np.ceil(n_gap_turns * 2.0 * np.pi / (gap * step)))
+    found, modes, residuals = exact_at(placed, states, energies, step, n_filter)
+    members = np.sort(np.argsort(np.abs(np.asarray(found.to_array()).ravel() - level_energy))[:core.n_copies])
+    turn_per_step = 2.0 * np.arcsin(0.5 * step * float(found[members].mean().to_array()))
+    # The turn per step grows with the step nearly in proportion; scale the step to close the loop.
+    step = step * loop_turn / turn_per_step
+    found, modes, residuals = exact_at(placed, modes, found, step, n_filter)
+    members = np.sort(np.argsort(np.abs(np.asarray(found.to_array()).ravel() - level_energy))[:core.n_copies])
+    print(f"  cluster of {energies.shape[0]} states, {gap:.5f} from the nearest level outside: step {step:.6f}, rollouts of {n_filter} steps, largest residual {float(residuals.max().to_array()):.2e}", flush=True)
+    return step, found, modes, residuals, members
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -394,7 +446,7 @@ def draw_spreads() -> None:
 
 
 def store_drawn() -> None:
-    """This runner names the levels stored in `molecule_path`, picks the state drawn of each shown level, stores the four gallery states and the closeup's in `drawn_path`, and checks the levels."""
+    """This runner names the levels stored in `molecule_path`, finds the exact modes of each shown level at the step that closes its loop, picks the state drawn of each from them, stores the four gallery states, the closeup's and their steps in `drawn_path`, and checks the levels and the modes."""
     from examples.standard_model.molecular_orbitals import render
 
     placed = molecule(render_separation, molecule_shape, spacing)
@@ -407,8 +459,8 @@ def store_drawn() -> None:
         numerical.stored(molecule_path, f"ungerade_{name}", core.ctx, core.Scalar)
         for name in ("energies", "residuals", "momenta", "orbitals", "elongations")
     )
-    gerade_copies = level_copies(numerical.stored_chain(molecule_path, "gerade_states", core.ctx, core.Electron))
-    ungerade_copies = level_copies(numerical.stored_chain(molecule_path, "ungerade_states", core.ctx, core.Electron))
+    gerade_states = numerical.stored_chain(molecule_path, "gerade_states", core.ctx, core.Electron)       # [n_levels, n_blocks] MultiChain
+    ungerade_states = numerical.stored_chain(molecule_path, "ungerade_states", core.ctx, core.Electron)   # [n_levels, n_blocks] MultiChain
     shells = name_shells(gerade_momenta, gerade_orbitals, gerade_elongations, ungerade_momenta, ungerade_orbitals)
     with np.printoptions(precision=5, suppress=True, linewidth=200):
         print(shells)
@@ -424,23 +476,51 @@ def store_drawn() -> None:
     def readings(electron: MultiChain) -> np.ndarray:
         return render.edge_readings(electron, cubical, 1)
 
-    # Of each shown level the state that travels most along the lattice's links, with the most colour at a steady brightness.
-    ground, axial, ring, circulating = (
-        staggered.displayed_state(copies.map(lambda chain: chain[level]), mv.sa, readings, cubical, True)
-        for copies, level in (
-            (gerade_copies, shells.sigma_1s_g), (gerade_copies, shells.sigma_2p_g),
-            (ungerade_copies, shells.pi_2p_u32), (gerade_copies, shells.pi_2p_g32),
-        )
+    # Every solved level's energy, the mean of its copies, the gerade levels and then the ungerade ones, and where each
+    # level's energies and states are kept.
+    solved = concatenate((gerade_energies.mean(axis=1), ungerade_energies.mean(axis=1)))   # [n_solved] Scalar+
+    n_gerade = gerade_energies.shape[0]
+    places = (
+        [(gerade_energies, gerade_states, level) for level in range(n_gerade)]
+        + [(ungerade_energies, ungerade_states, level) for level in range(ungerade_energies.shape[0])]
     )
-    # The cloverleaf superposes a circulating `2p pi_g*` state with its partner in the level of `|J_x| = 1/2`.
-    partner = core.cloverleaf_partner(
-        circulating, gerade_copies.map(lambda chain: chain[shells.pi_2p_g12]), placed.centres,
-    )
+    shown_places = (shells.sigma_1s_g, shells.sigma_2p_g, n_gerade + shells.pi_2p_u32, shells.pi_2p_g32)
+    # The exact modes of each shown level, solved with every level nearer to it than `cluster_width`, all their copies
+    # across the blocks in one block, at the step that closes the shown level's loop.
+    steps, clusters, residuals, misses = [], [], [], []
+    for place in shown_places:
+        members, gap = level_cluster(solved, place)
+        blocks = [level_block(*places[member]) for member in members]
+        energies = concatenate([block_energies for block_energies, _ in blocks])   # [k] Scalar+
+        states = MultiChain(*(concatenate(chains) for chains in zip(*(block_states for _, block_states in blocks))))   # [k] MultiChain
+        print(f"level at {float(solved[place].to_array()):.5f} with the levels at {np.asarray(solved[members].to_array()).ravel()}", flush=True)
+        step, found, modes, cluster_residuals, shown = loop_cluster(placed, states, energies, float(solved[place].to_array()), gap)
+        steps.append(step)
+        clusters.append((found, modes, shown))
+        residuals.append(cluster_residuals)
+        # How far the shown level's exact modes miss closing their turns over the loop.
+        misses.append(n_loop_steps * 2.0 * np.arcsin(0.5 * step * float(found[shown].mean().to_array())) - 2.0 * np.pi * n_turns)
+    # Of each shown level the state that travels most along the lattice's links, with the most colour at a steady
+    # brightness, picked from its exact modes.
+    picks = [staggered.displayed_state(modes.map(lambda chain: chain[shown]), mv.sa, readings, cubical, True) for _, modes, shown in clusters]
+    ground, axial, ring, circulating = (pick / (core.electron_duality(pick) & pick).select[0].square_root() for pick in picks)
+    # The cloverleaf superposes the circulating `2p pi_g*` state with its partner among the exact modes of the level of
+    # `|J_x| = 1/2`, which lies in the circulating level's cluster and so was found at its step.
+    circulating_found, circulating_modes, _ = clusters[3]
+    partner_energy = float(solved[shells.pi_2p_g12].to_array())
+    partner_members = np.sort(np.argsort(np.abs(np.asarray(circulating_found.to_array()).ravel() - partner_energy))[:core.n_copies])
+    partner = core.cloverleaf_partner(circulating, circulating_modes.map(lambda chain: chain[partner_members]), placed.centres)
     cloverleaf = (circulating + partner) / np.sqrt(2.0)
+    exact_residuals = concatenate(residuals)                                  # [n_clustered] Scalar+
+    with np.printoptions(precision=7, suppress=True, linewidth=200):
+        print("steps of the shown levels:", np.array(steps), "their turns over the loop less whole turns:", np.array(misses))
+        for found, _, shown in clusters:
+            print("exact energies of a cluster:", found.to_array().ravel(), "the shown level's places:", shown)
+        print("residuals:", exact_residuals.to_array().ravel(), flush=True)
     numerical.store(
         drawn_path,
         gallery=MultiChain(*(stack(chains) for chains in zip(ground, axial, ring, cloverleaf))), circulating=circulating,
-        ring_energy=ungerade_energies[shells.pi_2p_u32].mean(), closeup_energy=gerade_energies[shells.pi_2p_g32].mean(),
+        steps=np.array(steps), exact_residuals=exact_residuals, misses=np.array(misses),
     )
 
     # checks
@@ -449,11 +529,18 @@ def store_drawn() -> None:
     assert (gerade_energies < electron_mass).all() and (ungerade_energies < electron_mass).all()
     assert (gerade_momenta[shells.pi_2p_g32] - 1.5).abs() < 0.08 and (ungerade_momenta[shells.pi_2p_u32] - 1.5).abs() < 0.08
     assert gerade_energies[shells.sigma_1s_g].max() < ungerade_energies[shells.sigma_1s_u].min()
+    # The cloverleaf's two levels were solved together.
+    assert shells.pi_2p_g12 in level_cluster(solved, shells.pi_2p_g32)[0]
+    # The exact modes are modes of the step: one step turns each in `sa` and leaves little else, and each shown level
+    # closes its turns over the loop.
+    assert exact_residuals.max() < residual_bound
+    assert np.abs(misses).max() < 1e-3
 
 
-def draw_orbitals(cinema: bool) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
-    """This runner steps the states stored in `drawn_path`, writes the 2x2 gallery and the closeup, and checks what they show. It hands back the closeup run's readouts for the chart: the turns of the phase at its frames (`[n_frames]`), the distance of the stepped orbital from the same state turned in `sa`, and the drift of its norm (`[n_frames] Scalar+` each)."""
+def draw_orbitals(cinema: bool) -> None:
+    """This runner steps the states stored in `drawn_path`, writes the 2x2 gallery and the closeup, charts the closeup run against the same state turned in `sa`, and checks what they show."""
     from examples.standard_model.molecular_orbitals import render
+    from examples.util.animation import save_figure
 
     n_frames = n_cinema_frames if cinema else n_local_frames
     n_substeps = n_cinema_substeps if cinema else n_local_substeps
@@ -461,16 +548,20 @@ def draw_orbitals(cinema: bool) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
     cubical, nuclei = placed.cubical, placed.nuclei
     gallery_states = numerical.stored_chain(drawn_path, "gallery", core.ctx, core.Electron)   # [4] MultiChain
     circulating = numerical.stored_chain(drawn_path, "circulating", core.ctx, core.Electron)
-    ring_energy, closeup_energy = (
-        numerical.stored(drawn_path, name, core.ctx, core.Scalar) for name in ("ring_energy", "closeup_energy")
-    )
+    steps = numerical.stored_array(drawn_path, "steps")                       # [4]
 
-    # All four orbitals step on one clock, through `n_turns` of the phase of the circulating `2p pi_u` orbital.
+    # Each orbital steps by the leapfrog at its own level's step, which closes `n_turns` of that level's phase in the
+    # loop's `n_loop_steps` steps; the cloverleaf steps at the step of its circulating level.
+    leapfrogs = [core.time_link_step(placed.hamiltonian, cubical, placed.well, float(step)) for step in steps]
+    gallery_runs = [
+        exact_modes.evolve(gallery_states.map(lambda chain: chain[index]), leapfrog, n_substeps, n_frames)
+        for index, leapfrog in enumerate(leapfrogs)
+    ]
     gallery_run, closeup_run = [], []
     gallery_gif_panel = render.cinema_gallery_gif_panel if cinema else render.local_gallery_panel
     save_stepped(
         render.animate_gallery(
-            handed_back(turning_states(placed, ring_energy, gallery_states, n_frames, n_substeps), gallery_run),
+            handed_back((MultiChain(*(stack(chains) for chains in zip(*electrons))) for electrons in zip(*gallery_runs)), gallery_run),
             turned_copies(gallery_states), cubical, spacing, nuclei, panel_size=gallery_gif_panel, surface_mode=False,
         ),
         "molecular_orbitals_2p_gallery", n_frames,
@@ -479,7 +570,7 @@ def draw_orbitals(cinema: bool) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
     closeup_gif_panel = render.cinema_closeup_gif_panel if cinema else render.local_closeup_panel
     save_stepped(
         render.animate_closeup(
-            handed_back(turning_states(placed, closeup_energy, circulating, n_frames, n_substeps), closeup_run),
+            handed_back(exact_modes.evolve(circulating, leapfrogs[3], n_substeps, n_frames), closeup_run),
             turned_copies(circulating), cubical, spacing, nuclei, render.closeup_frame, render.closeup_lift,
             panel_size=closeup_gif_panel,
         ),
@@ -505,23 +596,32 @@ def draw_orbitals(cinema: bool) -> tuple[np.ndarray, core.Scalar, core.Scalar]:
         )
 
     stepped = MultiChain(*(stack(chains) for chains in zip(*closeup_run)))    # [n_frames] MultiChain
+    # An exact mode turns by the same angle every step, `n_turns` turns over the loop.
     turns = n_turns * np.arange(n_frames) / n_frames                          # [n_frames]
     turned = (mv.sa * (-2.0 * np.pi * turns)).exp() * circulating             # [n_frames] MultiChain
     difference = stepped - turned
     step_errors = (core.electron_duality(difference) & difference).select[0].square_root()   # [n_frames] Scalar+
+    densities = stepped.map(lambda chain: (core.electron_duality(chain) & chain).select[0])   # [n_frames] Scalar+ on each grade
+    density_changes = (densities - densities.map(lambda chain: chain[:1])).abs().sites.sum()  # [n_frames] Scalar+
     norm_drifts = ((core.electron_duality(stepped) & stepped).select[0] - 1.0).abs()         # [n_frames] Scalar+
+    save_figure(render.loop_figure(turns, step_errors, density_changes, norm_drifts), "molecular_orbitals_closeup_loop")
+    with np.printoptions(precision=3, linewidth=200):
+        print("closeup: distance from the turned state", step_errors.to_array().ravel())
+        print("  change of its density", density_changes.to_array().ravel())
+        print("  drift of its norm", norm_drifts.to_array().ravel(), flush=True)
 
     # checks
     # The Hamiltonian itself reads a positive energy on every drawn state.
     assert ((core.electron_duality(gallery_states) & placed.hamiltonian(gallery_states)).select[0] > 0.0).all()
-    # The stepped orbital stays near the turned one over its turns, and keeps its norm.
-    assert step_errors.max() < 5e-2
-    assert norm_drifts.max() < 1e-2
-    return turns, step_errors, norm_drifts
+    # The stepped orbital is the same state turned in `sa` over its turns, its density stays as it was, and it keeps
+    # its norm, as far as the picture shows.
+    assert step_errors.max() < 1e-3
+    assert density_changes.max() < 1e-3
+    assert norm_drifts.max() < 1e-3
 
 
-def draw_spectrum(turns: np.ndarray, step_errors: core.Scalar, norm_drifts: core.Scalar) -> None:
-    """This runner draws the three-panel chart from the shell energies in `atom_path`, the levels and readouts in `separation_path` and the closeup run's readouts, and checks the order of the shells."""
+def draw_spectrum() -> None:
+    """This runner draws the two-panel chart from the shell energies in `atom_path` and the levels and readouts in `separation_path`, and checks the order of the shells."""
     from examples.standard_model.molecular_orbitals import render
     from examples.util.animation import save_figure
 
@@ -539,7 +639,7 @@ def draw_spectrum(turns: np.ndarray, step_errors: core.Scalar, norm_drifts: core
         render.spectrum_figure(
             electron_mass, nuclear_radii, shell_2s, shell_2p12, shell_2p32,
             separations, sigma_1s_g, sigma_1s_u, pi_2p_u12, pi_2p_u32, sigma_2_g, sigma_3_g, pi_2p_g32,
-            render_separation, turns, step_errors, norm_drifts,
+            render_separation,
         ),
         "molecular_orbitals_spectrum",
     )
@@ -563,11 +663,11 @@ def run_all(cinema: bool, stored: bool) -> None:
     if not stored:
         store_molecule()
         store_drawn()
-    turns, step_errors, norm_drifts = draw_orbitals(cinema)
+    draw_orbitals(cinema)
     if not stored:
         store_atom()
         store_separations()
-    draw_spectrum(turns, step_errors, norm_drifts)
+    draw_spectrum()
 
 
 def main() -> None:

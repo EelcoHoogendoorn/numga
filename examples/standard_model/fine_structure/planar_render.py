@@ -1,25 +1,46 @@
-"""This module draws the bound levels of the planar electron across magnetic fields coloured by spin, and GPU-rendered vertex-lifted spin-up and spin-down densities on the cubical torus."""
+"""This module draws the exact modes of the planar electron carried along a growing magnetic field, as lines coloured by spin and as tiles of every mode, GPU-rendered spin-up and spin-down densities on the cubical torus, and a chart of the exact modes of the leapfrog beside how far a stepped state's density moves over its run.
+
+The electron's components sit on the cells of the torus, half a step apart along the axes their cells span. Every component of a spin part is brought from its cell to common places `refinement` times as fine as the vertices by a shift in the torus's Fourier basis (`examples.util.staggered.brought_to_sites`) before it is squared into the density.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 
 import numpy as np
+from matplotlib.collections import LineCollection
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 
 from examples.standard_model.fine_structure import planar
-from examples.util import charts
+from examples.util import charts, staggered
 from numga import stack
+from numga.chains import MultiChain
 from numga.render import Camera, contours, drawing
 from numga.topology import Cubical, Simplicial
 
+mv = planar.mv
 smv = planar.smv
 # One sense of spin in cyan and the other in coral.
 spin_inks = np.array([to_rgb("#0891b2"), to_rgb("#ea580c")])                  # [2, 3]
-# Per-panel pixel width, gap between side-by-side panels, and fan chart pixel size.
+# Per-panel pixel width, gap between side-by-side panels, and the flow chart's pixel size.
 n_pixels, panel_gap = 220, 8
-fan_size = (380, 300)
+flow_size = (380, 300)
+# How many times as finely as the vertices the densities are read.
+refinement = 2
+# The four internal blades an even element of `t- s+ a+` has a component on.
+internal_blades = stack((mv.scalar(), mv.ts, mv.ta, mv.sa))                   # [4] Electron+
+# The chart of the shells' modes holds many close lines, so it takes most of the column.
+shells_size = (640, 420)
+level_ink = "#0f172a"
+# One ink for each shell a level of a level tree started in, as `tab10` gives them.
+shell_inks = [to_rgb(f"C{index}") for index in range(10)]
+# The chart of the exact modes and the dumbbell's loop, two panels side by side, one ink for the run without a field and
+# one for the run in the field, the residuals drawn from round-off to the size of a mode itself.
+exact_size = (640, 260)
+run_inks = ("#0f172a", "#ea580c")
+run_labels = ("without a field", "in the field")
+residual_range = (1e-16, 1.0)
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -36,43 +57,152 @@ def well_camera(positions: planar.SpacePoint) -> Camera:
     return Camera(smv.x, smv.y, 0 * smv.x, 0 * smv.x, 1.0, np.zeros(2), half_span, n_pixels)
 
 
+def sample_places(cubical: Cubical, positions: planar.SpacePoint) -> planar.SpacePoint:
+    """The places `refinement` times as fine as the vertices of `cubical` along each axis, from its first vertex on and in the order `staggered.brought_to_sites` reads them (`[n_samples] SpacePoint-`)."""
+    vertices = positions.batch()                                              # [V] SpacePoint-
+    # The steps to the next vertex along the first axis and along the second, in the vertices' `'ij'` order.
+    across, up = vertices[cubical.shape[1]] - vertices[0], vertices[1] - vertices[0]   # [] SpacePoint-, [] SpacePoint-
+    steps_across, steps_up = np.meshgrid(*(np.arange(n * refinement) / refinement for n in cubical.shape), indexing="ij")
+    return vertices[0] + steps_across.ravel() * across + steps_up.ravel() * up
+
+
+def density(electron: MultiChain, cubical: Cubical) -> np.ndarray:
+    """The probability density of `electron` (`[*shape * refinement]`), every component brought from its cell to places `refinement` times as fine as the vertices of `cubical` before it is squared."""
+    total = 0.0
+    for grade, chain in electron.items():
+        components = np.asarray(
+            (planar.electron_metric(internal_blades)[:, None] & chain.batch()[None]).select[0].to_array(), dtype=np.float64,
+        )                                                                     # [4, N[grade]]
+        total = total + (staggered.brought_to_sites(components, cubical, grade, refinement) ** 2).sum(axis=(0, 1))
+    return total
+
+
 @charts.style()
-def fan_figure(fields: np.ndarray, energies: planar.Scalar, spins: planar.Scalar) -> Figure:
-    """The fan chart plots each bound state's energy against the magnetic field (`[n_fields, n_states] Scalar+`), colouring positive spin cyan, negative spin coral, and unsplit zero-field mixtures grey."""
-    figure, axis = charts.subplots(*fan_size, layout="constrained")
-    values, senses = np.asarray(energies.to_array()), np.asarray(spins.to_array())
+def flow_figure(fluxes: np.ndarray, energies: planar.Scalar, spins: planar.Scalar, bounces: np.ndarray) -> Figure:
+    """The energy of every carried mode against the magnetic flux through the torus in flux quanta (`[n_taken]`, `[n_taken, k] Scalar+`), one line for each mode, coloured along its length by its spin (`[n_taken, k] Scalar+`): positive spin cyan, negative spin coral, mixtures of the two grey. A ring marks each place where two modes bounce off each other (`[n_marks, 2]`, the flux and the energy), as `write_level_tree` of `geometric_calculus/discrete/plotting.py` marks them."""
+    figure, axis = charts.subplots(*flow_size, layout="constrained")
+    values, senses = np.asarray(energies.to_array()), np.asarray(spins.to_array())   # [n_taken, k] each
     # Scale the relativistic spin expectation value into `[0, 1]` so pure spin-up and spin-down saturate.
     scale = max(float(np.abs(senses).max()), 1e-6)
-    share = np.clip(0.5 + 0.5 * senses / scale, 0, 1)[..., None]              # [n_fields, n_states, 1]
+    share = np.clip(0.5 + 0.5 * senses / scale, 0, 1)[..., None]              # [n_taken, k, 1]
     mixed = 1 - np.abs(2 * share - 1)
-    colours = (1 - mixed) * (share * spin_inks[0] + (1 - share) * spin_inks[1]) + mixed * 0.6
-    axis.scatter(np.repeat(fields, values.shape[1]), values.ravel(), c=colours.reshape(-1, 3), s=charts.MARKER_SIZE ** 2)
-    axis.set_xlabel("magnetic field")
+    colours = (1 - mixed) * (share * spin_inks[0] + (1 - share) * spin_inks[1]) + mixed * 0.6   # [n_taken, k, 3]
+    for mode in range(values.shape[1]):
+        points = np.stack((fluxes, values[:, mode]), axis=-1)                 # [n_taken, 2]
+        segments = np.stack((points[:-1], points[1:]), axis=1)                # [n_taken - 1, 2, 2]
+        axis.add_collection(LineCollection(segments, colors=0.5 * (colours[:-1, mode] + colours[1:, mode]), linewidths=charts.LINE_WIDTH))
+    axis.plot(bounces[:, 0], bounces[:, 1], "o", markersize=2 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=charts.FRAME_WIDTH)
+    axis.autoscale_view()
+    axis.set_xlabel("flux quanta through the torus")
     axis.set_ylabel("energy")
     axis.spines[["top", "right"]].set_visible(False)
+    return figure
+
+
+def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) -> Iterator[np.ndarray]:
+    """One frame for each value a flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`) in the house colours (`shell_render.colour_samples`: red, green and blue the magnitudes of the `xt`, `yt` and `sa` components, read `factor` times as finely as the vertices), each line in its own tile with one exposure for all its frames, `columns` tiles across, x across and y up."""
+    from examples.standard_model.fine_structure.shell_render import colour_samples, exposure_percentile, tile_gap
+
+    samples = colour_samples(modes, cubical, factor)                          # [n_taken, k, 3, nx, ny]
+    exposures = np.percentile(samples, exposure_percentile, axis=(0, 2, 3, 4), keepdims=True)
+    levels = np.clip(samples / np.maximum(exposures, 1e-12), 0.0, 1.0)
+    pixels = (255 * np.moveaxis(levels, 2, -1)).round().astype(np.uint8)     # [n_taken, k, nx, ny, 3]
+    pixels = np.swapaxes(pixels, 2, 3)[:, :, ::-1]                             # [n_taken, k, ny, nx, 3], y up
+    n_taken, k, height, width, _ = pixels.shape
+    n_rows = -(-k // columns)
+    for frame in range(n_taken):
+        canvas = np.zeros((n_rows * height + (n_rows - 1) * tile_gap, columns * width + (columns - 1) * tile_gap, 3), np.uint8)
+        for mode in range(k):
+            row, column = divmod(mode, columns)
+            top, left = row * (height + tile_gap), column * (width + tile_gap)
+            canvas[top:top + height, left:left + width] = pixels[frame, mode]
+        yield canvas
+
+
+@charts.style()
+def parity_tree_figure(parameters: np.ndarray, energies: planar.Scalar, parities: np.ndarray, bounces: np.ndarray, parameter_label: str) -> Figure:
+    """Every carried mode's energy above the mass in units of the well's `omega` against the parameter (`[n_taken]`, `[n_taken, k] Scalar+`), each line coloured along its length by the mode's parity under the half turn (`[n_taken, k]`, red for plus one, blue for minus one, pale between for a mixture), with a ring where two modes bounce (`[n_marks, 2]`, the parameter and the energy)."""
+    from matplotlib.collections import LineCollection
+    from matplotlib.colors import Normalize
+
+    figure, axis = charts.subplots(*shells_size, layout="constrained")
+    values = np.asarray(energies.to_array()).reshape(len(parameters), -1)    # [n_taken, k]
+    for mode in range(values.shape[1]):
+        points = np.stack([parameters, values[:, mode]], axis=-1)            # [n_taken, 2]
+        lines = LineCollection(np.stack([points[:-1], points[1:]], axis=1), cmap="coolwarm", norm=Normalize(-1.0, 1.0), linewidths=0.5 * charts.LINE_WIDTH)
+        lines.set_array(0.5 * (parities[:-1, mode] + parities[1:, mode]))
+        axis.add_collection(lines)
+    axis.autoscale_view()
+    axis.plot(bounces[:, 0], bounces[:, 1], "o", markersize=2 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=charts.FRAME_WIDTH)
+    axis.set_xlabel(parameter_label)
+    axis.set_ylabel("energy above the mass / omega")
+    return figure
+
+
+@charts.style()
+def level_tree_figure(parameters: np.ndarray, energies: planar.Scalar, levels: list[np.ndarray], shells: list[np.ndarray], bounces: np.ndarray, parameter_label: str) -> Figure:
+    """Every level against the parameter its modes were carried along (`[n_taken]`), as `write_level_tree` of `geometric_calculus/discrete/plotting.py` draws it: a level is a set of carried modes (`levels`, indices into the modes), its line the mean of their energies above the mass in units of the well's `omega` (`[n_taken, k] Scalar+`), coloured by the shell it started in (`shells`, sets of levels), and a ring marks each place where two modes bounce off each other (`[n_marks, 2]`, the parameter and the energy)."""
+    figure, axis = charts.subplots(*shells_size, layout="constrained")
+    values = np.asarray(energies.to_array())                                  # [n_taken, k]
+    for shell, members in enumerate(shells):
+        for level in members:
+            axis.plot(parameters, values[:, levels[level]].mean(axis=1), color=shell_inks[shell % len(shell_inks)], linewidth=0.5 * charts.LINE_WIDTH)
+    axis.plot(bounces[:, 0], bounces[:, 1], "o", markersize=2 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=charts.FRAME_WIDTH)
+    axis.set_xlabel(parameter_label)
+    axis.set_ylabel("energy above the mass / omega")
+    axis.spines[["top", "right"]].set_visible(False)
+    return figure
+
+
+def density_distances(run: list[MultiChain]) -> np.ndarray:
+    """How far the density of each field of `run` (`[n_frames]` of `MultiChain`), read on every cell, lies from the first field's, over the size of the first (`[n_frames]`)."""
+    densities = np.stack([
+        np.concatenate([
+            np.asarray((planar.electron_metric(cells) & cells).select[0].batch().to_array(), dtype=np.float64).ravel()
+            for _, cells in electron.items()
+        ])
+        for electron in run
+    ])                                                                        # [n_frames, n_cells]
+    return np.linalg.norm(densities - densities[0], axis=1) / np.linalg.norm(densities[0])
+
+
+@charts.style()
+def exact_modes_figure(energies: planar.Scalar, residuals: planar.Scalar, runs: list[list[MultiChain]]) -> Figure:
+    """On the left, what one step of the leapfrog leaves outside each exact mode's turning, over the mode's size, against the mode's energy (`[k] Scalar+` each). On the right, how far the density of each run (`[2][n_frames + 1]` of `MultiChain`, one loop and the field that would follow it; without a field in black, in the field in orange) lies from its first frame's, over the size of the first, frame by frame. Both are on logarithmic scales."""
+    figure, (modes_axis, loop_axis) = charts.subplots(*exact_size, ncols=2, layout="constrained")
+    modes_axis.semilogy(np.asarray(energies.to_array()).ravel(), np.asarray(residuals.to_array()).ravel(), "o", color=level_ink)
+    modes_axis.set_ylim(residual_range)
+    modes_axis.set_xlabel("energy of the exact mode")
+    modes_axis.set_ylabel("residual of one step")
+    for run, ink, label in zip(runs, run_inks, run_labels):
+        loop_axis.semilogy(np.arange(1, len(run)), density_distances(run)[1:], color=ink, label=label)
+    loop_axis.set_xlabel("frame")
+    loop_axis.set_ylabel("change of the density")
+    loop_axis.legend(frameon=False)
+    for axis in (modes_axis, loop_axis):
+        axis.spines[["top", "right"]].set_visible(False)
     return figure
 
 
 def spin_frames(
     cubical: Cubical,
     positions: planar.SpacePoint,
-    densities: Iterable[planar.Scalar],
+    states: Iterable[tuple[tuple[MultiChain, MultiChain], ...]],
 ) -> Iterator[np.ndarray]:
-    """Each yielded native RGB frame places side-by-side panels of spin-up (cyan) and spin-down (coral) densities (`[2, n_cases] Scalar+[V]`), exposed against the peak of the first frame."""
-    V, _, _ = cubical.n_elements
-    display_topology = Simplicial.grid(cubical.shape)
+    """Each yielded native RGB frame places side-by-side panels, one for each case of a state (a pair of its spin-up and spin-down parts for each case), of the spin-up (cyan) and spin-down (coral) densities, exposed against the peak of the first frame."""
+    places = sample_places(cubical, positions)                                # [n_samples] SpacePoint-
+    display_topology = Simplicial.grid(tuple(n * refinement for n in cubical.shape))
     camera = well_camera(positions)
-    points = positions.batch()
     spacer = np.full((n_pixels, panel_gap, 3), 255, dtype=np.uint8)
     exposure = None
-    for state in densities:
-        samples = np.asarray(state.batch().to_array())                        # [2, n_cases, V]
+    for cases in states:
+        samples = np.array([[density(part, cubical).ravel() for part in parts] for parts in cases])   # [n_cases, 2, n_samples]
         if exposure is None:
             exposure = max(float(samples.max()), 1e-12)
-        scaled = np.clip(samples / exposure, 0, 1)                            # [2, n_cases, V]
-        rgb = np.clip(np.einsum("scv,sk->cvk", scaled, spin_inks), 0, 1)      # [n_cases, V, 3]
+        scaled = np.clip(samples / exposure, 0, 1)                            # [n_cases, 2, n_samples]
+        rgb = np.clip(np.einsum("csv,sk->cvk", scaled, spin_inks), 0, 1)      # [n_cases, n_samples, 3]
         panels = [
-            black_composite(drawing.composited([contours.picture(points, display_topology, np.zeros(V), panel_rgb, camera)]))
+            black_composite(drawing.composited([contours.picture(places, display_topology, np.zeros(places.shape[0]), panel_rgb, camera)]))
             for panel_rgb in rgb
         ]
         yield np.concatenate([piece for panel in panels for piece in (panel, spacer)][:-1], axis=1)

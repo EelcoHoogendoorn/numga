@@ -1,6 +1,6 @@
 """This module defines the scene parameters, initial proton and orbital trial builders, Morse potential-curve scans, and live three-channel hydrogen-molecule runs on a periodic cubical torus.
 
-The protons are a rotor field on the torus's vertices and the electron a cochain on its vertices, edges, faces and volumes. The Morse scan solves each orbital from a positive-energy electron at rest on the vertices; a live run starts its electron in the state of that solved level that travels most along the lattice's links and whose edge components span the most colour. `main` scans the bare, bonding, and antibonding Morse curves, runs all three channels live in three dimensions for `n_check_frames` frames, and writes the verification chart. `film`, run as `python -m examples.standard_model.hydrogen_molecule.scenarios film`, runs all three channels for `n_cinema_frames` frames and writes the covalent-bond and bonding-versus-antibonding volumetric animations to `plots/`. A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
+The protons are a rotor field on the torus's vertices and the electron a cochain on its vertices, edges, faces and volumes. The Morse scan solves each orbital from a positive-energy electron at rest on the vertices, and its energies are the coupled Hamiltonian's, a static property of each separation. A live run steps the electron by the leapfrog with its potential on the time links of the space-time lattice, composed with the protons' step. It starts its electron in an exact mode of the electron's part of that step, with the protons and the potential held as they are at the start: of the solved level's exact modes, the state that travels most along the lattice's links and whose edge components span the most colour. `main` scans the bare, bonding, and antibonding Morse curves, runs all three channels live in three dimensions for `n_check_frames` frames, and writes the verification chart. `film`, run as `python -m examples.standard_model.hydrogen_molecule.scenarios film`, runs all three channels for `n_cinema_frames` frames and writes the covalent-bond and bonding-versus-antibonding volumetric animations to `plots/`. A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
 """
 
 from __future__ import annotations
@@ -13,9 +13,9 @@ import jax.numpy as jnp
 import numpy as np
 
 from examples.standard_model.hydrogen_molecule import core
-from examples.util import staggered
+from examples.util import exact_modes, staggered
 from numga import stack
-from numga.chains import MultiChain
+from numga.chains import ChainMap, MultiChain
 from numga.sparse import Sparse
 from numga.topology import Cubical
 
@@ -58,7 +58,11 @@ local_separations = np.array([3.2, 4.0, 4.8], dtype=np.float64)
 
 # The eigen-solve for a level's copies: its margin in states, its iterations and tolerance, and how far below the level
 # its shift sits, as a share of the electron's mass.
-n_guard_copies, copies_max_iter, copies_tol, copies_shift_share = 8, 40, 1e-5, 0.1
+n_guard_copies, copies_max_iter, copies_tol, copies_shift_share = 8, 40, 5e-5, 0.1
+# The exact modes of the starting level: the rounds of filtering by a rollout of the held step and Rayleigh–Ritz, the
+# turns of the phase between the bonding and the antibonding level that each rollout spans, and the residual below which
+# a mode counts as exact for a picture.
+n_exact_rounds, n_gap_turns, residual_bound = 2, 3.0, 1e-5
 
 # Smooth 25 fps animation pacing and palette budget.
 frame_duration_ms = 40
@@ -156,8 +160,8 @@ def single_proton_field(
     """A smooth localized Atiyah-Manton hedgehog rotor centered at `center` with scale `radius`
     carries unit topological baryon charge (`Chiral+[V]`)."""
     scalar_part, pion_weights = hedgehog_profile(center, radius, cubical, spacing)
-    pion_part = (core.turning_axes * jnp.asarray(pion_weights, dtype=jnp.float64)).sum(axis=-1)   # [V] Turning+
-    raw = (jnp.asarray(scalar_part, dtype=jnp.float64) * core.mv.scalar() - pion_part).normalized()
+    pion_part = (core.turning_axes * jnp.asarray(pion_weights, dtype=core.context.dtype)).sum(axis=-1)   # [V] Turning+
+    raw = (jnp.asarray(scalar_part, dtype=core.context.dtype) * core.mv.scalar() - pion_part).normalized()
     return raw.field()
 
 
@@ -238,7 +242,7 @@ def trial_molecular_orbital(
     """A positive-energy electron at rest on the vertices under a two-center hydrogenic `1s`
     envelope, projected onto molecular parity, is a normalized trial orbital on the cells of
     `cubical` (`MultiChain`)."""
-    envelope = jnp.asarray(orbital_envelope(separation, bohr_radius, parity, cubical, spacing), dtype=jnp.float64)
+    envelope = jnp.asarray(orbital_envelope(separation, bohr_radius, parity, cubical, spacing), dtype=core.context.dtype)
     empty = MultiChain.zeros(core.context, cubical.n_elements, core.Electron)
     seeded = MultiChain((envelope * core.at_rest).field(), empty[1], empty[2], empty[3])
     projected = core.parity_symmetry_project(seeded, float(parity), cubical)
@@ -249,17 +253,22 @@ def displayed_orbital(
     chiral: core.Chiral,
     standing: MultiChain,
     energy: core.Scalar,
+    gap: float,
     parity: int,
     params: core.MoleculeParameters,
     cubical: Cubical,
     spacing: float,
+    step_dt: float,
     readings: Callable[[MultiChain], np.ndarray],
     seed: int,
-) -> MultiChain:
+) -> tuple[MultiChain, core.Scalar]:
     """Of the level of the solved orbital `standing` of `energy`, in the potential of the protons `chiral` and of its
-    partner electron, the normalized state that travels most along the lattice's links, and among those the one
-    whose shown `readings` span the most colour with the steadiest brightness (`MultiChain`). The level's copies, of
-    `parity` under inversion, are solved from random even elements on every cell under the envelope of `standing`."""
+    partner electron held as they are, the exact modes of the electron's part of a step of `advance_coupled` of size
+    `step_dt` (`core.held_potential_step`), and of those the normalized state that travels most along the lattice's
+    links, and among those the one whose shown `readings` span the most colour with the steadiest brightness
+    (`MultiChain`), with the exact modes' residuals (`[n_copies] Scalar+`). The level's copies, of `parity` under
+    inversion, are solved from random even elements on every cell under the envelope of `standing`, and each rollout
+    spans `n_gap_turns` turns of the phase between the level and the nearest other level, `gap` away in energy."""
     _, _, phi_nuclear, phi_electron = core.coupled_potentials(chiral, standing, params.nuclear_charge, cubical, spacing)
     partner_weight = max(params.n_electrons - 1.0, 0.0)
     well = cubical.vertex_average(MultiChain(-params.alpha_em * (phi_nuclear + partner_weight * phi_electron)))
@@ -273,11 +282,18 @@ def displayed_orbital(
         for n_cells in cubical.n_elements
     ))                                                                        # [n_seeds] MultiChain
     copies = core.level_copies(
-        hamiltonian, cubical, spacing, params.electron_mass, energy - copies_shift_share * params.electron_mass,
+        hamiltonian, cubical, spacing, params.electron_mass, float(energy.to_array()) - copies_shift_share * params.electron_mass,
         float(parity), envelope * noise, core.n_copies, copies_max_iter, copies_tol,
     )
-    shown = staggered.displayed_state(copies, core.mv.sa, readings, cubical, True)
-    return core.normalize_electron(shown, cubical, spacing)
+    # Each copy's energy as the Hamiltonian reads it.
+    energies = (core.electron_duality(copies) & hamiltonian(copies)).select[0] / (core.electron_duality(copies) & copies).select[0]
+    split = ChainMap.parity(cubical.n_elements) * (core.mv.t * core.Electron * core.mv.t.inverse())
+    stepped = core.held_potential_step(params, cubical, spacing, well, step_dt)
+    n_filter = int(np.ceil(n_gap_turns * 2.0 * np.pi / (gap * step_dt)))
+    found, modes, residuals = exact_modes.step_modes(copies, energies, stepped, split, core.mv.sa, step_dt, n_filter, n_exact_rounds)
+    print(f"exact modes of the level at {float(energy.to_array()):.5f}: rollouts of {n_filter} steps, energies {found.min().to_array()} to {found.max().to_array()}, largest residual {residuals.max().to_array()}", flush=True)
+    shown = staggered.displayed_state(modes, core.mv.sa, readings, cubical, True)
+    return core.normalize_electron(shown, cubical, spacing), residuals
 
 
 def relax_single_proton(
@@ -383,7 +399,7 @@ def three_channels(
     n_frames: int,
     readings: Callable[[MultiChain], np.ndarray],
 ):
-    """Live evolution steps bare, bonding, and antibonding channels for `n_frames` frames from one pair of relaxed `single_proton`, returning the trajectories together with the two initial orbital residuals. Each electron starts in the state of its solved level that `displayed_orbital` picks by its shown `readings`."""
+    """Live evolution steps bare, bonding, and antibonding channels for `n_frames` frames from one pair of relaxed `single_proton`, returning the trajectories together with the two initial orbital residuals and the residuals of the two levels' exact modes. Each electron starts in the exact mode of its level that `displayed_orbital` picks by its shown `readings`."""
     params_h2 = cinema_parameters(2.0, 2.0)
     params_bare = cinema_parameters(0.0, 2.0)
     initial_chiral, initial_momentum = proton_pair_from_single(
@@ -398,11 +414,13 @@ def three_channels(
     antibonding_standing, antibonding_energy, residual_antibonding = core.solve_electron_orbital(
         initial_chiral, antibonding_trial, params_h2, -1.0, 25, cubical, spacing,
     )
-    bonding_initial = displayed_orbital(
-        initial_chiral, bonding_standing, bonding_energy, +1, params_h2, cubical, spacing, readings, 7,
+    # The bonding and the antibonding level are each other's nearest solved level.
+    gap = float((antibonding_energy - bonding_energy).abs().to_array())
+    bonding_initial, bonding_exact_residuals = displayed_orbital(
+        initial_chiral, bonding_standing, bonding_energy, gap, +1, params_h2, cubical, spacing, cinema_dt, readings, 7,
     )
-    antibonding_initial = displayed_orbital(
-        initial_chiral, antibonding_standing, antibonding_energy, -1, params_h2, cubical, spacing, readings, 7,
+    antibonding_initial, antibonding_exact_residuals = displayed_orbital(
+        initial_chiral, antibonding_standing, antibonding_energy, gap, -1, params_h2, cubical, spacing, cinema_dt, readings, 7,
     )
 
     bare_states, bonding_states, antibonding_states = (
@@ -416,7 +434,10 @@ def three_channels(
             (antibonding_initial, params_h2),
         )
     )
-    return (bare_states, bonding_states, antibonding_states), (residual_bonding, residual_antibonding)
+    return (
+        (bare_states, bonding_states, antibonding_states), (residual_bonding, residual_antibonding),
+        (bonding_exact_residuals, antibonding_exact_residuals),
+    )
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -455,7 +476,7 @@ def main() -> None:
     e_bare_rel, e_bonding_rel, e_antibonding_rel, _ = morse_curve(
         single_proton, cinema_shift_cells, params_h2, cubical, spacing, 20, 16,
     )
-    channels, (residual_bonding, residual_antibonding) = three_channels(
+    channels, (residual_bonding, residual_antibonding), exact_residuals = three_channels(
         cubical, spacing, single_proton, n_check_frames, lambda electron: render.edge_readings(electron, cubical, 1),
     )
     frames, crash_mark = recorded_frames(channels, n_check_frames)
@@ -501,6 +522,9 @@ def main() -> None:
     assert ((baryon_history - 2).abs() < 5e-2).all()
     assert residual_bonding < 1e-2
     assert residual_antibonding < 1e-2
+    # Each electron starts in an exact mode of its step with the protons and the potential held: one step turns it in
+    # `sa` and leaves little else.
+    assert all(residuals.max() < residual_bound for residuals in exact_residuals)
 
 
 def film() -> None:
@@ -512,7 +536,7 @@ def film() -> None:
     single_proton = relax_single_proton(
         cinema_proton_radius, cinema_parameters(1.0, 1.0), cubical, spacing, 24, 0.05, 1.5,
     )
-    channels, _ = three_channels(
+    channels, _, exact_residuals = three_channels(
         cubical, spacing, single_proton, n_cinema_frames, lambda electron: render.edge_readings(electron, cubical, 1),
     )
     frames, crash_mark = recorded_frames(channels, n_cinema_frames)
@@ -529,6 +553,7 @@ def film() -> None:
     assert not crash_mark
 
     # checks
+    assert all(residuals.max() < residual_bound for residuals in exact_residuals)
     baryon_history = stack([core.baryon_number(chiral, cubical, spacing) for chiral, _, _ in bonding_states])
     assert ((baryon_history - 2).abs() < 5e-2).all()
     r_bonding = core.proton_separation(bonding_states[-1][0], cubical, spacing)

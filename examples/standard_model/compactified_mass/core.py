@@ -2,25 +2,23 @@
 
 A single even-grade fermion field `fermion` in `Algebra("x+y+z+t-") * Algebra("s+a+d+e+")` satisfies the massless eight-dimensional equation `(spacetime_derivative - potential * sa) fermion + fermion * (mass * n) == 0`, where `n` is a unit vector on the compact three-sphere spanned by `(s, a, d, e)`. Left-acting electromagnetic gauge rotors lie in the charge plane `sa`, which commutes with spacetime transport and with right-acting mass multiplication for every orientation on the sphere. When `n` points uniformly along `s`, the equation describes a relativistic electron with dispersion `E^2 = p^2 + M^2`, electromagnetic phase covariance, and charge conjugation under the reflection `a`. When `n` winds over the compact three-sphere with topological charge `B`, it binds a chiral quark.
 
-On a periodic cubical torus the fermion is modelled as one graded `MultiChain` of even elements of the internal algebra `t- s+ a+ d+ e+` across the vertices, edges, faces and volumes. Eight kinds of cell with sixteen internal components each make up the whole even field, every component on the cell its spatial blade spans. The coboundary of that cochain, with a rotor in `sa` on each edge for the spatial potential, less the same coboundary run back through the positive duality `(t >> CellFermion).dual_inverse()` is the skew-adjoint spatial operator `dirac`. The mass direction, read at the middle of each cell, enters from the right through `tsa * CellFermion * (mass * n)` with the sign of the cell's grade, and a potential energy read on each cell turns that cell in place in `sa`. Multiplying `dirac` by `sa` and adding those two terms gives a real symmetric Hamiltonian, whose states of energy `energy` turn as `(-sa * (energy * time)).exp()`. Every term either takes a difference between neighbouring cells or acts on a cell in place, so the fermion steps by a leapfrog of two halves split by `parity * (t * CellFermion * t.inverse())`, with the potential as an exact local rotor in `sa` between half steps.
+On a periodic cubical torus the fermion is modelled as one graded `MultiChain` of even elements of the internal algebra `t- s+ a+ d+ e+` across the vertices, edges, faces and volumes. Eight kinds of cell with sixteen internal components each make up the whole even field, every component on the cell its spatial blade spans. The coboundary of that cochain, with a rotor in `sa` on each edge for the spatial potential, less the same coboundary run back through the positive duality `(t >> CellFermion).dual_inverse()` is the skew-adjoint spatial operator `dirac`. The mass direction, read at the middle of each cell, enters from the right through `tsa * CellFermion * (mass * n)` with the sign of the cell's grade, and a potential energy read on each cell turns that cell in place in `sa`. Multiplying `dirac` by `sa` and adding those two terms gives a real symmetric Hamiltonian, whose states of energy `energy` turn as `(-sa * (energy * time)).exp()`. Every term either takes a difference between neighbouring cells or acts on a cell in place, so the fermion steps by a leapfrog of two halves split by `parity * (t * CellFermion * t.inverse())`, the moving half held half a step on, and the potential energy sits on the time links of that space-time lattice: each half is turned in `sa` by half a step's energy on either side of its update (`time_link_step`). The Hamiltonian's eigenvectors are modes of that step only to the square of the step where a potential turns the cells, and with no potential only once their moving half is half a step on; the exact modes of a level are found from them with rollouts of the step (`examples.util.exact_modes.step_modes`).
 
-That split anticommutes with the Hamiltonian wherever there is no potential, so the levels of a quark in a winding, read by their turning in `sa`, come in pairs of opposite energy, and they are the same for a winding and for its mirror image. The sense in which a level crosses zero as a winding grows is read by another phase, `chiral_phase = xyzt * Fermion * sade`, which reverses under a spatial mirror. Multiplying by `xyzt` carries a component from its cell to the complementary cell, half a step away along every axis, so a fermion held on the cells has no such phase. The signed levels of `solve_compactified_modes` are therefore computed with the whole even field at each vertex of the torus and the Fourier derivative of `numerical.py`.
+That split anticommutes with the Hamiltonian wherever there is no potential, so the levels of a quark in a winding, read by their turning in `sa`, come in pairs of opposite energy, and they are the same for a winding and for its mirror image. The sense in which a level crosses zero as a winding grows is read by another phase, `chiral_phase = xyzt * Fermion * sade`, which commutes with the equation and reverses under a spatial mirror. Multiplying by `xyzt` carries a component from its cell to the complementary cell, half a step away along every axis, which the equation on the cells never does, so that phase is a readout and takes no part in the solve or the step. On a state brought to the vertices by half-cell shifts (`examples.util.staggered.colocated`), where the fermion is one even element at each vertex, `handedness = -(sa * chiral_phase)` is `+1` on the half of the even field that the two phases turn alike and `-1` on the half they turn opposite ways, so that within a level the energy as `chiral_phase` reads it is the energy times the handedness (`chiral_energies`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from functools import cache, partial
+from collections.abc import Callable
+from functools import cache
 from itertools import product
-from math import prod
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
 from examples.standard_model.compactified_mass import numerical
-from examples.util import solvers
-from examples.util.integrators import evolve_strang_leapfrog
+from examples.util import exact_modes, solvers, staggered
 from numga import Algebra, stack
 from numga.backend.jax import JaxContext
 from numga.chains import ChainMap, MultiChain
@@ -32,7 +30,7 @@ jax.config.update("jax_enable_x64", True)
 spacetime = Algebra("x+y+z+t-")
 mass_space = Algebra("s+a+d+e+")
 ga = spacetime * mass_space
-context = JaxContext(ga, execution="sparse")
+context = JaxContext(ga, np.float32, execution="sparse")
 mv = context.multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
@@ -52,6 +50,8 @@ fermion_duality = (mv.t >> Fermion).dual_inverse()                            # 
 cell_duality = (mv.t >> CellFermion).dual_inverse()                           # [] CellFermion- <- CellFermion+
 # Skew-adjoint phase commuting with spacetime transport and right-acting compact mass, reversed by a spatial mirror.
 chiral_phase = mv.xyzt * Fermion * mv.sade                                    # [] Fermion+ <- Fermion+
+# The involution that is `+1` where `chiral_phase` turns a fermion as `sa` does and `-1` where it turns it the other way.
+handedness = -(mv.sa * chiral_phase)                                          # [] Fermion+ <- Fermion+
 # Symmetric spin operator in the xy plane carrying eigenvalues +1/2 and -1/2.
 spin_z = -0.5 * chiral_phase(mv.xy * Fermion)                                 # [] Fermion+ <- Fermion+
 
@@ -62,13 +62,11 @@ charge_plane = mv.sa                                                          # 
 space_axes = stack((mv.x, mv.y, mv.z))                                        # [3] SpacetimeVector+
 mass_axes = stack((mv.s, mv.a, mv.d, mv.e))                                   # [4] MassVector+
 
-# The even field carries eight copies of the fermion, and a level read by `chiral_phase` holds `n_copies` real states:
-# each copy beside its partner under that phase. On the cells, where the phase is `sa`, only a state and its quarter
-# turn `sa * state` stay exactly degenerate, and the copies of a level lie apart by how much the mass direction and
-# the potential vary across one cell; there `n_copies` sizes the blocks of the eigen-solves and nothing else.
+# The even field carries eight copies of the fermion, each beside its quarter turn `sa * fermion`: sixteen real
+# states. On the cells only a state and its quarter turn stay exactly degenerate, and the copies of a level lie apart
+# by how much the mass direction and the potential vary across one cell; `n_copies` sizes the blocks of the
+# eigen-solves and nothing else.
 n_copies = 16
-# The share of the mass below which the preconditioner of the eigen-solve on the vertices does not let its gap fall.
-gap_share = 0.35
 # Gauss points along each axis of a cube at which the winding of the mass direction through that cube is read.
 n_winding_points = 2
 
@@ -100,72 +98,6 @@ def probability_current(state: Fermion) -> Current:
     flux = (fermion_duality(state) & ((-mv.t * SpacetimeVector) * state)).select[0]  # [...] Scalar+ <- SpacetimeVector+
     current = flux.batch().adjugate()(mv.scalar().dual())
     return current.field() if state.gatype.fields else current
-
-
-def variational_mass_force(mass_direction: MassVector, mass: float, state: Fermion) -> MassVector:
-    """The tangent variational force exerted by a bound quark state onto the unit compact mass
-    sphere equals minus the mass-energy gradient projected orthogonal to `mass_direction`."""
-    mass_energy = (fermion_duality(state) & (mass * mv.t * chiral_phase(state) * MassVector)).select[0]  # (Scalar+ <- MassVector+)[V]
-    gradient = mass_energy.batch().adjugate()(mv.scalar().dual()).dual().field()  # MassVector+[V]
-    # Projecting `-dE_mass / dn` orthogonal to `mass_direction` keeps back-reaction tangent to the three-sphere.
-    return -gradient + (gradient | mass_direction) * mass_direction
-
-
-def cell_volume(cubical: Cubical, lengths: tuple[float, ...]) -> float:
-    """One periodic cell of `cubical` spanning `lengths` has this volume."""
-    return prod(length / n for length, n in zip(lengths, cubical.shape))
-
-
-@partial(jax.jit, static_argnames=("cubical", "lengths"))
-def _apply_hamiltonian(
-    states: Fermion,
-    mass_direction: MassVector,
-    mass: float,
-    potential: SpacetimeVector,
-    cubical: Cubical,
-    lengths: tuple[float, ...],
-) -> Fermion:
-    deriv = numerical.spectral_derivative(states, space_axes[:cubical.n_dim], cubical, lengths)
-    return chiral_phase(compactified_generator(mass_direction, mass, states, deriv, potential))
-
-
-@partial(jax.jit, static_argnames=("cubical", "lengths"))
-def _apply_precond(
-    states: Fermion,
-    inv_precond: jax.Array,
-    cubical: Cubical,
-    lengths: tuple[float, ...],
-) -> Fermion:
-    return numerical.spectral_filter(states, cubical, lengths, inv_precond)
-
-
-def solve_compactified_modes(
-    mass_direction: MassVector,
-    mass: float,
-    cubical: Cubical,
-    lengths: tuple[float, ...],
-    potential: SpacetimeVector,
-    initial_modes: Fermion,
-    shift: float,
-    n_target: int,
-    tol: float,
-    max_iter: int,
-) -> tuple[Scalar, Fermion, Scalar, Scalar]:
-    """The eigenpairs nearest `shift` of the Hamiltonian whose energy is read by `chiral_phase` are
-    solved for the whole even field held on the vertices (`Fermion+[V]`), by spectrally
-    preconditioned real block LOBPCG, with `modes` normalized to unit volume integral."""
-    gap_scale = max(abs(mass - abs(shift)), gap_share * mass)
-    inv_precond = jnp.asarray(1.0 / (numerical.wavenumber_squared(cubical, lengths) + gap_scale ** 2), dtype=jnp.float64)
-    energies, raw_modes, residuals, mode_norms = solvers.solve_shifted_modes(
-        lambda states: _apply_hamiltonian(states, mass_direction, mass, potential, cubical, lengths),
-        lambda states: _apply_precond(states, inv_precond, cubical, lengths),
-        initial_modes,
-        shift,
-        n_target,
-        tol,
-        max_iter,
-    )
-    return energies, raw_modes / np.sqrt(cell_volume(cubical, lengths)), residuals, mode_norms
 
 
 def dirac_operator(cubical: Cubical, spacing: float, links: PhaseRotor) -> ChainMap:
@@ -224,6 +156,15 @@ def fermion_levels(
     return energies[found], numerical.unstacked(cells[found], cubical), residuals[found]
 
 
+def chiral_energies(states: MultiChain, energies: Scalar, cubical: Cubical) -> Scalar:
+    """The energies as `chiral_phase` reads them on the span of the orthonormal `states` (`[n_states] MultiChain`, of `energies`, `[n_states] Scalar+`, read by the turning in `sa`) are the eigenvalues there of `handedness` times the Hamiltonian, made symmetric (`[n_states] Scalar+`, ascending), with the states brought to the vertices. Within a level they are its energy times the eigenvalues of `handedness` on its span, which are near `+1` and `-1` as far as the cells keep the two halves apart; no grouping of the states into levels is needed."""
+    at_vertices = staggered.colocated(states, cubical, space_axes, mv.t)      # [n_states] Fermion+[V]
+    overlaps = solvers.inner_gram(at_vertices, handedness(at_vertices))       # [n_states, n_states] Scalar+
+    readout = 0.5 * (energies[:, None] + energies[None, :]) * overlaps        # [n_states, n_states] Scalar+
+    values, _ = solvers.symmetric_eigh(readout)
+    return values
+
+
 def orbiting_superposition(
     lower: MultiChain,
     upper: MultiChain,
@@ -232,41 +173,26 @@ def orbiting_superposition(
     lower_share: float,
     upper_share: float,
 ) -> tuple[MultiChain, Scalar]:
-    """A unit fermion whose density circles in the `xy` plane in the given `sense`, with the strength of its dipole: the state of the level `lower` and the state of the level `upper` (`[n_lower] MultiChain`, `[n_upper] MultiChain`, orthonormal) that the circular dipole `x * state + sense * y * (sa * state)` couples most strongly, in the shares given. The dipole reads each cell at its middle in `places`."""
+    """A unit fermion whose density circles in the `xy` plane in the given `sense`, with the strength of its dipole: the state of the level `lower` and the state of the level `upper` (`[n_lower] MultiChain`, `[n_upper] MultiChain`, each state of unit size) that the circular dipole `x * state + sense * y * (sa * state)` couples most strongly, in the shares given. The dipole reads each cell at its middle in `places`."""
     # The two coordinates of every cell's middle in the plane of the circle, `Scalar+` on the cells of every grade.
     across = MultiChain(*((mv.x & centres) for centres in places))
     along = MultiChain(*((mv.y & centres) for centres in places))
     dipole = across * upper + sense * (along * (mv.sa * upper))               # [n_upper] MultiChain
     coupling = solvers.inner_gram(numerical.stacked(lower), numerical.stacked(dipole))   # [n_lower, n_upper] Scalar+
     lower_mix, strength, upper_mix = solvers.leading_svd(coupling)            # [n_lower, 1] Scalar+, [] Scalar+, [n_upper, 1] Scalar+
+    # The mixing coefficients, held in double, in the precision of the states they combine.
     superposition = (
-        lower_share * lower.map(lambda chain: (lower_mix[:, 0] * chain).sum(axis=0))
-        + upper_share * upper.map(lambda chain: (upper_mix[:, 0] * chain).sum(axis=0))
+        lower_share * lower.map(lambda chain: (solvers.held_as(lower_mix[:, 0], chain) * chain).sum(axis=0))
+        + upper_share * upper.map(lambda chain: (solvers.held_as(upper_mix[:, 0], chain) * chain).sum(axis=0))
     )
     return superposition / inner_product(superposition, superposition).square_root(), strength
 
 
-def fermion_states(
-    hamiltonian: ChainMap,
-    cubical: Cubical,
-    well: MultiChain,
-    fermion: MultiChain,
-    step: float,
-    n_substeps: int,
-    n_frames: int,
-) -> Iterator[MultiChain]:
-    """Yields `fermion` every `n_substeps` Strang-split leapfrog steps of size `step` under `-sa * hamiltonian`, the potential energy `well` turning each cell in place between the two halves."""
+def time_link_step(hamiltonian: ChainMap, cubical: Cubical, well: MultiChain, step: float) -> Callable[[MultiChain], MultiChain]:
+    """One leapfrog step of size `step` of a fermion on the cells of `cubical` (`[...] MultiChain`, its moving half half a step on), compiled. Without the potential energy `well` the rate `-sa * (hamiltonian - well)` maps each half of the split `parity * (t * CellFermion * t.inverse())` into the other, and the well turns each cell in `sa` by half a step's energy on either side of each half's update, the two half links of the time link the half crosses."""
     split = ChainMap.parity(cubical.n_elements) * (mv.t * CellFermion * mv.t.inverse())
-    # Without the well, the rate maps each half of `split` strictly into the other.
-    free_rate = -mv.sa * (hamiltonian - well)
-    # The well turns every cell by half a step's worth of its own energy, a rotor in `sa` on the cells of every grade.
     half_turns = well.map(lambda energy: ((mv.sa * (-0.5 * step)) * energy).exp())
-    resting = 0.5 * (fermion + split(fermion))
-    moving = 0.5 * (fermion - split(fermion))
-    for resting, moving in evolve_strang_leapfrog(
-        resting, moving, free_rate, free_rate, lambda half: half_turns * half, step, n_substeps, n_frames,
-    ):
-        yield resting + moving
+    return jax.jit(exact_modes.time_link_stepped(-mv.sa * (hamiltonian - well), half_turns, split, step))
 
 
 def baryon_winding(mass_direction: MassVector, cubical: Cubical) -> Scalar:
@@ -281,12 +207,6 @@ def baryon_winding(mass_direction: MassVector, cubical: Cubical) -> Scalar:
 
 
 # --- plumbing -------------------------------------------------------------------------
-def site_coordinates(cubical: Cubical, lengths: tuple[float, ...]) -> np.ndarray:
-    """The centered Cartesian coordinates (`[V, n_dim]`) locate every vertex on `cubical` spanning `lengths`."""
-    spacings = np.asarray(lengths, dtype=float) / np.asarray(cubical.shape, dtype=float)
-    return (cubical.coordinates - np.asarray(cubical.shape) // 2) * spacings
-
-
 def cell_coordinates(cubical: Cubical, spacing: float) -> tuple[np.ndarray, ...]:
     """The centered Cartesian coordinates of the middle of every cell of `cubical`, grade by grade (`[N[k], n_dim]` for each grade `k`)."""
     shape = np.asarray(cubical.shape)
@@ -301,7 +221,7 @@ def cell_coordinates(cubical: Cubical, spacing: float) -> tuple[np.ndarray, ...]
 
 def positions(coordinates: np.ndarray) -> Position:
     """The intrinsic spatial places (`Position-[...]`, a field over its sites) with Cartesian `coordinates` (`[..., n_dim]`) from the torus's middle."""
-    return (space_axes[:coordinates.shape[-1]].dual() * jnp.asarray(coordinates, dtype=jnp.float64)).sum(axis=-1).field()
+    return (space_axes[:coordinates.shape[-1]].dual() * jnp.asarray(coordinates, dtype=context.dtype)).sum(axis=-1).field()
 
 
 def edge_steps(cubical: Cubical, spacing: float) -> Position:
@@ -313,7 +233,7 @@ def edge_steps(cubical: Cubical, spacing: float) -> Position:
 
 def mass_vector(components: np.ndarray) -> MassVector:
     """The internal mass field (`MassVector+[...]`, a field over its sites) combines the four mass-sphere basis vectors `(s, a, d, e)` with `components` (`[..., 4]`)."""
-    return (mass_axes * jnp.asarray(components, dtype=jnp.float64)).sum(axis=-1).field()
+    return (mass_axes * jnp.asarray(components, dtype=context.dtype)).sum(axis=-1).field()
 
 
 @cache

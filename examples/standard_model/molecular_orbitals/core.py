@@ -2,14 +2,14 @@
 
 The electron is modelled as one graded `MultiChain` of even elements of the internal algebra `t- s+ a+` across the vertices, edges, faces and volumes of a `Cubical` torus. Eight kinds of cell with four internal components each make up the even field of `x+ y+ z+ t- s+ a+`, every component on the cell its spatial blade spans: the three kinds of edge hold the components through `xt`, `yt` and `zt`. The coboundary of that cochain less the same coboundary run back through the positive duality `(t >> Electron).dual_inverse()` is the skew-adjoint spatial operator, the electron's mass enters from the right through `tsa * Electron * (mass * s)` with the sign of the cell's grade, and the nuclei's potential, read where each cell sits, turns each cell in place in the charge plane `sa`. Multiplying by `sa` gives a real symmetric Hamiltonian whose bound levels lie between zero and the mass.
 
-Every term either takes a difference between neighbouring cells or acts on a cell in place, so the electron steps by a leapfrog of two halves, split by `parity * (t * Electron * t.inverse())`, with the potential as an exact local rotor in `sa` between half steps. A bound state of energy `energy` turns as `(-sa * (energy * time)).exp()`.
+Every term either takes a difference between neighbouring cells or acts on a cell in place, so the electron steps by a leapfrog of two halves, split by `parity * (t * Electron * t.inverse())`, the moving half held half a step on. The nuclei's potential sits on the time links of the space-time lattice: each half is turned in `sa` by half a step's energy on either side of its update (`time_link_step`). An eigenmode of that step turns as `(-sa * (theta * n)).exp()` after `n` steps, with its energy `2 * sin(theta / 2) / step`. The Hamiltonian's eigenvectors are modes of the step only to the square of the step, and the exact modes of a level are found from them by filtering with rollouts of the step and Rayleigh–Ritz (`examples.util.exact_modes.step_modes`).
 
 The mirror of the torus in each of its axes, as a pullback of the cochain, and the electron's own parity `rest_parity` commute with the Hamiltonian and with each other. Their signs sort the bound states into sixteen blocks, each solved on its own. Inversion through the middle of the torus is the three mirrors and `rest_parity` together, so the product of a block's four signs is its parity, `+1` for gerade and `-1` for ungerade. A level is named by readouts of its states brought to the vertices by half-cell shifts (`examples.util.staggered.colocated`), where the electron is one even element of `x+ y+ z+ t- s+ a+` and its angular momentum about the bond is `J_x = -sa * (y * slope_z - z * slope_y) - 0.5 * sa * yz`, an orbital part and a spin. Those readouts multiply by blades of space, which the electron's equation on the cells never does, and take no part in the solve or the step.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable
 from itertools import product
 
 import jax
@@ -17,9 +17,8 @@ import jax.numpy as jnp
 import numpy as np
 
 from examples.standard_model.molecular_orbitals import numerical
-from examples.util import solvers, staggered
-from examples.util.integrators import evolve_strang_leapfrog
-from numga import Algebra, NumpyContext, stack
+from examples.util import exact_modes, solvers, staggered
+from numga import Algebra, stack
 from numga.backend.jax import JaxContext
 from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical
@@ -28,12 +27,12 @@ jax.config.update("jax_enable_x64", True)
 
 # Space, in which the cells and the nuclei have their places.
 space = Algebra("x+y+z+")
-smv = NumpyContext(space).multivector
+smv = JaxContext(space, np.float32).multivector
 Position = space.gatype.antivector()                                          # Antivector-
 
 # Internal time-and-mass algebra `t-s+a+`: mass multiplies by `s`, charge turns in `sa`.
 ga = Algebra("t-s+a+")
-ctx = JaxContext(ga)
+ctx = JaxContext(ga, np.float32)
 mv = ctx.multivector
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Electron = ga.gatype.even()                                                   # Even+
@@ -45,7 +44,7 @@ rest_parity = -(mv.tsa * Electron * mv.s)                                     # 
 
 # Space joined with the internal algebra: an electron brought to the vertices is one even element of it at each vertex.
 joined = space * ga
-jctx = JaxContext(joined)
+jctx = JaxContext(joined, np.float32)
 jmv = jctx.multivector
 Colocated = joined.gatype.even()                                              # Even+
 space_axes = stack((jmv.x, jmv.y, jmv.z))                                     # [3] Vector+
@@ -109,35 +108,17 @@ def bound_states(
 
     solved = [
         solvers.lobpcg(squared, lambda cells: preconditioned(cells, signs), numerical.stacked(seeds), n_states, max_iter, tol)
-        for signs in jnp.asarray(blocks)
+        for signs in jnp.asarray(blocks, dtype=ctx.dtype)
     ]
     squared_energies, cells, residuals = (stack(parts, axis=1) for parts in zip(*solved))
     return squared_energies.clip(0.0, None).square_root(), numerical.unstacked(cells, cubical), residuals
 
 
-def electron_states(
-    hamiltonian: ChainMap,
-    cubical: Cubical,
-    well: MultiChain,
-    electrons: MultiChain,
-    steps: Scalar,
-    n_substeps: int,
-    n_frames: int,
-) -> Iterator[MultiChain]:
-    """Yields `electrons` (`[...] MultiChain`) every `n_substeps` Strang-split leapfrog steps of size `steps` (`[...] Scalar+`, one for every state or one for each)."""
+def time_link_step(hamiltonian: ChainMap, cubical: Cubical, well: MultiChain, step: float) -> Callable[[MultiChain], MultiChain]:
+    """One leapfrog step of size `step` of an electron on the cells of `cubical` (`[...] MultiChain`, its moving half half a step on), compiled. Without the potential `well` the rate `-sa * (hamiltonian - well)` maps each half of the split `parity * (t * Electron * t.inverse())` into the other, and the well turns each cell in `sa` by half a step's energy on either side of each half's update, the two half links of the time link the half crosses."""
     split = ChainMap.parity(cubical.n_elements) * (mv.t * Electron * mv.t.inverse())
-    # Without the well, the rate maps each half of `split` strictly into the other.
-    free_rate = -mv.sa * (hamiltonian - well)
-    # Half a step of the well turns every cell by a rotor in the charge plane.
-    half_turns = well.map(lambda voltage: ((mv.sa * (-0.5 * steps)) * voltage).exp())
-    resting = 0.5 * (electrons + split(electrons))
-    moving = 0.5 * (electrons - split(electrons))
-    for resting, moving in evolve_strang_leapfrog(
-        resting, moving,
-        lambda half: steps * free_rate(half), lambda half: steps * free_rate(half), lambda half: half_turns * half,
-        1.0, n_substeps, n_frames,
-    ):
-        yield resting + moving
+    half_turns = well.map(lambda energy: ((mv.sa * (-0.5 * step)) * energy).exp())
+    return jax.jit(exact_modes.time_link_stepped(-mv.sa * (hamiltonian - well), half_turns, split, step))
 
 
 # --- readouts on the electron brought to the vertices ---------------------------------

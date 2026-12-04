@@ -6,7 +6,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from examples.standard_model.electroweak_higgs import core, render, scenarios
+from examples.util import staggered
 from numga import stack
+from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical
 
 
@@ -174,17 +176,20 @@ def test_pdes_and_rendering_coverage():
     assert boson_frame.shape == (render.boson_pulses_size[1], render.boson_pulses_size[0], 3)
     assert boson_frame.dtype == np.uint8
 
-    # Minimal-size chiral weak barrier step and frame render verifying exact zero right-handed flip.
+    # Minimal-size chiral weak barrier step on the cells and frame render verifying exact zero right-handed flip.
     chiral_topology = Cubical.torus((32,))
     chiral_spacing = 12.0 / 32
     chiral_positions = core.site_positions(chiral_topology, chiral_spacing)
-    init_l, init_r, w_boson, w_prof = scenarios.chiral_barrier_setup(
-        chiral_topology, chiral_spacing, scenarios.g_weak, -2.0, 0.8, 1.0,
+    initial, w_boson, w_profile = scenarios.chiral_barrier_setup(
+        chiral_topology, core.cell_positions(chiral_topology, chiral_spacing), scenarios.g_weak, -2.0, 0.8, 1.0,
     )
-    chiral_states = list(core.chiral_barrier_evolution(init_l, init_r, w_boson, chiral_topology, chiral_spacing, 0.04, 2, 2))
-    u_r_final, _ = core.flavor_densities(chiral_states[-1][1])
-    assert u_r_final.sites.sum() < 1e-28
-    chiral_frame = next(render.chirality_barrier_frames(chiral_positions, w_prof, chiral_states[:1]))
+    chiral_states = [
+        staggered.colocated(pair, chiral_topology, core.line_axes, core.mv.t)
+        for pair in core.chiral_barrier_evolution(initial, w_boson, chiral_topology, chiral_spacing, 0.04, 2, 2)
+    ]
+    up_final, _ = core.flavor_densities(chiral_states[-1])
+    assert up_final[1].sites.sum() < 1e-28
+    chiral_frame = next(render.chirality_barrier_frames(chiral_positions, w_profile[0], chiral_states[:1]))
     assert chiral_frame.shape == (render.chirality_size[1], render.chirality_size[0], 3)
     assert chiral_frame.dtype == np.uint8
 
@@ -227,22 +232,82 @@ def test_higgs_line_and_rendering_coverage():
     plt.close(render.higgs_masses_figure(wavenumbers, rates, np.array([0.0, 0.8, 0.9, 1.25])))
 
 
+def test_fermion_on_the_cells_is_split_by_the_leapfrog_and_read_in_place():
+    topology = Cubical.torus((7,))
+    spacing, mass = 0.4, 1.3
+    parity = ChainMap.parity(topology.n_elements)
+    dirac = core.dirac_operator(topology, spacing)
+    rate = mass * (parity * core.mass_coupling) - dirac
+    split = parity * core.temporal_parity
+    rng = np.random.default_rng(4)
+    fermion = MultiChain(*(
+        core.mv(core.CellFermion, rng.normal(size=(count, *core.CellFermion.structural_shape))).field()
+        for count in topology.n_elements
+    ))
+    size = (core.cell_duality(fermion) & fermion).select[0]
+
+    # The rate is skew-adjoint under the positive duality of what a cell holds.
+    other = split(fermion)
+    skew = (core.cell_duality(fermion) & rate(other)).select[0] + (core.cell_duality(rate(fermion)) & other).select[0]
+    assert skew.abs() < 1e-12 * size
+
+    # Without the rotors the rate maps each half of the split strictly into the other; the rotors keep each half.
+    anticommutator = split(rate(fermion)) + rate(split(fermion))
+    assert (core.cell_duality(anticommutator) & anticommutator).select[0] < 1e-24 * size
+    places = core.cell_positions(topology, spacing)
+    z_boson = MultiChain(*((core.mv.z & middles) * core.left_planes[2] for middles in places))
+    left_rotor = z_boson.map(lambda boson: (0.3 * (boson & core.right_planes[2].dual()) * core.charge_plane).exp())
+    right_rotor = z_boson.map(lambda boson: (0.3 * boson).exp())
+    commutator = split(left_rotor * fermion * right_rotor) - left_rotor * split(fermion) * right_rotor
+    assert (core.cell_duality(commutator) & commutator).select[0] < 1e-24 * size
+
+    # Brought to the vertices, the rate is `-zt` times the difference half a step forward less half a step back,
+    # plus the mass through `t * fermion * s`, at every vertex of a line of an odd count.
+    def half_step_difference(data: np.ndarray) -> np.ndarray:
+        spectrum = np.fft.fft(data, axis=-2) * (2j * np.sin(np.pi * np.fft.fftfreq(topology.shape[0])) / spacing)[:, None]
+        return np.fft.ifft(spectrum, axis=-2).real
+
+    at_vertices = staggered.colocated(fermion, topology, core.line_axes, core.mv.t)
+    slope = at_vertices.map_kernel(half_step_difference, preserve_traits=True)
+    expected = -core.mv.zt * slope + mass * (core.mv.t * at_vertices * core.vacuum_axis)
+    residual = staggered.colocated(rate(fermion), topology, core.line_axes, core.mv.t) - expected
+    assert (core.observer_density(residual).sites.sum() < 1e-24 * size)
+
+    # On every seed the baryon-minus-lepton phase `de * fermion`, which acts on each cell in place, is the chiral
+    # phase, and on a left-handed seed it is `-xyzt * fermion`.
+    seeds = scenarios.left_handed_seeds()
+    mirrored_seeds = core.spatial_mirror(seeds)
+    for phase_gap in (
+        core.charge_plane * seeds - core.chiral_phase(seeds),
+        core.charge_plane * mirrored_seeds - core.chiral_phase(mirrored_seeds),
+        core.charge_plane * seeds + core.spacetime_volume * seeds,
+    ):
+        assert (core.observer_density(phase_gap) < 1e-28).all()
+
+
 def test_neutral_currents_and_neutrino_mass_coverage():
     # A short run of four fermions beside a Z boson hill and of three neutrinos on small periodic lines.
     rest_topology = Cubical.torus((16,))
     rest_positions = core.site_positions(rest_topology, scenarios.rest_spacing)
-    hill = scenarios.z_hill(rest_topology, scenarios.rest_spacing)
+    rest_middles = core.cell_positions(rest_topology, scenarios.rest_spacing)
+    rest_parity = ChainMap.parity(rest_topology.n_elements)
+    hill = MultiChain(*(scenarios.z_hill(middles) for middles in rest_middles))
     z_plane = (1 - scenarios.sin2_theta_w) * core.left_planes[2] - scenarios.sin2_theta_w * core.right_planes[2]
     z_boson = hill * z_plane
     seeds = scenarios.left_handed_seeds()
-    at_rest = scenarios.rest_envelope(rest_topology, scenarios.rest_spacing) * core.positive_energy(
-        seeds, core.mv.t * seeds * core.vacuum_axis, 1.0,
+    placed = staggered.on_cells(
+        tuple(scenarios.rest_envelope(middles) * seeds for middles in rest_middles),
+        rest_topology, core.line_axes, core.mv.t, core.CellFermion,
     )
-    rest_states = list(core.neutral_current_evolution(
-        at_rest, z_boson, scenarios.half_baryon_minus_lepton, 1.0, rest_topology, scenarios.rest_spacing, 0.05, 1, 2,
-    ))
+    at_rest = core.positive_energy(placed, rest_parity(core.mass_coupling(placed)), 1.0)
+    rest_states = [
+        staggered.colocated(fermion, rest_topology, core.line_axes, core.mv.t)
+        for fermion in core.neutral_current_evolution(
+            at_rest, z_boson, scenarios.half_baryon_minus_lepton, 1.0, rest_topology, scenarios.rest_spacing, 0.05, 1, 2,
+        )
+    ]
     frame = next(render.neutral_current_frames(
-        rest_positions, scenarios.rest_view, hill,
+        rest_positions, scenarios.rest_view, hill[0],
         [core.observer_density(fermion) for fermion in rest_states],
     ))
     assert frame.shape == (render.chirality_size[1], render.chirality_size[0], 3)
@@ -250,11 +315,17 @@ def test_neutral_currents_and_neutrino_mass_coverage():
 
     moving_topology = Cubical.torus((16,))
     moving_positions = core.site_positions(moving_topology, 0.5)
-    tail, head = moving_topology.incidence[1, 0]
-    slope = (tail.adjugate() * head - head.adjugate() * tail) / (2.0 * 0.5)
-    launched = scenarios.moving_carrier(moving_topology, 0.5) * seeds[0]
-    moving = core.positive_energy(launched, core.free_rate(launched, scenarios.neutrino_masses, slope), np.array([1.0, 2.0, 4.0]))
-    moving_states = list(core.massive_neutrino_evolution(moving, scenarios.neutrino_masses, slope, 0.05, 1, 2))
+    dirac = core.dirac_operator(moving_topology, 0.5)
+    parity = ChainMap.parity(moving_topology.n_elements)
+    launched = staggered.on_cells(
+        tuple(scenarios.moving_carrier(middles) * seeds[0] for middles in core.cell_positions(moving_topology, 0.5)),
+        moving_topology, core.line_axes, core.mv.t, core.CellFermion,
+    )
+    moving = core.positive_energy(launched, core.free_rate(launched, scenarios.neutrino_masses, dirac, parity), np.array([1.0, 2.0, 4.0]))
+    moving_states = [
+        staggered.colocated(neutrino, moving_topology, core.line_axes, core.mv.t)
+        for neutrino in core.massive_neutrino_evolution(moving, scenarios.neutrino_masses, dirac, parity, 0.05, 1, 2)
+    ]
     halves = [tuple(core.observer_density(half) for half in core.chiral_halves(neutrino)) for neutrino in moving_states]
     frame = next(render.massive_neutrino_frames(moving_positions, scenarios.moving_view, scenarios.moving_start, 0.2, halves))
     assert frame.shape == (render.chirality_size[1], render.chirality_size[0], 3)

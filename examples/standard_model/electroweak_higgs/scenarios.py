@@ -10,7 +10,9 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.standard_model.electroweak_higgs import core
+from examples.util import staggered
 from numga import Extensor, stack
+from numga.chains import ChainMap, MultiChain
 from numga.topology import Cubical
 
 # Physical Standard Model couplings in 100 GeV units: v = 246.22 GeV, m_W = 80.39 GeV, m_Z = 91.69 GeV, m_H = 125.06 GeV.
@@ -71,8 +73,9 @@ neutrino_masses = np.array([0.0, 2.0, 4.0])
 neutrino_momentum = 2.0
 moving_sigma = 2.0
 moving_start = -10.0
-moving_dt = 0.05
-moving_substeps = 4
+# The leapfrog is stable while the fastest wave the cells hold, at `sqrt((2 / spacing) ** 2 + mass ** 2)`, turns less than two radians a step.
+moving_dt = 0.025
+moving_substeps = 8
 n_moving_frames = 100
 moving_view = (-16.0, 16.0)
 
@@ -133,51 +136,56 @@ def left_handed_seeds() -> core.Fermion:
     return stack((up_left, down_left, up_left, down_left))
 
 
-def rest_envelope(topology: Cubical, spacing: float) -> core.Scalar:
-    """A Gaussian packet envelope is centred at `rest_start` (`Scalar+[V]`)."""
-    z_coords = core.mv.z & core.site_positions(topology, spacing)             # Scalar+[V]
+def rest_envelope(places: core.Position) -> core.Scalar:
+    """A Gaussian packet envelope centred at `rest_start`, read at `places` (`Scalar+[...]`)."""
+    z_coords = core.mv.z & places                                             # Scalar+[...]
     return (-0.5 * ((z_coords - rest_start) / rest_sigma).squared()).exp()
 
 
-def z_hill(topology: Cubical, spacing: float) -> core.Scalar:
-    """The static `Z` boson profile forms a Gaussian hill whose steepest flank lies at `rest_start`
-    (`Scalar+[V]`)."""
-    z_coords = core.mv.z & core.site_positions(topology, spacing)             # Scalar+[V]
+def z_hill(places: core.Position) -> core.Scalar:
+    """The static `Z` boson profile, a Gaussian hill whose steepest flank lies at `rest_start`,
+    read at `places` (`Scalar+[...]`)."""
+    z_coords = core.mv.z & places                                             # Scalar+[...]
     return hill_peak * (-0.5 * (z_coords / hill_width).squared()).exp()
 
 
-def moving_carrier(topology: Cubical, spacing: float) -> core.Fermion:
-    """A Gaussian packet envelope at `moving_start` carries spatial phase turning at
-    `neutrino_momentum` in the spacetime volume plane (`Fermion+[V]`)."""
-    z_coords = core.mv.z & core.site_positions(topology, spacing)             # Scalar+[V]
-    envelope = (-0.5 * ((z_coords - moving_start) / moving_sigma).squared()).exp()  # Scalar+[V]
-    turns = (core.mv.xyzt * (-neutrino_momentum * z_coords)).exp()            # Fermion+[V]
+def moving_carrier(places: core.Position) -> core.Fermion:
+    """A Gaussian packet envelope at `moving_start` turning at `neutrino_momentum` along the line
+    in the baryon-minus-lepton phase plane `de`, read at `places` (`Fermion+[...]`). On a
+    left-handed state of the doublet the turn `de * fermion` is `-xyzt * fermion`."""
+    z_coords = core.mv.z & places                                             # Scalar+[...]
+    envelope = (-0.5 * ((z_coords - moving_start) / moving_sigma).squared()).exp()  # Scalar+[...]
+    turns = (core.charge_plane * (neutrino_momentum * z_coords)).exp()        # Fermion+[...]
     return envelope * turns
 
 
 def chiral_barrier_setup(
     topology: Cubical,
-    spacing: float,
+    middles: tuple[core.Position, core.Position],
     g_coupling: float,
     launch_z: float,
     sigma_packet: float,
     sigma_barrier: float,
-) -> tuple[core.Fermion, core.Fermion, core.MassPlane, core.Scalar]:
-    """Initial conditions pair a right-moving left-handed down-type packet (`Fermion+[V]`) and its
-    spatial mirror `spatial_mirror(left)` (`Fermion+[V]`) with a central `W` boson barrier
-    (`MassPlane+[V]`) of integrated weak rotation angle `pi / 2` and its scalar profile
-    (`Scalar+[V]`)."""
-    z_coords = core.mv.z & core.site_positions(topology, spacing)             # Scalar+[V]
+) -> tuple[MultiChain, MultiChain, MultiChain]:
+    """Initial conditions on the cells of `topology` pair a right-moving left-handed down-type
+    packet with its spatial mirror `spatial_mirror(left)` (`[2] MultiChain(CellFermion+)`), beside a
+    central `W` boson barrier of integrated weak rotation angle `pi / 2` (`MultiChain(MassPlane+)`)
+    and its scalar profile (`MultiChain(Scalar+)`), all read at the `middles` of the vertices and
+    the edges."""
     down_left = core.down_doublet_seed()                                      # [] Fermion+
-    down_right = core.spatial_mirror(down_left)                               # [] Fermion+
-    packet_env = (-0.5 * ((z_coords - launch_z) / sigma_packet).squared()).exp()  # Scalar+[V]
-    initial_left = packet_env * down_left                                     # Fermion+[V]
-    initial_right = packet_env * down_right                                   # Fermion+[V]
+    pair = stack((down_left, core.spatial_mirror(down_left)))                 # [2] Fermion+
+    packets = tuple(
+        (-0.5 * (((core.mv.z & places) - launch_z) / sigma_packet).squared()).exp() * pair
+        for places in middles
+    )                                                                         # [2] Fermion+[V], [2] Fermion+[E]
+    initial = staggered.on_cells(packets, topology, core.line_axes, core.mv.t, core.CellFermion)   # [2] MultiChain
     # Integrate (g / 2) * W_1(z) dz = pi / 2 so a left-handed packet undergoes complete d_L -> u_L conversion.
     w_peak = np.pi / (g_coupling * np.sqrt(2 * np.pi) * sigma_barrier)
-    w_profile = w_peak * (-0.5 * (z_coords / sigma_barrier).squared()).exp()  # Scalar+[V]
-    w_boson = g_coupling * w_profile * core.left_planes[0]                    # MassPlane+[V]
-    return initial_left, initial_right, w_boson, w_profile
+    w_profile = MultiChain(*(
+        w_peak * (-0.5 * ((core.mv.z & places) / sigma_barrier).squared()).exp() for places in middles
+    ))                                                                        # MultiChain
+    w_boson = g_coupling * w_profile * core.left_planes[0]                    # MultiChain
+    return initial, w_boson, w_profile
 
 
 def measure_dispersion(
@@ -308,31 +316,30 @@ def main() -> None:
     # 3. Live mirror-asymmetric weak barrier experiment (single run feeding animation and flip readouts).
     chiral_topology = Cubical.torus((n_chiral_sites,))
     chiral_positions = core.site_positions(chiral_topology, chiral_spacing)   # Position-[V]
-    init_left, init_right, w_barrier, w_profile = chiral_barrier_setup(
-        chiral_topology, chiral_spacing, g_weak, packet_center, packet_sigma, barrier_sigma,
+    chiral_middles = core.cell_positions(chiral_topology, chiral_spacing)     # Position-[V], Position-[E]
+    initial_pair, w_barrier, w_profile = chiral_barrier_setup(
+        chiral_topology, chiral_middles, g_weak, packet_center, packet_sigma, barrier_sigma,
     )
-    chiral_history: list[tuple[core.Fermion, core.Fermion]] = []
+    chiral_history: list[core.Fermion] = []
 
-    def recorded_chiral() -> Iterator[tuple[core.Fermion, core.Fermion]]:
-        for state in core.chiral_barrier_evolution(
-            init_left, init_right, w_barrier, chiral_topology, chiral_spacing, chiral_dt, chiral_substeps, n_frames,
+    def recorded_chiral() -> Iterator[core.Fermion]:
+        for pair in core.chiral_barrier_evolution(
+            initial_pair, w_barrier, chiral_topology, chiral_spacing, chiral_dt, chiral_substeps, n_frames,
         ):
-            chiral_history.append(state)
-            yield state
+            # The packets brought from the cells to the vertices by half-cell shifts.
+            chiral_history.append(staggered.colocated(pair, chiral_topology, core.line_axes, core.mv.t))
+            yield chiral_history[-1]
 
     save_animation(
-        render.chirality_barrier_frames(chiral_positions, w_profile, recorded_chiral()),
+        render.chirality_barrier_frames(chiral_positions, w_profile[0], recorded_chiral()),
         "electroweak_higgs_chirality",
         frame_duration_ms,
         colors=n_animation_colours,
     )
 
-    final_left, final_right = chiral_history[-1]                              # Fermion+[V], Fermion+[V]
-    u_l_final, d_l_final = core.flavor_densities(final_left)                  # Scalar+[V], Scalar+[V]
-    u_r_final, d_r_final = core.flavor_densities(final_right)                 # Scalar+[V], Scalar+[V]
-    flip_left = u_l_final.sites.sum() / (u_l_final + d_l_final).sites.sum()   # [] Scalar+
-    flip_right = u_r_final.sites.sum() / (u_r_final + d_r_final).sites.sum()  # [] Scalar+
-    flip_probabilities = stack((flip_left, flip_right))                       # [2] Scalar+
+    up_final, down_final = core.flavor_densities(chiral_history[-1])          # [2] Scalar+[V], [2] Scalar+[V]
+    flip_probabilities = up_final.sites.sum() / (up_final + down_final).sites.sum()   # [2] Scalar+
+    flip_left, flip_right = flip_probabilities[0], flip_probabilities[1]      # [] Scalar+, [] Scalar+
 
     # 4. Standard Model chiral Z^0 couplings and three-panel verification chart.
     charges, g_left, g_right, w_couplings = standard_model_z_couplings(modes_exp, g_weak, g_hyper)
@@ -386,25 +393,30 @@ def main() -> None:
     # 6. A neutrino, an electron, an up quark, and a down quark at rest beside a hill of Z boson field.
     rest_topology = Cubical.torus((n_rest_sites,))
     rest_positions = core.site_positions(rest_topology, rest_spacing)         # Position-[V]
-    hill = z_hill(rest_topology, rest_spacing)                                # Scalar+[V]
+    rest_middles = core.cell_positions(rest_topology, rest_spacing)           # Position-[V], Position-[E]
+    hill = MultiChain(*(z_hill(middles) for middles in rest_middles))         # MultiChain
     z_plane = (1 - sin2_theta_w) * core.left_planes[2] - sin2_theta_w * core.right_planes[2]  # [] MassPlane+
-    z_boson = np.sqrt(g_weak ** 2 + g_hyper ** 2) * hill * z_plane            # MassPlane+[V]
-    # Each seed's spin turned across the line, and its positive-energy part at rest.
+    z_boson = np.sqrt(g_weak ** 2 + g_hyper ** 2) * hill * z_plane            # MultiChain
+    # Each seed's spin turned across the line, placed on the cells at the middle of each.
     seeds = (core.mv.zx * (np.pi / 4)).exp() * left_handed_seeds()            # [4] Fermion+
-    at_rest = rest_envelope(rest_topology, rest_spacing) * core.positive_energy(
-        seeds, fermion_mass * (core.mv.t * seeds * core.vacuum_axis), fermion_mass,
-    )                                                                         # [4] Fermion+[V]
+    placed = staggered.on_cells(
+        tuple(rest_envelope(middles) * seeds for middles in rest_middles), rest_topology, core.line_axes, core.mv.t, core.CellFermion,
+    )                                                                         # [4] MultiChain
+    # At rest a packet's rate is its mass term alone, and its positive-energy part turns forward at the mass.
+    rest_mass_term = fermion_mass * ChainMap.parity(rest_topology.n_elements)(core.mass_coupling(placed))   # [4] MultiChain
+    at_rest = core.positive_energy(placed, rest_mass_term, fermion_mass)     # [4] MultiChain
     rest_history: list[core.Fermion] = []
 
     def recorded_rest() -> Iterator[core.Scalar]:
         for fermion in core.neutral_current_evolution(
             at_rest, z_boson, half_baryon_minus_lepton, fermion_mass, rest_topology, rest_spacing, rest_dt, rest_substeps, n_rest_frames,
         ):
-            rest_history.append(fermion)
-            yield core.observer_density(fermion)
+            # The packets brought from the cells to the vertices by half-cell shifts.
+            rest_history.append(staggered.colocated(fermion, rest_topology, core.line_axes, core.mv.t))
+            yield core.observer_density(rest_history[-1])
 
     save_animation(
-        render.neutral_current_frames(rest_positions, rest_view, hill, recorded_rest()),
+        render.neutral_current_frames(rest_positions, rest_view, hill[0], recorded_rest()),
         "electroweak_higgs_neutral_currents",
         frame_duration_ms,
         colors=n_animation_colours,
@@ -419,20 +431,29 @@ def main() -> None:
     # 7. Neutrinos of three masses moving along a periodic line at one momentum.
     moving_topology = Cubical.torus((n_moving_sites,))
     moving_positions = core.site_positions(moving_topology, moving_spacing)   # Position-[V]
-    moving_tail, moving_head = moving_topology.incidence[1, 0]                # Scalar+[E <- V], Scalar+[E <- V]
-    moving_slope = (moving_tail.adjugate() * moving_head - moving_head.adjugate() * moving_tail) / (2.0 * moving_spacing)  # Scalar+[V <- V]
-    seen_momentum = np.sin(neutrino_momentum * moving_spacing) / moving_spacing
+    moving_middles = core.cell_positions(moving_topology, moving_spacing)     # Position-[V], Position-[E]
+    moving_dirac = core.dirac_operator(moving_topology, moving_spacing)
+    moving_parity = ChainMap.parity(moving_topology.n_elements)
+    # On the cells a wave of `neutrino_momentum` moves as the difference across one edge reads it, at `2 sin(k h / 2) / h`.
+    seen_momentum = 2 * np.sin(neutrino_momentum * moving_spacing / 2) / moving_spacing
     energies = np.sqrt(seen_momentum ** 2 + neutrino_masses ** 2)             # [3]
-    launched = moving_carrier(moving_topology, moving_spacing) * left_handed_seeds()[0]  # Fermion+[V]
-    moving = core.positive_energy(launched, core.free_rate(launched, neutrino_masses, moving_slope), energies)  # [3] Fermion+[V]
+    neutrino_seed = left_handed_seeds()[0]                                    # [] Fermion+
+    launched = staggered.on_cells(
+        tuple(moving_carrier(middles) * neutrino_seed for middles in moving_middles),
+        moving_topology, core.line_axes, core.mv.t, core.CellFermion,
+    )                                                                         # MultiChain
+    moving = core.positive_energy(
+        launched, core.free_rate(launched, neutrino_masses, moving_dirac, moving_parity), energies,
+    )                                                                         # [3] MultiChain
     moving_history: list[core.Fermion] = []
 
     def recorded_moving() -> Iterator[tuple[core.Scalar, core.Scalar]]:
         for neutrino in core.massive_neutrino_evolution(
-            moving, neutrino_masses, moving_slope, moving_dt, moving_substeps, n_moving_frames,
+            moving, neutrino_masses, moving_dirac, moving_parity, moving_dt, moving_substeps, n_moving_frames,
         ):
-            moving_history.append(neutrino)
-            left_half, right_half = core.chiral_halves(neutrino)
+            # The packets brought from the cells to the vertices by half-cell shifts.
+            moving_history.append(staggered.colocated(neutrino, moving_topology, core.line_axes, core.mv.t))
+            left_half, right_half = core.chiral_halves(moving_history[-1])
             yield core.observer_density(left_half), core.observer_density(right_half)
 
     save_animation(
@@ -499,6 +520,11 @@ def main() -> None:
     # A neutrino's right-handed share is (1 - v) / 2 at its speed, and nothing without a mass.
     assert ((right_shares - (1 - speeds) / 2).abs() < 0.01).all()
     assert right_shares[0] < 1e-9
+
+    # On every seed the baryon-minus-lepton phase `de * fermion` is the chiral phase, and on a left-handed one it is
+    # `-xyzt * fermion`, so the positive energy and the carrier taken in `de` are those of the chiral phase.
+    assert (core.observer_density(core.charge_plane * seeds - core.chiral_phase(seeds)) < 1e-28).all()
+    assert (core.observer_density(core.charge_plane * seeds + core.spacetime_volume * seeds) < 1e-28).all()
 
 
 if __name__ == "__main__":

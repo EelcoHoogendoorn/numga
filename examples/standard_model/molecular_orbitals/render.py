@@ -23,7 +23,8 @@ from numga.topology import Cubical
 # Shared styling and panel sizes.
 panel_gap = 2
 gap_rgb = np.array([16, 18, 26], dtype=np.uint8)                              # [3]
-spectrum_chart_size = (780, 260)
+spectrum_chart_size = (520, 260)
+loop_chart_size = (320, 240)
 
 # How many times as finely as the vertices the electron is read before ray tracing.
 refinement = 2
@@ -35,12 +36,10 @@ internal_blades = stack((core.mv.scalar(), core.mv.ts, core.mv.ta, core.mv.sa)) 
 camera_azimuth = np.radians(58.0)
 camera_elevation = np.radians(-24.0)
 eye_share, reach_share = 0.95, 0.45
-# For the gallery, the closeup and the notebook's ring: half the width of the scene that a panel frames at the
-# molecule's middle, and how far the eye is raised so that the orbital, whose near side shows larger, sits in the
-# middle of its panel.
+# For the gallery and the closeup: half the width of the scene that a panel frames at the molecule's middle, and how
+# far the eye is raised so that the orbital, whose near side shows larger, sits in the middle of its panel.
 gallery_frame, gallery_lift = 6.6, 0.7
 closeup_frame, closeup_lift = 6.6, 0.7
-ring_frame, ring_lift = 6.9, -0.55
 # Volume transfer settings: exposure floor share below which a component is transparent, and optical density.
 volume_floor, volume_opacity = 0.35, 0.8
 # Surface transfer settings: peak density threshold share, and optical density per box length.
@@ -51,7 +50,6 @@ nuclear_ink = np.array([0.80, 0.80, 0.76])                                    # 
 nuclear_height = 2.0
 exposure_percentile = 99.4
 
-notebook_closeup_panel = (160, 160)
 local_gallery_panel = (160, 160)
 cinema_gallery_gif_panel = (280, 280)
 cinema_gallery_mp4_panel = (480, 480)
@@ -216,7 +214,7 @@ def animate_closeup(
     nuclei: core.Position,
     frame: float,
     lift: float,
-    panel_size: tuple[int, int] = notebook_closeup_panel,
+    panel_size: tuple[int, int],
 ) -> Iterator[np.ndarray]:
     """Each yielded side-by-side native `[height, 2 * width + panel_gap, 3]` `uint8` frame places one orbital as a volume of its three edge components on the left beside its constant-density surface on the right from a locked oblique viewpoint, exposed once from its turned copies in `calibration` (`[n_samples] MultiChain`). A panel frames `frame` to either side of the molecule's middle, from an eye raised by `lift`."""
     exposure, density_peak = per_mode_exposure(
@@ -292,19 +290,14 @@ def spectrum_figure(
     mol_3sig_g: core.Scalar,
     mol_2p_pi_g: core.Scalar,
     render_separation: float,
-    phase_turns: np.ndarray,
-    step_errors: core.Scalar,
-    norm_drifts: core.Scalar,
 ) -> Figure:
-    """A three-panel chart plots the spin-orbit and finite-size differences of one nucleus's `n = 2` shells against its radius, the levels of two nuclei against their separation with the `2 sigma_g / 3 sigma_g` avoided crossing, and the distance of a leapfrog-stepped orbital from the same state turned in `sa` with the drift of its norm. Each level is the mean over its symmetry blocks (`[..., n_blocks] Scalar+`), and a band around a difference of two levels reaches from the least to the greatest difference between their copies."""
+    """A two-panel chart plots the spin-orbit and finite-size differences of one nucleus's `n = 2` shells against its radius, and the levels of two nuclei against their separation with the `2 sigma_g / 3 sigma_g` avoided crossing. Each level is the mean over its symmetry blocks (`[..., n_blocks] Scalar+`), and a band around a difference of two levels reaches from the least to the greatest difference between their copies."""
     (e_2s12, low_2s12, high_2s12), (e_2p12, low_2p12, high_2p12), (e_2p32, low_2p32, high_2p32) = (
         block_range(energies) for energies in (single_2s12, single_2p12, single_2p32)
     )
-    errors = np.asarray(step_errors.to_array(), dtype=np.float64)             # [n_frames]
-    drifts = np.asarray(norm_drifts.to_array(), dtype=np.float64)             # [n_frames]
 
     with charts.style():
-        fig, axes = charts.subplots(*spectrum_chart_size, ncols=3, layout="constrained")
+        fig, axes = charts.subplots(*spectrum_chart_size, ncols=2, layout="constrained")
 
         # One nucleus: the spin-orbit difference `2p_3/2 - 2p_1/2` and the finite-size difference `2s_1/2 - 2p_1/2`.
         for upper, low, high, style, colour, label in (
@@ -337,16 +330,29 @@ def spectrum_figure(
             frameon=False, ncol=2, loc="lower right",
             handlelength=1.1, handletextpad=0.35, columnspacing=0.6, labelspacing=0.2,
         )
-
-        # The stepped orbital against the same state turned in the charge plane, from the first step on.
-        axes[2].semilogy(phase_turns[1:], errors[1:], "-", color=color_2p_sig_g, label="distance")
-        axes[2].semilogy(phase_turns[1:], drifts[1:], "--", color=color_2p_pi_u, label="drift of the norm")
-        axes[2].set_xlabel("turns of the phase")
-        axes[2].set_ylabel("stepped against turned state")
-        axes[2].set_ylim(1e-9, 1e-1)
-        axes[2].legend(frameon=False, loc="center right")
         for ax in axes:
             ax.spines[["top", "right"]].set_visible(False)
+        return fig
+
+
+def loop_figure(
+    phase_turns: np.ndarray,
+    step_errors: core.Scalar,
+    density_changes: core.Scalar,
+    norm_drifts: core.Scalar,
+) -> Figure:
+    """A chart plots, for an orbital made of exact modes of the leapfrog and stepped through its loop, against the turns of its phase (`[n_frames]`), its distance from the same state turned in `sa`, the change of its density summed over the cells, and the drift of its norm (`[n_frames] Scalar+` each), from the first step on."""
+    errors, changes, drifts = (
+        np.asarray(readout.to_array(), dtype=np.float64).ravel() for readout in (step_errors, density_changes, norm_drifts)
+    )                                                                         # [n_frames] each
+    with charts.style():
+        fig, ax = charts.subplots(*loop_chart_size, layout="constrained")
+        ax.semilogy(phase_turns[1:], errors[1:], "-", color=color_2p_sig_g, label="distance from the turned state")
+        ax.semilogy(phase_turns[1:], changes[1:], ":", color=color_1s_g, label="change of the density")
+        ax.semilogy(phase_turns[1:], drifts[1:], "--", color=color_2p_pi_u, label="drift of the norm")
+        ax.set_xlabel("turns of the phase")
+        ax.legend(frameon=False, loc="upper left")
+        ax.spines[["top", "right"]].set_visible(False)
         return fig
 
 

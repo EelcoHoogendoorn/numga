@@ -2,8 +2,9 @@
 a direction on a compact sphere.
 
 `relation_figure` plots a free fermion's energy against its momentum for several directions of the
-mass. `spectral_flow_figure` plots the levels of a quark against the size of a Skyrmion in the
-mass's direction, for windings of one, minus one, and none. `electron_to_baryon_frames` sets an
+mass. `spectral_flow_figure` plots the energy of every carried mode of a quark against the size of
+a Skyrmion in the mass's direction that winds once, over those of a lump that does not wind, and
+`spectral_flow_frames` draws carried modes along the sizes. `electron_to_baryon_frames` sets an
 electron bound in a well of potential (left) beside a quark bound by the winding of the mass's
 direction (right). A fermion's components sit on the cells of the torus, half a step apart along
 the axes their cells span. At the render boundary every component is brought to the vertices by a
@@ -29,12 +30,10 @@ from numga.chains import MultiChain
 from numga.render import volumes
 from numga.topology import Cubical
 
-# Shared colour palette for the spectral flow chart.
-b1_colour = "#be123c"
-b1_excited_colour = "#fb7185"
-bm1_colour = "#0284c7"
-b0_colour = "#64748b"
-crossing_colour = "#0f172a"
+# Shared colour palette for the spectral flow chart: the winding's levels, a level and its partner in one ink, by the
+# rank of the size of their energy, and the lump's levels beneath them.
+level_inks = ("#be123c", "#0284c7", "#15803d", "#a16207", "#7c3aed", "#0f766e", "#c2410c", "#4338ca")
+b0_colour = "#cbd5e1"
 continuum_colour = "#e2e8f0"
 guide_colour = "#94a3b8"
 
@@ -99,65 +98,54 @@ def fermion_densities(fermions: MultiChain, cubical: Cubical) -> np.ndarray:
 # --- figures & animations -------------------------------------------------------------
 @charts.style()
 def spectral_flow_figure(
-    mr_values: np.ndarray,
-    b1_valence: core.Scalar,
-    b1_excited: core.Scalar,
-    bm1_valence: core.Scalar,
-    b0_upper: core.Scalar,
-    b0_lower: core.Scalar,
-    mr_crossing: core.Scalar,
+    sizes: np.ndarray,
+    energies: core.Scalar,
+    ranks: np.ndarray,
+    bounces: np.ndarray,
+    lump_sizes: np.ndarray,
+    lump_energies: core.Scalar,
+    mr_crossing: float,
 ) -> Figure:
-    """Draws the 3D compactified-mass spectral flow `E / M` versus `M R` for `B = +1`, `B = -1`
-    mirror, and `B = 0` pion lump."""
-    b1_val = np.asarray(b1_valence.to_array(), dtype=np.float64)
-    b1_exc = np.asarray(b1_excited.to_array(), dtype=np.float64)
-    bm1_val = np.asarray(bm1_valence.to_array(), dtype=np.float64)
-    b0_up = np.asarray(b0_upper.to_array(), dtype=np.float64)
-    b0_lo = np.asarray(b0_lower.to_array(), dtype=np.float64)
-    mr_cross = float(mr_crossing.to_array())
+    """Draws the energy over the mass of every carried mode of a quark in a winding against `M R` (`[n_taken]`, `[n_taken, k] Scalar+`), a line for each mode, inked by the rank of its level's size of energy at the start (`ranks`, `[k]`), with a ring where two modes bounce off each other (`[n_marks, 2]`, `M R` and the energy over the mass), over the lines of a lump that does not wind (`[n_lump]`, `[n_lump, k_lump] Scalar+`), and a tick at the `M R` where the winding's level passes zero."""
     figure, ax = charts.subplots(*spectrum_size, layout="constrained")
-
-    ax.axhspan(1.0, 1.18, color=continuum_colour, alpha=0.75, zorder=0)
-    ax.axhspan(-1.18, -1.0, color=continuum_colour, alpha=0.75, zorder=0)
-    ax.axhline(1.0, color=guide_colour, linestyle=":", linewidth=charts.FRAME_WIDTH, zorder=1)
-    ax.axhline(-1.0, color=guide_colour, linestyle=":", linewidth=charts.FRAME_WIDTH, zorder=1)
+    ax.axhspan(1.0, 1.2, color=continuum_colour, alpha=0.75, zorder=0)
+    ax.axhspan(-1.2, -1.0, color=continuum_colour, alpha=0.75, zorder=0)
     ax.axhline(0.0, color=guide_colour, linestyle="--", linewidth=charts.FRAME_WIDTH, zorder=1)
-    ax.axvline(mr_cross, color=guide_colour, linestyle=":", linewidth=charts.FRAME_WIDTH, zorder=1)
-
-    ax.plot(mr_values, b0_up, color=b0_colour, linestyle="--", linewidth=charts.LINE_WIDTH,
-            label="B = 0 lump", zorder=2)
-    ax.plot(mr_values, b0_lo, color=b0_colour, linestyle="--", linewidth=charts.LINE_WIDTH, zorder=2)
-
-    ax.plot(mr_values, b1_exc, color=b1_excited_colour, linestyle="-", linewidth=1.1, alpha=0.85,
-            label="B = +1 triplet", zorder=2)
-    ax.plot(mr_values, bm1_val, color=bm1_colour, linestyle="-", linewidth=1.7,
-            label="B = -1 mirror", zorder=3)
-    ax.plot(mr_values, b1_val, color=b1_colour, linestyle="-", linewidth=2.0,
-            label="B = +1 compactified", zorder=4)
-
-    ax.plot([mr_cross], [0.0], marker="o", markersize=4.5, color=crossing_colour, zorder=6)
-    ax.annotate(
-        f"MR = {mr_cross:.2f}",
-        xy=(mr_cross, 0.0),
-        xytext=(mr_cross - 0.12, -0.34),
-        color=crossing_colour,
-        ha="center",
-        va="top",
-    )
-
-    ax.set_xlim(float(mr_values[0]) - 0.06, float(mr_values[-1]) + 0.08)
-    ax.set_ylim(-1.14, 1.14)
-    ax.set_xticks([0.5, 1.0, 1.5, round(mr_cross, 2), 2.5, 3.0])
-    ax.set_yticks([-1.0, -0.5, 0.0, 0.5, 1.0])
+    ax.axvline(mr_crossing, color=guide_colour, linestyle=":", linewidth=charts.FRAME_WIDTH, zorder=1)
+    lump_values = np.asarray(lump_energies.to_array()).reshape(len(lump_sizes), -1)   # [n_lump, k_lump]
+    ax.plot(lump_sizes, lump_values, color=b0_colour, linewidth=0.5 * charts.LINE_WIDTH, zorder=2)
+    values = np.asarray(energies.to_array()).reshape(len(sizes), -1)          # [n_taken, k]
+    for mode, rank in enumerate(ranks):
+        ax.plot(sizes, values[:, mode], color=level_inks[rank % len(level_inks)], linewidth=0.5 * charts.LINE_WIDTH, zorder=3)
+    ax.plot(bounces[:, 0], bounces[:, 1], "o", markersize=2 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=guide_colour, markeredgewidth=charts.FRAME_WIDTH, zorder=4)
+    ax.set_xlim(float(sizes[0]), float(sizes[-1]))
+    ax.set_ylim(-1.2, 1.2)
+    ax.set_xticks(sorted({1.0, 2.5, round(mr_crossing, 2)}))
+    ax.set_yticks([-1.0, 0.0, 1.0])
     ax.set_xlabel("M R")
     ax.set_ylabel("E / M")
-    ax.legend(
-        frameon=False, loc="upper right", bbox_to_anchor=(0.99, 0.865),
-        ncol=1, fontsize=7.8, handlelength=1.4, labelspacing=0.14, borderaxespad=0.2,
-    )
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     return figure
+
+
+def spectral_flow_frames(
+    cubical: Cubical,
+    mass_directions: core.MassVector,
+    modes: MultiChain,
+    box_half: float,
+    panel_px: int,
+) -> Iterator[np.ndarray]:
+    """Yields one `[panel_px, n_shown * (panel_px + panel_gap) - panel_gap, 3]` `uint8` RGB frame for each size a flow took, of each of its shown carried modes (`[n_frames, n_shown] MultiChain`) side by side, each the surface on which its density crosses `surface_level` of its peak at that size, coloured by the mass direction there (`[n_frames] MassVector+[V]`), from the film's stationary eye."""
+    shape = cubical.shape
+    mass_readings = np.asarray(
+        (mass_directions.batch()[..., None] & sphere_directions).to_array(), dtype=np.float64,
+    ).reshape((-1,) + shape + (4,))                                           # [n_frames, n, n, n, 4]
+    divider = np.full((panel_px, panel_gap, 3), gap_rgb, dtype=np.uint8)
+    for frame, mass_reading in enumerate(mass_readings):
+        densities = fermion_densities(modes.map(lambda chain: chain[frame]), cubical)   # [n_shown, n_fine, n_fine, n_fine]
+        panels = [traced_panel(mass_reading, density, surface_level * density.max(), 2 * box_half, panel_px) for density in densities]
+        yield np.concatenate(list(chain.from_iterable((panel, divider) for panel in panels))[:-1], axis=1)
 
 
 def electron_to_baryon_frames(

@@ -18,9 +18,21 @@ Triple overlaps of left-handed, right-handed, and Higgs zero modes whose flux qu
 reduce to a single Jacobi theta sum, generating four to five orders of magnitude of mass
 hierarchy from order-unity torus geometry. Offsetting the up-quark and down-quark Wilson lines
 and real Higgs directions on the same tilted torus yields the `de`-unitary CKM mixing matrix and
-its geometric Jarlskog CP measure. Joining spacetime `x+ t-` with `s+ a+ d+ e+` evolves three
-mass-eigenstate fermion packets and a flavour-mixed quark packet under the relativistic Dirac
-equation on a periodic ring.
+its geometric Jarlskog CP measure.
+
+Joining spacetime `x+ t-` with `s+ a+ d+ e+` evolves three mass-eigenstate fermion packets and a
+flavour-mixed quark packet under the relativistic Dirac equation
+`spacetime_derivative * fermion + fermion * (mass * s) == 0` on a periodic ring, the cubical torus
+`Cubical.torus((n_sites,))`. Each component of the fermion is held on the cell its spatial blade
+spans. A vertex holds the components without `x`, and an edge holds the element `cell` of
+`t- s+ a+ d+ e+` whose component is `x * t * cell`. The coboundary, less the same coboundary run
+back through the positive duality `(t >> CellFermion).dual_inverse()`, differentiates along the
+ring, and the mass acts on each cell in place through `t * CellFermion * s` with the sign of the
+cell's grade. Both terms map each half of the split by `grade_parity * (t * CellFermion * t.inverse())`
+into the other, so the fermion steps by the bipartite leapfrog. The ring differentiates a wave of
+wavenumber `k` as one of `2 * sin(k * spacing / 2) / spacing`, and each packet starts at the
+positive energy that the ring gives its carrier wave. Densities and flavours are read on the
+fermion brought from the cells to the vertices by half-cell shifts.
 """
 
 from __future__ import annotations
@@ -30,10 +42,11 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.standard_model.three_generations import numerical
+from examples.util import staggered
 from examples.util.integrators import evolve_leapfrog
 from numga import Algebra, NumpyContext, stack, where
 from numga.chains import ChainMap, MultiChain
-from numga.topology import Cubical, Simplicial
+from numga.topology import Cubical
 
 # Internal four-dimensional algebra: compact two-torus directions (s+, a+) and commuting phase plane de.
 torus_ga = Algebra("s+a+d+e+")
@@ -47,15 +60,21 @@ phase_metric_inv = phase_metric.inverse()                                     # 
 
 # Six-dimensional spacetime-plus-internal algebra for 1+1D relativistic three-generation fermion evolution.
 fermion_ga = Algebra("x+t-") * Algebra("s+a+d+e+")
-fermion_ctx = NumpyContext(fermion_ga, execution="sparse")
+fermion_ctx = NumpyContext(fermion_ga)
 fmv = fermion_ctx.multivector
 
 FermionScalar = fermion_ga.gatype.scalar()                                    # Scalar+
 Fermion = (
     fmv.scalar() + fmv.xt + fmv.ts + fmv.xs + fmv.de + fmv.xtde + fmv.tsde + fmv.xsde
 ).gatype                                                                      # Even+
+# A vertex of the ring holds the fermion's components without `x`, and an edge holds the element `cell` of its
+# components `x * t * cell`.
+CellFermion = Fermion.derive.within(Algebra("t-s+a+d+e+"))                    # Even+
 dirac_adjoint = fmv.t * Fermion.reverse() * fmv.t.inverse()                   # [] Fermion+ <- Fermion+
-temporal_parity = fmv.t * Fermion * fmv.t.inverse()                           # [] Fermion+ <- Fermion+
+# Positive-definite duality on what a cell holds: `(cell_duality(cell) & cell).select[0]` is its density.
+cell_duality = (fmv.t >> CellFermion).dual_inverse()                          # [] CellFermion- <- CellFermion+
+# The ring's one axis, the blade of every edge.
+ring_axes = stack((fmv.x,))                                                   # [1] Vector+
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -249,92 +268,132 @@ def ckm_and_masses(
     return masses_u, masses_d, v_ckm, jarlskog
 
 
-# --- 1+1D relativistic three-generation Dirac fermion dynamics ------------------------
-def positive_energy_fermions(momentum: float, masses: FermionScalar) -> Fermion:
-    """Unit-normalized positive-energy right-moving Dirac fermion eigenstates (`[...] Fermion+`)
-    at `momentum` and `masses` are projected from the massless right-moving seed."""
-    energy = (momentum ** 2 + masses.squared()).square_root()                 # [...] FermionScalar+
+# --- 1+1D relativistic three-generation Dirac fermion dynamics on the cells of a ring -
+def dirac_operator(ring: Cubical, spacing: float) -> ChainMap:
+    """The skew-adjoint derivative along `ring` on the fermion its cells hold: the coboundary from the vertices to the
+    edges, less the same coboundary run back through `cell_duality`, over the `spacing` of the vertices."""
+    coboundary = ring.coboundary * CellFermion
+    codifferential = cell_duality.inverse()(cell_duality(coboundary).adjugate())
+    return (coboundary - codifferential) / spacing
+
+
+def cell_packets(
+    ring: Cubical,
+    envelopes: tuple[np.ndarray, ...],
+    carrier_angles: tuple[np.ndarray, ...],
+) -> MultiChain:
+    """Gaussian packets of the massless right-moving seed `1 + xt` held on the cells of `ring`
+    (`MultiChain(CellFermion+)`), whose element at the middle of each vertex and each edge is the envelope there times
+    `(carrier_angle * de).exp() * (1 + xt)`, from `envelopes` and `carrier_angles` (`[N[k]]` for each grade `k`)."""
     seed = fmv.scalar() + fmv.xt                                              # [] Fermion+
-    hamiltonian_seed = momentum * (fmv.xt * seed) + masses * (fmv.t * (fmv.de * seed) * fmv.s)  # [...] Fermion+
-    projected = energy * seed + hamiltonian_seed                              # [...] Fermion+
-    return projected / dirac_adjoint(projected).scalar_product(projected).square_root()
+    middles = tuple(
+        (envelope * (angles * fmv.de).exp() * seed).field()
+        for envelope, angles in zip(envelopes, carrier_angles)
+    )                                                                         # Fermion+[V], Fermion+[E]
+    return staggered.on_cells(middles, ring, ring_axes, fmv.t, CellFermion)
+
+
+def positive_energy_packets(
+    ring: Cubical,
+    spacing: float,
+    packets: MultiChain,
+    masses: FermionScalar,
+    wavenumber: float,
+) -> MultiChain:
+    """The positive-energy part of `packets` (`MultiChain(CellFermion+)`), carried at `wavenumber`, for fermions of
+    `masses` (`[...] FermionScalar+`), at unit weight along `ring` (`[...] MultiChain(CellFermion+)`)."""
+    dirac = dirac_operator(ring, spacing)
+    # The mass acts on every cell in place, with the sign of the cell's grade.
+    rest = ChainMap.parity(ring.n_elements) * (fmv.t * CellFermion * fmv.s)
+    # The cells differentiate a wave of wavenumber `k` as one of `2 * sin(k * spacing / 2) / spacing`, not `k`, so the
+    # ring's energy at the carrier wave is this one, and only at this one does `E + H` remove the negative energy.
+    lattice_wavenumber = 2 * np.sin(wavenumber * spacing / 2) / spacing
+    energies = (lattice_wavenumber ** 2 + masses.squared()).square_root()     # [...] FermionScalar+
+    # A state of energy `E` turns as `(-de * (E * time)).exp()`, so the Hamiltonian is `de` times the rate.
+    positive = energies * packets + fmv.de * (masses * rest(packets) - dirac(packets))   # [...] MultiChain(CellFermion+)
+    weights = (cell_duality(positive) & positive).select[0] * spacing         # [...] FermionScalar+
+    return positive / weights.square_root()
 
 
 def generation_packets(
-    envelope: np.ndarray,
-    carrier_angles: np.ndarray,
+    ring: Cubical,
+    envelopes: tuple[np.ndarray, ...],
+    carrier_angles: tuple[np.ndarray, ...],
     spacing: float,
-    momentum: float,
+    wavenumber: float,
     masses: Scalar,
-) -> Fermion:
-    """Three normalized positive-energy Gaussian Dirac fermion packets (`[3] Fermion+[V]`) share
-    `momentum` and carry the torus-derived generation `masses`."""
+) -> MultiChain:
+    """Three positive-energy Gaussian Dirac fermion packets of unit weight on the cells of `ring`
+    (`[3] MultiChain(CellFermion+)`) share `wavenumber` and carry the torus-derived generation `masses`."""
     fermion_masses = fermion_ctx.include_from_algebra(masses)                 # [3] FermionScalar+
-    eigenstates = positive_energy_fermions(momentum, fermion_masses)          # [3] Fermion+
-    profile = (envelope * (carrier_angles * fmv.de).exp()).field()            # Fermion+[V]
-    packets = profile * eigenstates                                           # [3] Fermion+[V]
-    norms = (dirac_adjoint(packets).scalar_product(packets).sites.sum() * spacing).square_root()  # [3] FermionScalar+
-    return packets / norms
+    packets = cell_packets(ring, envelopes, carrier_angles)                   # MultiChain(CellFermion+)
+    return positive_energy_packets(ring, spacing, packets, fermion_masses, wavenumber)
 
 
 def weak_flavour_fermion(
-    envelope: np.ndarray,
-    carrier_angles: np.ndarray,
+    ring: Cubical,
+    envelopes: tuple[np.ndarray, ...],
+    carrier_angles: tuple[np.ndarray, ...],
     spacing: float,
-    momentum: float,
+    wavenumber: float,
     reference_mass: Scalar,
     v_ckm: Phase,
-) -> Fermion:
-    """A pure first-generation weak-flavour quark packet is expressed in the mass eigenbasis
-    (`[3] Fermion+[V]`) by rotating with the reverse of the first row of `v_ckm`."""
-    eigenstate = positive_energy_fermions(momentum, fermion_ctx.include_from_algebra(reference_mass))  # [] Fermion+
-    base = (envelope * (carrier_angles * fmv.de).exp()).field() * eigenstate  # Fermion+[V]
-    norm = (dirac_adjoint(base).scalar_product(base).sites.sum() * spacing).square_root()  # [] FermionScalar+
+) -> MultiChain:
+    """A pure first-generation weak-flavour quark packet on the cells of `ring` is expressed in the mass eigenbasis
+    (`[3] MultiChain(CellFermion+)`) by rotating with the reverse of the first row of `v_ckm`."""
+    packets = cell_packets(ring, envelopes, carrier_angles)                   # MultiChain(CellFermion+)
+    base = positive_energy_packets(
+        ring, spacing, packets, fermion_ctx.include_from_algebra(reference_mass), wavenumber,
+    )                                                                         # MultiChain(CellFermion+)
     v_row = fermion_ctx.include_from_algebra(v_ckm[0])                        # [3] Fermion+
-    return v_row.reverse() * (base / norm)
+    return v_row.reverse() * base
 
 
 def evolve_three_generations(
-    loop: Simplicial,
-    initial_mass: Fermion,
-    initial_flavour: Fermion,
+    ring: Cubical,
+    initial_mass: MultiChain,
+    initial_flavour: MultiChain,
     masses: Scalar,
     spacing: float,
     step_dt: float,
     n_substeps: int,
     n_frames: int,
-) -> Iterator[tuple[Fermion, Fermion]]:
-    """Yields `n_frames` synchronized pairs `(mass_packets, flavour_mass_packets)` evolving under
-    the real relativistic Dirac rate on periodic `loop` via symplectic staggered leapfrog."""
-    # Fourth-order central derivative along the ring from the forward edge shift and its adjugate.
-    shift = loop.incidence[1, 0][1]                                           # Scalar+[V <- V]
-    double_shift = shift * shift                                              # Scalar+[V <- V]
-    gradient_x = (8 * (shift - shift.adjugate()) - (double_shift - double_shift.adjugate())) / (12 * spacing)
+) -> Iterator[tuple[MultiChain, MultiChain]]:
+    """Yields `n_frames` synchronized pairs `(mass_packets, flavour_mass_packets)` (`[3] MultiChain(CellFermion+)`
+    each) evolving under the relativistic Dirac rate on the cells of `ring` by the bipartite leapfrog."""
+    dirac = dirac_operator(ring, spacing)
+    # The mass acts on every cell in place, with the sign of the cell's grade.
+    rest = ChainMap.parity(ring.n_elements) * (fmv.t * CellFermion * fmv.s)
     mass_column = fermion_ctx.include_from_algebra(masses)                    # [3] FermionScalar+
+    # Both terms map each half of `split` into the other: the derivative changes a cell's grade, and the mass
+    # anticommutes with `t * CellFermion * t.inverse()`.
+    split = ChainMap.parity(ring.n_elements) * (fmv.t * CellFermion * fmv.t.inverse())
 
-    def dirac_rate(fermion: Fermion) -> Fermion:
-        return -(fmv.xt * (gradient_x * fermion)) + mass_column * (fmv.t * fermion * fmv.s)
+    def fermion_rate(fermion: MultiChain) -> MultiChain:
+        return mass_column * rest(fermion) - dirac(fermion)
 
-    def pair_rates(pair: tuple[Fermion, Fermion]) -> tuple[Fermion, Fermion]:
-        return dirac_rate(pair[0]), dirac_rate(pair[1])
+    def pair_rates(pair: tuple[MultiChain, MultiChain]) -> tuple[MultiChain, MultiChain]:
+        return fermion_rate(pair[0]), fermion_rate(pair[1])
 
-    even = (
-        0.5 * (initial_mass + temporal_parity(initial_mass)),
-        0.5 * (initial_flavour + temporal_parity(initial_flavour)),
+    resting = (
+        0.5 * (initial_mass + split(initial_mass)),
+        0.5 * (initial_flavour + split(initial_flavour)),
     )
-    odd = (
-        0.5 * (initial_mass - temporal_parity(initial_mass)),
-        0.5 * (initial_flavour - temporal_parity(initial_flavour)),
+    moving = (
+        0.5 * (initial_mass - split(initial_mass)),
+        0.5 * (initial_flavour - split(initial_flavour)),
     )
-    for (even_mass, even_flavour), (odd_mass, odd_flavour) in evolve_leapfrog(
-        even, odd, pair_rates, pair_rates, step_dt, n_substeps, n_frames,
+    for (resting_mass, resting_flavour), (moving_mass, moving_flavour) in evolve_leapfrog(
+        resting, moving, pair_rates, pair_rates, step_dt, n_substeps, n_frames,
     ):
-        yield even_mass + odd_mass, even_flavour + odd_flavour
+        yield resting_mass + moving_mass, resting_flavour + moving_flavour
 
 
-def flavour_densities(fermion_mass: Fermion, v_ckm: Phase) -> FermionScalar:
-    """Rotating `fermion_mass` by the torus-computed CKM matrix `v_ckm` yields the probability
-    densities (`[3] FermionScalar+[V]`) in the weak flavour basis."""
+def flavour_densities(fermion_mass: MultiChain, v_ckm: Phase, ring: Cubical) -> FermionScalar:
+    """Rotating `fermion_mass` (`[..., 3] MultiChain(CellFermion+)`), brought from the cells of `ring` to its vertices,
+    by the torus-computed CKM matrix `v_ckm` yields the probability densities (`[..., 3] FermionScalar+[V]`) in the
+    weak flavour basis."""
+    at_vertices = staggered.colocated(fermion_mass, ring, ring_axes, fmv.t)   # [..., 3] Fermion+[V]
     v_fermion = fermion_ctx.include_from_algebra(v_ckm)                       # [3, 3] Fermion+
-    weak_fermion = (v_fermion * fermion_mass[None, :]).sum(axis=1)            # [3] Fermion+[V]
+    weak_fermion = (v_fermion * at_vertices[..., None, :]).sum(axis=-1)       # [..., 3] Fermion+[V]
     return dirac_adjoint(weak_fermion).scalar_product(weak_fermion)

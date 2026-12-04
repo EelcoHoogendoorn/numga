@@ -1,7 +1,7 @@
 """Scene data, magnetized two-torus benchmark parameters, measured mass and mixing ratios, and
 entry points build the 3D magnetized two-torus zero-mode figure, the relativistic
-three-generation propagation and CKM flavour oscillation animation, and the four-panel physics
-verification chart."""
+three-generation propagation and CKM flavour oscillation animation on the cells of a periodic
+ring, and the four-panel physics verification chart."""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from collections.abc import Iterator
 import numpy as np
 
 from examples.standard_model.three_generations import core, numerical
+from examples.util import staggered
 from numga import stack
-from numga.topology import Cubical, Simplicial
+from numga.chains import MultiChain
+from numga.topology import Cubical
 
 # Cubical two-torus parameters for the Atiyah-Singer index and Kaluza-Klein Landau gap scan.
 n_torus_axis = 12
@@ -91,29 +93,36 @@ def torus_grid(n_major: int, n_minor: int) -> tuple[np.ndarray, np.ndarray]:
     return np.broadcast_arrays(axis_1[:, None], axis_2[None, :])
 
 
-def fermion_ring(n_sites: int, domain: float) -> tuple[Simplicial, np.ndarray, float]:
-    """A closed periodic one-dimensional ring (`Simplicial.loops([n_sites])`) provides symmetric
-    site coordinates (`[n_sites]`) and uniform spacing across `domain`."""
+def fermion_ring(n_sites: int, domain: float) -> tuple[Cubical, tuple[np.ndarray, ...], float]:
+    """A closed periodic ring of `n_sites` vertices and as many edges (`Cubical.torus((n_sites,))`)
+    across `domain`, the place of the middle of each of its vertices and edges measured from the
+    ring's middle (`[n_sites]` for each grade), and the spacing of its vertices."""
+    ring = Cubical.torus((n_sites,))
     spacing = domain / n_sites
-    positions = (np.arange(n_sites) - n_sites // 2) * spacing                 # [n_sites]
-    return Simplicial.loops([n_sites]), positions, spacing
+    sites = ring.coordinates[:, 0]                                            # [n_sites]
+    places = []
+    for anchors, corners in zip(ring.anchors, ring.elements):
+        # An edge reaches one step from its anchor to its far corner, and a vertex none.
+        spans = (sites[corners[:, -1]] - sites[anchors]) % n_sites
+        places.append((sites[anchors] + 0.5 * spans - n_sites // 2) * spacing)
+    return ring, tuple(places), spacing
 
 
 def packet_profiles(
-    positions: np.ndarray,
+    places: tuple[np.ndarray, ...],
     center: float,
     sigma_mass: float,
     sigma_flavour: float,
     momentum: float,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
     """Gaussian mass-eigenstate and weak-flavour envelopes together with wrapped carrier phase
-    angles (`[n_sites]` each) define packets centred at `center` with spatial momentum
-    `momentum`."""
-    displacement = positions - center
-    mass_envelope = np.exp(-0.5 * (displacement / sigma_mass) ** 2)
-    flavour_envelope = np.exp(-0.5 * (displacement / sigma_flavour) ** 2)
-    carrier_angles = (momentum * displacement + np.pi) % (2.0 * np.pi) - np.pi
-    return mass_envelope, flavour_envelope, carrier_angles
+    angles at the middle of every cell (`[N[k]]` for each grade `k` of `places`) define packets
+    centred at `center` with spatial momentum `momentum`."""
+    displacements = tuple(place - center for place in places)
+    mass_envelopes = tuple(np.exp(-0.5 * (displacement / sigma_mass) ** 2) for displacement in displacements)
+    flavour_envelopes = tuple(np.exp(-0.5 * (displacement / sigma_flavour) ** 2) for displacement in displacements)
+    carrier_angles = tuple((momentum * displacement + np.pi) % (2.0 * np.pi) - np.pi for displacement in displacements)
+    return mass_envelopes, flavour_envelopes, carrier_angles
 
 
 # --- math -----------------------------------------------------------------------------
@@ -253,30 +262,31 @@ def main() -> None:
     sweep_ratios = hierarchy_sweep(tau_i_sweep, lepton_dz2, tau_r_benchmark, theta_shifts)
     lepton_ratios, up_ratios, down_ratios, v_ckm, jarlskog = standard_model_benchmark(theta_shifts)
 
-    # Live 1+1D relativistic three-generation fermion propagation and CKM flavour oscillation.
-    ring_loop, positions, spacing = fermion_ring(n_ring_sites, ring_domain)
-    mass_envelope, flavour_envelope, carrier_angles = packet_profiles(
-        positions, launch_x, mass_width, flavour_width, launch_momentum,
+    # Live 1+1D relativistic three-generation fermion propagation and CKM flavour oscillation on the ring's cells.
+    ring, places, spacing = fermion_ring(n_ring_sites, ring_domain)
+    positions = places[0]                                                     # [n_ring_sites]
+    mass_envelopes, flavour_envelopes, carrier_angles = packet_profiles(
+        places, launch_x, mass_width, flavour_width, launch_momentum,
     )
     generation_masses = generation_masses_from_torus(fermion_torus_tau_i, fermion_mass_scale, theta_shifts)
     initial_mass = core.generation_packets(
-        mass_envelope, carrier_angles, spacing, launch_momentum, generation_masses,
+        ring, mass_envelopes, carrier_angles, spacing, launch_momentum, generation_masses,
     )
     initial_flavour = core.weak_flavour_fermion(
-        flavour_envelope, carrier_angles, spacing, launch_momentum, generation_masses[0], v_ckm,
+        ring, flavour_envelopes, carrier_angles, spacing, launch_momentum, generation_masses[0], v_ckm,
     )
     fermion_history = []
 
-    def recorded_fermions() -> Iterator[tuple[core.Fermion, core.Fermion]]:
+    def recorded_fermions() -> Iterator[tuple[MultiChain, MultiChain]]:
         for state in core.evolve_three_generations(
-            ring_loop, initial_mass, initial_flavour, generation_masses, spacing,
+            ring, initial_mass, initial_flavour, generation_masses, spacing,
             step_dt, n_substeps, n_frames,
         ):
             fermion_history.append(state)
             yield state
 
     save_animation(
-        render.propagation_frames(positions, v_ckm, launch_x, frame_dt, recorded_fermions()),
+        render.propagation_frames(ring, positions, v_ckm, launch_x, frame_dt, recorded_fermions()),
         "three_generations_propagation",
         frame_duration_ms,
         colors=n_animation_colours,
@@ -350,19 +360,20 @@ def main() -> None:
     _, _, _, jarlskog_untilted = core.ckm_and_masses(yukawa_up_untilted, yukawa_down_untilted)
     assert jarlskog_untilted < 1e-14
 
-    # The packets keep their weight, separate by mass, and the mixed quark oscillates between flavours.
+    # The packets keep their weight on the cells, separate by mass, and the mixed quark oscillates between flavours.
     final_mass, _ = fermion_history[-1]
-    final_densities = core.dirac_adjoint(final_mass).scalar_product(final_mass)  # [3] FermionScalar+[V]
-    final_norms = final_densities.sites.sum() * spacing                       # [3] FermionScalar+
-    assert ((final_norms - 1).abs() < 5e-3).all()
-    final_centers = (final_densities.batch() * positions).sum(axis=-1) * spacing / final_norms  # [3] FermionScalar+
+    final_weights = (core.cell_duality(final_mass) & final_mass).select[0] * spacing   # [3] FermionScalar+
+    assert ((final_weights - 1).abs() < 5e-3).all()
+    final_at_vertices = staggered.colocated(final_mass, ring, core.ring_axes, core.fmv.t)   # [3] Fermion+[V]
+    final_densities = core.dirac_adjoint(final_at_vertices).scalar_product(final_at_vertices)   # [3] FermionScalar+[V]
+    final_centers = (final_densities.batch() * positions).sum(axis=-1) * spacing / final_weights   # [3] FermionScalar+
     assert final_centers[0] > final_centers[1] + 2.0
     assert final_centers[1] > final_centers[2] + 3.0
-    flavour_history = stack([flavour for _, flavour in fermion_history])      # [n_frames, 3] Fermion+[V]
-    v_fermion = core.fermion_ctx.include_from_algebra(v_ckm)                  # [3, 3] Fermion+
-    weak_history = (v_fermion[None, :, :] * flavour_history[:, None, :]).sum(axis=2)  # [n_frames, 3] Fermion+[V]
+    flavour_history = MultiChain(*(
+        stack([flavour[grade] for _, flavour in fermion_history]) for grade in range(ring.n_dim + 1)
+    ))                                                                        # [n_frames, 3] MultiChain(CellFermion+)
     strange_probabilities = (
-        core.dirac_adjoint(weak_history).scalar_product(weak_history)[:, 1].sites.sum() * spacing
+        core.flavour_densities(flavour_history, v_ckm, ring)[:, 1].sites.sum() * spacing
     )                                                                         # [n_frames] FermionScalar+
     assert strange_probabilities[0] < 1e-14
     assert strange_probabilities.max() > 0.14

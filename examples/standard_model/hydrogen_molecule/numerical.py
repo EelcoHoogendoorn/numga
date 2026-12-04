@@ -63,12 +63,16 @@ def chain_eigsh(
     shift: float | Extensor | None,
 ) -> tuple[Extensor, MultiChain]:
     """Sparse Lanczos diagonalization computes ascending eigenvalues (`[n_modes] Scalar+`) and unpacked modes (`[n_modes] MultiChain`) of a symmetric `ChainMap` on `template`, taking the smallest algebraic values when `shift` is `None` or the values nearest `shift` by shift-invert factorization."""
-    matrix = _chainmap_to_csc(operator, template)
+    # The solve runs in double whatever precision the fields are held in, as the reference's small problems do.
+    matrix = _chainmap_to_csc(operator, template).astype(np.float64)
+    # ARPACK starts from a random vector of its own; a fixed start makes the basis it returns for a degenerate level,
+    # and every state picked from that basis, the same in every run.
+    start = np.random.default_rng(0).standard_normal(matrix.shape[0])
     if shift is None:
-        values, vectors = eigsh(matrix, k=n_modes, which="SA")                # [n_modes], [size, n_modes]
+        values, vectors = eigsh(matrix, k=n_modes, which="SA", v0=start)      # [n_modes], [size, n_modes]
     else:
         sigma = float(shift.to_array()) if isinstance(shift, Extensor) else float(shift)
-        values, vectors = eigsh(matrix, k=n_modes, sigma=sigma, which="LM")   # [n_modes], [size, n_modes]
+        values, vectors = eigsh(matrix, k=n_modes, sigma=sigma, which="LM", v0=start)   # [n_modes], [size, n_modes]
     order = np.argsort(values)                                                # [n_modes]
     eigenvalues = template.context.multivector.scalar(values[order, None])    # [n_modes] Scalar+
     modes = template.unpack(vectors[:, order].T)
@@ -100,7 +104,8 @@ def lattice_filter(cells: Extensor, cubical: Cubical, weights: np.ndarray) -> Ex
     def transform(data):
         grid = xp.reshape(data, data.shape[:-2] + (-1,) + cubical.shape + data.shape[-1:])
         grid_axes = tuple(range(grid.ndim - 1 - n_dim, grid.ndim - 1))
-        weighed = xp.fft.fftn(grid, axes=grid_axes) * xp.asarray(weights)[..., None]
+        # The weights in the field's own precision, so that the filtered field keeps it.
+        weighed = xp.fft.fftn(grid, axes=grid_axes) * xp.asarray(weights, dtype=data.dtype)[..., None]
         return xp.reshape(xp.fft.ifftn(weighed, axes=grid_axes).real, data.shape)
 
     return cells.map_kernel(transform, preserve_traits=True)

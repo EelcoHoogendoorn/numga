@@ -21,9 +21,29 @@ An even-grade fermion field `Fermion+` splits under right multiplication by the 
 multiplication, charged weak planes annihilate every right-handed state on the right while
 coupling at full strength to left-handed states. Spatial reflection paired with the vacuum
 direction `s` reverses spin and handedness and turns off the charged weak coupling, while split
-Yukawa couplings and local gauge covariance hold across the doublet. Spatial fields live on
+Yukawa couplings and local gauge covariance hold across the doublet. The boson fields live on
 periodic one-dimensional `Cubical` tori, with derivatives, Laplacians, and edge transport built
 from `Cubical` incidence and coboundary operators.
+
+On a periodic one-dimensional `Cubical` torus along `z`, the fermion is modelled as one `MultiChain`
+over the vertices and edges. A vertex holds the components of the even field without `z`, an even
+element `CellFermion+` of `x+ y+ t- s+ a+ d+ e+`, and an edge holds `c` for the component
+`z * t * c`, so the two kinds of cell together hold the whole even field. The coboundary less the
+coboundary run back through the positive duality `(t >> CellFermion).dual_inverse()` is the
+skew-adjoint spatial operator `dirac`, and the mass acts on each cell in place through
+`t * fermion * s`, signed by the cell's grade. Its rate on the cells, the mass term less `dirac`,
+reads at the vertices, where half-cell shifts (`examples.util.staggered.colocated`) bring every
+component, as `-zt` times the difference of the field half a step forward and half a step back,
+plus `mass * (t * fermion * s)`. Every term either takes a difference between neighbouring cells or acts
+on a cell in place, so the fermion steps by a leapfrog of the two halves split by
+`parity * (t * CellFermion * t.inverse())`, and the weak and hypercharge rotors, which multiply
+from the right by internal planes and from the left by `de`, turn each cell in place between half
+steps. Handedness `fermion * sade` and flavour `de * fermion * de` act on each cell in place too,
+so the coupling by handedness is the same on the cells as at a point. The chiral phase
+`xyzt * fermion * sade` carries a component to the other kind of cell and acts on no cell; on
+every state of one doublet it equals the baryon-minus-lepton phase `de * fermion`, which acts in
+place, and the positive-energy part of a state is taken in that phase. Readouts bring the cells to
+the vertices first.
 """
 
 from __future__ import annotations
@@ -34,6 +54,7 @@ import numpy as np
 
 from examples.util.integrators import evolve_leapfrog, evolve_strang_leapfrog, evolve_verlet
 from numga import Algebra, NumpyContext, stack, where
+from numga.chains import ChainMap, MultiChain
 from numga.sparse.numeric import Sparse
 from numga.topology import Cubical
 
@@ -50,7 +71,11 @@ MassVector = ga.gatype.vector().derive.within(mass_space)                     # 
 MassPlane = ga.gatype.bivector().derive.within(mass_space)                    # Bivector+
 MassCharge = MassPlane.derive.dual                                            # Antibivector-
 Fermion = ga.gatype.even()                                                    # Even+
-temporal_parity = mv.t * Fermion * mv.t.inverse()                             # [] Fermion+ <- Fermion+
+# What one cell of the line holds of a fermion: an even element of the joined algebra without `z`, the axis of the line.
+CellFermion = ga.gatype.even().derive.within(Algebra("x+y+t-s+a+d+e+"))       # Even+
+temporal_parity = mv.t * CellFermion * mv.t.inverse()                         # [] CellFermion+ <- CellFermion+
+# The positive duality on what a cell holds: `(cell_duality(c) & c).select[0]` is the density of `c`.
+cell_duality = (mv.t >> CellFermion).dual_inverse()                           # [] CellFermion- <- CellFermion+
 MassRotor = ga.gatype.even().derive.within(mass_space)                        # Even+
 GaugeMetric = ga.gatype((MassCharge, MassPlane))
 GaugeCompliance = ga.gatype((MassPlane, MassCharge))
@@ -60,6 +85,8 @@ spacetime_volume = mv.xyzt                                                    # 
 internal_volume = mv.sade                                                     # [] Fermion+
 vacuum_axis = mv.s                                                            # [] MassVector+
 charge_plane = mv.de                                                          # [] MassPlane+
+# A fermion's mass couples its two halves through the vacuum axis, on every cell in place.
+mass_coupling = mv.t * CellFermion * vacuum_axis                              # [] CellFermion+ <- CellFermion+
 left_planes = stack(((mv.sd - mv.ae) / 2, (mv.se + mv.ad) / 2, (mv.sa + mv.de) / 2))    # [3] MassPlane+
 right_planes = stack(((mv.sd + mv.ae) / 2, (mv.se - mv.ad) / 2, (mv.de - mv.sa) / 2))   # [3] MassPlane+
 unit_left = np.sqrt(2) * left_planes                                          # [3] MassPlane+
@@ -83,6 +110,8 @@ ungauged_obstruction = hypercharge_stabilizer.adjugate()(
 # Spacetime boost and rotation planes reading a fermion's motion and spin.
 velocity_planes = stack((mv.xt, mv.yt, mv.zt))                                # [3] Fermion+
 spin_planes = stack((mv.yz, mv.zx, mv.xy))                                    # [3] Fermion+
+# The one axis of the line, along which an edge's component of a fermion carries `z * t`.
+line_axes = stack((mv.z,))                                                    # [1] Vector+
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -90,6 +119,16 @@ def site_positions(topology: Cubical, spacing: float) -> Position:
     """Intrinsic spatial displacements along `z` are centred at the middle of `topology` (`Position-[V]`)."""
     offsets = (topology.coordinates[:, 0] - topology.shape[0] // 2) * spacing # [V]
     return (mv.z.dual() * offsets).field()
+
+
+def cell_positions(topology: Cubical, spacing: float) -> tuple[Position, Position]:
+    """The intrinsic displacements along `z` of the middle of every vertex and of every edge of
+    `topology` from the middle of the line (`Position-[V]`, `Position-[E]`)."""
+    # An edge's middle lies half a step past its anchor vertex.
+    return tuple(
+        (mv.z.dual() * ((topology.coordinates[anchors, 0] + 0.5 * grade - topology.shape[0] // 2) * spacing)).field()
+        for grade, anchors in enumerate(topology.anchors)
+    )
 
 
 # --- math -----------------------------------------------------------------------------
@@ -262,9 +301,18 @@ def higgs_line_evolution(
                 link_momentum = link_momentum + (step_dt / 2) * torque
 
 
+def dirac_operator(topology: Cubical, spacing: float) -> ChainMap:
+    """The skew-adjoint spatial operator `(d - d*) / spacing` couples the vertices and edges of
+    `topology`: the coboundary less the coboundary run back through the positive duality of what a
+    cell holds."""
+    # The coboundary paired by the positive duality is a form on pairs of fermions on the cells; less its adjugate it is skew.
+    paired = cell_duality(topology.coboundary * CellFermion)
+    return cell_duality.inverse()(paired - paired.adjugate()) / spacing
+
+
 def neutral_current_evolution(
-    initial: Fermion,
-    z_boson: MassPlane,
+    initial: MultiChain,
+    z_boson: MultiChain,
     half_baryon_minus_lepton: np.ndarray,
     mass: float,
     topology: Cubical,
@@ -272,60 +320,67 @@ def neutral_current_evolution(
     step_dt: float,
     n_substeps: int,
     n_frames: int,
-) -> Iterator[Fermion]:
-    """Yields `n_frames` states of fermion packets of one `mass` in a static `Z` boson field
-    (`[...] Fermion+[V]`), stepped by Strang-split staggered leapfrog pairing spatial motion and
-    mass with exact local `Z` and hypercharge rotors."""
-    tail, head = topology.incidence[1, 0]                                     # Scalar+[E <- V], Scalar+[E <- V]
-    slope = (tail.adjugate() * head - head.adjugate() * tail) / (2.0 * spacing)  # Scalar+[V <- V]
-    hypercharge_reading = 2 * (z_boson & right_planes[2].dual())              # Scalar+[V]
-    # Commuting half-step rotors for the left hypercharge phase and right Z-boson rotation.
-    left_rotor = (0.5 * step_dt * half_baryon_minus_lepton * hypercharge_reading * charge_plane).exp()  # [...] Fermion+[V]
-    right_rotor = (0.25 * step_dt * z_boson).exp()                            # MassRotor+[V]
+) -> Iterator[MultiChain]:
+    """Yields `n_frames` states of fermion packets of one `mass` on the cells of `topology` in a
+    static `Z` boson field read at the middle of every cell (`MassPlane+` on the vertices and the
+    edges), stepped by the Strang-split staggered leapfrog: motion and mass carry each half of the
+    split into the other, and exact local `Z` and hypercharge rotors turn every cell in place
+    between half steps (`[...] MultiChain(CellFermion+)`)."""
+    parity = ChainMap.parity(topology.n_elements)
+    # Without the rotors the rate maps each half of `split` strictly into the other.
+    rate = mass * (parity * mass_coupling) - dirac_operator(topology, spacing)
+    split = parity * temporal_parity
+    # Commuting half-step rotors for the left hypercharge phase and the right Z-boson rotation, on every cell.
+    hypercharge_reading = z_boson.map(lambda boson: 2 * (boson & right_planes[2].dual()))   # MultiChain
+    left_rotor = hypercharge_reading.map(
+        lambda reading: (0.5 * step_dt * half_baryon_minus_lepton * reading * charge_plane).exp()
+    )                                                                         # [...] MultiChain
+    right_rotor = z_boson.map(lambda boson: (0.25 * step_dt * boson).exp())   # MultiChain
 
-    def off_diagonal(fermion: Fermion) -> Fermion:
-        return -mv.zt * (slope * fermion) + mass * (mv.t * fermion * vacuum_axis)
-
-    def half_turn(fermion: Fermion) -> Fermion:
+    def half_turn(fermion: MultiChain) -> MultiChain:
         return left_rotor * fermion * right_rotor
 
-    even = 0.5 * (initial + temporal_parity(initial))                         # [...] Fermion+[V]
-    odd = 0.5 * (initial - temporal_parity(initial))                          # [...] Fermion+[V]
-    for even_state, odd_state in evolve_strang_leapfrog(
-        even, odd, off_diagonal, off_diagonal, half_turn, step_dt, n_substeps, n_frames,
-    ):
+    even = 0.5 * (initial + split(initial))                                   # [...] MultiChain
+    odd = 0.5 * (initial - split(initial))                                    # [...] MultiChain
+    for even_state, odd_state in evolve_strang_leapfrog(even, odd, rate, rate, half_turn, step_dt, n_substeps, n_frames):
         yield even_state + odd_state
 
 
-def free_rate(neutrino: Fermion, masses: np.ndarray, slope: Sparse) -> Fermion:
-    """The rate of change of free neutrino packets with `masses` (`[...] Fermion+[V]`) combines
-    spatial motion along `slope` with mass mixing between left-handed and right-handed halves."""
-    return -mv.zt * (slope * neutrino) + masses * (mv.t * neutrino * vacuum_axis)
+def free_rate(neutrino: MultiChain, masses: np.ndarray, dirac: ChainMap, parity: ChainMap) -> MultiChain:
+    """The rate of change of free neutrino packets with `masses` on the cells
+    (`[...] MultiChain(CellFermion+)`) combines the motion along the line, the skew-adjoint `dirac`
+    run backwards, with the mass mixing their left-handed and right-handed halves on every cell,
+    signed by the grade of the cell (`parity`)."""
+    return masses * parity(mass_coupling(neutrino)) - dirac(neutrino)
 
 
 def massive_neutrino_evolution(
-    initial: Fermion,
+    initial: MultiChain,
     masses: np.ndarray,
-    slope: Sparse,
+    dirac: ChainMap,
+    parity: ChainMap,
     step_dt: float,
     n_substeps: int,
     n_frames: int,
-) -> Iterator[Fermion]:
-    """Yields `n_frames` states of neutrino packets with `masses` moving along the line
-    (`[...] Fermion+[V]`), stepped by symplectic staggered leapfrog."""
-    def rate(neutrino: Fermion) -> Fermion:
-        return free_rate(neutrino, masses, slope)
+) -> Iterator[MultiChain]:
+    """Yields `n_frames` states of neutrino packets with `masses` moving along the line on the
+    cells (`[...] MultiChain(CellFermion+)`), stepped by the symplectic staggered leapfrog."""
+    def rate(neutrino: MultiChain) -> MultiChain:
+        return free_rate(neutrino, masses, dirac, parity)
 
-    even = 0.5 * (initial + temporal_parity(initial))                         # [...] Fermion+[V]
-    odd = 0.5 * (initial - temporal_parity(initial))                          # [...] Fermion+[V]
+    split = parity * temporal_parity
+    even = 0.5 * (initial + split(initial))                                   # [...] MultiChain
+    odd = 0.5 * (initial - split(initial))                                    # [...] MultiChain
     for even_state, odd_state in evolve_leapfrog(even, odd, rate, rate, step_dt, n_substeps, n_frames):
         yield even_state + odd_state
 
 
-def positive_energy(fermion: Fermion, rate: Fermion, energies: np.ndarray) -> Fermion:
-    """The positive-energy projection of `fermion` (`[...] Fermion+[V]`) selects the component
-    whose `rate` equals its turn in the handed plane `xyzt * fermion * sade` at `energies`."""
-    return (fermion + spacetime_volume * rate * internal_volume / energies) / 2
+def positive_energy(fermion: MultiChain, rate: MultiChain, energies: np.ndarray) -> MultiChain:
+    """The positive-energy part of `fermion` on the cells (`[...] MultiChain(CellFermion+)`) is the
+    part whose `rate`, turned a quarter in the baryon-minus-lepton phase plane, is `energies` times
+    itself: `de * rate == energies * fermion`. On every state of one doublet `de * fermion` is the
+    chiral phase `xyzt * fermion * sade`; unlike the chiral phase it acts on each cell in place."""
+    return (fermion + charge_plane * rate / energies) / 2
 
 
 def observer_density(fermion: Fermion) -> Scalar:
@@ -491,37 +546,24 @@ def down_doublet_seed() -> Fermion:
 
 
 def chiral_barrier_evolution(
-    initial_left: Fermion,
-    initial_right: Fermion,
-    w_boson: MassPlane,
+    initial: MultiChain,
+    w_boson: MultiChain,
     topology: Cubical,
     spacing: float,
     step_dt: float,
     n_substeps: int,
     n_frames: int,
-) -> Iterator[tuple[Fermion, Fermion]]:
-    """Yields `n_frames` pairs of left-handed and right-handed fermion packets crossing the
-    localized charged `W` boson barrier `w_boson`, stepped by Strang-split staggered leapfrog
-    with exact local `W` rotors."""
-    tail, head = topology.incidence[1, 0]                                     # Scalar+[E <- V], Scalar+[E <- V]
-    slope = (tail.adjugate() * head - head.adjugate() * tail) / (2.0 * spacing)  # Scalar+[V <- V]
-    right_rotor = (0.25 * step_dt * w_boson).exp()                            # MassRotor+[V]
-
-    def motion(pair: tuple[Fermion, Fermion]) -> tuple[Fermion, Fermion]:
-        return -mv.zt * (slope * pair[0]), -mv.zt * (slope * pair[1])
-
-    def half_turn(pair: tuple[Fermion, Fermion]) -> tuple[Fermion, Fermion]:
-        return pair[0] * right_rotor, pair[1] * right_rotor
-
-    even = (
-        0.5 * (initial_left + temporal_parity(initial_left)),
-        0.5 * (initial_right + temporal_parity(initial_right)),
-    )
-    odd = (
-        0.5 * (initial_left - temporal_parity(initial_left)),
-        0.5 * (initial_right - temporal_parity(initial_right)),
-    )
-    for (even_left, even_right), (odd_left, odd_right) in evolve_strang_leapfrog(
-        even, odd, motion, motion, half_turn, step_dt, n_substeps, n_frames,
+) -> Iterator[MultiChain]:
+    """Yields `n_frames` states of massless fermion packets on the cells of `topology` crossing the
+    localized charged `W` boson barrier `w_boson`, read at the middle of every cell (`MassPlane+`
+    on the vertices and the edges), stepped by the Strang-split staggered leapfrog with exact local
+    `W` rotors turning every cell in place between half steps (`[...] MultiChain(CellFermion+)`)."""
+    motion = -dirac_operator(topology, spacing)
+    split = ChainMap.parity(topology.n_elements) * temporal_parity
+    right_rotor = w_boson.map(lambda boson: (0.25 * step_dt * boson).exp())   # MultiChain
+    even = 0.5 * (initial + split(initial))                                   # [...] MultiChain
+    odd = 0.5 * (initial - split(initial))                                    # [...] MultiChain
+    for even_state, odd_state in evolve_strang_leapfrog(
+        even, odd, motion, motion, lambda fermion: fermion * right_rotor, step_dt, n_substeps, n_frames,
     ):
-        yield even_left + odd_left, even_right + odd_right
+        yield even_state + odd_state
