@@ -13,6 +13,8 @@ from collections.abc import Callable
 from functools import cache
 from typing import TypeVar
 
+import numpy as np
+
 from numga import concatenate, where
 from numga.extensor import Extensor
 
@@ -212,29 +214,38 @@ def solve_self_consistent_ground_state(
 
 def inner_gram(left: Extensor, right: Extensor) -> Extensor:
     """Euclidean BLAS Gram matrix across two `[n_batch, ...]` extensor batches summed over every
-    trailing spatial and blade axis (`[n_left, n_right] Scalar+`)."""
+    trailing spatial and blade axis (`[n_left, n_right] Scalar+`), accumulated and held in double
+    whatever precision the batches are held in, as the reference accumulates its Gram matrices."""
     xp = left.context.xp
-    left_flat = xp.asarray(left.kernel).reshape(left.shape[0], -1)
-    right_flat = xp.asarray(right.kernel).reshape(right.shape[0], -1)
+    left_flat = xp.asarray(left.kernel).reshape(left.shape[0], -1).astype(xp.float64)
+    right_flat = xp.asarray(right.kernel).reshape(right.shape[0], -1).astype(xp.float64)
     gram = left_flat @ right_flat.T
-    return left.context.extensor(left.algebra.gatype.scalar(), gram[..., None])
+    return left.context.with_dtype(np.float64).extensor(left.algebra.gatype.scalar(), gram[..., None])
 
 
 def batch_norms(modes: Extensor) -> Extensor:
-    """Euclidean L2 norm of each item in a `[n_modes, ...]` extensor batch (`[n_modes] Scalar+`)."""
+    """Euclidean L2 norm of each item in a `[n_modes, ...]` extensor batch (`[n_modes] Scalar+`),
+    accumulated and held in double."""
     xp = modes.context.xp
-    flat = xp.asarray(modes.kernel).reshape(modes.shape[0], -1)
+    flat = xp.asarray(modes.kernel).reshape(modes.shape[0], -1).astype(xp.float64)
     norms = xp.sqrt(xp.clip(xp.sum(flat * flat, axis=-1), 0.0, None))
-    return modes.context.extensor(modes.algebra.gatype.scalar(), norms[..., None])
+    return modes.context.with_dtype(np.float64).extensor(modes.algebra.gatype.scalar(), norms[..., None])
+
+
+def held_as(scalars: Extensor, modes: Extensor) -> Extensor:
+    """The small `scalars` (eigenvalues or norms, held in double) in the context and precision of the
+    batch `modes` they are about to scale."""
+    return modes.context.extensor(scalars.gatype, modes.context.xp.asarray(scalars.kernel).astype(modes.kernel.dtype))
 
 
 def combine_batch(coefficients: Extensor, modes: Extensor) -> Extensor:
     """Linear combination of a `[n_in, ...]` extensor batch with `[n_in, n_out] Scalar+` column
-    coefficients in one BLAS contraction (`[n_out, ...]`)."""
+    coefficients in one BLAS contraction (`[n_out, ...]`), the coefficients taking the batch's
+    precision so that they never promote it (`block_solver.times` of the reference)."""
     xp = modes.context.xp
-    coeff_matrix = xp.asarray(coefficients.to_array(), dtype=xp.float64)
-    n_out = coeff_matrix.shape[1]
     modes_flat = xp.asarray(modes.kernel).reshape(modes.shape[0], -1)
+    coeff_matrix = xp.asarray(coefficients.to_array()).astype(modes_flat.dtype)
+    n_out = coeff_matrix.shape[1]
     combined = (coeff_matrix.T @ modes_flat).reshape((n_out,) + modes.kernel.shape[1:])
     return modes.context.extensor(modes.gatype, combined)
 
@@ -322,11 +333,19 @@ def operator_matrix_eigh(
     return eigenvalues, combine_batch(coefficients, basis_modes)
 
 
+# How often the operator is applied afresh to the carried modes, whose images the iteration otherwise carries by
+# combination and which drift from them in single precision.
+n_refresh = 8
+
+
 @cache
-def _lobpcg_subspace_kernels(n_block: int, n_trailing: int, use_jax: bool, residual_scale_floor: float):
-    """Compiled fixed-shape LOBPCG subspace kernels keyed by `(n_block, n_trailing, use_jax)`."""
-    overlap_floor = 1e-10
-    span_floor = 1e-8
+def _lobpcg_subspace_kernels(n_block: int, n_trailing: int, use_jax: bool, residual_scale_floor: float, single: bool):
+    """Compiled fixed-shape LOBPCG subspace kernels keyed by `(n_block, n_trailing, use_jax)` and the
+    precision of the fields. Below the overlap floor a direction is dropped: in double at `1e-10` of an
+    overlap of unit vectors, in single at `1e-6`, the square of the reference's `rank_tol`, since rounding
+    in fields held in single precision leaves the overlap's small eigenvalues as noise near `1e-7`."""
+    overlap_floor = 1e-6 if single else 1e-10
+    span_floor = 1e-6 if single else 1e-8
     bc = (slice(None),) + (None,) * n_trailing
 
     def _jit(fn):
@@ -341,7 +360,7 @@ def _lobpcg_subspace_kernels(n_block: int, n_trailing: int, use_jax: bool, resid
         evals, coeffs = symmetric_eigh(inner_gram(modes, applied_modes))
         rot_modes = combine_batch(coeffs, modes)
         rot_applied = combine_batch(coeffs, applied_modes)
-        residuals = rot_applied - evals[bc] * rot_modes
+        residuals = rot_applied - held_as(evals, rot_modes)[bc] * rot_modes
         rel_res = batch_norms(residuals) / evals.abs().clip(residual_scale_floor, None)
         return evals, rot_modes, rot_applied, residuals, rel_res
 
@@ -354,7 +373,7 @@ def _lobpcg_subspace_kernels(n_block: int, n_trailing: int, use_jax: bool, resid
     def project_and_normalize(target: Extensor, basis: Extensor) -> Extensor:
         perp = target - combine_batch(inner_gram(basis, target), basis)
         norms = batch_norms(perp).clip(1e-12, None)
-        return perp / norms[bc]
+        return perp / held_as(norms, perp)[bc]
 
     def _update(subspace: Extensor, applied_subspace: Extensor, dir_basis: Extensor, applied_dir: Extensor):
         _, coeffs = generalized_symmetric_eigh(
@@ -362,7 +381,7 @@ def _lobpcg_subspace_kernels(n_block: int, n_trailing: int, use_jax: bool, resid
         )
         next_dir = combine_batch(coeffs[n_block:, :], dir_basis)
         next_applied_dir = combine_batch(coeffs[n_block:, :], applied_dir)
-        dir_norms = batch_norms(next_dir).clip(1e-12, None)
+        dir_norms = held_as(batch_norms(next_dir).clip(1e-12, None), next_dir)
         return (
             combine_batch(coeffs, subspace),
             combine_batch(coeffs, applied_subspace),
@@ -398,7 +417,7 @@ def _lobpcg_subspace_kernels(n_block: int, n_trailing: int, use_jax: bool, resid
         )
         eigenmodes = combine_batch(coeffs, span)
         h_eigenmodes = combine_batch(coeffs, h_span)
-        residuals = batch_norms(h_eigenmodes - energies[bc] * eigenmodes)
+        residuals = batch_norms(h_eigenmodes - held_as(energies, eigenmodes)[bc] * eigenmodes)
         return energies, eigenmodes, residuals, batch_norms(eigenmodes)
 
     return rayleigh, orthonormalize, project_and_normalize, update_two, update_three, extract_signed
@@ -420,7 +439,7 @@ def lobpcg(
     if use_jax:
         clear_caches(("lobpcg", initial_block.shape, initial_block.gatype))
     rayleigh, orthonormalize, project_and_normalize, update_two, update_three, _ = (
-        _lobpcg_subspace_kernels(n_block, initial_block.ndim - 1, use_jax, 1e-6)
+        _lobpcg_subspace_kernels(n_block, initial_block.ndim - 1, use_jax, 1e-6, initial_block.kernel.dtype == np.float32)
     )
     modes = orthonormalize(precondition(initial_block))
     applied_modes = apply_operator(modes)
@@ -434,7 +453,7 @@ def lobpcg(
         )
         eigenvalues, modes, applied_modes, residuals, rel_res = rayleigh(modes, applied_modes)
 
-        for _ in range(1, max_iter):
+        for count in range(1, max_iter):
             if rel_res[:n_modes].max() < tol:
                 break
             residual_block = orthonormalize(project_and_normalize(precondition(residuals), modes))
@@ -444,6 +463,8 @@ def lobpcg(
             modes, applied_modes, search, applied_search = update_three(
                 modes, applied_modes, residual_block, applied_residual, search, applied_search,
             )
+            if count % n_refresh == 0:
+                applied_modes = apply_operator(modes)
             eigenvalues, modes, applied_modes, residuals, rel_res = rayleigh(modes, applied_modes)
 
     return eigenvalues[:n_modes], modes[:n_modes], rel_res[:n_modes]
@@ -466,7 +487,7 @@ def solve_shifted_modes(
     if use_jax:
         clear_caches(("shifted", initial_block.shape, initial_block.gatype))
     rayleigh, orthonormalize, project_and_normalize, update_two, update_three, extract_signed = (
-        _lobpcg_subspace_kernels(n_block, initial_block.ndim - 1, use_jax, 1.0)
+        _lobpcg_subspace_kernels(n_block, initial_block.ndim - 1, use_jax, 1.0, initial_block.kernel.dtype == np.float32)
     )
 
     def apply_folded(states: State) -> State:
@@ -485,15 +506,20 @@ def solve_shifted_modes(
         )
         eigenvalues, modes, applied_modes, residuals, rel_res = rayleigh(modes, applied_modes)
 
-        for _ in range(1, max_iter):
+        for count in range(1, max_iter):
             if rel_res[:n_target].max() < tol:
                 break
             residual_block = orthonormalize(project_and_normalize(precondition(residuals), modes))
             applied_residual = apply_folded(residual_block)
+            search = project_and_normalize(project_and_normalize(search, modes), residual_block)
+            applied_search = apply_folded(search)
             modes, applied_modes, search, applied_search = update_three(
                 modes, applied_modes, residual_block, applied_residual, search, applied_search,
             )
+            if count % n_refresh == 0:
+                applied_modes = apply_folded(modes)
             eigenvalues, modes, applied_modes, residuals, rel_res = rayleigh(modes, applied_modes)
 
+    # The signed energies are read from the operator applied afresh, never from images carried by combination.
     h_modes = apply_operator(modes)
-    return extract_signed(modes, h_modes, applied_modes, shift)
+    return extract_signed(modes, h_modes, apply_folded(modes), shift)
