@@ -1,11 +1,13 @@
 """This module defines scenarios, field constructors, and entry points for a fermion whose mass is a direction on a compact sphere.
 
-Running `python -m examples.standard_model.compactified_mass.scenarios` draws the energy of a free fermion against its momentum for several directions of the mass (`plots/compactified_mass_relation.png`) and carries the exact modes of a quark's levels nearest zero along the size of a Skyrmion wound once into the mass's direction, and of a lump of the same size that does not wind (`mode_flow.flow`). Every mode keeps its index along the sizes, so the level that falls through zero as the winding grows is told apart from its partner of opposite energy rising through it, which the energies alone, the same set for both at every size, cannot do. The run draws every carried mode's energy against the size (`plots/compactified_mass_spectral_flow.png`) and the modes of each flow along it (`plots/compactified_mass_spectral_flow_winding_modes.gif`, `plots/compactified_mass_spectral_flow_lump_modes.gif`). A winding's mirror image has the same energies, so it is not carried. The quark is held on the cells of a periodic cubical torus. Running it with `film` steps an electron bound in a well of potential, its mass along `s`, beside a quark bound by a doubly wound mass direction, both held on the cells of the torus and stepped by the leapfrog with the potential on the time links of that space-time lattice (`plots/compactified_mass_electron_to_baryon.gif`). Each starts as a superposition of a state of a lower and a state of an excited level, formed from the exact modes of that step, so that each level's part turns by one angle every step and only the relative phase of the two moves the density. The step is tuned until one turn of the electron's circling takes the film's steps, so the electron's loop closes; the quark shares the electron's clock, and its circling, at its own rate, does not close. A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
+Running `python -m examples.standard_model.compactified_mass.scenarios` draws the energy of a free fermion against its momentum for several directions of the mass (`plots/compactified_mass_relation.png`) and carries the exact modes of a quark's levels nearest zero along the size of a Skyrmion wound once into the mass's direction, and of a lump of the same size that does not wind (`mode_flow.flow`). Every mode keeps its index along the sizes, so the level that falls through zero as the winding grows is told apart from its partner of opposite energy rising through it, which the energies alone, the same set for both at every size, cannot do. The run draws every carried mode's energy against the size (`plots/compactified_mass_spectral_flow.png`) and the modes of each flow along it (`plots/compactified_mass_spectral_flow_winding_modes.gif`, `plots/compactified_mass_spectral_flow_lump_modes.gif`). A winding's mirror image has the same energies, so it is not carried. The quark is held on the cells of a periodic cubical torus. Running it with `film` steps an electron bound in a well of potential, its mass along `s`, beside a quark bound by a doubly wound mass direction, both held on the cells of the torus and stepped by the leapfrog with the potential on the time links of that space-time lattice (`plots/compactified_mass_electron_to_baryon.gif`). Each starts as a superposition of a state of a lower and a state of an excited level, formed from the exact modes of that step, so that each level's part turns by one angle every step and only the relative phase of the two moves the density. The step is tuned until one turn of the electron's circling takes the film's steps, so the electron's loop closes; the quark shares the electron's clock, and its circling, at its own rate, does not close. The film keeps the states it stepped where `NUMGA_STATES` names, and running it with `pictures` draws the film again from them. A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+import os
+from pathlib import Path
 import traceback
 from typing import NamedTuple
 
@@ -501,9 +503,7 @@ def main() -> None:
 
 
 def film() -> None:
-    from examples.standard_model.compactified_mass import render
-    from examples.util.animation import SMOOTH_DURATION_MS, save_animation
-
+    """Steps the electron beside the quark, keeps the states it stepped where `NUMGA_STATES` names, and draws the film from them (`pictures`)."""
     # An electron in a well and a quark in a wound mass direction, each stepped on the cells by a leapfrog of the step
     # that closes the electron's circling in the film.
     cubical = Cubical.torus((n_grid, n_grid, n_grid))
@@ -512,9 +512,11 @@ def film() -> None:
     drawn, crash_mark = recorded_frames(
         unitary_comparison_run(cubical, electron, quark, n_frames, step, n_substeps), n_frames,
     )
-    vertex_directions = stack((electron.mass_direction[0], quark.mass_direction[0]))   # [2] MassVector+[V]
-    frames = render.electron_to_baryon_frames(cubical, vertex_directions, drawn, box_half, panel_px)
-    save_animation(frames, "compactified_mass_electron_to_baryon" + crash_mark, SMOOTH_DURATION_MS, colors=n_animation_colours)
+    np.savez(
+        Path(os.environ["NUMGA_STATES"]) / "compactified_mass_electron_to_baryon.npz",
+        fermions=np.stack([np.asarray(pair.pack()) for pair in drawn]), crash_mark=crash_mark,
+    )
+    pictures()
 
     # checks
     assert not crash_mark
@@ -531,7 +533,27 @@ def film() -> None:
     assert (drift.abs() < 1e-2).all()
 
 
+def pictures() -> None:
+    """Draws the film of the electron beside the quark from the states `film` kept where `NUMGA_STATES` names, with
+    their mass directions at the vertices made again as the scenes make them."""
+    from examples.standard_model.compactified_mass import render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation
+
+    cubical = Cubical.torus((n_grid, n_grid, n_grid))
+    stored = np.load(Path(os.environ["NUMGA_STATES"]) / "compactified_mass_electron_to_baryon.npz")
+    n_kept = len(stored["fermions"])
+    template = MultiChain.zeros(core.context, cubical.n_elements, core.CellFermion)
+    fermions = template.unpack(core.context.xp.asarray(stored["fermions"]))  # [n_kept, 2] MultiChain
+    drawn = [fermions.map(lambda chain: chain[frame]) for frame in range(n_kept)]
+    vertices = core.cell_coordinates(cubical, spacing)[0]                     # [V, 3]
+    vertex_directions = stack((
+        uniform_mass_field(len(vertices)), skyrmion_mass_field(baryon_number_scene, vertices, baryon_torus_radius, np.pi),
+    ))                                                                        # [2] MassVector+[V]
+    frames = render.electron_to_baryon_frames(cubical, vertex_directions, drawn, box_half, panel_px)
+    save_animation(frames, "compactified_mass_electron_to_baryon" + str(stored["crash_mark"]), SMOOTH_DURATION_MS, colors=n_animation_colours)
+
+
 if __name__ == "__main__":
     import sys
 
-    film() if sys.argv[1:] == ["film"] else main()
+    {"film": film, "pictures": pictures}.get(" ".join(sys.argv[1:]), main)()

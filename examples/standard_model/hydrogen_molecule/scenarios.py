@@ -1,11 +1,13 @@
 """This module defines the scene parameters, initial proton and orbital trial builders, Morse potential-curve scans, and live three-channel hydrogen-molecule runs on a periodic cubical torus.
 
-The protons are a rotor field on the torus's vertices and the electron a cochain on its vertices, edges, faces and volumes. The Morse scan solves each orbital from a positive-energy electron at rest on the vertices, and its energies are the coupled Hamiltonian's, a static property of each separation. A live run steps the electron by the leapfrog with its potential on the time links of the space-time lattice, composed with the protons' step. It starts its electron in an exact mode of the electron's part of that step, with the protons and the potential held as they are at the start: of the solved level's exact modes, the state that travels most along the lattice's links and whose edge components span the most colour. `main` scans the bare, bonding, and antibonding Morse curves, runs all three channels live in three dimensions for `n_check_frames` frames, and writes the verification chart. `film`, run as `python -m examples.standard_model.hydrogen_molecule.scenarios film`, runs all three channels for `n_cinema_frames` frames and writes the covalent-bond and bonding-versus-antibonding volumetric animations to `plots/`. A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
+The protons are a rotor field on the torus's vertices and the electron a cochain on its vertices, edges, faces and volumes. The Morse scan solves each orbital from a positive-energy electron at rest on the vertices, and its energies are the coupled Hamiltonian's, a static property of each separation. A live run steps the electron by the leapfrog with its potential on the time links of the space-time lattice, composed with the protons' step. It starts its electron in an exact mode of the electron's part of that step, with the protons and the potential held as they are at the start: of the solved level's exact modes, the state that travels most along the lattice's links and whose edge components span the most colour. `main` scans the bare, bonding, and antibonding Morse curves, runs all three channels live in three dimensions for `n_check_frames` frames, and writes the verification chart. `film`, run as `python -m examples.standard_model.hydrogen_molecule.scenarios film`, runs all three channels for `n_cinema_frames` frames and writes the covalent-bond and bonding-versus-antibonding volumetric animations to `plots/`. Both keep the states of their channels where `NUMGA_STATES` names, and running the module with `pictures check` or `pictures film` draws the two animations again from them. A run that stops before its last frame writes the frames it stepped under a name ending in `_crashed_f<k>of<n>`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+import os
+from pathlib import Path
 import sys
 import traceback
 
@@ -67,6 +69,8 @@ n_exact_rounds, n_gap_turns, residual_bound = 2, 3.0, 1e-5
 # Smooth 25 fps animation pacing and palette budget.
 frame_duration_ms = 40
 n_animation_colours = 224
+# The three channels a live run steps side by side, in the order `three_channels` hands them back.
+channel_names = ("bare", "bonding", "antibonding")
 
 
 def make_torus(n_grid: int, length: float) -> tuple[Cubical, float]:
@@ -465,7 +469,7 @@ def recorded_frames(
 def main() -> None:
     """This entry point scans bare `p + p`, bonding `sigma_g`, and antibonding `sigma_u*` Morse curves, runs all three channels live in three dimensions for `n_check_frames` frames, writes the verification chart and preview animations to `plots/`, and checks conservation and orbital-symmetry invariants."""
     from examples.standard_model.hydrogen_molecule import render
-    from examples.util.animation import save_animation, save_figure
+    from examples.util.animation import save_figure
 
     cubical, spacing = make_torus(n_cinema_grid, cinema_length)
     params_h2 = cinema_parameters(2.0, 2.0)
@@ -481,15 +485,8 @@ def main() -> None:
     )
     frames, crash_mark = recorded_frames(channels, n_check_frames)
     bare_states, bonding_states, antibonding_states = (list(states) for states in zip(*frames))
-
-    save_animation(
-        render.covalent_bond_frames(bare_states, bonding_states, cubical, spacing),
-        "hydrogen_molecule_covalent_bond" + crash_mark, frame_duration_ms, colors=n_animation_colours,
-    )
-    save_animation(
-        render.bonding_vs_antibonding_frames(bonding_states, antibonding_states, cubical, spacing),
-        "hydrogen_molecule_bonding_vs_antibonding" + crash_mark, frame_duration_ms, colors=n_animation_colours,
-    )
+    keep(frames, crash_mark, "check")
+    pictures("check")
     assert not crash_mark
 
     r_bare, _, _ = record_channel_diagnostics(bare_states, params_bare, cubical, spacing)
@@ -530,7 +527,6 @@ def main() -> None:
 def film() -> None:
     """This entry point runs bare, bonding, and antibonding channels live in three dimensions for `n_cinema_frames` frames, writing both comparison animations to `plots/`."""
     from examples.standard_model.hydrogen_molecule import render
-    from examples.util.animation import save_animation
 
     cubical, spacing = make_torus(n_cinema_grid, cinema_length)
     single_proton = relax_single_proton(
@@ -541,15 +537,8 @@ def film() -> None:
     )
     frames, crash_mark = recorded_frames(channels, n_cinema_frames)
     bare_states, bonding_states, antibonding_states = (list(states) for states in zip(*frames))
-    size = dict(panel_width=render.preview_panel_width, panel_height=render.preview_panel_height)
-    save_animation(
-        render.covalent_bond_frames(bare_states, bonding_states, cubical, spacing, **size),
-        "hydrogen_molecule_covalent_bond" + crash_mark, frame_duration_ms, colors=n_animation_colours,
-    )
-    save_animation(
-        render.bonding_vs_antibonding_frames(bonding_states, antibonding_states, cubical, spacing, **size),
-        "hydrogen_molecule_bonding_vs_antibonding" + crash_mark, frame_duration_ms, colors=n_animation_colours,
-    )
+    keep(frames, crash_mark, "film")
+    pictures("film")
     assert not crash_mark
 
     # checks
@@ -561,5 +550,53 @@ def film() -> None:
     assert r_antibonding > r_bonding + 0.8
 
 
+def keep(frames: list[tuple[tuple[core.Chiral, core.Momentum, MultiChain], ...]], crash_mark: str, run: str) -> None:
+    """Keeps the states of every frame of the three channels (`recorded_frames`), the protons' rotor field and momentum
+    and the electron on the cells, where `NUMGA_STATES` names, under the name of the `run`, so that `pictures` draws
+    them again without a rerun."""
+    kept = {}
+    for channel, states in zip(channel_names, zip(*frames)):
+        kept[f"{channel}_chiral"] = np.stack([np.asarray(MultiChain(chiral).pack()) for chiral, _, _ in states])
+        kept[f"{channel}_momentum"] = np.stack([np.asarray(MultiChain(momentum).pack()) for _, momentum, _ in states])
+        kept[f"{channel}_electron"] = np.stack([np.asarray(electron.pack()) for _, _, electron in states])
+    np.savez(Path(os.environ["NUMGA_STATES"]) / f"hydrogen_molecule_{run}.npz", crash_mark=crash_mark, **kept)
+
+
+def pictures(run: str) -> None:
+    """Draws the covalent-bond and the bonding-versus-antibonding animations from the states of the three channels
+    kept under the name of the `run` (`keep`), `check` (`main`) or `film`, with the panels at the size that entry point
+    draws them."""
+    from examples.standard_model.hydrogen_molecule import render
+    from examples.util.animation import save_animation
+
+    cubical, spacing = make_torus(n_cinema_grid, cinema_length)
+    stored = np.load(Path(os.environ["NUMGA_STATES"]) / f"hydrogen_molecule_{run}.npz")
+    xp = core.context.xp
+    protons = MultiChain.zeros(core.context, (cubical.n_vertices,), core.Chiral)
+    momenta = MultiChain.zeros(core.context, (cubical.n_vertices,), core.Momentum)
+    electrons = MultiChain.zeros(core.context, cubical.n_elements, core.Electron)
+    n_kept = len(stored["bonding_electron"])
+    channels = []
+    for channel in channel_names:
+        chiral = protons.unpack(xp.asarray(stored[f"{channel}_chiral"]))[0]   # [n_kept] Chiral+[V]
+        momentum = momenta.unpack(xp.asarray(stored[f"{channel}_momentum"]))[0]   # [n_kept] Momentum-[V]
+        electron = electrons.unpack(xp.asarray(stored[f"{channel}_electron"]))   # [n_kept] MultiChain
+        channels.append([(chiral[frame], momentum[frame], electron.map(lambda chain: chain[frame])) for frame in range(n_kept)])
+    bare_states, bonding_states, antibonding_states = channels
+    size = {
+        "check": dict(panel_width=render.notebook_panel_width, panel_height=render.notebook_panel_height),
+        "film": dict(panel_width=render.preview_panel_width, panel_height=render.preview_panel_height),
+    }[run]
+    crash_mark = str(stored["crash_mark"])
+    save_animation(
+        render.covalent_bond_frames(bare_states, bonding_states, cubical, spacing, **size),
+        "hydrogen_molecule_covalent_bond" + crash_mark, frame_duration_ms, colors=n_animation_colours,
+    )
+    save_animation(
+        render.bonding_vs_antibonding_frames(bonding_states, antibonding_states, cubical, spacing, **size),
+        "hydrogen_molecule_bonding_vs_antibonding" + crash_mark, frame_duration_ms, colors=n_animation_colours,
+    )
+
+
 if __name__ == "__main__":
-    {"film": film}.get(" ".join(sys.argv[1:]), main)()
+    {"film": film, "pictures check": lambda: pictures("check"), "pictures film": lambda: pictures("film")}.get(" ".join(sys.argv[1:]), main)()

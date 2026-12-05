@@ -10,9 +10,13 @@ direction (right). A fermion's components sit on the cells of the torus, half a 
 the axes their cells span. At the render boundary every component is brought to the vertices by a
 shift in the torus's Fourier basis and read four times as finely in the same pass
 (`examples.util.staggered`), before it is squared into the probability density. Each panel traces
-the surface on which that density crosses a level, coloured by the mass direction there, which
-`numga.render.volumes.upsample` reads as finely, and traced by `volumes.torus_surface` from a
-stationary eye.
+the surface on which that density crosses a level, traced by `volumes.torus_surface` from a
+stationary eye. The quark's surface is coloured by the mass direction there, which
+`numga.render.volumes.upsample` reads as finely. The electron's, whose mass direction is the same
+everywhere, is coloured by its own components: red, green and blue the sizes of three real
+combinations of all of a site's components, read at the phase of each frame, chosen once for the
+film for the most colours in every frame at a steady brightness (`staggered.component_rotation`),
+turned from its components through `xt`, `yt` and `zt`.
 """
 
 from __future__ import annotations
@@ -59,40 +63,64 @@ mass_inks = np.concatenate((volumes.blade_inks, np.full((1, 3), 0.8)))        # 
 
 # --- plumbing -------------------------------------------------------------------------
 def traced_panel(
-    mass_direction: np.ndarray,
+    readings: np.ndarray,
+    inks: np.ndarray,
     density: np.ndarray,
     level: float,
+    sites: tuple[int, int, int],
     box_length: float,
     panel_px: int,
 ) -> np.ndarray:
     """Renders one panel (`uint8` RGB `[panel_px, panel_px, 3]`) of the surface on which a
     probability `density` (`[n_fine, n_fine, n_fine]`, `refinement` times as fine as the vertices)
-    crosses `level`, coloured by `mass_direction` (`[n, n, n, 4]` at the vertices) in `mass_inks`,
-    traced from a stationary eye inside the periodic box."""
-    sites = mass_direction.shape[:3]
-    mass_fine = volumes.upsample(mass_direction, refinement)
+    crosses `level`, coloured by `readings` there (`[n_fine, n_fine, n_fine, n_readings]`) in
+    `inks` (`[n_readings, 3]`), traced from a stationary eye inside the periodic box of `sites`
+    vertices along each axis."""
     periods = np.full(3, box_length)
     origin = volumes.mv.vector(periods * (np.array(sites) // 2) / sites).dual()   # [] Point-
     view = volumes.looking(
         origin, eye_distance * box_length, azimuth, elevation, half_angle, reach * box_length,
         (panel_px, panel_px),
     )
-    look = volumes.Look(mass_inks, exposure=1.0, opacity=surface_opacity / box_length)
-    return volumes.torus_surface(mass_fine, density, level, periods, look, view, volumes.Web(), periods / lines_per_box)
+    look = volumes.Look(inks, exposure=1.0, opacity=surface_opacity / box_length)
+    return volumes.torus_surface(readings, density, level, periods, look, view, volumes.Web(), periods / lines_per_box)
+
+
+def real_components(fermions: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
+    """The real components of each of `fermions` (`[n] MultiChain`) at places `factor` times as
+    fine as the vertices of `cubical` (`[n, n_components, n_fine, n_fine, n_fine]`): grade by
+    grade, the kinds of cell in the order `staggered.cell_kinds` gives them, and of each kind the
+    components of what a cell holds, every component read by pairing with the dual of its unit
+    element and brought from the middle of its cell to those places."""
+    parts = []
+    for grade, cells in fermions.items():
+        components = np.asarray(
+            (core.cell_duality(cell_units)[:, None, None] & cells.batch()[None]).select[0].to_array(), dtype=np.float64,
+        )                                                                     # [n_units, n, N[grade]]
+        at_sites = np.moveaxis(staggered.brought_to_sites(components, cubical, grade, factor), 0, 2)   # [n, n_kinds, n_units, n_fine, n_fine, n_fine]
+        parts.append(at_sites.reshape(at_sites.shape[:1] + (-1,) + at_sites.shape[3:]))
+    return np.concatenate(parts, axis=1)
+
+
+def first_rotation(cubical: Cubical) -> np.ndarray:
+    """The rotation of a site's real components (`[n_components, n_components]`, a permutation of
+    `real_components`) whose first three rows read the scalar parts of the three kinds of edge, the
+    fermion's components through `xt`, `yt` and `zt`, the other rows following in order: the colours
+    the choice of colours turns from."""
+    # A cell's scalar part is read by the unit whose dual pairs with the scalar.
+    scalar = int(np.argmax(np.abs(np.asarray((core.cell_duality(cell_units) & core.mv.scalar()).select[0].to_array()))))
+    n_units = cell_units.shape[0]
+    n_kinds = [len(staggered.cell_kinds(cubical, grade)) for grade in range(cubical.n_dim + 1)]
+    edges = n_units * (n_kinds[0] + np.arange(n_kinds[1])) + scalar           # [3]
+    order = np.concatenate((edges, np.setdiff1d(np.arange(n_units * sum(n_kinds)), edges)))
+    return np.eye(len(order))[order]
 
 
 def fermion_densities(fermions: MultiChain, cubical: Cubical) -> np.ndarray:
     """The probability density of each of `fermions` (`[n] MultiChain`) at places `refinement` times
-    as fine as the vertices of `cubical` (`[n, n_fine, n_fine, n_fine]`): every component, read by
-    pairing with the dual of its unit element, is brought from the middle of its cell to those
-    places before it is squared."""
-    density = 0.0
-    for grade, cells in fermions.items():
-        components = np.asarray(
-            (core.cell_duality(cell_units)[:, None, None] & cells.batch()[None]).select[0].to_array(), dtype=np.float64,
-        )                                                                     # [..., N[grade]]
-        density = density + (staggered.brought_to_sites(components, cubical, grade, refinement) ** 2).sum(axis=(0, 2))
-    return density
+    as fine as the vertices of `cubical` (`[n, n_fine, n_fine, n_fine]`): the sum of the squares of
+    its real components there (`real_components`)."""
+    return (real_components(fermions, cubical, refinement) ** 2).sum(axis=1)
 
 
 # --- figures & animations -------------------------------------------------------------
@@ -144,7 +172,11 @@ def spectral_flow_frames(
     divider = np.full((panel_px, panel_gap, 3), gap_rgb, dtype=np.uint8)
     for frame, mass_reading in enumerate(mass_readings):
         densities = fermion_densities(modes.map(lambda chain: chain[frame]), cubical)   # [n_shown, n_fine, n_fine, n_fine]
-        panels = [traced_panel(mass_reading, density, surface_level * density.max(), 2 * box_half, panel_px) for density in densities]
+        mass_fine = volumes.upsample(mass_reading, refinement)
+        panels = [
+            traced_panel(mass_fine, mass_inks, density, surface_level * density.max(), shape, 2 * box_half, panel_px)
+            for density in densities
+        ]
         yield np.concatenate(list(chain.from_iterable((panel, divider) for panel in panels))[:-1], axis=1)
 
 
@@ -159,20 +191,30 @@ def electron_to_baryon_frames(
     stationary eye inside the periodic box, of an electrostatically bound orbiting relativistic
     electron (left) and a chiral quark bound by the winding of the mass direction (right), each
     frame of `history` holding both on the cells of `cubical` (`[2] MultiChain`) and
-    `mass_directions` their mass directions at its vertices (`[2] MassVector+[V]`)."""
+    `mass_directions` their mass directions at its vertices (`[2] MassVector+[V]`). The quark's
+    surface is coloured by its mass direction, the electron's by the sizes of three real
+    combinations of its components, one choice for the whole film (`staggered.component_rotation`)."""
     shape = cubical.shape
     mass_readings = np.asarray(
         (mass_directions.batch()[..., None] & sphere_directions).to_array(), dtype=np.float64,
     ).reshape((2,) + shape + (4,))                                            # [2, n, n, n, 4]
+    quark_colours = volumes.upsample(mass_readings[1], refinement)            # [n_fine, n_fine, n_fine, 4]
     divider = np.full((panel_px, panel_gap, 3), gap_rgb, dtype=np.uint8)
 
-    densities = (fermion_densities(pair, cubical) for pair in history)
-    first = next(densities)                                                   # [2, n_fine, n_fine, n_fine]
-    levels = surface_level * first.max(axis=(1, 2, 3))                        # [2]
-    for density_pair in chain((first,), densities):
+    recorded = list(history)
+    # The choice weighs moments over the sites of every frame, which the vertices give without the finer reading.
+    electron_components = np.stack([real_components(pair, cubical, 1)[0] for pair in recorded])   # [n_frames, n_components, n, n, n]
+    n_frames, n_components = electron_components.shape[:2]
+    by_frame = np.moveaxis(electron_components, 1, 0).reshape(n_components, 1, n_frames, -1)   # [n_components, 1, n_frames, V]
+    shown_rows = staggered.component_rotation(by_frame, first_rotation(cubical))[:3]   # [3, n_components]
+    levels = surface_level * fermion_densities(recorded[0], cubical).max(axis=(1, 2, 3))   # [2]
+    for pair in recorded:
+        components = real_components(pair, cubical, refinement)               # [2, n_components, n_fine, n_fine, n_fine]
+        densities = (components ** 2).sum(axis=1)                             # [2, n_fine, n_fine, n_fine]
+        electron_colours = np.moveaxis(np.tensordot(shown_rows, components[0], axes=1), 0, -1)   # [n_fine, n_fine, n_fine, 3]
         panels = [
-            traced_panel(mass_reading, density, level, 2 * box_half, panel_px)
-            for mass_reading, density, level in zip(mass_readings, density_pair, levels)
+            traced_panel(electron_colours, volumes.blade_inks, densities[0], levels[0], shape, 2 * box_half, panel_px),
+            traced_panel(quark_colours, mass_inks, densities[1], levels[1], shape, 2 * box_half, panel_px),
         ]
         yield np.concatenate((panels[0], divider, panels[1]), axis=1)
 

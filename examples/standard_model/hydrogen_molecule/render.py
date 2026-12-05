@@ -1,6 +1,6 @@
 """This module renders volumetric pictures of a live three-dimensional covalent hydrogen molecule inside its periodic box and plots shared-style verification charts.
 
-The electron's components sit on the cells of the torus, half a step apart along the axes their cells span. At the render boundary its signed scalar parts on the three kinds of edge, the electron's components through `xt`, `yt` and `zt`, are brought to the vertices by a shift in the torus's Fourier basis and read `refinement` times as finely in the same pass (`examples.util.staggered`), before magnitudes are taken. Together with the protons' baryon density, read at the vertices and upsampled with `numga.render.volumes.upsample`, they are traced as one volume by `numga.render.volumes.torus` from a stationary eye using `volumes.blade_inks` (red, green, blue) for the electron cloud beside faintly visible pale-grey nuclei. A three-panel physics verification chart follows `examples.util.charts` at the shared 800 px column typography.
+The electron's components sit on the cells of the torus, half a step apart along the axes their cells span. At the render boundary every one of them is brought to the vertices by a shift in the torus's Fourier basis and read `refinement` times as finely in the same pass (`examples.util.staggered`). Red, green and blue are the sizes of three real combinations of all of a site's components, read at the phase of each frame, chosen once for an animation for the most colours in every frame at a steady brightness (`staggered.component_rotation`), turned from the electron's components through `xt`, `yt` and `zt`, its signed scalar parts on the three kinds of edge. Together with the protons' baryon density, read at the vertices and upsampled with `numga.render.volumes.upsample`, they are traced as one volume by `numga.render.volumes.torus` from a stationary eye using `volumes.blade_inks` (red, green, blue) for the electron cloud beside faintly visible pale-grey nuclei. A three-panel physics verification chart follows `examples.util.charts` at the shared 800 px column typography.
 """
 
 from __future__ import annotations
@@ -49,24 +49,50 @@ def edge_readings(electron: MultiChain, cubical: Cubical, factor: int) -> np.nda
     return staggered.brought_to_sites(scalars, cubical, 1, factor)
 
 
-def middle_density(electron: MultiChain, cubical: Cubical) -> float:
-    """The density of `electron` at the middle vertex of `cubical`, every component brought from its cell to the vertices before it is squared."""
-    density = 0.0
+def real_components(electron: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
+    """The real components of `electron` (`MultiChain`) at places `factor` times as fine as the vertices of `cubical` (`[n_components, *shape * factor]`): grade by grade, the kinds of cell in the order `staggered.cell_kinds` gives them, and of each kind the components through `1`, `ts`, `ta` and `sa`, every one read by pairing and brought from the middle of its cell to those places."""
+    parts = []
     for grade, chain in electron.items():
         components = np.asarray(
             (core.electron_duality(internal_blades)[:, None] & chain.batch()[None]).select[0].to_array(),
             dtype=np.float64,
         )                                                                     # [4, N[grade]]
-        density = density + (staggered.brought_to_sites(components, cubical, grade, 1) ** 2).sum(axis=(0, 1))
+        at_sites = np.moveaxis(staggered.brought_to_sites(components, cubical, grade, factor), 0, 1)   # [n_kinds, 4, *shape * factor]
+        parts.append(at_sites.reshape((-1,) + at_sites.shape[2:]))
+    return np.concatenate(parts)
+
+
+def first_rotation(cubical: Cubical) -> np.ndarray:
+    """The rotation of a site's real components (`[n_components, n_components]`, a permutation of `real_components`) whose first three rows read the scalar parts of the three kinds of edge, the electron's components through `xt`, `yt` and `zt` (`edge_readings`), the other rows following in order: the colours the choice of colours turns from."""
+    n_blades = internal_blades.shape[0]
+    n_kinds = [len(staggered.cell_kinds(cubical, grade)) for grade in range(cubical.n_dim + 1)]
+    # The scalar, the first of `internal_blades`, of each kind of edge.
+    edges = n_blades * (n_kinds[0] + np.arange(n_kinds[1]))                  # [3]
+    order = np.concatenate((edges, np.setdiff1d(np.arange(n_blades * sum(n_kinds)), edges)))
+    return np.eye(len(order))[order]
+
+
+def shown_rows(runs: list[list[MultiChain]], cubical: Cubical) -> np.ndarray:
+    """The rows (`[3, n_components]`) that read red, green and blue by their sizes from a site's real components (`real_components`), one choice for all of `runs` (`[n_runs][n_frames]` electrons) together, for the most colours in every frame at a steady brightness: the first three rows of `staggered.component_rotation`, turned from `first_rotation`."""
+    # The choice weighs moments over the sites of every frame, which the vertices give without the finer reading.
+    components = np.stack([[real_components(electron, cubical, 1) for electron in run] for run in runs])   # [n_runs, n_frames, n_components, *shape]
+    n_runs, n_frames, n_components = components.shape[:3]
+    by_frame = np.moveaxis(components, 2, 0).reshape(n_components, n_runs, n_frames, -1)   # [n_components, n_runs, n_frames, V]
+    return staggered.component_rotation(by_frame, first_rotation(cubical))[:3]
+
+
+def middle_density(electron: MultiChain, cubical: Cubical) -> float:
+    """The density of `electron` at the middle vertex of `cubical`, every component brought from its cell to the vertices before it is squared."""
+    density = (real_components(electron, cubical, 1) ** 2).sum(axis=0)
     return float(density[tuple(n // 2 for n in cubical.shape)])
 
 
-def phase_exposure(electron: MultiChain, cubical: Cubical) -> float:
-    """Calibrating exposure over active sites (`> 5%` of peak) across one half-turn in the charge plane `sa` sets a steady phase-invariant RGB scale."""
+def phase_exposure(electron: MultiChain, cubical: Cubical, rows: np.ndarray) -> float:
+    """Calibrating exposure over active sites (`> 5%` of peak) of the sizes the `rows` (`[3, n_components]`) read across one half-turn in the charge plane `sa` sets a steady phase-invariant RGB scale."""
     samples = []
     for angle in np.linspace(0.0, np.pi, n_exposure_phases, endpoint=False):
         turned = (-core.mv.sa * float(angle)).exp() * electron
-        magnitudes = np.abs(np.moveaxis(edge_readings(turned, cubical, 1), 0, -1))   # [n_x, n_y, n_z, 3]
+        magnitudes = np.abs(np.moveaxis(np.tensordot(rows, real_components(turned, cubical, 1), axes=1), 0, -1))   # [n_x, n_y, n_z, 3]
         peak = float(magnitudes.max())
         if peak > 1e-12:
             active = magnitudes[magnitudes.max(axis=-1) > 0.05 * peak]
@@ -82,9 +108,10 @@ def molecule_fields(
     electron: MultiChain,
     cubical: Cubical,
     spacing: float,
+    rows: np.ndarray,
 ) -> np.ndarray:
-    """The electron's signed components on the three kinds of edge and the protons' baryon density, all read `refinement` times as finely as the vertices (`[n * refinement, n * refinement, n * refinement, 4]`)."""
-    components = np.moveaxis(edge_readings(electron, cubical, refinement), 0, -1)   # [..., 3]
+    """The three signed combinations of the electron's real components that the `rows` (`[3, n_components]`) read and the protons' baryon density, all read `refinement` times as finely as the vertices (`[n * refinement, n * refinement, n * refinement, 4]`)."""
+    components = np.moveaxis(np.tensordot(rows, real_components(electron, cubical, refinement), axes=1), 0, -1)   # [..., 3]
     baryon = np.asarray(
         core.baryon_density(chiral, cubical, spacing).batch().to_array(),
         dtype=np.float64,
@@ -130,19 +157,22 @@ def dual_molecule_frames(
     left_has_electron: bool,
     right_has_electron: bool,
 ) -> Iterator[np.ndarray]:
-    """Each yielded side-by-side RGB frame compares two live three-dimensional molecular evolutions from one stationary viewpoint, calibrated over a full phase cycle of each initial orbital; a side without an electron shows its protons alone."""
+    """Each yielded side-by-side RGB frame compares two live three-dimensional molecular evolutions from one stationary viewpoint, the electrons' colours chosen once for both sides over all their frames (`shown_rows`) and calibrated over a full phase cycle of each initial orbital; a side without an electron shows its protons alone."""
+    left, right = list(left_states), list(right_states)
     shown = np.array([[left_has_electron] * 3 + [True], [right_has_electron] * 3 + [True]], dtype=float)  # [2, 4]
-    exposures = None
+    rows = shown_rows([
+        [electron for _, _, electron in states]
+        for states, has_electron in ((left, left_has_electron), (right, right_has_electron)) if has_electron
+    ], cubical)                                                               # [3, n_components]
+    exposures = (
+        phase_exposure(left[0][2], cubical, rows) if left_has_electron else 1.0,
+        phase_exposure(right[0][2], cubical, rows) if right_has_electron else 1.0,
+    )
     baryon_peak = None
-    for (left_chiral, _, left_electron), (right_chiral, _, right_electron) in zip(left_states, right_states):
-        if exposures is None:
-            exposures = (
-                phase_exposure(left_electron, cubical) if left_has_electron else 1.0,
-                phase_exposure(right_electron, cubical) if right_has_electron else 1.0,
-            )
+    for (left_chiral, _, left_electron), (right_chiral, _, right_electron) in zip(left, right):
         fields = shown[:, None, None, None, :] * np.stack((
-            molecule_fields(left_chiral, left_electron, cubical, spacing),
-            molecule_fields(right_chiral, right_electron, cubical, spacing),
+            molecule_fields(left_chiral, left_electron, cubical, spacing, rows),
+            molecule_fields(right_chiral, right_electron, cubical, spacing, rows),
         ))                                                                    # [2, ..., 4]
         components, baryon = fields[..., :3], np.maximum(fields[..., 3], 0.0)
         if baryon_peak is None:
