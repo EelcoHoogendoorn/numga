@@ -1,0 +1,1450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A planar electron in two wells</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #0b0b0d; color: #c9c9cf; font: 14px/1.5 system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  canvas { display: block; }
+  #about { margin: 0; max-width: 640px; text-align: center; }
+  /* Every line that shows changing numbers is a row of fields of fixed widths, one line high, never wrapping: a number
+     changing never moves its neighbours or the lines below. */
+  .fields { display: flex; justify-content: center; gap: 1.5ch; width: 640px; height: 1.5em; line-height: 1.5em;
+            white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+  .fields > span { flex: none; overflow: hidden; }
+  .fields > .number { text-align: right; }
+  #state { color: #c9c9cf; }
+  #pace, #progress_fields, #levels_rows, #solve_row { color: #8a8a93; }
+  #progress { width: 640px; height: calc(1.5em + 16px); }
+  .bar { height: 6px; margin: 4px 0 6px; background: #2a2a30; }
+  .bar > div { height: 100%; width: 0; background: #ea580c; }
+  #error_line { color: #f87171; font: 12px/1.4 ui-monospace, monospace; max-width: 640px; white-space: pre-wrap; margin: 0; }
+  #levels { cursor: pointer; }
+  #levels_label { color: #8a8a93; text-align: center; width: 640px; height: 1.5em; white-space: nowrap; overflow: hidden; }
+  #sliders { display: flex; gap: 18px; color: #8a8a93; flex-wrap: wrap; justify-content: center; white-space: nowrap; }
+  #sliders label { display: flex; gap: 6px; align-items: center; }
+  #sliders output { display: inline-block; width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+  #controls { border-collapse: collapse; font-size: 13px; }
+  #controls th { text-align: left; color: #c9c9cf; padding: 6px 0 2px; }
+  #controls td { color: #8a8a93; padding: 1px 14px 1px 0; vertical-align: top; }
+</style>
+</head>
+<body>
+<p id="about">Electron in two potential wells · periodic 2D lattice · live time evolution · colours and phase in a frame
+  turning with the level's energy</p>
+<canvas id="view"></canvas>
+<div id="state" class="fields"><span id="state_name" style="width: 27ch">Starting WebGPU…</span><span id="state_spin" style="width: 10ch"></span>
+  <span id="state_residual" style="width: 15ch"></span><span id="state_refinement" style="width: 19ch"></span></div>
+<div id="pace" class="fields"><span id="pace_scene" style="width: 31ch"></span><span id="pace_view" style="width: 18ch"></span>
+  <span id="pace_fps" class="number" style="width: 7ch"></span><span id="pace_steps" class="number" style="width: 12ch"></span></div>
+<div id="progress"><div id="progress_fields" class="fields"><span id="progress_title" style="width: 8ch"></span>
+  <span id="progress_phase" style="width: 28ch"></span><span id="progress_share" class="number" style="width: 5ch"></span>
+  <span id="progress_left" class="number" style="width: 11ch"></span></div><div class="bar" id="progress_bar"><div></div></div></div>
+<div id="levels_box">
+  <div id="levels_label">energy levels by symmetry · faint while converging · click to show</div>
+  <canvas id="levels"></canvas>
+  <div id="levels_rows" class="fields"><span style="width: 13ch">lowest levels</span><span id="level_0" style="width: 10ch"></span>
+    <span id="level_1" style="width: 10ch"></span><span id="level_2" style="width: 10ch"></span><span id="level_3" style="width: 10ch"></span>
+    <span id="levels_state" style="width: 10ch"></span></div>
+  <div id="solve_row" class="fields"><span id="solve_round" style="width: 11ch"></span><span id="solve_chunk" style="width: 23ch"></span></div></div>
+<div id="sliders">
+  <label><span>well separation</span><input id="separation" type="range" step="any" list="separation_marks"><output id="separation_value"></output></label>
+  <datalist id="separation_marks"></datalist>
+  <label><span>v/c</span><input id="velocity" type="range" step="0.01"><output id="velocity_value"></output></label>
+  <label><span>magnetic field ω<sub>c</sub>/ω</span><input id="field" type="range" step="0.01"><output id="field_value"></output></label>
+</div>
+<table id="controls">
+  <tr><th colspan="2">Energy levels</th></tr>
+  <tr><td>N P</td><td>energy level up / down</td></tr>
+  <tr><td>shift N P</td><td>add level above / below</td></tr>
+  <tr><td>Y</td><td>copy cycle, same energy level</td></tr>
+  <tr><td>B</td><td>mode superposition</td></tr>
+  <tr><td>R</td><td>mode refinement toggle</td></tr>
+  <tr><td>M</td><td>mode refinement step</td></tr>
+  <tr><td>click, shift-click</td><td>level diagram: show level / add level</td></tr>
+  <tr><td>G</td><td>approximate ground state</td></tr>
+  <tr><td>1 – 4</td><td id="scene_keys"></td></tr>
+  <tr><td>sliders</td><td>well separation in ground-state sizes ℓ / ground state's v/c / cyclotron frequency over level spacing</td></tr>
+  <tr><th colspan="2">Views</th></tr>
+  <tr><td>F</td><td>component colours</td></tr>
+  <tr><td>I</td><td>probability density</td></tr>
+  <tr><td>U</td><td>phase</td></tr>
+  <tr><td>J</td><td>spin: cyan up / coral down / grey mixed</td></tr>
+  <tr><th colspan="2">Time evolution</th></tr>
+  <tr><td>space</td><td>pause / resume</td></tr>
+  <tr><td>[ ]</td><td>speed halve / double, at most 60 steps a second</td></tr>
+</table>
+<pre id="error_line"></pre>
+<script>
+// Filled in by examples/standard_model/fine_structure/planar_web.py: the compiled programs and everything they read.
+const C = /*CONTENTS*/null;
+
+// A field's text, written only when it changes.
+const shownTexts = new Map();
+function setText(id, text) {
+  if (shownTexts.get(id) === text) return;
+  shownTexts.set(id, text);
+  document.getElementById(id).textContent = text;
+}
+const progressBar = document.querySelector("#progress_bar > div");
+// What the page is working on: the share of the whole work done with the time it has left, and the phase it is in. A
+// work is a list of phases, each with a weight for its rough share of the time.
+let work = null;
+function startWork(title, phases) {
+  work = { title, phases, began: performance.now(), phase: 0, share: 0, detail: "" };
+  drawWork();
+}
+function report(phase, done, total, detail) {
+  const index = work ? work.phases.findIndex(([name]) => name === phase) : -1;
+  if (index < 0) return;
+  work.phase = index;
+  work.share = Math.min(done / total, 1);
+  work.detail = detail;
+  drawWork();
+}
+// The work's fields, a few times a second.
+let workDrawn = 0;
+function drawWork() {
+  const now = performance.now();
+  if (work && now - workDrawn < 250) return;
+  workDrawn = now;
+  if (!work) {
+    for (const id of ["progress_title", "progress_phase", "progress_share", "progress_left"]) setText(id, "");
+    progressBar.style.width = "0";
+    return;
+  }
+  const weights = work.phases.map(([, weight]) => weight), total = weights.reduce((a, b) => a + b);
+  const whole = (weights.slice(0, work.phase).reduce((a, b) => a + b, 0) + weights[work.phase] * work.share) / total;
+  const elapsed = (now - work.began) / 1000;
+  setText("progress_title", work.title);
+  setText("progress_phase", `${work.phases[work.phase][0]}${work.detail}`);
+  setText("progress_share", `${Math.round(100 * whole)}%`);
+  setText("progress_left", whole > 0.02 ? `${Math.max(Math.ceil(elapsed * (1 - whole) / whole), 1)} s left` : "estimating");
+  progressBar.style.width = `${100 * whole}%`;
+}
+function endWork() { work = null; drawWork(); }
+const bytes = text => Uint8Array.from(atob(text), character => character.charCodeAt(0));
+let failed = false;
+// An error in the page's work, shown in full under the picture while the drawing goes on.
+function shownError(error) {
+  document.getElementById("error_line").textContent = error instanceof Error ? `${error.message}\n${error.stack || ""}` : String(error);
+}
+function unavailable(text) {
+  failed = true;
+  setText("state_name", "WebGPU unavailable");
+  document.getElementById("error_line").textContent = "The live view needs a browser with WebGPU. " + text;
+}
+
+async function start() {
+  if (!navigator.gpu) return unavailable("This browser has WebGPU switched off or lacks it.");
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }) || await navigator.gpu.requestAdapter();
+  if (!adapter) return unavailable("WebGPU is on, but found no GPU it can use.");
+  const device = await adapter.requestDevice({ requiredLimits: {
+    maxStorageBuffersPerShaderStage: Math.min(adapter.limits.maxStorageBuffersPerShaderStage, 10) } });
+  device.addEventListener("uncapturederror", event => shownError(`WebGPU: ${event.error.message}`));
+  device.lost.then(info => unavailable("The GPU was lost: " + (info.message || info.reason)));
+  const STORAGE = GPUBufferUsage.STORAGE, COPY_SRC = GPUBufferUsage.COPY_SRC, COPY_DST = GPUBufferUsage.COPY_DST;
+
+  // --- programs: each compiled once, each use of one an instance with its own block of uniforms ---
+  startWork("starting", [["GPU programs", 1], ["levels", 1]]);
+  const programs = {};
+  for (const [name, spec] of Object.entries(C.programs)) {
+    report("GPU programs", Object.keys(programs).length, Object.keys(C.programs).length, ` · ${name}`);
+    const module = device.createShaderModule({ label: name, code: spec.code });
+    const error = (await module.getCompilationInfo()).messages.find(message => message.type === "error");
+    if (error) throw new Error(`${name}, line ${error.lineNum}: ${error.message}`);
+    const layout = device.createBindGroupLayout({ entries: spec.bindings.map(binding => ({
+      binding: binding.index, visibility: GPUShaderStage.COMPUTE, buffer: { type: binding.writable ? "storage" : "read-only-storage" } })) });
+    const pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [layout] });
+    const pipelines = {};
+    for (const [entry, size] of Object.entries(spec.entry_points)) {
+      pipelines[entry] = { pipeline: await device.createComputePipelineAsync({ layout: pipelineLayout, compute: { module, entryPoint: entry } }), size };
+    }
+    programs[name] = { spec, layout, pipelines };
+  }
+  function instance(name) {
+    const program = programs[name];
+    const block = bytes(program.spec.uniforms);
+    const view = new DataView(block.buffer);
+    const buffer = device.createBuffer({ size: block.byteLength, usage: STORAGE | COPY_DST });
+    device.queue.writeBuffer(buffer, 0, block);
+    return {
+      program, buffer,
+      set(entry, numbers) {
+        const offset = program.spec.offsets[entry], format = program.spec.formats[entry];
+        [numbers].flat().forEach((number, index) => {
+          if (format === "u32") view.setUint32(offset + 4 * index, number, true);
+          else if (format === "i32") view.setInt32(offset + 4 * index, number, true);
+          else view.setFloat32(offset + 4 * index, number, true);
+        });
+        device.queue.writeBuffer(buffer, 0, block);
+      },
+      group(resources) {
+        return device.createBindGroup({ layout: program.layout, entries: program.spec.bindings.map(binding => ({
+          binding: binding.index, resource: { buffer: binding.name === "uniforms" ? buffer : resources[binding.name] } })) });
+      },
+    };
+  }
+  // A dispatch over `threads` invocations, as many rows of workgroups as one row cannot hold.
+  function dispatch(pass, use, entry, group, threads) {
+    const { pipeline, size } = use.program.pipelines[entry];
+    const groups = Math.ceil(threads / size[0]);
+    const across = Math.min(groups, 32768);
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, group);
+    pass.dispatchWorkgroups(across, Math.ceil(groups / across));
+  }
+
+  // --- buffers ---
+  const K = C.n_cells, B = C.n_block, N = C.n_sites;
+  const made = (size, usage = STORAGE | COPY_SRC | COPY_DST) => device.createBuffer({ size: Math.max(size, 16), usage });
+  // A state holds every cell in sixteen-bit floats, eight bytes a cell; the filter's sums are kept in thirty-two.
+  const S = 8;
+  const liveA = made(S * K), liveB = made(S * K), estimateA = made(S * K), estimateB = made(S * K);
+  // A copy of a state and a second copy that takes one step, to read how near the state is to a mode; and the
+  // harmonic start before and after its small parts are added.
+  const held = made(S * K), probeA = made(S * K), probeB = made(S * K), starts = made(S * K), startsB = made(S * K);
+  // The level diagram's block of `B` states: block A holds them, block B a pass's images of them, block C their turn
+  // into the levels, fresh seeds and a copy stepped on; their filtered sums in thirty-two bits; each state's aim, the
+  // turn of the level it is filtered for and its rollout's length; the weights of the block's turn; and each state's
+  // row of characters, which projects it onto its sector.
+  const blockA = made(S * B * K), blockB = made(S * B * K), blockC = made(S * B * K), filtered = made(16 * B * K);
+  const aims = made(8 * B), rotation = made(8 * B * B), characters = made(16 * B), weights = made(8 * B);
+  const potentials = made(4 * K), halves = made(8 * K), envelope = made(4 * K), ground = made(4 * K), turns = made(8 * 2 * K);
+  const readers = made(16 * 12), picks = made(16 * 4 * 2 * N);
+  const nChunks = Math.ceil(K / C.chunk);
+  // What the pairings come to: the block's on each kind of cell, with itself and with three passes' images of it.
+  const partials = made(8 * Math.max(16 * B * B, B * nChunks)), sums = made(16 * nChunks), clock = made(16);
+  const weighing = made(8 * C.most_candidates), readingOf = made(16 * 12 * C.most_candidates);
+  const moments = made(32 * C.most_candidates * C.n_phases), measures = made(4 * C.most_candidates);
+  // The exposure's histograms, and after them the exposure and the fullness as the bits of floats.
+  const exposureTallies = made(4 * (4 + 2 * C.n_bins));
+  device.queue.writeBuffer(exposureTallies, 4 * (2 + 2 * C.n_bins), new Float32Array([1, 1]));
+
+  // --- instances and their bind groups ---
+  const setting = instance("setting");
+  const setGroup = setting.group({ potentials, halves, envelope, ground });
+  const linking = instance("linking");
+  const linkGroup = linking.group({ halves, turns });
+  // The seeds: random states gathered about the wells for the whole block, into block C, and the harmonic start.
+  const seeding = { block: instance("seeding"), start: instance("seeding") };
+  seeding.block.set("n_threads", B * K);
+  seeding.start.set("n_threads", K);
+  const seedGroup = { block: seeding.block.group({ envelope, ground, seeds: blockC }), start: seeding.start.group({ envelope, ground, seeds: starts }) };
+  const stepping = {}, stepGroups = {};
+  const stepUses = { live: [liveA, liveB], estimate: [estimateA, estimateB], probe: [probeA, probeB], start: [starts, startsB],
+                     block: [blockA, blockB], scratch: [blockC, blockB] };
+  for (const [use, [first, second]] of Object.entries(stepUses)) {
+    stepping[use] = instance("stepping");
+    if (use === "block" || use === "scratch") stepping[use].set("n_threads", B * K);
+    stepGroups[use] = [stepping[use].group({ source: first, onward: second, potentials, turns }),
+                       stepping[use].group({ source: second, onward: first, potentials, turns })];
+  }
+  const filtering = instance("filtering");
+  filtering.set("n_threads", B * K);
+  const filterGroup = filtering.group({ state: blockA, filtered, clock, aims });
+  const keeping = instance("keeping");
+  keeping.set("n_threads", B * K);
+  const keepGroup = keeping.group({ filtered, kept: blockA });
+  // The pairings: the block with itself on each kind of cell, and with its images under the energy, the spin and the
+  // mirror, each in its own stretch of the partial sums; the block with itself a step on; the block's states with the
+  // live state; and a state with itself a step on.
+  const pairing = {}, pairGroup = {};
+  const pairUses = { gram: [blockA, blockA, 0, B], energy: [blockA, blockB, 4 * B * B, B], spin: [blockA, blockB, 8 * B * B, B],
+                     mirror: [blockA, blockB, 12 * B * B, B], measure: [blockA, blockC, 0, B], onLive: [blockA, liveA, 0, B],
+                     probe: [held, probeA, 0, 1] };
+  for (const [name, [left, right, offset, count]] of Object.entries(pairUses)) {
+    pairing[name] = instance("pairing");
+    pairing[name].set("offset", offset);
+    pairing[name].set("n_states", count);
+    pairGroup[name] = pairing[name].group({ left, right, partials });
+  }
+  const combining = instance("combining");
+  combining.set("n_states", B);
+  const combineGroup = combining.group({ block: blockA, weights, combined: estimateA });
+  // The block's turn into its levels, from block A into block C.
+  const rotating = instance("combining");
+  rotating.set("n_states", B);
+  const rotateGroup = rotating.group({ block: blockA, weights: rotation, combined: blockC });
+  const blending = instance("blending");
+  const blendGroup = blending.group({ live: liveA, estimate: estimateA, blended: liveB });
+  // The symmetries' passes over the whole block, from block A into block B: the projection of each state onto its
+  // sector, the mirror and the spin.
+  const projecting = instance("projecting");
+  projecting.set("n_threads", B * K);
+  const projectGroup = projecting.group({ source: blockA, onward: blockB, characters });
+  const mirroring = instance("mirroring");
+  const mirrorGroup = mirroring.group({ source: liveA, sums });
+  const colouring = instance("colouring");
+  colouring.set("n_states", 1);
+  colouring.set("quarter", N);
+  const colourGroup = colouring.group({ picks, weighing, reading: readingOf, moments, measures });
+
+  // --- the canvas: a whole number of screen pixels to a cell, and the image the painters write ---
+  const canvas = document.getElementById("view");
+  const ratio = window.devicePixelRatio || 1;
+  const perCell = Math.max(1, Math.round(C.cell_pixels * ratio));
+  const columns = C.box_shape[0] * perCell, rows = C.box_shape[1] * perCell;
+  canvas.width = columns;
+  canvas.height = rows;
+  canvas.style.width = columns / ratio + "px";
+  canvas.style.height = rows / ratio + "px";
+  const image = made(16 * columns * rows, STORAGE);
+  // The torus's band-limited interpolation along each axis, `perCell` places to a cell, for cells whose middles lie on
+  // the vertices and for those whose middles lie half a step on, as the static pictures read the field
+  // (`staggered.brought_to_sites`): the Fourier series of the samples, its fastest wave shared between the two waves it
+  // stands for, shifted by the offset and read at the finer places.
+  function interpolation(n) {
+    const tables = new Float32Array(2 * n * perCell * n);
+    [0, 0.5].forEach((offset, which) => {
+      for (let place = 0; place < n * perCell; place++) for (let source = 0; source < n; source++) {
+        const u = place / perCell - source - offset;
+        let total = 1 + Math.cos(Math.PI * u);
+        for (let wave = 1; wave < n / 2; wave++) total += 2 * Math.cos(2 * Math.PI * wave * u / n);
+        tables[(which * n * perCell + place) * n + source] = total / n;
+      }
+    });
+    return tables;
+  }
+  const alongX = interpolation(C.box_shape[0]), alongY = interpolation(C.box_shape[1]);
+  const kernels = made(4 * (alongX.length + alongY.length));
+  device.queue.writeBuffer(kernels, 0, alongX);
+  device.queue.writeBuffer(kernels, 4 * alongX.length, alongY);
+  const rowValues = made(16 * 4 * columns * C.box_shape[1]);
+  const reading = instance("reading");
+  reading.set("canvas", [columns, rows]);
+  const readGroup = reading.group({ state: liveA, readers, picks, image, tallies: exposureTallies, kernels, rows: rowValues });
+  const context = canvas.getContext("webgpu");
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format, alphaMode: "opaque" });
+  const displayModule = device.createShaderModule({ code: C.display });
+  const draw = await device.createRenderPipelineAsync({ layout: "auto",
+    vertex: { module: displayModule, entryPoint: "vertex" },
+    fragment: { module: displayModule, entryPoint: "fragment", targets: [{ format }] },
+    primitive: { topology: "triangle-list" } });
+  const viewBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | COPY_DST });
+  device.queue.writeBuffer(viewBuffer, 0, new Uint32Array([columns, 0, 0, 0]));
+  const drawGroup = device.createBindGroup({ layout: draw.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: { buffer: image } }, { binding: 1, resource: { buffer: viewBuffer } }] });
+
+  // --- reading small results back, and work between frames ---
+  // Every state, its samples and its colours stay on the GPU. What comes back is small and steers a choice: the
+  // block's pairings, each state's turn and residual, the live state's, its characters, and the colour measures of a
+  // batch of candidates; each is read in the background, never inside a frame.
+  function submitted(encode) {
+    const encoder = device.createCommandEncoder();
+    encode(encoder);
+    device.queue.submit([encoder.finish()]);
+    return device.queue.onSubmittedWorkDone();
+  }
+  const passed = encode => submitted(encoder => { const pass = encoder.beginComputePass(); encode(pass); pass.end(); });
+  // The work `encode` records, and `size` bytes of `buffer` read back after it, in one submission.
+  async function readAfter(encode, buffer, size) {
+    await afterFrame();
+    const staging = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | COPY_DST });
+    const encoder = device.createCommandEncoder();
+    encode(encoder);
+    encoder.copyBufferToBuffer(buffer, 0, staging, 0, size);
+    device.queue.submit([encoder.finish()]);
+    await staging.mapAsync(GPUMapMode.READ);
+    const data = new Float32Array(staging.getMappedRange().slice(0));
+    staging.unmap();
+    staging.destroy();
+    return data;
+  }
+  const computed = encode => encoder => { const pass = encoder.beginComputePass(); encode(pass); pass.end(); };
+  // `count` steps of the leapfrog on one use of the stepper, each step preceded by whatever `before` dispatches.
+  function stepped(pass, use, count, before) {
+    const threads = use === "block" || use === "scratch" ? B * K : K;
+    for (let index = 0; index < count; index++) {
+      before(pass);
+      dispatch(pass, stepping[use], "resting_step", stepGroups[use][0], threads);
+      dispatch(pass, stepping[use], "moving_step", stepGroups[use][1], threads);
+    }
+  }
+  const sum = (data, offset, count, stride) => { let total = 0; for (let index = 0; index < count; index++) total += data[offset + index * stride]; return total; };
+  // Background work goes onto the GPU's one queue right behind a frame's own work, never ahead of it: it waits for
+  // `afterFrame()`, which each frame resolves once it has submitted its work.
+  const frameWaiters = [];
+  const afterFrame = () => new Promise(resolve => frameWaiters.push(resolve));
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  // One task at a time on what the block's pairings and the live state's measures read back: a round's turn of the
+  // block into its levels, a level shown, a scene.
+  let lock = Promise.resolve();
+  function exclusive(task) { const run = lock.then(task); lock = run.catch(() => {}); return run; }
+  // The GPU's time for a step of the block with its filter, and for a frame's own step and painting, each measured on
+  // its own before the frames begin, with nothing else queued: the quickest of three short runs and of three long ones,
+  // so that the latency with which the queue reports its end drops out. The solve's chunks are as many steps of the
+  // block as fit in what of the display's interval the frame leaves, at most a few milliseconds.
+  async function costOf(encode, short, long) {
+    const timed = async count => {
+      await device.queue.onSubmittedWorkDone();
+      const began = performance.now();
+      await passed(pass => { for (let index = 0; index < count; index++) encode(pass); });
+      return performance.now() - began;
+    };
+    const quickest = async count => Math.min(await timed(count), await timed(count), await timed(count));
+    await timed(short);
+    const brief = await quickest(short), lengthy = await quickest(long);
+    return Math.max((lengthy - brief) / (long - short), 0.01);
+  }
+  let stepCost = 1, frameCost = 1, displayInterval = 16.7, chunkSteps = 1;
+  const chunkFor = () => Math.max(1, Math.floor(Math.min(Math.max(0.5 * displayInterval - frameCost, 1), 8) / stepCost));
+
+  // --- the scene: wells, field, and what follows from them ---
+  // The scene the sliders aim at, in their natural measures: the separation of the two wells, alike, in the ground
+  // state's size `C.ell`, the ground state's speed over the speed of light, and the field's cyclotron frequency over the
+  // level spacing.
+  const scene = { separation: 0, velocity: C.scenes[0].velocity, field: 0, name: "" };
+  // The setup applied, which follows the sliders' aims through two smoothings in turn, each by `glideSeconds`: a click
+  // far along a slider glides there in about half a second, its rate of change rising and falling smoothly, and a drag
+  // is followed with that lag, never overshot. The wells, the mass and the field are laid again along the way, and the
+  // state evolves through it.
+  const glided = ["separation", "velocity", "field"], glideSeconds = 0.12;
+  const applied = { separation: 0, velocity: C.scenes[0].velocity, field: 0 }, smoothed = { ...applied };
+  // What the setup applied makes, as `geometric_calculus`'s sweep against v/c makes them: the electron's mass and the
+  // level spacing, `sqrt(mass_omega) / (v/c)` and `sqrt(mass_omega) * (v/c)`, their product fixed so that the orbitals
+  // keep their size; the leapfrog's step, at most `C.most_courant` cells and at most `C.stability` over the mass; the
+  // harmonic ground level, the levels the shells predict, and the diagram's span above the mass in level spacings.
+  let mass = 1, omega = 1, step = C.step, harmonicEnergy = 1, predicted = [];
+  const axis = [0, C.top];
+  const turnOf = energy => 2 * Math.asin(0.5 * step * energy);
+  const energyOf = turn => 2 * Math.sin(0.5 * turn) / step;
+  // An energy as the diagram reads it, above the rest mass in level spacings, `(E - m c^2) / hbar omega`.
+  const spacings = energy => (energy - mass) / omega;
+  const pointOf = place => C.axes[0].map((_, coefficient) => place.reduce((total, value, axis) => total + value * C.axes[axis][coefficient], 0));
+  // The uniforms of the setup applied, for the cells laid next.
+  function applySetup() {
+    const before = { mass, omega };
+    mass = Math.sqrt(C.mass_omega) / applied.velocity;
+    omega = Math.sqrt(C.mass_omega) * applied.velocity;
+    step = Math.min(C.most_courant * C.spacing, C.stability / mass);
+    // A new speed turns every level by another angle a step: a rollout under way is left, and begun again from the
+    // block as it is.
+    if (mass !== before.mass) block.speed += 1;
+    // The block's states and the level shown keep their places above the rest mass in level spacings, which a change of
+    // speed leaves as they are but for the relativistic shifts: the solve's aims and the picture's turning frame follow.
+    for (const slot of slots) slot.energy = mass + (slot.energy - before.mass) * omega / before.omega;
+    shownEnergy = mass + (shownEnergy - before.mass) * omega / before.omega;
+    shownTurn = turnOf(shownEnergy);
+    for (const use of Object.values(stepping)) {
+      use.set("step_size", step);
+      use.set("mass", mass);
+    }
+    // The wells' harmonic dips, `0.5 * mass * omega ** 2 * r ** 2`, capped at `C.voltage_cap` times the mass.
+    const half = 0.5 * applied.separation * C.ell;
+    setting.set("first", pointOf([-half, 0]));
+    setting.set("second", pointOf([half, 0]));
+    setting.set("stiffness", mass * omega ** 2);
+    setting.set("cap", C.voltage_cap * mass);
+    setting.set("flux_turn", 2 * Math.PI * applied.field * C.field_quanta / (C.box_shape[0] * C.box_shape[1]));
+    harmonicEnergy = mass + omega;
+  }
+  // The setup applied at once, the sliders' aims, and its cells laid: at a scene's key and at the start.
+  function placeWells() {
+    for (const name of glided) applied[name] = smoothed[name] = scene[name];
+    applySetup();
+    drawLevels();
+    return passed(pass => { dispatch(pass, setting, "set_cells", setGroup, K); dispatch(pass, linking, "link", linkGroup, K); });
+  }
+  // A frame's share of the glide toward the sliders' aims, and whether the setup applied moved; within a ten-thousandth
+  // of a slider's range of its aim, it stands there.
+  function glide(seconds) {
+    const share = 1 - Math.exp(-seconds / glideSeconds);
+    let moved = false;
+    for (const name of glided) {
+      if (applied[name] === scene[name] && smoothed[name] === scene[name]) continue;
+      smoothed[name] += (scene[name] - smoothed[name]) * share;
+      applied[name] += (smoothed[name] - applied[name]) * share;
+      const near = 1e-4 * (C.ranges[name][1] - C.ranges[name][0]);
+      if (Math.abs(applied[name] - scene[name]) < near && Math.abs(smoothed[name] - scene[name]) < near) applied[name] = smoothed[name] = scene[name];
+      moved = true;
+    }
+    return moved;
+  }
+  // The orbital levels the wells' shells predict, lowest first: the lower of the wells' dips is the double oscillator
+  // along their axis plus the oscillator across it, so each level is a level along the axis, solved on `C.n_axial`
+  // places by bisection on the Sturm sequence of the potential along the axis with its kinetic energy, with one of the
+  // oscillator's levels across it.
+  function predictedLevels() {
+    const length = C.box_shape[0] * C.spacing, half = 0.5 * applied.separation * C.ell, wells = [-half, half];
+    const places = Array.from({ length: C.n_axial }, (_, index) => (index / (C.n_axial - 1) - 0.5) * length);
+    const potential = places.map(place => Math.min(0.5 * mass * omega ** 2 * Math.min(...wells.map(well => (place - well) ** 2)), C.voltage_cap * mass));
+    const h = places[1] - places[0], off = 1 / (2 * mass * h * h);
+    const diagonal = potential.map(value => 1 / (mass * h * h) + value);
+    const below = energy => {
+      let count = 0, q = 1;
+      diagonal.forEach((value, index) => {
+        q = value - energy - (index ? off * off / q : 0);
+        if (q === 0) q = 1e-300;
+        if (q < 0) count += 1;
+      });
+      return count;
+    };
+    const axial = number => {
+      let low = Math.min(...potential), high = Math.max(...diagonal) + 2 * off;
+      for (let iteration = 0; iteration < 50; iteration++) {
+        const middle = 0.5 * (low + high);
+        if (below(middle) <= number) low = middle; else high = middle;
+      }
+      return 0.5 * (low + high);
+    };
+    const levels = [];
+    for (let along = 0; along < B / 4; along++) for (let over = 0; over < 4; over++) {
+      levels.push({ energy: mass + axial(along) + (over + 0.5) * omega });
+    }
+    return levels.sort((a, b) => a.energy - b.energy);
+  }
+
+  // --- the symmetries of the wells, and the sectors the block is kept in ---
+  // The half turn about the middle holds always, the two wells alike; the mirror across the axis through the wells holds
+  // without a field, and with it the mirror between the wells, the one composed of the other two.
+  function symmetries() {
+    return { across: applied.field === 0 };
+  }
+  // The sectors, named as a diatomic molecule's orbitals are: `g` or `u` even or odd under the half turn, the inversion
+  // through the middle, and `σ` or `π` even or odd under the mirror across the axis through the wells. A sector's
+  // characters as [half turn, mirror across the axis].
+  const sectorNames = ["σg", "σu", "πu", "πg"];
+  const inks = { "σg": "#f97316", "σu": "#38bdf8", "πg": "#facc15", "πu": "#a78bfa" };
+  const charactersOf = name => [name.endsWith("g") ? 1 : -1, name.startsWith("σ") ? 1 : -1];
+  const nameOf = ([half, across]) => `${across > 0 ? "σ" : "π"}${half > 0 ? "g" : "u"}`;
+  // The row of characters that projects a state of sector `name` onto its sector of the symmetries that hold: its
+  // weights on the state, its half turn, its mirror between the wells and its mirror across their axis.
+  function rowOf(name, held) {
+    const [half, across] = charactersOf(name);
+    return held.across ? [0.25, 0.25 * half, 0.25 * half * across, 0.25 * across] : [0.5, 0.5 * half, 0, 0];
+  }
+  // The states solved together: those whose sectors the symmetries that hold do not tell apart.
+  const groupOf = (name, held) => (held.across ? name : name.slice(1));
+  // A level's four copies, one with its large part on each kind of cell: the vertices, the edges along `x` and along
+  // `y`, and the faces. The symmetries carry each kind of cell as well as the orbital, so a copy lies in the sector of
+  // the orbital's characters times its kind's: the vertices' copy in the orbital's own sector, the faces' with its
+  // mirror across the axis turned, the edges' with its half turn turned, so that each sector holds one copy of every
+  // level. The vertices' and the faces' copies, a pair the spin tells apart in a field, read the orbital's own half
+  // turn, and its own mirror between the wells once the faces' is turned: they are the two drawn, each in its
+  // orbital's column.
+
+  // --- complex numbers, the quarter turn in `sa` their imaginary unit; vectors and matrices of them as arrays ---
+  const times = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];
+  const conjugate = ([a, b]) => [a, -b];
+  const plus = ([a, b], [c, d]) => [a + c, b + d];
+  const scaledBy = ([a, b], factor) => [factor * a, factor * b];
+  const square = ([a, b]) => a * a + b * b;
+  // The pairing `u^H M v` of two vectors under a matrix.
+  const sandwiched = (u, M, v) => u.reduce((total, ua, a) => plus(total, times(conjugate(ua), v.reduce((row, vb, b) => plus(row, times(M[a][b], vb)), [0, 0]))), [0, 0]);
+  const hermitianPart = M => M.map((row, a) => row.map((entry, b) => [0.5 * (entry[0] + M[b][a][0]), 0.5 * (entry[1] - M[b][a][1])]));
+  const weighed = (matrices, factors) => matrices[0].map((row, a) => row.map((_, b) => matrices.reduce((total, M, k) => plus(total, scaledBy(M[a][b], factors[k])), [0, 0])));
+  const restricted = (M, members) => members.map(a => members.map(b => M[a][b]));
+  // A matrix on a basis of vectors, and a vector of numbers on a basis as numbers on what the basis is made of.
+  const inBasis = (M, basis) => basis.map(u => basis.map(v => sandwiched(u, M, v)));
+  const combined = (coefficients, basis) => basis[0].map((_, j) => coefficients.reduce((total, c, k) => plus(total, times(c, basis[k][j])), [0, 0]));
+  // The eigenvalues and eigenvectors of a Hermitian matrix, ascending, by Jacobi rotations: each rotation first turns
+  // the phase of the entry it clears to a real number, then turns the pair of rows and columns as a real rotation
+  // would. A sweep that runs past a few milliseconds hands the main thread back for a frame.
+  async function hermitianEigen(M) {
+    const n = M.length, re = M.map(row => row.map(entry => entry[0])), im = M.map(row => row.map(entry => entry[1]));
+    const vr = re.map((row, i) => row.map((_, j) => (i === j ? 1 : 0))), vi = re.map(row => row.map(() => 0));
+    const scale = re.reduce((total, row, i) => total + row.reduce((inner, value, j) => inner + value * value + im[i][j] * im[i][j], 0), 0);
+    // The pair of columns `p` and `q` of `x + i y` turned by `c`, `s` and the phase `cosine + i sine`.
+    const turned = (x, y, p, q, c, s, cosine, sine) => {
+      for (let k = 0; k < n; k++) {
+        const [xr, xi, yr, yi] = [x[k][p], y[k][p], x[k][q], y[k][q]];
+        const wr = cosine * yr + sine * yi, wi = cosine * yi - sine * yr;
+        x[k][p] = c * xr - s * wr; y[k][p] = c * xi - s * wi;
+        x[k][q] = s * xr + c * wr; y[k][q] = s * xi + c * wi;
+      }
+    };
+    let resumed = performance.now();
+    for (let sweep = 0; sweep < 50; sweep++) {
+      let off = 0;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += re[p][q] * re[p][q] + im[p][q] * im[p][q];
+      if (off <= 1e-26 * scale) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        const r = Math.hypot(re[p][q], im[p][q]);
+        if (r < 1e-300) continue;
+        const cosine = re[p][q] / r, sine = im[p][q] / r;
+        const theta = 0.5 * Math.atan2(2 * r, re[q][q] - re[p][p]), c = Math.cos(theta), s = Math.sin(theta);
+        turned(re, im, p, q, c, s, cosine, sine);
+        // The rows, by the conjugate turn: `c * row_p - s * e^{i phase} * row_q` and `s * row_p + c * e^{i phase} * row_q`.
+        for (let k = 0; k < n; k++) {
+          const [xr, xi, yr, yi] = [re[p][k], im[p][k], re[q][k], im[q][k]];
+          const wr = cosine * yr - sine * yi, wi = cosine * yi + sine * yr;
+          re[p][k] = c * xr - s * wr; im[p][k] = c * xi - s * wi;
+          re[q][k] = s * xr + c * wr; im[q][k] = s * xi + c * wi;
+        }
+        turned(vr, vi, p, q, c, s, cosine, sine);
+      }
+      if (performance.now() - resumed > 4) {
+        await nextFrame();
+        resumed = performance.now();
+      }
+    }
+    return re.map((row, i) => ({ value: row[i], vector: vr.map((_, k) => [vr[k][i], vi[k][i]]) })).sort((a, b) => a.value - b.value);
+  }
+  // The unitary nearest a square matrix of overlaps `T`, its polar factor `U V^H` from `T = U Σ V^H`: the eigenvectors
+  // of `T^H T` give `V` and `Σ`, and each column of `U` is `T v / σ`, those `T` hardly reaches completed by
+  // orthogonalising the plain unit vectors against the rest.
+  async function polar(T) {
+    const n = T.length;
+    const TT = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => T.reduce((total, row) => plus(total, times(conjugate(row[i]), row[j])), [0, 0])));
+    const states = (await hermitianEigen(TT)).reverse(), largest = Math.max(states[0].value, 1e-30);
+    const us = [];
+    const orthogonalised = u => {
+      for (const other of us) {
+        const overlap = other.reduce((total, a, k) => plus(total, times(conjugate(a), u[k])), [0, 0]);
+        u = u.map((value, k) => plus(value, scaledBy(times(overlap, other[k]), -1)));
+      }
+      const norm = Math.sqrt(u.reduce((total, value) => total + square(value), 0));
+      return norm > 1e-6 ? u.map(value => scaledBy(value, 1 / norm)) : null;
+    };
+    for (const { value, vector } of states) {
+      let u = value > 1e-8 * largest ? orthogonalised(T.map(row => row.reduce((total, entry, k) => plus(total, times(entry, vector[k])), [0, 0]))) : null;
+      for (let unit = 0; !u; unit++) u = orthogonalised(Array.from({ length: n }, (_, k) => [k === unit ? 1 : 0, 0]));
+      us.push(u);
+    }
+    return Array.from({ length: n }, (_, a) => Array.from({ length: n }, (_, i) => states.reduce((total, { vector }, k) => plus(total, times(us[k][a], conjugate(vector[i]))), [0, 0])));
+  }
+
+  // --- the level diagram's block: a quarter of its states kept in each sector ---
+  // Each state with its energy, from its turn under one step; its residual, what one step leaves outside its turning
+  // over its size; its size; its spin and its shares on the four kinds of cell; whether it was seeded anew to look for a
+  // level; and, carried from round to round, the column and the name of the level it is a copy of, and whether it is
+  // one of the copies drawn.
+  const quarter = B / 4;
+  const slots = Array.from({ length: B }, (_, index) => ({ sector: sectorNames[Math.floor(index / quarter)], rank: index % quarter,
+    energy: 1, residual: 1, size: 1, spin: 0, mirror: 0, shares: [0, 0, 0, 0], drawn: false, named: false, hunting: false,
+    column: "", label: "" }));
+  // The scene's key and the speed the block is solved for, each counted as it changes; whether the block's names are read
+  // afresh from the symmetries, which they are after a scene's key until each of its lowest four levels holds both its
+  // drawn copies near modes; and whether the scene's lowest level is yet to be shown.
+  const block = { generation: 0, speed: 0, rounds: 0, renaming: true, first: true };
+  const writeRows = held => device.queue.writeBuffer(characters, 0, Float32Array.from(slots.flatMap(slot => rowOf(slot.sector, held))));
+  // A fresh block: random states gathered about the wells, each projected onto its own sector and aimed at the level of
+  // its rank the shells predict, its names read afresh.
+  async function seedBlock() {
+    block.generation += 1;
+    predicted = predictedLevels();
+    Object.assign(block, { rounds: 0, renaming: true, first: true });
+    slots.forEach(slot => Object.assign(slot, { energy: predicted[slot.rank].energy, residual: 1, drawn: false, named: false, hunting: false, column: "", label: "" }));
+    seeding.block.set("seed", C.noise_seed + block.generation);
+    writeRows(symmetries());
+    await submitted(encoder => {
+      computed(pass => dispatch(pass, seeding.block, "seed_states", seedGroup.block, B * K))(encoder);
+      encoder.copyBufferToBuffer(blockC, 0, blockA, 0, S * B * K);
+      computed(pass => dispatch(pass, projecting, "project", projectGroup, B * K))(encoder);
+      encoder.copyBufferToBuffer(blockB, 0, blockA, 0, S * B * K);
+    });
+    bars.clear();
+    levels = [];
+    drawLevels();
+  }
+
+  // One round of the solve: each state filtered by a rollout at its own energy, kept within the bound window, a state
+  // still far from a mode by a shorter rollout whose wider band reaches further, and a state seeded anew by such a
+  // rollout aimed at a place in the lower part of the window that moves on from round to round, where it finds a level
+  // the block does not yet hold. The rollout runs a chunk at a time behind the frames and stops where a scene's key
+  // seeds the block afresh; a slider moved meanwhile leaves it running, and the next round starts from this one's
+  // states.
+  async function round() {
+    const generation = block.generation, speed = block.speed, [low, high] = axis.map(value => mass + value * omega);
+    // Each rollout as long as the level spacing takes to turn its share of turns, so that its band is the same share of
+    // the level spacing at every speed.
+    const lengths = slots.map(slot => Math.round((slot.residual < C.near_residual && !slot.hunting ? C.round_turns : C.wide_turns) / (omega * step)));
+    const steps = Math.max(...lengths);
+    const looking = low + 0.6 * (high - low) * ((0.618 * block.rounds) % 1);
+    const aimed = slots.map(slot => (slot.hunting ? looking : Math.min(Math.max(slot.energy, low), high)));
+    device.queue.writeBuffer(aims, 0, Float32Array.from(slots.flatMap((slot, index) => [turnOf(aimed[index]), lengths[index]])));
+    await submitted(encoder => { encoder.clearBuffer(filtered); encoder.clearBuffer(clock); });
+    for (let done = 0; done < steps;) {
+      const count = Math.min(chunkFor(), steps - done);
+      await afterFrame();
+      if (generation !== block.generation || speed !== block.speed || failed) return;
+      chunkSteps = count;
+      await submitted(computed(pass => stepped(pass, "block", count, pass => {
+        dispatch(pass, filtering, "gather", filterGroup, B * K);
+        dispatch(pass, filtering, "tick", filterGroup, 1);
+      })));
+      done += count;
+    }
+    await exclusive(async () => {
+      if (generation !== block.generation || speed !== block.speed) return;
+      await turnedIntoLevels(speed);
+      if (refining) await refineRound();
+      await describeLive();
+    });
+  }
+
+  // The Ritz step of a round. The filtered states, each projected onto its sector of the symmetries that hold, are
+  // paired on the GPU with one another on each kind of cell and with their images under the energy, the spin and the
+  // mirror between the wells. Within each group of states the symmetries do not tell apart, the states made
+  // orthonormal turn into the eigenstates of the energy there. Each new state carries on the old state it overlaps
+  // most, the pairs of most overlap first; within a level, states the energy cannot tell apart, the new states are the
+  // unitary turn of the level's eigenstates nearest the old ones they carry on, or, while the names are read afresh,
+  // the eigenstates of the kinds of cell and the spin. The block is turned so on the GPU, places no new state carries
+  // on seeded anew, and every state's energy and residual read from one step of a copy.
+  async function turnedIntoLevels(speed) {
+    const held = symmetries();
+    writeRows(held);
+    const data = await readAfter(encoder => {
+      computed(pass => {
+        dispatch(pass, keeping, "keep", keepGroup, B * K);
+        dispatch(pass, projecting, "project", projectGroup, B * K);
+      })(encoder);
+      encoder.copyBufferToBuffer(blockB, 0, blockA, 0, S * B * K);
+      computed(pass => {
+        dispatch(pass, pairing.gram, "kinds", pairGroup.gram, 4 * B * B);
+        dispatch(pass, stepping.block, "energy", stepGroups.block[0], B * K);
+        dispatch(pass, pairing.energy, "kinds", pairGroup.energy, 4 * B * B);
+        dispatch(pass, projecting, "spun", projectGroup, B * K);
+        dispatch(pass, pairing.spin, "kinds", pairGroup.spin, 4 * B * B);
+        dispatch(pass, projecting, "mirrored", projectGroup, B * K);
+        dispatch(pass, pairing.mirror, "kinds", pairGroup.mirror, 4 * B * B);
+      })(encoder);
+    }, partials, 8 * 16 * B * B);
+    // Each pairing's matrix on the block for each kind of cell, the first state also turned by a quarter as the
+    // imaginary part: `h(x, y) = B(x, y) + i B(sa x, y)`.
+    const matrixOf = (pass, kind) => Array.from({ length: B }, (_, i) => Array.from({ length: B }, (_, j) => {
+      const at = 2 * ((4 * pass + kind) * B * B + i * B + j);
+      return [data[at], data[at + 1]];
+    }));
+    const kindsOf = pass => [0, 1, 2, 3].map(kind => hermitianPart(matrixOf(pass, kind)));
+    const parts = kindsOf(0), mirrors = kindsOf(3), whole = [1, 1, 1, 1];
+    const G = weighed(parts, whole), H = weighed(kindsOf(1), whole), spin = weighed(kindsOf(2), whole);
+    const rotationRows = Array.from({ length: B }, () => Array.from({ length: B }, () => [0, 0]));
+    const reseeded = [], placed = [];
+    const groups = new Map();
+    slots.forEach((slot, index) => {
+      const key = groupOf(slot.sector, held);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(index);
+    });
+    for (const members of groups.values()) {
+      const within = M => restricted(M, members), g = within(G);
+      // The group made orthonormal, the directions it hardly holds left out: two states filtered onto one level.
+      const overlaps = await hermitianEigen(g);
+      const largest = Math.max(...overlaps.map(overlap => overlap.value), 1e-30);
+      const whitening = overlaps.filter(overlap => overlap.value > 1e-4 * largest)
+                                .map(overlap => overlap.vector.map(entry => scaledBy(entry, 1 / Math.sqrt(overlap.value))));
+      // The antiparticles on the capped plateau about the wells lie at most `voltage_cap - 1` of the mass, an electron
+      // bound in the wells above the mass: a state below midway between is no level the diagram reads, and its place
+      // is seeded anew.
+      const ritz = (await hermitianEigen(inBasis(within(H), whitening))).filter(state => state.value > 0.5 * C.voltage_cap * mass)
+                                                                       .map(state => ({ energy: state.value, vector: combined(state.vector, whitening) }));
+      // Levels: the states within `C.level_width` of the level spacing of the one below.
+      const clusters = [];
+      for (let first = 0; first < ritz.length;) {
+        let last = first + 1;
+        while (last < ritz.length && ritz[last].energy - ritz[last - 1].energy < C.level_width * omega) last += 1;
+        clusters.push(ritz.slice(first, last).map(state => state.vector));
+        first = last;
+      }
+      if (block.renaming) {
+        // The copies told apart by the kind of cell they lie on, each kind weighed by its own number, and by the spin.
+        const joint = weighed([...parts.map(within), within(spin)], [3, 1, -1, -3, 0.5]);
+        for (const [index, cluster] of clusters.entries()) {
+          if (cluster.length > 1) clusters[index] = (await hermitianEigen(inBasis(joint, cluster))).map(state => combined(state.vector, cluster));
+        }
+      }
+      // Each new state's overlap with each old one, the old ones as the filter left them, over their size.
+      const overlapsOf = vector => members.map((_, i) => scaledBy(vector.reduce((total, c, j) => plus(total, times(conjugate(c), g[j][i])), [0, 0]),
+                                                                  1 / Math.sqrt(Math.max(g[i][i][0], 1e-30))));
+      const free = new Set(members.map((_, i) => i));
+      if (block.renaming) {
+        // Each new state to the old one it overlaps most, the pairs of most overlap first; in a group of several
+        // sectors, one whose sector's mirror between the wells the new state shares is preferred.
+        const vectors = clusters.flat(), rows = vectors.map(overlapsOf), mirror = weighed(mirrors.map(within), whole);
+        const mirrorOf = vector => sandwiched(vector, mirror, vector)[0];
+        const wanted = [];
+        vectors.forEach((vector, a) => {
+          const own = mirrorOf(vector);
+          members.forEach((member, i) => {
+            const [half, across] = charactersOf(slots[member].sector);
+            wanted.push([square(rows[a][i]) + (Math.abs(own) > 0.5 && own * half * across > 0 ? 0.5 : 0), a, i]);
+          });
+        });
+        wanted.sort((x, y) => y[0] - x[0]);
+        const taken = new Set();
+        for (const [, a, i] of wanted) {
+          if (taken.has(a) || !free.has(i)) continue;
+          taken.add(a);
+          free.delete(i);
+          // The new state turned to the phase of the old one.
+          const t = rows[a][i], size = Math.sqrt(square(t)) || 1;
+          placed.push([vectors[a].map(entry => times(entry, scaledBy(t, 1 / size))), members, i]);
+        }
+      } else {
+        // Each level to the old states its states overlap most, the pairs of most overlap first, then the unitary turn
+        // of its states nearest those old states, each new state taking an old one's place.
+        const rows = clusters.map(cluster => cluster.map(overlapsOf));
+        const wanted = [];
+        rows.forEach((cluster, c) => members.forEach((_, i) => wanted.push([cluster.reduce((total, row) => total + square(row[i]), 0), c, i])));
+        wanted.sort((x, y) => y[0] - x[0]);
+        const chosen = clusters.map(() => []);
+        for (const [, c, i] of wanted) if (free.has(i) && chosen[c].length < clusters[c].length) { chosen[c].push(i); free.delete(i); }
+        for (const [c, cluster] of clusters.entries()) {
+          while (chosen[c].length < cluster.length) { const i = free.values().next().value; chosen[c].push(i); free.delete(i); }
+          const W = await polar(rows[c].map(row => chosen[c].map(i => row[i])));
+          chosen[c].forEach((i, k) => placed.push([combined(W.map(row => row[k]), cluster), members, i]));
+        }
+      }
+      for (const i of free) reseeded.push(members[i]);
+      // The group's highest state is seeded anew each round, to look for a lower level the group does not yet hold;
+      // it keeps the place of a state above the levels the diagram reads.
+      const highest = placed.filter(([, group]) => group === members)
+                            .reduce((top, entry) => (!top || sandwiched(entry[0], within(H), entry[0])[0] > sandwiched(top[0], within(H), top[0])[0] ? entry : top), null);
+      if (highest) reseeded.push(members[highest[2]]);
+    }
+    // Each new state's shares on the kinds of cell, its spin and its mirror between the wells as the drawn copies read
+    // it, the faces' copy with its mirror turned.
+    for (const [vector, members, i] of placed) {
+      const slot = slots[members[i]], on = M => sandwiched(vector, restricted(M, members), vector)[0];
+      const norm = Math.max(on(G), 1e-30);
+      vector.forEach((c, j) => { rotationRows[members[i]][members[j]] = c; });
+      slot.shares = parts.map(part => on(part) / norm);
+      slot.spin = on(spin) / norm;
+      slot.mirror = (on(mirrors[0]) - on(mirrors[3])) / Math.max(on(parts[0]) + on(parts[3]), 1e-30);
+    }
+    device.queue.writeBuffer(rotation, 0, Float32Array.from(rotationRows.flat(2)));
+    seeding.block.set("seed", C.noise_seed + 7919 * (block.rounds + 1) + block.generation);
+    const measured = await readAfter(encoder => {
+      computed(pass => dispatch(pass, rotating, "rotate", rotateGroup, B * K))(encoder);
+      encoder.copyBufferToBuffer(blockC, 0, blockA, 0, S * B * K);
+      if (reseeded.length) {
+        computed(pass => dispatch(pass, seeding.block, "seed_states", seedGroup.block, B * K))(encoder);
+        for (const index of reseeded) encoder.copyBufferToBuffer(blockC, S * K * index, blockA, S * K * index, S * K);
+      }
+      computed(pass => dispatch(pass, projecting, "project", projectGroup, B * K))(encoder);
+      encoder.copyBufferToBuffer(blockB, 0, blockA, 0, S * B * K);
+      encoder.copyBufferToBuffer(blockA, 0, blockC, 0, S * B * K);
+      computed(pass => {
+        stepped(pass, "scratch", 1, () => {});
+        dispatch(pass, pairing.measure, "diagonal", pairGroup.measure, B);
+      })(encoder);
+    }, partials, 16 * B);
+    // Each state's energy and residual, unless the speed moved on while they were measured, when the states keep the
+    // energies they were carried to.
+    if (speed === block.speed) slots.forEach((slot, index) => {
+      const [a, b, before, after] = measured.subarray(4 * index, 4 * index + 4);
+      slot.energy = energyOf(Math.atan2(-b, a));
+      slot.residual = Math.sqrt(Math.max(1 - (a * a + b * b) / Math.max(before * after, 1e-30), 0));
+      slot.size = before;
+    });
+    // A state seeded anew looks for a level, and has no name until it is near a mode.
+    slots.forEach((slot, index) => { slot.hunting = reseeded.includes(index); });
+    for (const index of reseeded) Object.assign(slots[index], { residual: 1, named: false, drawn: false, label: "" });
+    block.rounds += 1;
+    const near = slots.filter((slot, index) => !reseeded.includes(index) && slot.residual < C.near_residual);
+    named(block.renaming ? near : near.filter(slot => !slot.named), held.across);
+    levels = levelsOf();
+    const lowest = levels.slice(0, 4);
+    const copies = label => slots.filter(slot => slot.named && slot.drawn && slot.label === label).length;
+    if (block.renaming && ((lowest.length === 4 && lowest.every(level => copies(level.label) === 2 && level.residual < C.near_residual)) || block.rounds >= 40)) block.renaming = false;
+    movedBars();
+    drawLevels();
+    console.info(`round ${block.rounds}${block.renaming ? " (naming)" : ""}: ` + levels.slice(0, 6).map(level =>
+      `${level.name} ${spacings(level.energy).toFixed(3)} (${level.slots.length}, residual ${level.residual.toExponential(0)})`).join(", ") +
+      (reseeded.length ? `; ${reseeded.length} seeded anew` : ""));
+  }
+
+  // The names of `chosen` states: a state is one of the drawn copies where most of it lies on the vertices and the
+  // faces; its column is its sector's half turn, which the drawn copies share with their orbital, and the mirror
+  // between the wells its drawn copies read times that half turn. A column a chosen state joins is numbered upward
+  // again, the levels of one symmetry keeping their order, a level the drawn copies within a quarter of the level
+  // spacing of the one below. Every round each named state is read again as a drawn copy or not, as it is carried on,
+  // and, where the mirror between the wells holds and the state reads it clearly, takes the column its mirror reads:
+  // a state named in a field, where the mirror does not hold, takes its column again once the field is gone.
+  const columnOf = slot => { const [half] = charactersOf(slot.sector); return nameOf([half, half * (slot.mirror < 0 ? -1 : 1)]); };
+  function named(fresh, across) {
+    for (const slot of fresh) {
+      slot.named = true;
+      slot.column = columnOf(slot);
+    }
+    for (const slot of slots.filter(slot => slot.named)) {
+      slot.drawn = slot.shares[0] + slot.shares[3] > 0.5;
+      if (across && Math.abs(slot.mirror) > 0.5) slot.column = columnOf(slot);
+      if (!slot.drawn) slot.label = "";
+    }
+    for (const column of new Set(slots.filter(slot => slot.named && slot.drawn).map(slot => slot.column))) {
+      const ordered = slots.filter(slot => slot.named && slot.drawn && slot.column === column).sort((a, b) => a.energy - b.energy);
+      let number = 0, last = -Infinity;
+      for (const slot of ordered) {
+        if (slot.energy - last > omega / 4) number += 1;
+        last = slot.energy;
+        slot.label = `${number}${column}`;
+      }
+    }
+  }
+  // The levels drawn, lowest first: a level the drawn copies of one name within the solve's resolution of one another,
+  // `C.level_width` of the level spacing, so that in a field the two spins of a name part into two levels, each named
+  // by its spin with an arrow; each level at its lowest copy's energy and as near a mode as its furthest copy.
+  let levels = [];
+  function levelsOf() {
+    const found = [];
+    slots.map((_, index) => index).filter(index => slots[index].named && slots[index].drawn && slots[index].label)
+         .sort((a, b) => slots[a].energy - slots[b].energy)
+         .forEach(index => {
+           const slot = slots[index];
+           const level = found.find(level => level.label === slot.label && slot.energy - slots[level.slots[level.slots.length - 1]].energy < C.level_width * omega);
+           if (level) level.slots.push(index);
+           else found.push({ label: slot.label, column: slot.column, slots: [index] });
+         });
+    for (const level of found) Object.assign(level, {
+      energy: Math.min(...level.slots.map(index => slots[index].energy)),
+      residual: Math.max(...level.slots.map(index => slots[index].residual)),
+      spin: level.slots.reduce((total, index) => total + slots[index].spin, 0) / level.slots.length,
+    });
+    for (const level of found) {
+      const parted = found.filter(other => other.label === level.label).length > 1;
+      level.name = parted && Math.abs(level.spin) > 0.2 ? `${level.label}${level.spin > 0 ? "↑" : "↓"}` : level.label;
+    }
+    return found.sort((a, b) => a.energy - b.energy);
+  }
+  // The level a state of the block belongs to.
+  const levelHolding = index => levels.find(level => level.slots.includes(index));
+
+  // --- the level diagram: energy up, one column for each sector, each drawn copy a bar at its energy ---
+  const levelCanvas = document.getElementById("levels");
+  levelCanvas.width = C.levels_size[0] * ratio;
+  levelCanvas.height = C.levels_size[1] * ratio;
+  levelCanvas.style.width = C.levels_size[0] + "px";
+  levelCanvas.style.height = C.levels_size[1] + "px";
+  const chart = levelCanvas.getContext("2d");
+  const diagram = { left: 40, right: 8, top: 10, bottom: 20 };
+  function diagramPlaces() {
+    const width = levelCanvas.width, height = levelCanvas.height, [low, high] = axis;
+    const left = diagram.left * ratio, right = width - diagram.right * ratio, top = diagram.top * ratio, bottom = height - diagram.bottom * ratio;
+    return { low, high, left, right, top, bottom, column: (right - left) / sectorNames.length,
+             y: value => top + (bottom - top) * (high - value) / (high - low) };
+  }
+  // Each bar glides to its state's new energy over `barSeconds`, from where it was drawn, in level spacings above the
+  // rest mass.
+  const barSeconds = 0.6, bars = new Map();
+  let barsMoving = 0;
+  const easing = share => share * share * (3 - 2 * share);
+  function barValue(index, now) {
+    const bar = bars.get(index);
+    if (!bar) return spacings(slots[index].energy);
+    return bar.from + (bar.to - bar.from) * easing(Math.min((now - bar.since) / (1000 * barSeconds), 1));
+  }
+  function movedBars() {
+    const now = performance.now();
+    slots.forEach((slot, index) => bars.set(index, { from: barValue(index, now), to: spacings(slot.energy), since: now }));
+    barsMoving = now + 1000 * barSeconds;
+  }
+  // The lowest four levels in level spacings above the rest mass, whether they still converge, and the solve's pace:
+  // fields written with the status, a few times a second.
+  function writeLevels() {
+    const lowest = levels.slice(0, 4);
+    for (let index = 0; index < 4; index++) {
+      const level = lowest[index];
+      setText(`level_${index}`, level ? `${level.name.padEnd(5)} ${spacings(level.energy).toFixed(2).padStart(5)}` : "");
+    }
+    setText("levels_state", lowest.length ? (lowest.some(level => level.residual > C.mode_residual) ? "converging" : "settled") : "");
+    setText("solve_round", `round ${String(block.rounds).padStart(5)}`);
+    setText("solve_chunk", `${String(chunkSteps).padStart(4)} block steps a frame`);
+  }
+  function drawLevels() {
+    const now = performance.now(), width = levelCanvas.width, height = levelCanvas.height, places = diagramPlaces();
+    chart.fillStyle = "#0b0b0d";
+    chart.fillRect(0, 0, width, height);
+    chart.strokeStyle = "#555";
+    chart.lineWidth = ratio;
+    chart.beginPath(); chart.moveTo(places.left, places.top); chart.lineTo(places.left, places.bottom); chart.stroke();
+    chart.setLineDash([3 * ratio, 3 * ratio]);
+    chart.beginPath(); chart.moveTo(places.left, places.bottom); chart.lineTo(places.right, places.bottom); chart.stroke();
+    chart.setLineDash([]);
+    chart.font = `${11 * ratio}px system-ui`;
+    chart.textAlign = "center";
+    sectorNames.forEach((name, index) => {
+      chart.fillStyle = inks[name];
+      chart.fillText(name, places.left + (index + 0.6) * places.column, height - 6 * ratio);
+    });
+    chart.fillStyle = "#8a8a93";
+    chart.save();
+    chart.translate(10 * ratio, 0.5 * (places.top + places.bottom));
+    chart.rotate(-0.5 * Math.PI);
+    chart.fillText("(E − mc²)/ħω", 0, 0);
+    chart.restore();
+    chart.textAlign = "left";
+    chart.fillText("rest mass", places.left + 4 * ratio, places.bottom - 4 * ratio);
+    // A tick at each whole level spacing above the rest mass.
+    chart.textAlign = "right";
+    chart.font = `${10 * ratio}px system-ui`;
+    for (let value = 1; value <= places.high; value++) {
+      chart.beginPath(); chart.moveTo(places.left - 3 * ratio, places.y(value)); chart.lineTo(places.left, places.y(value)); chart.stroke();
+      chart.fillText(`${value}`, places.left - 5 * ratio, places.y(value) + 3 * ratio);
+    }
+    chart.font = `${11 * ratio}px system-ui`;
+    // The levels shown, marked; each level's name beside its lowest copy, unless a lower name in its column is too near.
+    const labelled = new Map();
+    const order = slots.map((_, index) => index).filter(index => slots[index].named && slots[index].drawn && slots[index].label)
+                       .sort((a, b) => barValue(a, now) - barValue(b, now));
+    for (const index of order) {
+      const slot = slots[index], column = sectorNames.indexOf(slot.column), value = barValue(index, now);
+      if (column < 0 || value < places.low || value > places.high) continue;
+      const y = places.y(value), start = places.left + (column + 0.35) * places.column, end = places.left + (column + 0.9) * places.column;
+      chart.globalAlpha = slot.residual < C.mode_residual ? 1 : Math.max(0.15, Math.sqrt(C.mode_residual / slot.residual));
+      const level = levelHolding(index);
+      if (level && shown.some(other => level.slots.includes(other))) {
+        chart.strokeStyle = "#ea580c";
+        chart.lineWidth = 5 * ratio;
+        chart.beginPath(); chart.moveTo(start, y); chart.lineTo(end, y); chart.stroke();
+      }
+      chart.strokeStyle = inks[slot.column];
+      chart.lineWidth = 2 * ratio;
+      chart.beginPath(); chart.moveTo(start, y); chart.lineTo(end, y); chart.stroke();
+      const key = `${column}`, name = level ? level.name : slot.label;
+      if (!labelled.has(name) && (!labelled.has(key) || labelled.get(key) - y > 11 * ratio)) {
+        chart.fillStyle = inks[slot.column];
+        chart.fillText(name, start - 4 * ratio, y + 4 * ratio);
+        labelled.set(key, y);
+        labelled.set(name, y);
+      }
+      chart.globalAlpha = 1;
+    }
+  }
+
+  // --- the readout: the colours' readers and their exposure ---
+  const nIterations = 24;
+  const firstRows = () => { const rows3 = new Float64Array(48); C.first_components.forEach((component, colour) => { rows3[16 * colour + component] = 1; }); return rows3; };
+  // The values of every kind of cell at the vertices of the live state and of its quarter turn, kept on the GPU for
+  // the colour picks.
+  const sample = () => passed(pass => dispatch(pass, reading, "sample", readGroup, 2 * N));
+  // The readers of three colours, each a real combination of a site's sixteen components, as an `Electron`'s
+  // coefficients for each colour and kind of cell.
+  function readersOf(chosen) {
+    const coefficients = new Float32Array(48);
+    for (let colour = 0; colour < 3; colour++) for (let kind = 0; kind < 4; kind++) for (let component = 0; component < 4; component++) {
+      for (let blade = 0; blade < 4; blade++) coefficients[16 * colour + 4 * kind + blade] += chosen[16 * colour + 4 * kind + component] * C.blades[component][blade];
+    }
+    return coefficients;
+  }
+  const setReaders = chosen => device.queue.writeBuffer(readers, 0, readersOf(chosen));
+  // The exposure and fullness of the live state, found on the GPU from histograms of its colours' sizes at phases
+  // across half a turn and of its density, and read there by the painters.
+  function expose() {
+    return submitted(encoder => {
+      encoder.clearBuffer(exposureTallies, 0, 4 * (2 + 2 * C.n_bins));
+      computed(pass => {
+        dispatch(pass, reading, "extremes", readGroup, N);
+        dispatch(pass, reading, "histogram", readGroup, N);
+        dispatch(pass, reading, "percentiles", readGroup, 1);
+      })(encoder);
+    });
+  }
+  // The colour measure of each candidate, taken on the GPU over every vertex: each reads the live state by its own
+  // readers (`readersList`, 48 numbers each). Lower is better.
+  async function colourMeasures(readersList) {
+    const n = readersList.length;
+    device.queue.writeBuffer(weighing, 0, new Float32Array(Array.from({ length: n }, () => [1, 0]).flat()));
+    device.queue.writeBuffer(readingOf, 0, new Float32Array(readersList.flatMap(row => Array.from(row))));
+    colouring.set("n_candidates", n);
+    return readAfter(computed(pass => {
+      dispatch(pass, colouring, "colour_moments", colourGroup, n * C.n_phases);
+      dispatch(pass, colouring, "colour_measures", colourGroup, n);
+    }), measures, 4 * n);
+  }
+  // Rows made orthonormal in order.
+  function orthonormalRows(x) {
+    const made = Float64Array.from(x);
+    for (let row = 0; row < 3; row++) {
+      for (let other = 0; other < row; other++) {
+        let overlap = 0;
+        for (let i = 0; i < 16; i++) overlap += made[16 * row + i] * made[16 * other + i];
+        for (let i = 0; i < 16; i++) made[16 * row + i] -= overlap * made[16 * other + i];
+      }
+      let norm = 0;
+      for (let i = 0; i < 16; i++) norm += made[16 * row + i] ** 2;
+      norm = Math.sqrt(norm);
+      for (let i = 0; i < 16; i++) made[16 * row + i] /= norm;
+    }
+    return made;
+  }
+  // The descent from `start` of a measure taken of a batch of candidates at once (`measuresOf`), by its
+  // finite-difference gradient and a line search of halving steps, each candidate retracted onto the parameters'
+  // constraint by `retract`.
+  async function descended(measuresOf, start, retract) {
+    let x = Float64Array.from(start), value = (await measuresOf([x]))[0], stepSize = 0.3;
+    for (let iteration = 0; iteration < nIterations && stepSize > 1e-4; iteration++) {
+      const trials = Array.from(x, (_, i) => { const y = Float64Array.from(x); y[i] += C.difference_step; return retract(y); });
+      const values = await measuresOf(trials);
+      const gradient = Float64Array.from(values, trial => (trial - value) / C.difference_step);
+      const length = Math.hypot(...gradient) + 1e-30;
+      const sizes = [];
+      for (let size = stepSize; size > 1e-4; size /= 2) sizes.push(size);
+      const tries = sizes.map(size => retract(x.map((xi, i) => xi - size * gradient[i] / length)));
+      const tried = await measuresOf(tries);
+      const better = tried.findIndex(trial => trial < value);
+      if (better < 0) break;
+      x = tries[better]; value = tried[better]; stepSize = 1.5 * sizes[better];
+    }
+    return { x, value };
+  }
+  // The three real combinations of a site's components that show the live state in the most colour at a steady
+  // brightness, turned from `xt`, `yt` and `sa`, and the exposure they give: picked once for each state shown.
+  async function pickReaders() {
+    await sample();
+    const { x } = await descended(candidates => colourMeasures(candidates.map(readersOf)), firstRows(), orthonormalRows);
+    setReaders(x);
+    await expose();
+  }
+
+  // --- the state shown ---
+  // The levels shown by name, the level refinement keeps the shown state to, whether it runs, a refined state's fade
+  // into the picture, what the live state's last measure found and of which states shown, and the words last said of
+  // the state shown.
+  // The states shown, as places in the block, and the one refinement keeps the live state to, each followed through
+  // the solve's rounds by its place.
+  let shown = [], shownLabel = "", target = null, refining = false, fade = null, liveState = { residual: 1, size: 1, spin: 0, of: "" };
+  let lastWords = ["", ""];
+  // A state's size, its turn over one step and its residual, from a copy of it stepped on the probe.
+  async function measured(source) {
+    const data = await readAfter(encoder => {
+      encoder.copyBufferToBuffer(source, 0, held, 0, S * K);
+      encoder.copyBufferToBuffer(source, 0, probeA, 0, S * K);
+      computed(pass => {
+        stepped(pass, "probe", 1, () => {});
+        dispatch(pass, pairing.probe, "diagonal", pairGroup.probe, 1);
+      })(encoder);
+    }, partials, 16);
+    const [a, b, before, after] = data;
+    return { turn: Math.atan2(-b, a), size: before, residual: Math.sqrt(Math.max(1 - (a * a + b * b) / Math.max(before * after, 1e-30), 0)) };
+  }
+  // The live state's measure and its spin, `-0.5` times its pairing with its quarter turn carried by the plane of
+  // space, as `planar.spins` reads it, over its size.
+  async function describeLive() {
+    const state = await measured(liveA);
+    const data = await readAfter(computed(pass => dispatch(pass, mirroring, "parities", mirrorGroup, nChunks)), sums, 16 * nChunks);
+    liveState = { ...state, spin: sum(data, 3, nChunks, 4) / sum(data, 2, nChunks, 4), of: shown.join() };
+  }
+  // A drawn copy of a level, as the block holds it, shown; with `adding`, added to the live state, the two of one size.
+  async function showSlot(index, adding) {
+    const slot = slots[index];
+    fade = null;
+    if (adding) {
+      const live = await measured(liveA);
+      blending.set("keep", Math.SQRT1_2 / Math.sqrt(live.size));
+      blending.set("take", Math.SQRT1_2 / Math.sqrt(slot.size));
+      await submitted(encoder => {
+        encoder.copyBufferToBuffer(blockA, S * K * index, estimateA, 0, S * K);
+        computed(pass => dispatch(pass, blending, "blend", blendGroup, K))(encoder);
+        encoder.copyBufferToBuffer(liveB, 0, liveA, 0, S * K);
+      });
+      shown = shown.concat([index]);
+      target = null;
+    } else {
+      await submitted(encoder => encoder.copyBufferToBuffer(blockA, S * K * index, liveA, 0, S * K));
+      shown = [index];
+      shownLabel = slot.label;
+      target = index;
+      shownEnergy = slot.energy;
+      shownTurn = turnOf(shownEnergy);
+    }
+    await pickReaders();
+    await describeLive();
+    drawLevels();
+  }
+  const showLevel = (index, adding) => exclusive(() => showSlot(index, adding));
+  // The harmonic approximation of the wells' ground level as the live state: the oscillator's Gaussian envelope on the
+  // vertices times an electron at rest of positive energy, with its small parts beside it, its own colours picked for
+  // it. Refinement aims it at the lowest level of its symmetry.
+  async function analyticStart() {
+    fade = null;
+    await submitted(encoder => {
+      computed(pass => {
+        dispatch(pass, seeding.start, "analytic", seedGroup.start, K);
+        dispatch(pass, stepping.start, "small_parts", stepGroups.start[0], K);
+      })(encoder);
+      encoder.copyBufferToBuffer(startsB, 0, liveA, 0, S * K);
+    });
+    shown = [];
+    const lowest = levels.find(level => level.column === "σg");
+    target = lowest ? lowest.slots[0] : null;
+    shownEnergy = harmonicEnergy;
+    shownTurn = turnOf(shownEnergy);
+    await pickReaders();
+    await describeLive();
+  }
+  // A round of refinement: the live state's projection onto the states of its level in the block, those its own state
+  // shares an energy with, brought to the live state's size, fades in where it leaves at most half what the live state
+  // leaves outside its turning in one step. Below the mode threshold the changes are the field's rounding, and the
+  // state is left as it is.
+  async function refineRound() {
+    const level = target === null ? null : levelHolding(target);
+    if (!level || fade) return;
+    const before = await measured(liveA);
+    if (before.residual < C.mode_residual) return;
+    const data = await readAfter(computed(pass => dispatch(pass, pairing.onLive, "correlate", pairGroup.onLive, B * nChunks)), partials, 8 * B * nChunks);
+    const pairs = new Float32Array(2 * B);
+    let kept = 0;
+    for (const index of level.slots) {
+      const a = sum(data, 2 * index * nChunks, nChunks, 2), b = sum(data, 2 * index * nChunks + 1, nChunks, 2);
+      pairs[2 * index] = a / slots[index].size;
+      pairs[2 * index + 1] = b / slots[index].size;
+      kept += (a * a + b * b) / slots[index].size;
+    }
+    const factor = Math.sqrt(before.size / Math.max(kept, 1e-30));
+    device.queue.writeBuffer(weights, 0, pairs.map(value => factor * value));
+    await passed(pass => dispatch(pass, combining, "combine", combineGroup, K));
+    const after = await measured(estimateA);
+    if (after.residual > 0.5 * before.residual) return;
+    fade = { alpha: 0 };
+    shownEnergy = level.energy;
+    shownTurn = turnOf(shownEnergy);
+  }
+  // A level's name, with what its symmetry says between two wells apart.
+  function described(label) {
+    const symmetry = label.replace(/^[0-9]+/, "").replace(/[↑↓]$/, "");
+    return applied.separation > 0 ? `${label} ${{ "σg": "bonding", "πu": "bonding", "σu": "antibonding", "πg": "antibonding" }[symmetry]}` : label;
+  }
+  // The state shown in words, and its spin.
+  function describedState() {
+    if (!shown.length) return ["approximate ground state", ""];
+    if (shown.length > 1) {
+      const energies = shown.map(index => slots[index].energy);
+      const beat = Math.abs(turnOf(energies[1]) - turnOf(energies[0]));
+      return [shown.map(index => (levelHolding(index) || { name: "?" }).name).join(" + ") +
+              (shown.length === 2 && beat > 0 ? ` · beat ${(2 * Math.PI / beat / C.most_steps).toFixed(1)} s` : ""), ""];
+    }
+    // Until the live state is measured as the state now shown, the words stay those of the state shown before.
+    if (liveState.of !== shown.join()) return lastWords;
+    const state = fade ? "refining " : liveState.residual < C.mode_residual ? "" : "near ";
+    const spin = liveState.spin > 0.4 ? "spin up" : liveState.spin < -0.4 ? "spin down" : "spin mixed";
+    // The state's name as the level its place in the block belongs to holds it, or, where the solve has since lost it,
+    // as it was shown.
+    const level = levelHolding(shown[0]);
+    lastWords = [`${state}${described(level ? level.name : slots[shown[0]].label || shownLabel)}`, spin];
+    return lastWords;
+  }
+
+  // --- the solve, round after round behind the picture ---
+  // After each round the diagram is drawn again; a fresh scene's lowest level replaces its harmonic start once it is
+  // near a mode; and with refinement on, the shown state is kept to its level.
+  async function roundLoop() {
+    while (!failed) {
+      try {
+        await round();
+        const lowest = levels[0], best = lowest && lowest.slots.reduce((best, index) => (slots[index].residual < slots[best].residual ? index : best));
+        if (block.first) report("levels", Math.min(block.rounds, 10), 10, ` · round ${block.rounds}`);
+        if (block.first && lowest && slots[best].residual < C.mode_residual) {
+          block.first = false;
+          await showLevel(best, false);
+          endWork();
+        }
+      } catch (error) {
+        shownError(error);
+        await nextFrame();
+      }
+    }
+  }
+
+  // --- sliders and scenes ---
+  const sliders = {};
+  for (const [name, [low, high]] of Object.entries(C.ranges)) {
+    const input = document.getElementById(name), output = document.getElementById(name + "_value");
+    input.min = low; input.max = high;
+    sliders[name] = { input, output };
+  }
+  // Each slider's value as it reads beside it, and the separation the scenes' bonding and antibonding levels lie apart by
+  // half one well's spacing marked on its track.
+  const readValue = { separation: value => `${value.toFixed(1)} ℓ`, velocity: value => value.toFixed(2), field: value => value.toFixed(2) };
+  document.getElementById("separation_marks").innerHTML = `<option value="${C.halfway}"></option>`;
+  function showSliders() {
+    for (const [name, { input, output }] of Object.entries(sliders)) {
+      input.value = scene[name];
+      output.textContent = readValue[name](Number(input.value));
+    }
+  }
+  // A slider sets the aim the setup glides to, under the live state, which evolves on through the change; the block
+  // carries on from its states as they were. Each slider reads its aim.
+  for (const [name, { input, output }] of Object.entries(sliders)) {
+    input.addEventListener("input", () => {
+      output.textContent = readValue[name](Number(input.value));
+      scene[name] = Number(input.value);
+      scene.name = "";
+    });
+  }
+  // A scene shows its harmonic start at once; the block is seeded afresh, and its names read afresh from the
+  // symmetries.
+  function loadScene(index) {
+    return exclusive(async () => {
+      const chosen = C.scenes[index];
+      Object.assign(scene, { separation: chosen.separation, velocity: chosen.velocity, field: chosen.field, name: chosen.name });
+      showSliders();
+      await placeWells();
+      await seedBlock();
+      await analyticStart();
+      if (!work) startWork("scene", [["levels", 1]]);
+    }).catch(shownError);
+  }
+  // A click on the diagram shows the drawn copy whose bar is nearest, in the column clicked.
+  levelCanvas.addEventListener("click", event => {
+    const rect = levelCanvas.getBoundingClientRect(), places = diagramPlaces(), now = performance.now();
+    const x = (event.clientX - rect.left) * levelCanvas.width / rect.width, y = (event.clientY - rect.top) * levelCanvas.height / rect.height;
+    const column = sectorNames[Math.floor((x - places.left) / places.column)];
+    const nearest = slots.map((_, index) => index)
+                         .filter(index => slots[index].named && slots[index].drawn && slots[index].label && slots[index].column === column &&
+                                          Math.abs(places.y(barValue(index, now)) - y) < 8 * ratio)
+                         .sort((a, b) => Math.abs(places.y(barValue(a, now)) - y) - Math.abs(places.y(barValue(b, now)) - y))[0];
+    if (nearest !== undefined) showLevel(nearest, event.shiftKey).catch(shownError);
+  });
+  // The level `by` up or down from the level of the last state shown, as the diagram holds them now; from nothing
+  // shown, the lowest. A level is shown by its copy nearest a mode.
+  function levelBeside(by) {
+    const index = shown.length ? levels.indexOf(levelHolding(shown[shown.length - 1])) : -1;
+    const level = index < 0 ? levels[0] : levels[index + by];
+    return level && level.slots.reduce((best, slot) => (slots[slot].residual < slots[best].residual ? slot : best));
+  }
+
+  let running = true, pace = 1, view = "field";
+  const viewNames = { field: "component colours", density: "probability density", phase: "phase", spin: "spin" };
+  window.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    const key = event.key.toLowerCase();
+    if (event.key === " ") event.preventDefault();
+    if (event.key === " ") running = !running;
+    else if (key === "[") pace = Math.max(pace / 2, 1 / 16);
+    else if (key === "]") pace = Math.min(pace * 2, 1);
+    else if (key === "f" || key === "i" || key === "u" || key === "j") view = { f: "field", i: "density", u: "phase", j: "spin" }[key];
+    else if (key === "r") refining = !refining;
+    else if (key === "g") exclusive(analyticStart).catch(shownError);
+    else if (key === "m") exclusive(async () => { await refineRound(); await describeLive(); }).catch(shownError);
+    // A level key reads the level shown when its turn comes, after the keys pressed before it.
+    else if (key === "b") {
+      exclusive(async () => {
+        const index = shown.length ? levels.indexOf(levelHolding(shown[0])) : -1, level = levels[index + 1];
+        if (index >= 0 && level) await showSlot(level.slots[0], true);
+      }).catch(shownError);
+    }
+    // The next copy of the level shown, of the same energy.
+    else if (key === "y") {
+      exclusive(async () => {
+        const level = shown.length === 1 && levelHolding(shown[0]);
+        if (level && level.slots.length > 1) await showSlot(level.slots[(level.slots.indexOf(shown[0]) + 1) % level.slots.length], false);
+      }).catch(shownError);
+    }
+    else if (key >= "1" && key <= String(C.scenes.length)) loadScene(Number(key) - 1);
+    else if (key === "n" || key === "p") {
+      const adding = event.shiftKey;
+      exclusive(async () => {
+        const slot = levelBeside(key === "n" ? 1 : -1);
+        if (slot !== undefined) await showSlot(slot, adding);
+      }).catch(shownError);
+    }
+  });
+
+  // --- every frame: the step due, the painting and the picture ---
+  let last = performance.now(), reported = 0, frameInterval = 16.7, stepRate = 0, stepsBefore = 0;
+  // The steps a frame may still take, the steps taken, the turn of the shown level a step, and the turn of the frame
+  // the colours are read in.
+  let allowance = 0, stepsDone = 0, shownTurn = 0, shownEnergy = 1, readoutTurn = 0;
+  function frame() {
+    if (failed) return;
+    const now = performance.now(), seconds = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    // The evolution's pace: one step a displayed frame, at most `C.most_steps` a second of wall time, so that a faster
+    // display or GPU never evolves the state faster and a late frame adds at most a tenth of a second.
+    if (running) allowance = Math.min(allowance + pace * seconds * C.most_steps, 2);
+    const due = allowance >= 1 ? 1 : 0;
+    allowance -= due;
+    stepsDone += due;
+    // The colours and the phase are read in a frame that turns with the shown level, by its own turn a step less the
+    // visible turn: the level's phase turns once in two seconds at the most steps a second, and beats between levels
+    // and transients keep their own pace. A display faster than the steps shows, between two steps, the share of the
+    // visible turn since the last.
+    readoutTurn = (readoutTurn - due * (shownTurn - C.visible_turn)) % (2 * Math.PI);
+    reading.set("phase", readoutTurn + (running ? allowance : 0) * C.visible_turn);
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    // The setup on its way to the sliders' aims: its cells laid again before the step.
+    if (glide(seconds)) {
+      applySetup();
+      dispatch(pass, setting, "set_cells", setGroup, K);
+      dispatch(pass, linking, "link", linkGroup, K);
+    }
+    stepped(pass, "live", due, () => {});
+    // While a refined state takes the place of the state shown, both step, and the state shown takes a share of the
+    // refined one, so that after `C.fade_seconds` it is the refined state.
+    const fading = fade;
+    if (fading) {
+      const next = Math.min(fading.alpha + seconds / C.fade_seconds, 1);
+      const keep = (1 - next) / (1 - fading.alpha);
+      blending.set("keep", keep);
+      blending.set("take", next - keep * fading.alpha);
+      stepped(pass, "estimate", due, () => {});
+      dispatch(pass, blending, "blend", blendGroup, K);
+      fading.alpha = next;
+    }
+    pass.end();
+    if (fading) encoder.copyBufferToBuffer(liveB, 0, liveA, 0, S * K);
+    computed(painting => {
+      dispatch(painting, reading, "along_rows", readGroup, 4 * columns * C.box_shape[1]);
+      dispatch(painting, reading, "paint_" + view, readGroup, columns * rows);
+    })(encoder);
+    const drawing = encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(),
+      loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+    drawing.setPipeline(draw);
+    drawing.setBindGroup(0, drawGroup);
+    drawing.draw(3);
+    drawing.end();
+    device.queue.submit([encoder.finish()]);
+    if (fading && fading.alpha >= 1) fade = null;
+    // Background work waiting for a frame goes onto the queue now, behind this frame's work.
+    frameWaiters.splice(0).forEach(resolve => resolve());
+    // The display's interval, the time from one frame to the next smoothed and at most a sixtieth of a second, so that
+    // frames slowed by other work never lengthen the solve's chunks; the time from one frame to the next, and the steps
+    // a second; the diagram's bars drawn while they glide.
+    displayInterval += 0.05 * (Math.min(1000 * seconds, 1000 / 60) - displayInterval);
+    frameInterval += 0.1 * (1000 * seconds - frameInterval);
+    stepRate += 0.1 * ((stepsDone - stepsBefore) / Math.max(seconds, 1e-3) - stepRate);
+    stepsBefore = stepsDone;
+    if (now < barsMoving) drawLevels();
+    if (work) drawWork();
+    if (now - reported > 400) {
+      const [name, spin] = describedState();
+      setText("state_name", name);
+      setText("state_spin", spin);
+      setText("state_residual", `residual ${liveState.residual.toExponential(1)}`);
+      setText("state_refinement", `mode refinement ${refining ? "on" : "off"}`);
+      setText("pace_scene", scene.name || "wells set by hand");
+      setText("pace_view", viewNames[view]);
+      setText("pace_fps", `${String(Math.round(1000 / frameInterval)).padStart(3)} fps`);
+      setText("pace_steps", running ? `${String(Math.round(stepRate)).padStart(3)} steps/s` : "paused");
+      writeLevels();
+      reported = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // The costs of a step of the block and of a frame's own work, measured before the frames begin; then the first
+  // scene's harmonic start, stepped live, while its block is solved.
+  const first = C.scenes[0];
+  Object.assign(scene, { separation: first.separation, velocity: first.velocity, field: first.field, name: first.name });
+  document.getElementById("scene_keys").textContent = `scene: ${C.scenes.map(chosen => chosen.name).join(" / ")}`;
+  showSliders();
+  await placeWells();
+  setReaders(firstRows());
+  stepCost = await costOf(pass => stepped(pass, "block", 1, pass => {
+    dispatch(pass, filtering, "gather", filterGroup, B * K);
+    dispatch(pass, filtering, "tick", filterGroup, 1);
+  }), 8, 128);
+  frameCost = await costOf(pass => {
+    stepped(pass, "live", 1, () => {});
+    dispatch(pass, reading, "along_rows", readGroup, 4 * columns * C.box_shape[1]);
+    dispatch(pass, reading, "paint_field", readGroup, columns * rows);
+  }, 1, 9);
+  console.info(`a step of the block ${stepCost.toFixed(3)} ms, a frame's own work ${frameCost.toFixed(3)} ms`);
+  requestAnimationFrame(frame);
+  await loadScene(0);
+  roundLoop();
+}
+
+window.addEventListener("unhandledrejection", event => shownError(event.reason));
+start().catch(error => unavailable("The page could not start (" + String(error) + ")."));
+</script>
+</body>
+</html>
