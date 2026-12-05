@@ -4,7 +4,7 @@ The electron's mass dips below the background in two Gaussian wells, their centr
 
 Running `python -m examples.standard_model.fine_structure.double_well_scenarios` keeps the carried modes where `NUMGA_STATES` names, and draws every level against the separation (`plots/fine_structure_double_well_levels.png`), the same lines coloured by each mode's parity under the half turn about the middle of the box (`plots/fine_structure_double_well_parities.png`), every mode along the separation (`plots/fine_structure_double_well_modes.gif`), and the panels of the lowest levels as the wells pull apart, standing and travelling (`plots/fine_structure_double_well_standing.gif`, `plots/fine_structure_double_well_travelling.gif`), red, green and blue the sizes of three real combinations of a site's components turned from `xt`, `yt` and `sa`; running it with `pictures <name> <flux>` draws them all again from the modes kept under that name, `lines <name>` the lines alone from the states picked for them, and `characters <name>` a chart of each panel line's character.
 
-Running it with `grid <flux>` solves the exact modes from scratch at every separation in a field of `<flux>` quanta, and `grid_sweep <margin>` draws from those the level chart of every whole band below a cutoff as the field grows, each line the n-th lowest state of one sector of the half turn; `swaps` finds its avoided crossings by the identities of the states on its lines, drawn ringed beside it. `slice <separation>` and `field_modes <separation>` draw the lowest lines' states at one separation as the field grows.
+Running it with `grid <flux>` solves the exact modes from scratch at every separation in a field of `<flux>` quanta, and `grid_sweep <margin>` draws from those the level chart of every whole band below a cutoff as the field grows, each line the n-th lowest state of one sector of the half turn; `swaps` finds its avoided crossings by the identities of the states on its lines, drawn ringed beside it. `slice <separation>` and `field_modes <separation>` draw the lowest lines' states at one separation as the field grows, and `shown_slice <name> <separation>` and `bound_states <name> <separation>` a still of the lowest lines' standing states at one separation.
 
 Running it with `blocks <flux>` carries the modes of the four lowest shells, one more than the pictures show, in a field of `<flux>` quanta, by `examples.util.block_flow` instead: at every separation the flow visits, the exact modes of the six lowest shells are solved from the ground up, and the carried modes continue into them toward their headings, a step halved where it is ambiguous, with a block solved at its middle. It draws the same pictures under names ending in `_blocks`.
 """
@@ -93,6 +93,10 @@ swap_reach = 1
 # Two lines meet where their gap is under this, in units of `omega`.
 swap_gap = 0.08
 n_field_frames = 61
+# The still of the bound states at one separation: the lowest lines, standing, in tiles `n_still_columns` across of the
+# middle `still_window` cells of the box along x and y, read `still_factor` times as finely as the vertices.
+n_still_lines, n_still_columns = 6, 2
+still_window, still_factor = (20, 12), 8
 
 
 def double_well_masses(cubical: Cubical, centres: tuple[planar.SpacePoint, ...], separation: float) -> MultiChain:
@@ -602,6 +606,36 @@ def field_modes(separation: float) -> None:
     )
 
 
+def shown_slice(name: str, separation: float) -> None:
+    """Keeps, from the states picked for the lines of a flow kept under `name` (`pictures` keeps them in
+    `NUMGA_STATES`), the standing ones at the walked separation nearest `separation`, in one file
+    (`<name>_shown_<separation>.npz`): small enough to carry to the machine that draws them (`bound_states`), where the
+    flows themselves are not."""
+    stored = np.load(Path(os.environ["NUMGA_STATES"]) / f"{name}_shown.npz", allow_pickle=True)
+    index = int(np.argmin(np.abs(block_separations - separation)))
+    np.savez(
+        Path(os.environ["NUMGA_STATES"]) / f"{name}_shown_{separation:g}.npz",
+        separation=block_separations[index], standing_components=stored["standing_components"][index],
+    )
+
+
+def bound_states(name: str, separation: float) -> None:
+    """Draws the bound states of the two wells at one separation, from the standing states picked for the lines of a
+    flow kept under `name` (`shown_slice` keeps them in `NUMGA_STATES`): the `n_still_lines` lowest lines, each in its
+    own tile of the middle of the box, red, green and blue the sizes of three real combinations of all of a site's
+    components, one choice for every tile (`planar_render.mode_still`)."""
+    from examples.standard_model.fine_structure import planar_render
+    from examples.util.animation import save_figure
+    from examples.util.panels import image_figure
+
+    cubical = Cubical.torus(box_shape)
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
+    stored = np.load(Path(os.environ["NUMGA_STATES"]) / f"{name}_shown_{separation:g}.npz")
+    lines = template.unpack(planar.ctx.xp.asarray(stored["standing_components"][:n_still_lines]))   # [n_still_lines] MultiChain
+    still = planar_render.mode_still(cubical, lines, still_factor, n_still_columns, still_window)
+    save_figure(image_figure(still), f"{name}_bound_states_{separation:g}")
+
+
 def main() -> None:
     cubical = Cubical.torus(box_shape)
     flowed, levels = double_well_flow(cubical)
@@ -643,4 +677,6 @@ if __name__ == "__main__":
         "swaps": character_swaps,
         "slice": lambda: field_slice(float(arguments[1])),
         "field_modes": lambda: field_modes(float(arguments[1])),
+        "shown_slice": lambda: shown_slice(arguments[1], float(arguments[2])),
+        "bound_states": lambda: bound_states(arguments[1], float(arguments[2])),
     }.get(arguments[0] if arguments else "", main)()

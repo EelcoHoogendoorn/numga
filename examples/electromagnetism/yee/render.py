@@ -1,5 +1,6 @@
 """This module renders staggered electromagnetic cochains on a cubical torus by averaging electric
-edge circulation and magnetic face flux onto vertices as RGB pixels.
+edge circulation and magnetic face flux onto vertices as RGB pixels, and reads the strength of the pulse
+travelling along x across x and where it is.
 """
 
 from __future__ import annotations
@@ -45,3 +46,27 @@ def field_frames(
             exposure = max(float(np.percentile(np.abs(readings), exposure_percentile)), 1e-12)
         pixels = np.clip(np.abs(readings) / exposure, 0, 1)                   # [shape[0], shape[1], 3]
         yield np.round(255 * np.swapaxes(pixels, 0, 1)[::-1, :, :]).astype(np.uint8)
+
+
+def pulse_profiles(topology: Cubical, edge_steps: core.Point, photons: Iterable[MultiChain]) -> np.ndarray:
+    """The strength of the pulse that travels along x in each cochain across x (`[n_frames, n_x]`): the square of its
+    electric circulation along y, averaged onto the vertices and summed across y."""
+    edge_to_vertex = topology.incidence[1, 0].mean(axis=0).adjugate()         # Scalar+[V <- E]
+    edge_lengths = edge_steps.antinorm()                                      # Scalar+[E]
+    edge_directions = edge_steps / edge_lengths                               # Point-[E]
+    profiles = []
+    for photon in photons:
+        electric_vertices = edge_to_vertex * ((photon[1] / edge_lengths) * edge_directions)   # Point-[V]
+        along_y = (mv.y & electric_vertices.batch()).to_array().reshape(topology.shape)   # [n_x, n_y]
+        profiles.append((along_y ** 2).sum(axis=1))
+    return np.stack(profiles)
+
+
+def pulse_positions(profiles: np.ndarray) -> np.ndarray:
+    """The place along x of the peak of each of the pulse's `profiles` (`[n_frames, n_x]`, `pulse_profiles`), in steps
+    of the grid and unwrapped around the torus (`[n_frames]`), refined between grid steps by the parabola through the
+    peak and its two neighbours."""
+    n_x = profiles.shape[1]
+    peaks = profiles.argmax(axis=1)                                           # [n_frames]
+    before, at, after = (np.take_along_axis(profiles, ((peaks + shift) % n_x)[:, None], axis=1)[:, 0] for shift in (-1, 0, 1))
+    return np.unwrap(peaks + 0.5 * (before - after) / (before - 2 * at + after), period=n_x)

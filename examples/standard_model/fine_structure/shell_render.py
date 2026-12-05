@@ -130,8 +130,9 @@ first_components = np.eye(16)[list(shown_components) + [index for index in range
 
 def shared_components(components: np.ndarray) -> np.ndarray:
     """One rotation of the real components for all lines of `components` together (`[n_frames, n_lines, 16, nx, ny]`,
-    `staggered.component_rotation` turning from `first_components`), repeated for each line (`[n_lines, 16, 16]`)."""
-    return np.repeat(staggered.component_rotation(line_pairs(components), first_components)[None], components.shape[1], axis=0)
+    `staggered.component_rotation` turning from `first_components`, free to mix any two components), repeated for each
+    line (`[n_lines, 16, 16]`)."""
+    return np.repeat(staggered.component_rotation(line_pairs(components), first_components, np.ones((16, 16)))[None], components.shape[1], axis=0)
 
 
 def rotated_sizes(components: np.ndarray, rotations: np.ndarray) -> np.ndarray:

@@ -33,6 +33,7 @@ jax.config.update("jax_enable_x64", True)
 space = Algebra("x+y+")
 smv = NumpyContext(space).multivector
 SpacePoint = space.gatype.antivector()                                        # Antivector-
+SpacePlane = space.gatype.vector()                                            # Vector+
 
 # Internal time-and-mass algebra `t-s+a+`: charge turns in `sa`, mass acts through `t` and `s`.
 ga = Algebra("t-s+a+")
@@ -74,14 +75,6 @@ def cell_centres(cubical: Cubical, positions: SpacePoint, box_span: float) -> tu
         corner_offsets = periodic_displacements(cubical.incidence[grade, 0] * positions - anchors[None], box_span)
         centres.append(anchors + corner_offsets.mean(axis=0))
     return tuple(centres)
-
-
-def edge_axes(cubical: Cubical, positions: SpacePoint, spacing: float, box_span: float) -> tuple[Scalar, Scalar]:
-    """The edge indicators mark edges aligned with the x and y axes."""
-    edge_steps = periodic_displacements(cubical.d[0] * positions, box_span)   # SpacePoint-[E]
-    is_x = ((smv.x & edge_steps).abs() > 0.5 * spacing).astype(float)         # [E]
-    is_y = ((smv.y & edge_steps).abs() > 0.5 * spacing).astype(float)         # [E]
-    return mv.scalar(is_x[:, None]).field(), mv.scalar(is_y[:, None]).field()
 
 
 def cut_edges(cubical: Cubical, positions: SpacePoint, spacing: float, box_span: float) -> np.ndarray:
@@ -178,20 +171,3 @@ def symplectic_norm(
     """The symplectic norm is the quadratic invariant conserved by bipartite leapfrog stepping."""
     rate_moving, _ = leapfrog_rates(cubical, masses, link_rotors, spacing)
     return (electron_metric(electron) & (electron + step * rate_moving(electron))).select[0]
-
-
-def grade_strengths(
-    cubical: Cubical,
-    is_x_edge: Scalar,
-    is_y_edge: Scalar,
-    electron: MultiChain,
-) -> Scalar:
-    """The grade strengths lift vertex, x-edge, y-edge, and face electron strengths onto the vertices."""
-    lift_edges = cubical.incidence[1, 0].mean(axis=0).adjugate()              # Scalar+[V <- E]
-    lift_faces = cubical.incidence[2, 0].mean(axis=0).adjugate()              # Scalar+[V <- F]
-    densities = electron.map(lambda chain: (electron_metric(chain) & chain).select[0])
-    x_strength = (lift_edges * (is_x_edge * densities[1])).square_root()      # [...] Scalar+[V]
-    y_strength = (lift_edges * (is_y_edge * densities[1])).square_root()      # [...] Scalar+[V]
-    vertex_strength = densities[0].square_root()                              # [...] Scalar+[V]
-    face_strength = (lift_faces * densities[2]).square_root()                 # [...] Scalar+[V]
-    return stack((x_strength, y_strength, vertex_strength, face_strength))

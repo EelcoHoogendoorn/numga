@@ -27,7 +27,6 @@ def test_aharonov_bohm_ring_steps_and_draws():
     )
 
     crossing = core.cut_edges(cubical, positions, scenarios.spacing, box_span)
-    is_x_edge, is_y_edge = core.edge_axes(cubical, positions, scenarios.spacing, box_span)
     links = core.tube_links(crossing, fluxes)
     turns = core.face_holonomy(cubical, links)
     assert (((1 - turns.select[0]).abs() > 1e-12).sum(axis=-1) == np.array([0, 2])).all()
@@ -39,10 +38,7 @@ def test_aharonov_bohm_ring_steps_and_draws():
     norm1 = core.symplectic_norm(cubical, masses, links[1], states[-1].map(lambda c: c[1]), scenarios.spacing, scenarios.step)
     assert ((norm1 - norm0).abs() / norm0) < 1e-12
 
-    frames = list(render.electron_frames(
-        cubical, positions,
-        (core.grade_strengths(cubical, is_x_edge, is_y_edge, electron) for electron in states),
-    ))
+    frames = list(render.electron_frames(cubical, positions, states))
     assert len(frames) == 3 and frames[0].shape == (render.n_pixels, 2 * render.n_pixels + render.panel_gap, 3)
 
     meeting_density = stack([

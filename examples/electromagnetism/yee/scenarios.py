@@ -89,6 +89,11 @@ def main() -> None:
 
     save_animation(render.field_frames(topology, edge_steps, face_patches, recorded()), "yee", frame_duration_ms)
 
+    times = step * stride * np.arange(n_frames)                               # [n_frames]
+    profiles = render.pulse_profiles(topology, edge_steps, drawn)             # [n_frames, n_sites]
+    speed = np.polyfit(times, render.pulse_positions(profiles), 1)[0]
+    print("pulse speed, in steps of the grid per unit of time:", speed)
+
     # checks
     first, last = drawn[0], drawn[-1]
     # Discrete Gauss's law holds on the edges: the codifferential of electric circulation vanishes at vertices.
@@ -96,6 +101,27 @@ def main() -> None:
     # Staggered electromagnetic energy stays conserved across the crossing.
     energies = stack([0.5 * (photon & hodge(photon).dual()) for photon in (first, last)])   # [2] Scalar+
     assert (energies[1] / energies[0] - 1).abs() < 0.05
+    # The pulse crosses the torus at one step of the grid per unit of time.
+    assert abs(speed - 1.0) < 0.02
+    # The bivector slice of the staggered leapfrog of an even field on the cells is the Yee scheme: started from the same
+    # field, with the cells holding the edges' components through `t x`, which the circulation reads through `x t`, it
+    # holds the magnetic flux on the faces and minus the electric circulation on the edges at every frame, and nothing
+    # on the vertices.
+    rate_whole, rate_half = core.cell_rates(topology, hodge, topology.incidence[2, 0].mean(axis=0).adjugate() * face_patches.antinorm())
+    cells = MultiChain.zeros(first[1].context, topology.n_elements, core.Scalar) + MultiChain(None, -first[1], first[2])
+    flux_scale = first[2].abs().max()                                         # [] Scalar+
+    for index, photon in enumerate(drawn):
+        assert (cells[2] - photon[2]).abs().max() < 1e-9 * flux_scale
+        assert (cells[1] + photon[1]).abs().max() < 1e-9 * flux_scale
+        assert cells[0].abs().max() < 1e-9 * flux_scale
+        for _ in range(stride if index < len(drawn) - 1 else 0):
+            cells = cells + step * rate_whole(cells)
+            cells = cells + step * rate_half(cells)
+    # The pulse travelling along x keeps together as it crosses: at the end all but a ten thousandth of its strength
+    # lies within four widths of its peak.
+    final_profile = profiles[-1]                                              # [n_sites]
+    offsets = (np.arange(n_sites) - final_profile.argmax() + n_sites // 2) % n_sites - n_sites // 2
+    assert (final_profile * (np.abs(offsets) > 4 * width)).sum() < 1e-4 * final_profile.sum()
 
 
 if __name__ == "__main__":

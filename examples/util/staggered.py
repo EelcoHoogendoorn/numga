@@ -379,28 +379,30 @@ def component_measure(colours: jax.Array) -> jax.Array:
 
 
 @jax.jit
-def component_spread(generator: jax.Array, components: jax.Array, first: jax.Array) -> jax.Array:
+def component_spread(generator: jax.Array, components: jax.Array, first: jax.Array, mixing: jax.Array) -> jax.Array:
     """The component measure (`component_measure`) of the rotation `first @ exp(A)` of a site's real components
-    (`components`, `[m, n_lines, n_frames, n_sites]`), `A` the antisymmetric part of `generator` (`[m, m]`) and `first`
+    (`components`, `[m, n_lines, n_frames, n_sites]`), `A` the antisymmetric part of `generator` (`[m, m]`) on the pairs
+    of components that `mixing` (`[m, m]`, symmetric, one or nothing) lets it turn into each other, and `first`
     (`[m, m]`, orthogonal) the rotation it turns from: the colours are the sizes of the rotated components' first three
     rows."""
-    rotation = first @ jax.scipy.linalg.expm((generator - generator.T) / 2)
+    rotation = first @ jax.scipy.linalg.expm(mixing * (generator - generator.T) / 2)
     return component_measure(jnp.abs(jnp.einsum("ij,jlfp->ilfp", rotation[:3], components)))
 
 
 component_spread_and_gradient = jax.jit(jax.value_and_grad(component_spread))
 
 
-def component_rotation(components: np.ndarray, first: np.ndarray) -> np.ndarray:
+def component_rotation(components: np.ndarray, first: np.ndarray, mixing: np.ndarray) -> np.ndarray:
     """The rotation (`[m, m]`, orthogonal) of every site's real components whose first three rows are a picture's red,
     green and blue, each the size of its real combination of the components (`components`, `[m, n_lines, n_frames,
     n_sites]`, the frames of the lines shown with it, read at one phase), chosen once for a whole run for the most
-    colours in every frame at a steady brightness (`component_measure`), turning from the rotation `first` (`[m, m]`):
+    colours in every frame at a steady brightness (`component_measure`), turning from the rotation `first` (`[m, m]`)
+    only within the sets of components that `mixing` (`[m, m]`, symmetric, one or nothing) lets turn into each other:
     started there, the choice scores at least as well as `first` does."""
     from scipy.optimize import minimize
 
     m = components.shape[0]
-    arguments = (jnp.asarray(components, dtype=jnp.float64), jnp.asarray(first, dtype=jnp.float64))
+    arguments = (jnp.asarray(components, dtype=jnp.float64), jnp.asarray(first, dtype=jnp.float64), jnp.asarray(mixing, dtype=jnp.float64))
 
     def objective(flat: np.ndarray) -> tuple[float, np.ndarray]:
         value, gradient = component_spread_and_gradient(jnp.asarray(flat.reshape(m, m)), *arguments)
@@ -408,7 +410,7 @@ def component_rotation(components: np.ndarray, first: np.ndarray) -> np.ndarray:
 
     best = minimize(objective, np.zeros(m * m), jac=True, method="L-BFGS-B", options={"maxiter": 300})
     generator = best.x.reshape(m, m)
-    return first @ np.asarray(jax.scipy.linalg.expm(jnp.asarray((generator - generator.T) / 2)))
+    return first @ np.asarray(jax.scipy.linalg.expm(jnp.asarray(mixing * (generator - generator.T) / 2)))
 
 
 def displayed_lines(

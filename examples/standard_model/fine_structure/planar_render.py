@@ -108,6 +108,21 @@ def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) 
     return coloured_frames(rotated_sizes(components, shared_components(real_components(modes, cubical, 1))), columns)
 
 
+def mode_still(cubical: Cubical, lines: MultiChain, factor: int, columns: int, window: tuple[int, int]) -> np.ndarray:
+    """One picture of the state shown for each of a flow's lines at one value it took (`[n_lines] MultiChain`), each
+    line in its own tile of the middle `window` cells of the torus along x and y, read `factor` times as finely as the
+    vertices, in the colours of `flow_frames`: one combination of all of a site's components for every tile."""
+    from examples.standard_model.fine_structure.shell_render import real_components, rotated_sizes, shared_components
+
+    taken = lines.map(lambda chain: chain[None])                              # [1, n_lines] MultiChain
+    colours = rotated_sizes(real_components(taken, cubical, factor), shared_components(real_components(taken, cubical, 1)))   # [1, n_lines, 3, nx, ny]
+    # The window about the middle vertex, from which the places read run.
+    middles = np.array(cubical.shape) // 2 * factor
+    halves = np.array(window) * factor // 2
+    framed = colours[..., middles[0] - halves[0]:middles[0] + halves[0], middles[1] - halves[1]:middles[1] + halves[1]]
+    return next(coloured_frames(framed, columns))
+
+
 def coloured_frames(colours: np.ndarray, columns: int) -> Iterator[np.ndarray]:
     """One frame for each value a flow took, from the colours of each of its lines there (`[n_taken, n_lines, 3, nx, ny]`, non-negative), each line in its own tile with one exposure for all its frames, `columns` tiles across, x across and y up."""
     from examples.standard_model.fine_structure.shell_render import exposure_percentile, tile_gap
