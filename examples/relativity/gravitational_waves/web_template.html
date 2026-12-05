@@ -18,6 +18,14 @@
   #fallback { display: block; }
   #fallback[hidden] { display: none; }
   a, kbd { font: inherit; color: #c9c9cf; }
+  /* The controls, a static table grouped by purpose. */
+  #help table { border-collapse: collapse; margin: 2px auto 0; }
+  #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
+             padding: 8px 0 2px; }
+  #help tbody:first-child th { padding-top: 0; }
+  #help td { padding: 1px 0; text-align: left; }
+  #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
+  kbd { background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
   /* The buttons for what the keys do, on screens worked by touch only. */
   #buttons { display: none; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 480px; }
   #buttons button { font: inherit; color: #c9c9cf; background: #1c1c21; border: 1px solid #3a3a42; border-radius: 6px;
@@ -27,7 +35,7 @@
   #touch-help { display: none; }
   @media (pointer: coarse) {
     #buttons { display: flex; }
-    #touch-help { display: block; }
+    #touch-help { display: table; }
     #key-help { display: none; }
   }
 </style>
@@ -41,10 +49,26 @@
   <button data-key="-">wave −</button><button data-key="=">wave +</button><button data-key="c">crystals</button>
   <button data-key="[">finer</button><button data-key="]">coarser</button>
 </div>
-<div id="help"><span id="key-help">Arrows or drag turn · <kbd>a</kbd> <kbd>d</kbd> roll · <kbd>w</kbd> <kbd>s</kbd> faster, slower ·
-  scroll or pinch speed · <kbd>space</kbd> stop · <kbd>p</kbd> hold time · <kbd>r</kbd> start again ·
-  <kbd>[</kbd> <kbd>]</kbd> leg · <kbd>-</kbd> <kbd>=</kbd> wave · <kbd>c</kbd> crystals</span>
-  <span id="touch-help">Drag to turn · pinch for speed · twist two fingers to roll</span></div>
+<div id="help"><table id="key-help">
+  <tbody><tr><th colspan="2">Camera</th></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>, drag</td><td>turn</td></tr>
+    <tr><td><kbd>a</kbd> <kbd>d</kbd></td><td>roll</td></tr>
+    <tr><td><kbd>w</kbd> <kbd>s</kbd>, scroll, pinch</td><td>faster, slower</td></tr>
+    <tr><td><kbd>space</kbd></td><td>stop</td></tr></tbody>
+  <tbody><tr><th colspan="2">Scene</th></tr>
+    <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td>weaker, stronger wave</td></tr>
+    <tr><td><kbd>c</kbd></td><td>hide or show the crystals</td></tr></tbody>
+  <tbody><tr><th colspan="2">View</th></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>finer, coarser leg</td></tr></tbody>
+  <tbody><tr><th colspan="2">Time</th></tr>
+    <tr><td><kbd>p</kbd></td><td>hold or run time</td></tr>
+    <tr><td><kbd>r</kbd></td><td>start again</td></tr></tbody>
+</table><table id="touch-help">
+  <tbody><tr><th colspan="2">Camera</th></tr>
+    <tr><td>drag</td><td>turn</td></tr>
+    <tr><td>twist two fingers</td><td>roll</td></tr>
+    <tr><td>pinch</td><td>faster, slower</td></tr></tbody>
+</table></div>
 <div id="status">Starting WebGPU…</div>
 <div id="note">The shaders are written in <a href="https://github.com/EelcoHoogendoorn/numga">numga</a>:
   run <a href="https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/relativity/gravitational_waves/waves.ipynb">the waves notebook</a> or

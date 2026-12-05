@@ -17,14 +17,31 @@
   #fallback { display: block; }
   #fallback[hidden] { display: none; }
   a, kbd { font: inherit; color: #c9c9cf; }
+  /* The controls, a static table grouped by purpose. */
+  #help table { border-collapse: collapse; margin: 2px auto 0; }
+  #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
+             padding: 8px 0 2px; }
+  #help tbody:first-child th { padding-top: 0; }
+  #help td { padding: 1px 0; text-align: left; }
+  #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
+  kbd { background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
 </style>
 </head>
 <body>
 <p id="about">The hot disk of gas around a spinning black hole, its light bent around the hole's dark shadow.</p>
 <canvas id="view"></canvas>
 <img id="fallback" hidden alt="The black hole's disk, traced ahead of time" src="../../../plots/kerr.gif" width="400" height="266">
-<div id="help">Drag to fly around the hole · scroll to move in or out · <kbd>[</kbd> <kbd>]</kbd> step ·
-  <kbd>space</kbd> disk · <kbd>s</kbd> spin · <kbd>e</kbd> exposure</div>
+<div id="help"><table>
+  <tbody><tr><th colspan="2">Camera</th></tr>
+    <tr><td>drag</td><td>fly around the hole</td></tr>
+    <tr><td>scroll</td><td>move in or out</td></tr></tbody>
+  <tbody><tr><th colspan="2">View</th></tr>
+    <tr><td><kbd>e</kbd></td><td>fixed or automatic exposure</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>finer, coarser step</td></tr></tbody>
+  <tbody><tr><th colspan="2">Time</th></tr>
+    <tr><td><kbd>space</kbd></td><td>hold or run the disk's flow</td></tr>
+    <tr><td><kbd>s</kbd></td><td>hold or sweep the spin</td></tr></tbody>
+</table></div>
 <div id="status">Starting WebGPU…</div>
 <div id="note">The shader is written in <a href="https://github.com/EelcoHoogendoorn/numga">numga</a>:
   run <a href="https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/relativity/kerr/kerr_gpu.ipynb">the GPU notebook</a> or
