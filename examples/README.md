@@ -22,6 +22,9 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how examples and notebooks are orga
 - [Multi-view reconstruction](estimation/multiview/) — Sight cones with image uncertainty determine landmarks and camera poses together.
 - [Odometry](estimation/odometry/) — Relative pose measurements and loop closure determine a robot's most likely trajectory and its uncertainty.
 - [Station keeping](estimation/pose_diffusion/) — A covariance describes how far gusts push a vessel from its controlled position and heading.
+- [Riccati feedback](estimation/riccati/riccati.ipynb) — Optimal feedback docks a vessel with three thrusters while balancing accuracy and effort.
+- [Fuel-optimal rocket hover-slam](estimation/rocket_lander/hover_slam.ipynb) — Planar projective geometry joined with degenerate velocity, fuel, and nozzle-heat directions plans a non-metric Pontryagin hover-slam.
+- [Thermal-limited rocket landing](estimation/rocket_lander/thermal_landing.ipynb) — Penalizing quadratic nozzle heating in the same non-metric Pontryagin algebra spreads thrust earlier and reverses the shadow price of fuel at launch.
 
 ## Surfaces
 
@@ -74,7 +77,6 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how examples and notebooks are orga
 - [Articulated robot dynamics](mechanics/articulated/) — Brax's humanoid in reduced coordinates: inverse and forward dynamics, its mass matrix pulled back through the map from hinge speeds to link rates, and an implicit step with the ground's contact as extra inertia, as it drops limp onto the ground; compiled with JAX.
 - [Spinning top](mechanics/spinning_top/) — A top built from ellipsoids moves in contact with a concave bowl.
 - [Asymmetric hollow spinning top](mechanics/hollow_top/hollow_top.ipynb) — An asymmetric hollow spinning top flips upside down onto its stem for one spin direction while the opposite spin stays upright.
-- [Riccati feedback](mechanics/riccati/riccati.ipynb) — Optimal feedback docks a vessel with three thrusters while balancing accuracy and effort.
 - [Rolling ball](mechanics/rolling_ball/) — A ball's orientation changes as it rolls around a closed path on a table.
 - [Tricycle](mechanics/tricycle/) — Wheel constraints determine steering motion in the plane and in space.
 - [Hanging chain](mechanics/hanging_chain/) — Newton's method balances the forces on a chain suspended between two pins.

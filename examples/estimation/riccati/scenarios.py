@@ -3,7 +3,7 @@
 import numpy as np
 
 from numga import concatenate, stack
-from examples.mechanics.riccati import core
+from examples.estimation.riccati import core
 
 mv, Twist, Forque = core.mv, core.Twist, core.Forque
 
@@ -43,7 +43,7 @@ actuation = mobility * dt                                                  # [] 
 def main() -> None:
     """Runs the docking recursion and rollout once, writes figures and animation, and verifies invariants."""
     from examples.util.animation import save_animation, save_figure
-    from examples.mechanics.riccati import render
+    from examples.estimation.riccati import render
 
     costs, gains = zip(*core.riccati(
         state_cost * landing_weight * np.ones(n_cases), dynamics, actuation, state_cost, effort_cost, n_steps,

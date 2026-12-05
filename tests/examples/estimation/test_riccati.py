@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import NumpyContext, concatenate, stack
-from examples.mechanics.riccati import core, scenarios
+from examples.estimation.riccati import core, scenarios
 
 
 def condensed_control(dynamics: np.ndarray, actuation: np.ndarray,
@@ -126,7 +126,7 @@ def test_docking_realizes_bellman_cost_and_thruster_work():
 
 def test_single_step_renders(capsys):
     """Exercises all figure builders, cost table printout, and one animation frame on a single step."""
-    from examples.mechanics.riccati import render
+    from examples.estimation.riccati import render
 
     costs, gains = zip(*core.riccati(
         scenarios.state_cost * scenarios.landing_weight * np.ones(scenarios.n_cases),
