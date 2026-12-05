@@ -1,15 +1,15 @@
-"""Edge states of a graphene flake with spin-orbit coupling, in the geometric algebra of
-three-dimensional space.
+"""This module computes edge states of a graphene flake with spin-orbit coupling in the geometric
+algebra of three-dimensional space.
 
 An electron on a graphene flake hops between neighbouring carbon atoms. Its state on each atom is
-modelled as a spinor, an even multivector, and the Hamiltonian couples the atoms through
-multivectors: minus one for each hop to a neighbour, the spin-orbit strength times the unit
-bivector of the plane a second-neighbour hop turns in through the site between, and the staggered
-mass signed by sublattice on each atom. Because the sense of a hop's turn is the sense of its
-plane, the coupling's handedness follows directly from the flake's geometry without manual hop
-signs. Every coupling multiplies from the left by a scalar or by a bivector of the xy plane, so
-spin along z is conserved: the spin-up spinors `Up` (even multivectors in the xy plane) and the
-spin-down spinors `Down` (planes through z) each form an invariant sector.
+modelled as an even multivector, and the Hamiltonian couples atoms through multivector weights.
+Nearest-neighbour bonds carry minus one, second-neighbour hops carry the spin-orbit strength times
+the unit bivector of the turn plane spanned by the two bond steps through the intermediate site,
+and each atom carries a staggered mass signed by sublattice. Because the sense of a turn is the
+sense of its bivector plane, the handedness of the coupling follows directly from the flake's
+geometry. Every coupling multiplies from the left by a scalar or by a bivector of the xy plane, so
+spin along z is conserved, and the spin-up sector `Up` (even multivectors in the xy plane) and the
+spin-down sector `Down` (planes through z) each remain invariant.
 
 The staggered mass alone opens a trivial bulk gap. Where spin-orbit coupling outweighs the mass,
 the bulk gap holds edge states around the flake's rim and the two spins circulate in opposite
@@ -49,7 +49,7 @@ up_spin = mv.xy.dual()                                                         #
 def hamiltonian(bonds: Simplicial, next_bonds: Simplicial, positions: Point, between: Point,
                 sublattice: Scalar, spin_orbit: float, mass: float) -> SparseExtensor:
     """Nearest-neighbour hops, second-neighbour turn planes, and the staggered sublattice mass sum
-    into the flake's sparse multivector Hamiltonian (`Up+[V <- V]`)."""
+    into the flake's sparse multivector Hamiltonian."""
     ends = bonds.incidence[1, 0]                                               # [2] Scalar+[E <- V]
     forward_hop = -(ends[0].adjugate() * ends[1])                              # Scalar+[V <- V]
     # A second-neighbour hop steps from the second endpoint through the intermediate lattice site
@@ -63,24 +63,24 @@ def hamiltonian(bonds: Simplicial, next_bonds: Simplicial, positions: Point, bet
 
 
 def sector_levels(energy: SparseExtensor, sector: GAType, n_levels: int) -> tuple[Scalar, Even]:
-    """The `n_levels` eigenpairs nearest zero energy within `sector` give energies (`[n_levels] Scalar+`)
-    and orthonormal spinor fields (`[n_levels] Even+[V]`)."""
+    """The `n_levels` eigenpairs nearest zero energy within `sector` give the energies and
+    orthonormal electron states."""
     V = energy.shape[0]
     unit = Sparse.selection(np.arange(V), V) * sector                          # (Even+ <- Even+)[V <- V]
     return (energy * sector).eigh(unit, n_levels)                              # [n_levels] Scalar+, [n_levels] Even+[V]
 
 
 def rim_share(rim: Scalar, states: Even) -> Scalar:
-    """The fraction of each state's norm squared lying on the rim atoms (`[...] Scalar+`)."""
+    """The rim share is the fraction of each state's squared norm lying on the rim atoms."""
     density = states.scalar_norm_squared()                                     # [...] Scalar+[V]
     return (density * rim).sites.sum() / density.sites.sum()                   # [...] Scalar+
 
 
-def spin_evolution(states: Even, energies: Scalar, start_site: Scalar, spinor: Even,
+def spin_evolution(states: Even, energies: Scalar, start_site: Scalar, electron: Even,
                    times: np.ndarray) -> Iterator[Spin]:
-    """Yields the atomic spin density (`Spin-[V]`) at each step in `times` for an electron started
-    on `start_site` with `spinor` and projected onto `states`."""
-    weights = (states * start_site).sites.sum().reverse().scalar_product(spinor)   # [...] Scalar+
+    """Yields the atomic spin density at each step in `times` for an electron started on
+    `start_site` and projected onto `states`."""
+    weights = (states * start_site).sites.sum().reverse().scalar_product(electron)  # [...] Scalar+
     for time in times:
         # Each eigenstate turns on its right in the xy plane at the rate of its energy.
         phases = (mv.xy * (-energies * time)).exp()                            # [...] Even+

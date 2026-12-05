@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fourteen-Dimensional Standard Model Toy Universe</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #070910; color: #cfd3df; font: 14px/1.5 system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  canvas { display: block; cursor: grab; touch-action: none; border-radius: 6px; border: 1px solid #1e2436; }
+  canvas:active { cursor: grabbing; }
+  canvas[hidden] { display: none; }
+  #about { margin: 0; max-width: 580px; text-align: center; }
+  #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 620px; }
+  #controls button { font: inherit; color: #d8dce8; background: #141926; border: 1px solid #2f3952; border-radius: 6px;
+                     padding: 6px 12px; cursor: pointer; touch-action: manipulation; user-select: none; }
+  #controls button:hover { background: #1e263a; border-color: #4b5a80; }
+  #controls button.on { background: #263659; border-color: #6894e8; color: #f2f6ff; }
+  #controls button.weak { border-color: #a64be0; color: #f4d6ff; }
+  #controls button.weak:hover { background: #2c173d; }
+  #controls button.gluon { border-color: #d97a26; color: #ffe5c2; }
+  #controls button.gluon:hover { background: #36200d; }
+  #controls button.proton { border-color: #2da8a8; color: #ccf7f7; }
+  #controls button.proton:hover { background: #112d30; }
+  #help, #note { color: #8c92a4; text-align: center; max-width: 600px; }
+  #status { color: #9aa3b8; font-variant-numeric: tabular-nums; min-height: 1.5em; max-width: 600px; text-align: center; }
+  #fallback { display: block; border-radius: 6px; }
+  #fallback[hidden] { display: none; }
+  a, kbd { font: inherit; color: #d5dbf0; }
+</style>
+</head>
+<body>
+<p id="about">Fourteen-dimensional Standard Model dynamics on a focused simplicial three-sphere (5,664 simplices): a live B = +1 Skyrmion proton surface, a Higgs-coupled e_L &lt;-&gt; e_R orbiting electron, a dynamical charged W^+ field conserving Q_lepton + Q_W, and a three-colour quark packet coupled to simplicial SU(3)_C Yang-Mills gluon fields.</p>
+<canvas id="view"></canvas>
+<img id="fallback" hidden alt="Fourteen-dimensional W+ boson scattering and neutrino escape, traced ahead of time" src="../../../plots/toy_universe_w_scattering.gif" width="562" height="280">
+<div id="controls">
+  <button id="btn-play" class="on">Pause [Space]</button>
+  <button id="btn-w" class="weak">Fire W+ Packet [1]</button>
+  <button id="btn-gluon" class="gluon">Excite Gluon Field [2]</button>
+  <button id="btn-proton" class="proton">Perturb Proton [3]</button>
+  <button id="btn-quark">Quark Core: Off [4]</button>
+  <button id="btn-slice">Slice: Off [5]</button>
+  <button id="btn-reset">Reset Atom [R]</button>
+</div>
+<div id="help">Drag to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows / scroll to fly ·
+  <kbd>Q</kbd><kbd>E</kbd> roll · <kbd>Shift</kbd>/<kbd>C</kbd> up/down ·
+  <kbd>1</kbd> W+ · <kbd>2</kbd> gluon · <kbd>3</kbd> proton · <kbd>4</kbd> quarks · <kbd>5</kbd> slice ·
+  <kbd>Space</kbd> pause · <kbd>R</kbd> reset</div>
+<div id="status">Starting WebGPU…</div>
+<div id="note">All 14D Clifford and SU(3)_C shaders compiled directly from <a href="https://github.com/EelcoHoogendoorn/numga">numga</a>
+  (<a href="atom_with_quark.ipynb">atom_with_quark.ipynb</a>).</div>
+<script>
+// Filled in by examples/standard_model/toy_universe/web.py: compiled 14D & SU(3) WGSL shaders, CSR tables, and uniforms.
+const C = /*CONTENTS*/null;
+
+const statusEl = document.getElementById("status");
+const begun = performance.now();
+const stepMsg = text => { statusEl.textContent = `${text} (${((performance.now() - begun) / 1000).toFixed(1)} s)`; };
+const bytes = text => Uint8Array.from(atob(text), ch => ch.charCodeAt(0));
+
+let failed = false;
+function fail(text) {
+  if (failed) return;
+  failed = true;
+  document.getElementById("view").hidden = true;
+  document.getElementById("controls").hidden = true;
+  document.getElementById("help").hidden = true;
+  document.getElementById("fallback").hidden = false;
+  statusEl.textContent = "The live view needs a browser with WebGPU; showing the pre-rendered simulation instead. " + text;
+}
+
+async function start() {
+  if (!navigator.gpu) {
+    return fail("This browser lacks WebGPU or has it disabled.");
+  }
+  stepMsg("Requesting GPU adapter…");
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  if (!adapter) {
+    return fail("WebGPU is enabled, but no compatible GPU adapter was found.");
+  }
+  // Every shader uses at most eight storage buffers, staying within WebGPU's guaranteed baseline limits.
+  const device = await adapter.requestDevice({ label: "universe-14d" });
+  device.addEventListener("uncapturederror", event => fail("WebGPU: " + event.error.message));
+  device.lost.then(info => fail(`GPU lost (${info.reason}): ${info.message}`));
+
+  const stage = async (what, make) => {
+    device.pushErrorScope("internal");
+    device.pushErrorScope("out-of-memory");
+    device.pushErrorScope("validation");
+    let made, rejected;
+    try { made = await make(); } catch (error) { rejected = error; }
+    const errors = [await device.popErrorScope(), await device.popErrorScope(), await device.popErrorScope()];
+    const error = errors.find(found => found) || rejected;
+    if (error) throw new Error(`${what}: ${error.message}`);
+    return made;
+  };
+
+  const canvas = document.getElementById("view");
+  const maxDim = 640;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const largest = [Math.min(Math.round(C.size[0] * ratio), maxDim), Math.min(Math.round(C.size[1] * ratio), maxDim)];
+  let full = largest, share = 0.72, columns = full[0], rows = full[1], paced = performance.now(), frameTime = 1 / 50;
+  const resize = () => {
+    columns = Math.max(96, Math.round(full[0] * share));
+    rows = Math.max(96, Math.round(full[1] * share));
+    canvas.width = columns;
+    canvas.height = rows;
+  };
+  const fit = () => {
+    const width = Math.min(C.size[0], document.documentElement.clientWidth - 32);
+    const height = Math.round(width * C.size[1] / C.size[0]);
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    full = [Math.min(Math.round(width * ratio), largest[0]), Math.min(Math.round(height * ratio), largest[1])];
+    resize();
+  };
+  fit();
+  window.addEventListener("resize", fit);
+  const context = canvas.getContext("webgpu");
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  await stage("configuring canvas", () => context.configure({ device, format, alphaMode: "opaque" }));
+
+  // Decode coframe vectors [T, 4, 4] on CPU and operate a pure Spin(4) 6-DOF free-flight camera on S^3.
+  const coframeWxyz = new Float32Array(bytes(C.buffers.coframe_wxyz).buffer);
+  // Cl(4, 0) even motor product in packed WGSL order (1, xy, xz, yz, xw, yw, zw, xyzw).
+  const mulMotor = (a, b) => new Float32Array([
+    + a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3] - a[4]*b[4] - a[5]*b[5] - a[6]*b[6] + a[7]*b[7],
+    + a[0]*b[1] + a[1]*b[0] - a[2]*b[3] + a[3]*b[2] - a[4]*b[5] + a[5]*b[4] - a[6]*b[7] - a[7]*b[6],
+    + a[0]*b[2] + a[1]*b[3] + a[2]*b[0] - a[3]*b[1] - a[4]*b[6] + a[5]*b[7] + a[6]*b[4] + a[7]*b[5],
+    + a[0]*b[3] - a[1]*b[2] + a[2]*b[1] + a[3]*b[0] - a[4]*b[7] - a[5]*b[6] + a[6]*b[5] - a[7]*b[4],
+    + a[0]*b[4] + a[1]*b[5] + a[2]*b[6] - a[3]*b[7] + a[4]*b[0] - a[5]*b[1] - a[6]*b[2] - a[7]*b[3],
+    + a[0]*b[5] - a[1]*b[4] + a[2]*b[7] + a[3]*b[6] + a[4]*b[1] + a[5]*b[0] - a[6]*b[3] + a[7]*b[2],
+    + a[0]*b[6] - a[1]*b[7] - a[2]*b[4] - a[3]*b[5] + a[4]*b[2] + a[5]*b[3] + a[6]*b[0] - a[7]*b[1],
+    + a[0]*b[7] + a[1]*b[6] - a[2]*b[5] + a[3]*b[4] + a[4]*b[3] - a[5]*b[2] + a[6]*b[1] + a[7]*b[0],
+  ]);
+  // Exact Spin(4) = SU(2)_+ x SU(2)_- renormalization so R * ~R == 1 stays exact with zero xyzw drift.
+  const normalizeSpin4 = r => {
+    let p0 = r[0] + r[7], p1 = r[1] - r[6], p2 = r[2] + r[5], p3 = r[3] - r[4];
+    let m0 = r[0] - r[7], m1 = r[1] + r[6], m2 = r[2] - r[5], m3 = r[3] + r[4];
+    const pn = Math.hypot(p0, p1, p2, p3) || 1;
+    const mn = Math.hypot(m0, m1, m2, m3) || 1;
+    p0 /= pn; p1 /= pn; p2 /= pn; p3 /= pn;
+    m0 /= mn; m1 /= mn; m2 /= mn; m3 /= mn;
+    return new Float32Array([
+      0.5 * (p0 + m0), 0.5 * (p1 + m1), 0.5 * (p2 + m2), 0.5 * (p3 + m3),
+      0.5 * (m3 - p3), 0.5 * (p2 - m2), 0.5 * (m1 - p1), 0.5 * (p0 - m0),
+    ]);
+  };
+  const expSimple = (idx, angle) => {
+    const m = new Float32Array(8);
+    m[0] = Math.cos(0.5 * angle);
+    m[idx] = Math.sin(0.5 * angle);
+    return m;
+  };
+  const rotorOriginWxyz = r => [
+    r[0]*r[0] + r[1]*r[1] + r[2]*r[2] + r[3]*r[3] - r[4]*r[4] - r[5]*r[5] - r[6]*r[6] - r[7]*r[7],
+    2 * (r[0]*r[4] + r[1]*r[5] + r[2]*r[6] + r[3]*r[7]),
+    2 * (r[0]*r[5] - r[1]*r[4] - r[2]*r[7] + r[3]*r[6]),
+    2 * (r[0]*r[6] + r[1]*r[7] - r[2]*r[4] - r[3]*r[5]),
+  ];
+  const findStartTetVec = (pw, px, py, pz) => {
+    let bestTet = 0, bestMin = -1e30;
+    for (let t = 0; t < C.n_tets; t++) {
+      let minVal = 1e30;
+      const base = t * 16;
+      for (let f = 0; f < 4; f++) {
+        const o = base + f * 4;
+        const val = coframeWxyz[o] * pw + coframeWxyz[o + 1] * px + coframeWxyz[o + 2] * py + coframeWxyz[o + 3] * pz;
+        if (val < minVal) minVal = val;
+      }
+      if (minVal > bestMin) { bestMin = minVal; bestTet = t; }
+    }
+    return bestTet;
+  };
+  const findStartTetRotor = r => {
+    const [pw, px, py, pz] = rotorOriginWxyz(r);
+    return findStartTetVec(pw, px, py, pz);
+  };
+
+  stepMsg("Compiling 14D Clifford and SU(3) shaders…");
+  const bufUsage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+  const uniUsage = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST;
+  const makeLoaded = (label, b64) => {
+    const raw = bytes(b64);
+    const buf = device.createBuffer({ label, size: raw.byteLength, usage: bufUsage });
+    device.queue.writeBuffer(buf, 0, raw);
+    return buf;
+  };
+  const makeEmpty = (label, size) => device.createBuffer({ label, size, usage: bufUsage });
+  const makeUni = (label, floats) => {
+    const arr = new Float32Array(floats);
+    const buf = device.createBuffer({ label, size: arr.byteLength, usage: uniUsage });
+    device.queue.writeBuffer(buf, 0, arr);
+    return buf;
+  };
+
+  const staticBufs = {};
+  await stage("uploading three-sphere tables", async () => {
+    for (const [key, b64] of Object.entries(C.buffers)) {
+      if (key === "coframe_wxyz") continue;
+      staticBufs[key] = makeLoaded(key, b64);
+    }
+  });
+
+  const dynBufs = {
+    state_a_l: makeEmpty("state_a_l", C.n_simplices * C.lepton_higgs.state_stride),
+    state_b_l: makeEmpty("state_b_l", C.n_simplices * C.lepton_higgs.state_stride),
+    lep_out: makeEmpty("lep_out", C.n_simplices * 16),
+    w_field: makeEmpty("w_field", C.n_verts * 16),
+    u_skyrme: makeEmpty("u_skyrme", C.n_verts * 16),
+    v_skyrme: makeEmpty("v_skyrme", C.n_verts * 16),
+    tet_grad: makeEmpty("tet_grad", 4 * C.n_tets * 16),
+    v_bag_mass: makeEmpty("v_bag_mass", C.n_verts * 16),
+    u_edge: makeEmpty("u_edge", C.n_edges * C.ym_edge.rotor_stride),
+    e_gluon: makeEmpty("e_gluon", C.n_edges * C.ym_edge.biv_stride),
+    face_projs: makeEmpty("face_projs", 3 * C.n_faces * C.ym_edge.biv_stride),
+    face_curv: makeEmpty("face_curv", C.n_faces * 4),
+    edge_mat: makeEmpty("edge_mat", 10 * C.n_edges * 16),
+    state_a_q: makeEmpty("state_a_q", C.n_simplices * C.quark.state_stride),
+    state_b_q: makeEmpty("state_b_q", C.n_simplices * C.quark.state_stride),
+    quark_dens: makeEmpty("quark_dens", C.n_simplices * 16),
+    v_gluon: makeEmpty("v_gluon", C.n_verts * 16),
+    v_meta: makeEmpty("v_meta", C.n_verts * 16),
+    v_fields: makeEmpty("v_fields", C.n_verts * 16),
+    v_quark: makeEmpty("v_quark", C.n_verts * 16),
+    stats_out: makeEmpty("stats_out", 32),
+    stats_read: device.createBuffer({ label: "stats_read", size: 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }),
+    image: makeEmpty("image", largest[0] * largest[1] * C.tracer.image_stride),
+  };
+
+  async function buildNumgaProgram(name, spec, entries, resMap) {
+    const mod = await stage(`compiling ${name}`, () => device.createShaderModule({ label: name, code: spec.code }));
+    const err = (await mod.getCompilationInfo()).messages.find(m => m.type === "error");
+    if (err) throw new Error(`${name} line ${err.lineNum}: ${err.message}`);
+    const bgl = await stage(`${name} layout`, () => device.createBindGroupLayout({
+      label: `${name} bgl`,
+      entries: spec.bindings.map(b => ({
+        binding: b.index,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: { type: b.writable ? "storage" : "read-only-storage" },
+      })),
+    }));
+    const pl = device.createPipelineLayout({ label: `${name} pl`, bindGroupLayouts: [bgl] });
+    const pipes = {};
+    for (const ep of entries) {
+      pipes[ep] = await stage(`${name}:${ep}`, () => device.createComputePipelineAsync({
+        label: `${name}:${ep}`, layout: pl, compute: { module: mod, entryPoint: ep },
+      }));
+    }
+    const block = bytes(spec.uniforms);
+    const uBuf = device.createBuffer({ label: `${name} uniforms`, size: block.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(uBuf, 0, block);
+    const group = device.createBindGroup({
+      label: `${name} bg`,
+      layout: bgl,
+      entries: spec.bindings.map(b => ({
+        binding: b.index,
+        resource: { buffer: b.kind === "uniforms" ? uBuf : resMap[b.name] },
+      })),
+    });
+    return { pipes, group, uBuf, block, view: new DataView(block.buffer), offsets: spec.offsets };
+  }
+
+  async function buildRawProgram(name, code, entries, bindSpecs) {
+    const mod = await stage(`compiling ${name}`, () => device.createShaderModule({ label: name, code }));
+    const err = (await mod.getCompilationInfo()).messages.find(m => m.type === "error");
+    if (err) throw new Error(`${name} line ${err.lineNum}: ${err.message}`);
+    const bgl = await stage(`${name} layout`, () => device.createBindGroupLayout({
+      label: `${name} bgl`,
+      entries: bindSpecs.map(([index, type]) => ({
+        binding: index, visibility: GPUShaderStage.COMPUTE, buffer: { type },
+      })),
+    }));
+    const pl = device.createPipelineLayout({ label: `${name} pl`, bindGroupLayouts: [bgl] });
+    const pipes = {};
+    for (const ep of entries) {
+      pipes[ep] = await stage(`${name}:${ep}`, () => device.createComputePipelineAsync({
+        label: `${name}:${ep}`, layout: pl, compute: { module: mod, entryPoint: ep },
+      }));
+    }
+    const group = device.createBindGroup({
+      label: `${name} bg`,
+      layout: bgl,
+      entries: bindSpecs.map(([index, , buffer]) => ({ binding: index, resource: { buffer } })),
+    });
+    return { pipes, group };
+  }
+
+  const progLH = await buildNumgaProgram(
+    "lepton_higgs", C.lepton_higgs,
+    ["init_state", "kick_b", "drift_a", "em_half", "weak_half", "simplex_density"],
+    {
+      d_row: staticBufs.d_row, d_entries: staticBufs.d_entries, site_pack: staticBufs.site_pack,
+      w_field: dynBufs.w_field, state_a: dynBufs.state_a_l, state_b: dynBufs.state_b_l, simplex_out: dynBufs.lep_out,
+    },
+  );
+  const progYMF = await buildNumgaProgram(
+    "ym_face", C.ym_face, ["face_force"],
+    { face_info: staticBufs.face_info, u_edge: dynBufs.u_edge, face_projs: dynBufs.face_projs, face_curv: dynBufs.face_curv },
+  );
+  const progYME = await buildNumgaProgram(
+    "ym_edge", C.ym_edge, ["init_ym", "excite_gluon", "ym_step"],
+    {
+      ef_row: staticBufs.ef_row, ef_entries: staticBufs.ef_entries, edge_geom: staticBufs.edge_geom,
+      face_projs: dynBufs.face_projs, u_edge: dynBufs.u_edge, e_gluon: dynBufs.e_gluon, edge_mat: dynBufs.edge_mat,
+    },
+  );
+  const progQ = await buildNumgaProgram(
+    "quark", C.quark, ["init_state", "kick_b", "em_half", "drift_a"],
+    {
+      d_row: staticBufs.d_row, d_entries: staticBufs.d_entries, site_pack: staticBufs.site_pack,
+      v_bag_mass: dynBufs.v_bag_mass, edge_mat: dynBufs.edge_mat, state_a: dynBufs.state_a_q, state_b: dynBufs.state_b_q,
+    },
+  );
+  const progQD = await buildNumgaProgram(
+    "quark_density", C.quark_density, ["simplex_density"],
+    { state_a: dynBufs.state_a_q, state_b: dynBufs.state_b_q, quark_dens: dynBufs.quark_dens },
+  );
+  const progTr = await buildNumgaProgram(
+    "tracer", C.tracer, ["trace"],
+    {
+      tets: staticBufs.tets, v_fields: dynBufs.v_fields, v_quark: dynBufs.v_quark, v_meta: dynBufs.v_meta,
+      cell_verts: staticBufs.cell_verts, cell_edges: staticBufs.cell_edges, image: dynBufs.image,
+    },
+  );
+
+  const wUBuf = makeUni("w_params", [C.dt, C.w_mass * C.w_mass, C.g_weak, 1.0]);
+  const progW = await buildRawProgram(
+    "w_boson", C.w_boson.code,
+    ["w_init_packet", "w_init_zero", "w_inject_packet", "w_kg_kick", "w_em_half", "w_backreact", "w_drift"],
+    [
+      [0, "read-only-storage", staticBufs.lw_row],
+      [1, "read-only-storage", staticBufs.lw_entries],
+      [2, "read-only-storage", staticBufs.a_row],
+      [3, "read-only-storage", staticBufs.a_entries],
+      [4, "read-only-storage", staticBufs.v_geom],
+      [5, "read-only-storage", dynBufs.lep_out],
+      [6, "storage", dynBufs.w_field],
+      [7, "uniform", wUBuf],
+    ],
+  );
+  const stUBuf = makeUni("skyrme_tet_params", [C.skyrme_c4, C.skyrme_pion_mass * C.skyrme_pion_mass, 0.0, 0.0]);
+  const progST = await buildRawProgram(
+    "skyrme_tet", C.skyrme_tet.code, ["tet_force"],
+    [
+      [0, "read-only-storage", staticBufs.skyrme_tets],
+      [1, "read-only-storage", dynBufs.u_skyrme],
+      [2, "storage", dynBufs.tet_grad],
+      [3, "uniform", stUBuf],
+    ],
+  );
+  const svUBuf = makeUni("skyrme_verlet_params", [C.dt, C.quark_mass_vac, C.quark_mass_core, 1.0]);
+  const progSV = await buildRawProgram(
+    "skyrme_verlet", C.skyrme_verlet.code, ["init_skyrmion", "perturb_proton", "verlet_half_drift", "verlet_half_kick"],
+    [
+      [0, "read-only-storage", staticBufs.v_tet_row],
+      [1, "read-only-storage", staticBufs.v_tet_entries],
+      [2, "read-only-storage", dynBufs.tet_grad],
+      [3, "read-only-storage", staticBufs.skyrme_init],
+      [4, "storage", dynBufs.u_skyrme],
+      [5, "storage", dynBufs.v_skyrme],
+      [6, "storage", dynBufs.v_bag_mass],
+      [7, "uniform", svUBuf],
+    ],
+  );
+  const glUBuf = makeUni("gluon_params", [1.0 / (C.g_ym * C.g_ym), 0.0, 0.0, 0.0]);
+  const progGL = await buildRawProgram(
+    "gluon_vertex", C.gluon_vertex.code, ["gather_gluon"],
+    [
+      [0, "read-only-storage", staticBufs.vf_row],
+      [1, "read-only-storage", staticBufs.vf_entries],
+      [2, "read-only-storage", staticBufs.ve_row],
+      [3, "read-only-storage", staticBufs.ve_entries],
+      [4, "read-only-storage", dynBufs.face_curv],
+      [5, "read-only-storage", dynBufs.edge_mat],
+      [6, "read-only-storage", staticBufs.v_geom],
+      [7, "storage", dynBufs.v_gluon],
+      [8, "uniform", glUBuf],
+    ],
+  );
+  const mpUBuf = makeUni("meta_params", [C.scales.w_scale, 0.0, 0.0, 0.0]);
+  const progMP = await buildRawProgram(
+    "meta_pack", C.meta_pack.code, ["pack_meta"],
+    [
+      [0, "read-only-storage", dynBufs.u_skyrme],
+      [1, "read-only-storage", dynBufs.w_field],
+      [2, "storage", dynBufs.v_meta],
+      [3, "uniform", mpUBuf],
+    ],
+  );
+  const prUBuf = makeUni("proj_params", [
+    C.scales.elec, C.scales.nu_sq, C.scales.quark, C.scales.gluon_sq, C.scales.w_energy, C.w_mass * C.w_mass, 0.0, 0.0,
+  ]);
+  const progPR = await buildRawProgram(
+    "project", C.project.code, ["project"],
+    [
+      [0, "read-only-storage", staticBufs.v_row],
+      [1, "read-only-storage", staticBufs.v_entries],
+      [2, "read-only-storage", dynBufs.lep_out],
+      [3, "read-only-storage", dynBufs.quark_dens],
+      [4, "read-only-storage", dynBufs.w_field],
+      [5, "read-only-storage", dynBufs.v_gluon],
+      [6, "storage", dynBufs.v_fields],
+      [7, "storage", dynBufs.v_quark],
+      [8, "uniform", prUBuf],
+    ],
+  );
+  const progRS = await buildRawProgram(
+    "stats", C.stats.code, ["reduce_stats"],
+    [
+      [0, "read-only-storage", staticBufs.a_row],
+      [1, "read-only-storage", staticBufs.a_entries],
+      [2, "read-only-storage", dynBufs.lep_out],
+      [3, "read-only-storage", dynBufs.quark_dens],
+      [4, "read-only-storage", dynBufs.w_field],
+      [5, "read-only-storage", dynBufs.v_bag_mass],
+      [6, "storage", dynBufs.stats_out],
+    ],
+  );
+
+  const dispMod = await stage("compiling display", () => device.createShaderModule({ label: "display", code: C.display.code }));
+  const drawPipe = await stage("display pipeline", () => device.createRenderPipelineAsync({
+    label: "display", layout: "auto",
+    vertex: { module: dispMod, entryPoint: "vertex" },
+    fragment: { module: dispMod, entryPoint: "fragment", targets: [{ format }] },
+    primitive: { topology: "triangle-list" },
+  }));
+  const viewBuf = device.createBuffer({ label: "view", size: 16, usage: uniUsage });
+  const drawGroup = device.createBindGroup({
+    layout: drawPipe.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: dynBufs.image } },
+      { binding: 1, resource: { buffer: viewBuf } },
+    ],
+  });
+
+  const wgSim = Math.ceil(C.n_simplices / 64);
+  const wgV = Math.ceil(C.n_verts / 64);
+  const wgE = Math.ceil(C.n_edges / 64);
+  const wgF = Math.ceil(C.n_faces / 64);
+  const wgT = Math.ceil(C.n_tets / 64);
+
+  const dispatch = (pass, prog, ep, count) => {
+    pass.setPipeline(prog.pipes[ep]);
+    pass.setBindGroup(0, prog.group);
+    pass.dispatchWorkgroups(count);
+  };
+
+  // Initialize cleanly into quiet dark-space baseline (W = 0, calm B = +1 Skyrmion, bound electron).
+  const initAllStates = withIncomingW => {
+    const enc = device.createCommandEncoder({ label: "init-14d" });
+    const pass = enc.beginComputePass();
+    dispatch(pass, progLH, "init_state", wgSim);
+    dispatch(pass, progW, withIncomingW ? "w_init_packet" : "w_init_zero", wgV);
+    dispatch(pass, progSV, "init_skyrmion", wgV);
+    dispatch(pass, progYME, "init_ym", wgE);
+    dispatch(pass, progYMF, "face_force", wgF);
+    dispatch(pass, progGL, "gather_gluon", wgV);
+    dispatch(pass, progQ, "init_state", wgSim);
+    dispatch(pass, progQD, "simplex_density", wgSim);
+    pass.end();
+    device.queue.submit([enc.finish()]);
+  };
+
+  const startRotor = normalizeSpin4(new Float32Array(C.start_rotor));
+  const held = new Set();
+  const state = {
+    running: true,
+    quarkCore: false,
+    sliceOn: false,
+    simTime: 0,
+    pendingInjectW: false,
+    pendingExciteGluon: false,
+    pendingPerturbProton: false,
+    rotor: new Float32Array(startRotor),
+    vel: { fwd: 0, right: 0, up: 0 },
+    dragged: [0, 0],
+    scrolled: 0,
+    twisted: 0,
+    startTet: findStartTetRotor(startRotor),
+    obs: { pE: 1.0, pNu: 0.0, qW: 0.0, qLep: -1.0, pR: 1.0, pG: 0.0, pB: 0.0, rCore: C.r_core_ref },
+  };
+
+  const btnPlay = document.getElementById("btn-play");
+  const btnW = document.getElementById("btn-w");
+  const btnGluon = document.getElementById("btn-gluon");
+  const btnProton = document.getElementById("btn-proton");
+  const btnQuark = document.getElementById("btn-quark");
+  const btnSlice = document.getElementById("btn-slice");
+  const btnReset = document.getElementById("btn-reset");
+
+  const syncButtons = () => {
+    btnPlay.textContent = state.running ? "Pause [Space]" : "Play [Space]";
+    btnPlay.classList.toggle("on", state.running);
+    btnQuark.textContent = state.quarkCore ? "Quark Core: On (Glass) [4]" : "Quark Core: Off [4]";
+    btnQuark.classList.toggle("on", state.quarkCore);
+    btnSlice.textContent = state.sliceOn ? "Slice: On (z=0) [5]" : "Slice: Off [5]";
+    btnSlice.classList.toggle("on", state.sliceOn);
+  };
+  const resetAtom = () => {
+    state.simTime = 0;
+    state.pendingInjectW = false;
+    state.pendingExciteGluon = false;
+    state.pendingPerturbProton = false;
+    state.rotor = new Float32Array(startRotor);
+    state.vel = { fwd: 0, right: 0, up: 0 };
+    state.dragged = [0, 0];
+    state.scrolled = 0;
+    state.twisted = 0;
+    state.startTet = findStartTetRotor(state.rotor);
+    initAllStates(false);
+  };
+  const fireW = () => { state.pendingInjectW = true; state.running = true; syncButtons(); };
+  const exciteGluon = () => { state.pendingExciteGluon = true; state.quarkCore = true; state.running = true; syncButtons(); };
+  const perturbProton = () => { state.pendingPerturbProton = true; state.running = true; syncButtons(); };
+
+  const clickAction = (btn, fn) => btn.addEventListener("click", () => { btn.blur(); fn(); });
+  clickAction(btnPlay, () => { state.running = !state.running; syncButtons(); });
+  clickAction(btnW, fireW);
+  clickAction(btnGluon, exciteGluon);
+  clickAction(btnProton, perturbProton);
+  clickAction(btnQuark, () => { state.quarkCore = !state.quarkCore; syncButtons(); });
+  clickAction(btnSlice, () => { state.sliceOn = !state.sliceOn; syncButtons(); });
+  clickAction(btnReset, resetAtom);
+
+  window.addEventListener("keydown", event => {
+    const k = event.key.toLowerCase();
+    if (event.key === " " || event.key.startsWith("Arrow")) event.preventDefault();
+    if (event.repeat) return;
+    if (event.key === " ") { state.running = !state.running; syncButtons(); }
+    else if (k === "1" || event.code === "Digit1") fireW();
+    else if (k === "2" || event.code === "Digit2") exciteGluon();
+    else if (k === "3" || event.code === "Digit3") perturbProton();
+    else if (k === "4" || event.code === "Digit4") { state.quarkCore = !state.quarkCore; syncButtons(); }
+    else if (k === "5" || event.code === "Digit5") { state.sliceOn = !state.sliceOn; syncButtons(); }
+    else if (k === "r") resetAtom();
+    else held.add(k);
+  });
+  window.addEventListener("keyup", event => { held.delete(event.key.toLowerCase()); });
+  window.addEventListener("blur", () => { held.clear(); });
+
+  // Free-flight Spin(4) look (drag), two-finger pinch/twist, and scroll forward/backward thrust.
+  const pointers = new Map();
+  const pair = () => {
+    const [a, b] = [...pointers.values()];
+    return { spread: Math.hypot(b[0] - a[0], b[1] - a[1]), angle: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+  };
+  let pinch = null;
+  canvas.addEventListener("pointerdown", event => {
+    pointers.set(event.pointerId, [event.clientX, event.clientY]);
+    canvas.setPointerCapture(event.pointerId);
+    pinch = pointers.size === 2 ? pair() : null;
+  });
+  const lift = event => {
+    pointers.delete(event.pointerId);
+    pinch = pointers.size === 2 ? pair() : null;
+  };
+  canvas.addEventListener("pointerup", lift);
+  canvas.addEventListener("pointercancel", lift);
+  canvas.addEventListener("pointermove", event => {
+    const before = pointers.get(event.pointerId);
+    if (!before) return;
+    pointers.set(event.pointerId, [event.clientX, event.clientY]);
+    if (pointers.size === 1) {
+      state.dragged[0] += event.clientX - before[0];
+      state.dragged[1] += event.clientY - before[1];
+    } else if (pointers.size === 2 && pinch) {
+      const now = pair();
+      state.scrolled += (now.spread - pinch.spread) * 2.5;
+      state.twisted += Math.atan2(Math.sin(now.angle - pinch.angle), Math.cos(now.angle - pinch.angle));
+      pinch = now;
+    }
+  });
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    state.scrolled -= event.deltaY;
+  }, { passive: false });
+
+  initAllStates(false);
+  syncButtons();
+
+  let last = performance.now(), reported = last, frames = 0, frameIdx = 0, statsMapping = false;
+
+  async function frame() {
+    if (failed) return;
+    const now = performance.now(), seconds = Math.min((now - last) / 1000, 0.08);
+    last = now;
+    frameTime += 0.2 * (seconds - frameTime);
+    if (now - paced > 500) {
+      const wanted = frameTime > 1 / 30 ? Math.max(share * 0.88, 0.44) : frameTime < 1 / 52 ? Math.min(share * 1.08, 1.0) : share;
+      if (Math.abs(wanted - share) > 0.02) { share = wanted; resize(); }
+      paced = now;
+    }
+
+    // Advance 6-DOF Spin(4) free-flight camera smoothly along local geodesics and rotations.
+    const accel = 5.5, damp = Math.exp(-6.5 * seconds);
+    const inFwd = (held.has("w") || held.has("arrowup") ? 1 : 0) - (held.has("s") || held.has("arrowdown") ? 1 : 0);
+    const inRight = (held.has("d") || held.has("arrowright") ? 1 : 0) - (held.has("a") || held.has("arrowleft") ? 1 : 0);
+    const inUp = (held.has("shift") || held.has("f") ? 1 : 0) - (held.has("c") || held.has("v") ? 1 : 0);
+    const inRoll = (held.has("e") ? 1 : 0) - (held.has("q") ? 1 : 0);
+
+    state.vel.fwd = Math.max(-1.6, Math.min(1.6, state.vel.fwd * damp + inFwd * accel * seconds + 0.0024 * state.scrolled));
+    state.vel.right = Math.max(-1.4, Math.min(1.4, state.vel.right * damp + inRight * accel * seconds));
+    state.vel.up = Math.max(-1.4, Math.min(1.4, state.vel.up * damp + inUp * accel * seconds));
+    if (Math.abs(state.vel.fwd) < 1e-4 && inFwd === 0) state.vel.fwd = 0;
+    if (Math.abs(state.vel.right) < 1e-4 && inRight === 0) state.vel.right = 0;
+    if (Math.abs(state.vel.up) < 1e-4 && inUp === 0) state.vel.up = 0;
+
+    const dyaw = 0.0055 * state.dragged[0];
+    const dpitch = -0.0055 * state.dragged[1];
+    const droll = 1.35 * seconds * inRoll + state.twisted;
+    const dfwd = state.vel.fwd * seconds;
+    const dright = state.vel.right * seconds;
+    const dup = state.vel.up * seconds;
+    state.dragged = [0, 0];
+    state.scrolled = 0;
+    state.twisted = 0;
+
+    let moved = false;
+    let r = state.rotor;
+    if (dyaw !== 0) { r = mulMotor(r, expSimple(1, -dyaw)); moved = true; }
+    if (dpitch !== 0) { r = mulMotor(r, expSimple(2, -dpitch)); moved = true; }
+    if (droll !== 0) { r = mulMotor(r, expSimple(3, droll)); moved = true; }
+    if (dfwd !== 0) { r = mulMotor(r, expSimple(4, dfwd)); moved = true; }
+    if (dright !== 0) { r = mulMotor(r, expSimple(5, dright)); moved = true; }
+    if (dup !== 0) { r = mulMotor(r, expSimple(6, dup)); moved = true; }
+    if (moved) {
+      state.rotor = normalizeSpin4(r);
+      state.startTet = findStartTetRotor(state.rotor);
+    }
+
+    const tv = progTr.view, to = progTr.offsets;
+    tv.setUint32(to.pixels, columns, true);
+    tv.setUint32(to.pixels + 4, rows, true);
+    for (let k = 0; k < 8; k++) tv.setFloat32(to.camera_rotor + 4 * k, state.rotor[k], true);
+    tv.setUint32(to.start_tet, state.startTet, true);
+    tv.setFloat32(to.slice_on, state.sliceOn ? 1.0 : 0.0, true);
+    tv.setFloat32(to.proton_glass, state.quarkCore ? 1.0 : 0.0, true);
+    tv.setFloat32(to.elec_opacity, state.quarkCore ? 0.52 : 0.95, true);
+    tv.setFloat32(to.nu_opacity, state.quarkCore ? 0.55 : 1.10, true);
+    tv.setFloat32(to.quark_opacity, state.quarkCore ? 1.65 : 0.0, true);
+    tv.setFloat32(to.gluon_opacity, state.quarkCore ? 0.45 : 0.0, true);
+    tv.setFloat32(to.weak_opacity, state.quarkCore ? 0.45 : 1.05, true);
+    device.queue.writeBuffer(progTr.uBuf, 0, progTr.block);
+    device.queue.writeBuffer(viewBuf, 0, new Uint32Array([columns, C.tracer.image_stride / 4, 0, 0]));
+
+    const enc = device.createCommandEncoder({ label: "universe-frame" });
+    const cp = enc.beginComputePass({ label: "14d-live-step-and-trace" });
+
+    if (state.pendingInjectW) {
+      dispatch(cp, progW, "w_inject_packet", wgV);
+      state.pendingInjectW = false;
+    }
+    if (state.pendingExciteGluon) {
+      dispatch(cp, progYME, "excite_gluon", wgE);
+      state.pendingExciteGluon = false;
+    }
+    if (state.pendingPerturbProton) {
+      dispatch(cp, progSV, "perturb_proton", wgV);
+      state.pendingPerturbProton = false;
+    }
+
+    if (state.running) {
+      // Single CFL-stable substep per display frame; skip SU(3)/quark compute when Quark Core is Off.
+      dispatch(cp, progW, "w_kg_kick", wgV);
+      dispatch(cp, progW, "w_em_half", wgV);
+      dispatch(cp, progLH, "em_half", wgSim);
+      dispatch(cp, progLH, "weak_half", wgSim);
+      dispatch(cp, progW, "w_backreact", wgV);
+      dispatch(cp, progW, "w_drift", wgV);
+      dispatch(cp, progLH, "kick_b", wgSim);
+      dispatch(cp, progLH, "drift_a", wgSim);
+      dispatch(cp, progLH, "kick_b", wgSim);
+      dispatch(cp, progLH, "weak_half", wgSim);
+      dispatch(cp, progW, "w_backreact", wgV);
+      dispatch(cp, progLH, "em_half", wgSim);
+      dispatch(cp, progW, "w_em_half", wgV);
+      dispatch(cp, progW, "w_kg_kick", wgV);
+
+      dispatch(cp, progST, "tet_force", wgT);
+      dispatch(cp, progSV, "verlet_half_drift", wgV);
+      dispatch(cp, progST, "tet_force", wgT);
+      dispatch(cp, progSV, "verlet_half_kick", wgV);
+
+      if (state.quarkCore) {
+        dispatch(cp, progQ, "kick_b", wgSim);
+        dispatch(cp, progQ, "em_half", wgSim);
+        dispatch(cp, progYMF, "face_force", wgF);
+        dispatch(cp, progYME, "ym_step", wgE);
+        dispatch(cp, progQ, "drift_a", wgSim);
+        dispatch(cp, progQ, "em_half", wgSim);
+        dispatch(cp, progQ, "kick_b", wgSim);
+      }
+
+      state.simTime += C.dt;
+    }
+
+    dispatch(cp, progLH, "simplex_density", wgSim);
+    if (state.quarkCore) {
+      dispatch(cp, progQD, "simplex_density", wgSim);
+      dispatch(cp, progYMF, "face_force", wgF);
+      dispatch(cp, progGL, "gather_gluon", wgV);
+    }
+    dispatch(cp, progMP, "pack_meta", wgV);
+    dispatch(cp, progPR, "project", wgV);
+    const readStats = !statsMapping && (frameIdx % 10 === 0);
+    if (readStats) {
+      dispatch(cp, progRS, "reduce_stats", 1);
+    }
+    cp.setPipeline(progTr.pipes.trace);
+    cp.setBindGroup(0, progTr.group);
+    cp.dispatchWorkgroups(Math.ceil(columns / 8), Math.ceil(rows / 8));
+    cp.end();
+
+    if (readStats) {
+      enc.copyBufferToBuffer(dynBufs.stats_out, 0, dynBufs.stats_read, 0, 32);
+    }
+
+    const rp = enc.beginRenderPass({
+      colorAttachments: [{
+        view: context.getCurrentTexture().createView(),
+        loadOp: "clear", storeOp: "store", clearValue: { r: 0.02, g: 0.025, b: 0.04, a: 1 },
+      }],
+    });
+    rp.setPipeline(drawPipe);
+    rp.setBindGroup(0, drawGroup);
+    rp.draw(3);
+    rp.end();
+    device.queue.submit([enc.finish()]);
+
+    if (readStats) {
+      statsMapping = true;
+      dynBufs.stats_read.mapAsync(GPUMapMode.READ).then(() => {
+        const arr = new Float32Array(dynBufs.stats_read.getMappedRange().slice(0));
+        dynBufs.stats_read.unmap();
+        state.obs = {
+          pE: arr[0], pNu: arr[1], qW: arr[2], qLep: arr[3],
+          pR: arr[4], pG: arr[5], pB: arr[6], rCore: arr[7],
+        };
+        statsMapping = false;
+      }).catch(() => { statsMapping = false; });
+    }
+
+    frames += 1;
+    frameIdx += 1;
+    if (now - reported > 600) {
+      const fps = (frames * 1000 / (now - reported)).toFixed(1);
+      const o = state.obs;
+      const coreText = state.quarkCore
+        ? ` · RGB (${o.pR.toFixed(2)}, ${o.pG.toFixed(2)}, ${o.pB.toFixed(2)})`
+        : "";
+      statusEl.textContent =
+        `P(e) ${o.pE.toFixed(2)} · P(nu_L) ${o.pNu.toFixed(2)} · Q_W ${o.qW.toFixed(2)} · ` +
+        `Q_tot ${(o.qW + o.qLep).toFixed(2)}${coreText} · ${fps} fps (${columns} × ${rows})`;
+      frames = 0;
+      reported = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  stepMsg("Ready");
+  requestAnimationFrame(frame);
+}
+
+start().catch(error => fail(String(error)));
+</script>
+</body>
+</html>

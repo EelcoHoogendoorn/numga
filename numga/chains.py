@@ -46,6 +46,7 @@ from numga.backend.context import binding_context
 from numga.extensor import Extensor, concatenate, operands
 from numga.gatype import GAType, Orientation
 from numga.sparse import Sparse, SparseExtensor, spdiag
+from numga.sparse.numeric import typed
 
 if TYPE_CHECKING:
     from numga.algebra import Algebra
@@ -103,10 +104,18 @@ def _compose_blocks(left: Sparse, right: Sparse) -> Sparse:
 def _add_blocks(left: Sparse, right: Sparse) -> Sparse:
     # Promote a plain or extrinsic-scalar coupling to an endomorphism when summed with one.
     if _is_scalar_sparse(left) and isinstance(right, SparseExtensor) and right.gatype.is_endomorphism:
-        left = left * right.gatype.derive.axis(1)
+        left = _promoted_scalars(left, right)
     elif _is_scalar_sparse(right) and isinstance(left, SparseExtensor) and left.gatype.is_endomorphism:
-        right = right * left.gatype.derive.axis(1)
+        right = _promoted_scalars(right, left)
     return left + right
+
+
+def _promoted_scalars(scalars: Sparse, endomorphism: SparseExtensor) -> Sparse:
+    # A coupling of plain numbers takes its scalar cells from the context of the map it meets, so that a
+    # number added to a map of a JAX context stays in that context.
+    if type(scalars) is Sparse:
+        scalars = typed(endomorphism.cells, scalars)
+    return scalars * endomorphism.gatype.derive.axis(1)
 
 
 def _adjugate_block(block: Sparse) -> Sparse:

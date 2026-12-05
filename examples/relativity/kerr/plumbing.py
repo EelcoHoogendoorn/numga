@@ -72,22 +72,22 @@ def runge_kutta(rates: Callable[..., tuple[Extensor, ...]], state: tuple[Extenso
 
 def lie_runge_kutta(flow: Callable[[Antivector, Antivector], tuple[Antivector, Bivector]],
                     state: tuple[Extensor, ...], step: Scalar) -> tuple[Extensor, ...]:
-    """State after one fourth-order Lie-rotor step of size `step`, turning carried frame elements by Lorentz rotors."""
+    """State after one fourth-order Lie-rotor step of size `step`, turning carried frame elements by Lorentz rotors under `turn.commutator(...)`."""
     position, *carried = state
     first_velocity, first_turn = flow(position, carried[0])
-    second_rotor = (-0.25 * step * first_turn).exp()
+    second_rotor = (0.25 * step * first_turn).exp()
     second_carried = tuple(second_rotor >> value for value in carried)
     second_velocity, second_turn = flow(position + 0.5 * step * first_velocity, second_carried[0])
-    third_rotor = (-0.25 * step * second_turn).exp()
+    third_rotor = (0.25 * step * second_turn).exp()
     third_carried = tuple(third_rotor >> value for value in carried)
     third_velocity, third_turn = flow(position + 0.5 * step * second_velocity, third_carried[0])
-    fourth_rotor = (-0.5 * step * (third_turn - 0.5 * first_turn)).exp()
+    fourth_rotor = (0.5 * step * (third_turn - 0.5 * first_turn)).exp()
     fourth_carried = tuple(fourth_rotor >> value for value in second_carried)
     fourth_velocity, fourth_turn = flow(position + step * third_velocity, fourth_carried[0])
     next_position = position + (first_velocity + 2 * second_velocity + 2 * third_velocity + fourth_velocity) * (step / 6)
     left_turn = (-first_turn + 2 * second_turn + 2 * third_turn + 3 * fourth_turn) * (step / 12)
     right_turn = (3 * first_turn + 2 * second_turn + 2 * third_turn - fourth_turn) * (step / 12)
-    rotor = (-0.5 * left_turn).exp() * (-0.5 * right_turn).exp()
+    rotor = (0.5 * left_turn).exp() * (0.5 * right_turn).exp()
     return (next_position, *(rotor >> value for value in carried))
 
 

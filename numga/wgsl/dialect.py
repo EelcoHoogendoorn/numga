@@ -1365,6 +1365,12 @@ class Compiler:
             kind = normalized_type(name)
         elif name in ("textureSampleLevel", "textureSample", "textureLoad", "unpack4x8unorm"):
             kind = "vec4<f32>"
+        elif name == "unpack2x16float":
+            kind = "vec2<f32>"
+        elif name in ("pack2x16float", "pack4x8unorm"):
+            kind = "u32"
+        elif name == "textureStore":
+            kind = "void"
         elif name == "textureDimensions":
             kind = "vec2<u32>"
         elif name == "arrayLength":

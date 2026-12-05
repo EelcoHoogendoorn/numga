@@ -1,6 +1,6 @@
-"""Scene parameters and armchair honeycomb flake geometry for the Kane–Mele topological insulator:
-bulk gap closure across staggered mass, eigenstates on either side of the transition, and helical
-edge transport around the flake.
+"""This module defines scene parameters and armchair honeycomb flake geometry for a graphene flake
+with spin-orbit coupling, covering bulk gap closure across staggered mass, eigenstates on either
+side of the transition, and helical edge transport around the flake.
 
 Energies are measured in units of the nearest-neighbour hop, and lengths in lattice constants.
 """
@@ -30,7 +30,7 @@ n_cases = 2
 sample_masses = np.array([0.0, 0.8])
 # In-gap edge levels at zero mass (fourfold per energy across both spins) and initial +x spinor.
 n_in_gap = 32
-initial_spinor = (1 - mv.zx) * 0.5**0.5                                        # [] Even+
+initial_electron = (1 - mv.zx) * 0.5**0.5                                      # [] Even+
 # Duration of one full circuit around the flake, frame count, and GIF frame interval.
 lap_time = 50.0
 n_frames = 150
@@ -42,9 +42,9 @@ gallery_pixels = 400
 
 # --- plumbing -------------------------------------------------------------------------
 class Flake:
-    """Armchair hexagonal graphene flake with vertex positions (`Point-[V]`), bond and
-    second-neighbour topologies (`E`, `E_next`), intermediate turn sites (`Point-[E_next]`),
-    sublattice signs (`Scalar+[V]`), rim indicator (`Scalar+[V]`), and initial edge site (`Scalar+[V]`)."""
+    """An armchair hexagonal graphene flake holds vertex positions, nearest-neighbour and
+    second-neighbour bond topologies, intermediate turn sites, sublattice signs, a rim indicator,
+    and an initial edge site."""
 
     def __init__(self, bonds: Simplicial, next_bonds: Simplicial, positions: core.Point, between: core.Point,
                  sublattice: core.Scalar, rim: core.Scalar, start_site: core.Scalar) -> None:
@@ -58,8 +58,9 @@ class Flake:
 
 
 def honeycomb_flake(size: int, rim_width: float) -> Flake:
-    """Honeycomb atoms within `size` half-lattice constants along the three armchair axes, trimmed
-    to coordination at least two, with outer fraction `rim_width` marked as the rim."""
+    """The honeycomb flake collects atoms within `size` half-lattice constants along the three
+    armchair axes, trimmed to coordination at least two, with the outer fraction `rim_width`
+    marked as the rim."""
     # Unit cell (i, j) along two axes 60 degrees apart, with the second sublattice offset by (1/3, 1/3).
     span = np.arange(-size, size + 1)
     grid_i, grid_j, sub = (index.ravel() for index in np.meshgrid(span, span, [0, 1], indexing="ij"))
@@ -111,7 +112,7 @@ def honeycomb_flake(size: int, rim_width: float) -> Flake:
 
 
 def _site_lookup(grid_i: np.ndarray, grid_j: np.ndarray, sub: np.ndarray, size: int):
-    """Maps lattice coordinates `(i, j, sub)` to their atom index in `[0, V)`, or `-1` outside the flake."""
+    """The site lookup maps lattice indices `(i, j, sub)` to their atom index, or `-1` outside the flake."""
     table = -np.ones((2 * size + 3, 2 * size + 3, 2), dtype=int)
     table[grid_i + size + 1, grid_j + size + 1, sub] = np.arange(len(grid_i))
     return lambda ii, jj, ss: table[np.clip(ii + size + 1, 0, 2 * size + 2),
@@ -119,7 +120,7 @@ def _site_lookup(grid_i: np.ndarray, grid_j: np.ndarray, sub: np.ndarray, size: 
 
 
 def _coordination(grid_i: np.ndarray, grid_j: np.ndarray, sub: np.ndarray, size: int) -> np.ndarray:
-    """Nearest-neighbour count of each candidate atom in `[V]`."""
+    """The coordination count gives the number of nearest neighbours for each candidate atom."""
     sign = 1 - 2 * sub
     bond_offsets = np.array([[0, 0], [-1, 0], [0, -1]])
     lookup = _site_lookup(grid_i, grid_j, sub, size)
@@ -129,14 +130,14 @@ def _coordination(grid_i: np.ndarray, grid_j: np.ndarray, sub: np.ndarray, size:
 
 
 def _directed_pairs(partners: np.ndarray) -> np.ndarray:
-    """Directed `(atom, partner)` index pairs where `partners >= 0`."""
+    """The directed pairs list `(atom, partner)` index pairs for every valid neighbour entry."""
     atoms, slots = np.nonzero(partners >= 0)
     return np.stack([atoms, partners[atoms, slots]], axis=-1)
 
 
 # --- math -----------------------------------------------------------------------------
 def mass_sweep(flake: Flake, sweep_masses: np.ndarray, n_modes: int) -> tuple[core.Scalar, core.Scalar]:
-    """Spin-up energies nearest zero and their rim fractions across `sweep_masses`."""
+    """The mass sweep collects spin-up energies nearest zero and their rim fractions across `sweep_masses`."""
     spectra = [
         core.sector_levels(
             core.hamiltonian(flake.bonds, flake.next_bonds, flake.positions, flake.between,
@@ -151,7 +152,8 @@ def mass_sweep(flake: Flake, sweep_masses: np.ndarray, n_modes: int) -> tuple[co
 
 
 def gap_edge_densities(flake: Flake, case_masses: np.ndarray) -> core.Scalar:
-    """Atomic probability density of the lowest-magnitude spin-up eigenstate at each mass in `case_masses`."""
+    """The gap-edge densities give the atomic probability density of the lowest-magnitude spin-up
+    eigenstate at each mass in `case_masses`."""
     states = [
         core.sector_levels(
             core.hamiltonian(flake.bonds, flake.next_bonds, flake.positions, flake.between,
@@ -183,7 +185,7 @@ def main() -> None:
     recorded_spins: list[core.Spin] = []
 
     def streamed_spins():
-        for spin in core.spin_evolution(edge_states, in_gap, flake.start_site, initial_spinor, times):
+        for spin in core.spin_evolution(edge_states, in_gap, flake.start_site, initial_electron, times):
             recorded_spins.append(spin)
             yield spin
 
@@ -241,7 +243,7 @@ def pinned() -> None:
         flake.bonds, flake.next_bonds, flake.positions, flake.between, flake.sublattice, spin_orbit, 0.0,
     )
     in_gap, edge_states = core.sector_levels(zero_mass_energy, core.Even, n_in_gap)   # [n_in_gap] Scalar+, [n_in_gap] Even+[V]
-    spins = core.spin_evolution(edge_states, in_gap, flake.start_site, initial_spinor, times)
+    spins = core.spin_evolution(edge_states, in_gap, flake.start_site, initial_electron, times)
     pin_animation(render.spin_animation(flake, gallery_pixels, spins), "kane_mele", frame_duration_ms)
 
 

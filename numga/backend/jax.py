@@ -1,6 +1,6 @@
 """Array execution on JAX pairs `jax.Array` coefficient storage with either dense contractions or
 unrolled sparse-exact kernels, enabling 64-bit precision on import so CPU computations match
-`NumpyContext` precision. Host coefficients passed to `prepare_kernel` evaluate under
+`NumpyContext` precision, and contracting float32 in float32 on GPUs rather than in TensorFloat-32. Host coefficients passed to `prepare_kernel` evaluate under
 `jax.ensure_compile_time_eval()`, allowing cached basis blades and constant operators to materialize
 inside active `jit` or `vmap` traces without leaking tracers.
 
@@ -33,6 +33,9 @@ import numpy as np
 
 # Enable 64-bit precision on import so CPU runs match NumPy round-off in numerical checks.
 jax.config.update("jax_enable_x64", True)
+# Contract float32 in float32 on every device: GPUs otherwise contract it in TensorFloat-32, whose ten-bit
+# mantissa leaves products of a rotor with a field wrong in the fourth digit.
+jax.config.update("jax_default_matmul_precision", "highest")
 
 from numga.chains import MultiChain
 from numga.extensor import Extensor

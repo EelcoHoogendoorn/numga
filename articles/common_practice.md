@@ -62,7 +62,7 @@ As algebraic maps, both `areas` and `flux_pullback` stay defined when a deformat
 
 *Figure: a cube sheared and flattened onto a horizontal plane on the left, while the bars on the right track its three face areas and its volume through the collapse to zero volume ([extensor gallery](../docs/extensors.md#35-area-transport-through-a-collapse), [notebook](../examples/mechanics/area_transport/area_transport.ipynb)).*
 
-In the matrix notation of continuum mechanics, for a regular orientation-preserving deformation $F$ with Jacobian determinant $J$, deformed and reference area vectors satisfy $n\,da=J F^{-\mathsf T}N\,dA$ [[5, §1.7]](#references), and for Cauchy traction $t=\sigma n$ the first and second Piola–Kirchhoff stresses read $P=J\sigma F^{-\mathsf T}$ and $S=F^{-1}P$ [[6, §2.2]](#references).
+In the matrix notation of continuum mechanics, for a regular orientation-preserving deformation $F$ with Jacobian determinant $J$, deformed and reference area vectors satisfy $n\thinspace da=J F^{-\mathsf T}N\thinspace dA$ [[5, §1.7]](#references), and for Cauchy traction $t=\sigma n$ the first and second Piola–Kirchhoff stresses read $P=J\sigma F^{-\mathsf T}$ and $S=F^{-1}P$ [[6, §2.2]](#references).
 
 ### Vibration modes
 
@@ -122,7 +122,7 @@ inertia = points.regressive(points.commutator(Rate) * masses).sum()  # [] Antibi
 
 The same line includes linear momentum alongside angular momentum in projective space and carries over unchanged to the plane with one rotation component and four-space with six. Fluid vorticity and torsion-free spacetime curvature follow the same pattern. A [vortices](../examples/fluids/vortices/vortices.ipynb) example takes the geometric derivative of the velocity field to obtain divergence and the vorticity plane together without a three-dimensional curl. Following spacetime-algebra treatments of general relativity [[12, §5]](#references), a [gravitational-wave curvature](../examples/relativity/curvature/curvature.ipynb) example represents torsion-free Riemann curvature as a map from spacetime area patches to rotation planes, symmetric under the spacetime pairing rather than as a Euclidean six-by-six array.
 
-In three-dimensional vector and tensor notation, rotational inertia reads $I_{ij}=\sum m(r^2\delta_{ij}-r_i r_j)$, fluid vorticity is the axial curl $\boldsymbol{\omega} = \nabla \times \mathbf{v}$ (twice the antisymmetric continuum spin rate $\frac{1}{2}(\partial_i v_j - \partial_j v_i)$), and torsion-free Riemann curvature is the four-index tensor $R^{\mu}{}_{\nu\alpha\beta}$, antisymmetric within each index pair and symmetric under pair exchange once the first index is lowered with the spacetime metric.
+In three-dimensional vector and tensor notation, rotational inertia reads $I_{ij}=\sum m(r^2\delta_{ij}-r_i r_j)$, fluid vorticity is the axial curl $\boldsymbol{\omega} = \nabla \times \mathbf{v}$ (twice the antisymmetric continuum spin rate $\frac{1}{2}(\partial_i v_j - \partial_j v_i){}$), and torsion-free Riemann curvature is the four-index tensor $R^{\mu}{}_{\nu\alpha\beta}$, antisymmetric within each index pair and symmetric under pair exchange once the first index is lowered with the spacetime metric.
 
 ### Elasticity and compressed tensor notation
 
@@ -182,7 +182,7 @@ Successive non-collinear boosts compose into a pure boost plus a spatial Wigner 
 
 Three-dimensional vector calculus splits polar from axial vectors under mirror reflection [[22, §52-5]](#references) and multiplies orthogonal transforms by $\det(M)$ for angular momenta, torques and magnetic fields [[23, §2.10]](#references). Carrying intrinsic and extrinsic [orientations](orientation.md) on the algebraic type lets one reflection operator `mirror >> x` negate a rotation about an axis lying in a mirror while preserving a directed momentum line along that same axis, and in a mirror perpendicular to a horizontal triangle reverse the triangle's winding while keeping its cutting plane's upward side.
 
-In three-dimensional Cartesian vector notation, an orthogonal transformation $M$ carries polar vector coordinates by $M$ and axial vector coordinates by $\det(M)\,M$.
+In three-dimensional Cartesian vector notation, an orthogonal transformation $M$ carries polar vector coordinates by $M$ and axial vector coordinates by $\det(M)\thinspace M$.
 
 ### Quaternion conventions
 
