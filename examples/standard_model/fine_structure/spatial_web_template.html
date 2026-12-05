@@ -12,31 +12,36 @@
   /* Every line that shows changing numbers is a row of fields of fixed widths, one line high, never wrapping: a number
      keeps its format and its place, and a field's text never moves the fields beside it. */
   .fields { display: flex; justify-content: center; gap: 1.5ch; width: 640px; height: 1.5em; line-height: 1.5em;
-            white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .fields > span { flex: none; overflow: hidden; }
+            white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+  .fields > span { flex: none; overflow: hidden; white-space: pre; }
   .fields > .number { text-align: right; }
   #state { color: #c9c9cf; }
   #view_row, #pace, #progress_fields, #phase_fields, #levels_rows, #timing { color: #8a8a93; }
   #progress { width: 640px; height: calc(3em + 22px); }
-  #progress[hidden], #timing[hidden] { display: none; }
+  #progress.idle .bar { visibility: hidden; }
+  #timing[hidden] { display: none; }
   .bar { height: 6px; margin: 2px 0 3px; background: #2a2a30; }
   .bar > div { height: 100%; width: 0; background: #ea580c; }
   #error_line { color: #f87171; font: 12px/1.4 ui-monospace, monospace; max-width: 640px; white-space: pre-wrap; margin: 0; }
   #error_line:empty { display: none; }
-  #controls { border-collapse: collapse; font-size: 13px; }
-  #controls th { text-align: left; color: #c9c9cf; padding: 6px 0 2px; }
-  #controls td { color: #8a8a93; padding: 1px 14px 1px 0; vertical-align: top; }
+  /* The controls, a static table grouped by purpose. */
+  #help { color: #8a8a93; text-align: center; max-width: 640px; }
+  #help table { border-collapse: collapse; margin: 2px auto 0; }
+  #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
+             color: #8a8a93; padding: 8px 0 2px; }
+  #help tbody:first-child th { padding-top: 0; }
+  #help td { color: #8a8a93; padding: 1px 0; text-align: left; vertical-align: top; }
+  #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
+  kbd { font: inherit; color: #c9c9cf; background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
   #levels_label { color: #8a8a93; text-align: center; width: 640px; height: 1.5em; white-space: nowrap; }
   #view:active { cursor: grabbing; }
   #levels { cursor: pointer; }
   #about { margin: 0; max-width: 640px; text-align: center; }
-  #help { color: #8a8a93; text-align: center; max-width: 640px; }
   #status { color: #8a8a93; max-width: 640px; text-align: center; }
   #status:empty { display: none; }
   #sliders { display: flex; gap: 18px; color: #8a8a93; flex-wrap: wrap; justify-content: center; width: 640px; }
   #sliders label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
   #sliders output { display: inline-block; width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
-  kbd { font: inherit; color: #c9c9cf; }
 </style>
 </head>
 <body>
@@ -49,7 +54,7 @@
   <span id="state_residual" style="width: 15ch"></span><span id="state_refinement" style="width: 19ch"></span></div>
 <div id="pace" class="fields"><span id="pace_scene" style="width: 31ch"></span><span id="pace_fps" class="number" style="width: 7ch"></span>
   <span id="pace_steps" class="number" style="width: 12ch"></span><span id="pace_count" class="number" style="width: 12ch"></span></div>
-<div id="progress"><div id="progress_fields" class="fields"><span id="progress_title" style="width: 31ch"></span>
+<div id="progress" class="idle"><div id="progress_fields" class="fields"><span id="progress_title" style="width: 31ch"></span>
   <span id="progress_share" class="number" style="width: 5ch"></span><span id="progress_left" class="number" style="width: 11ch"></span></div>
   <div class="bar" id="whole_bar"><div></div></div>
   <div id="phase_fields" class="fields"><span id="phase_text" style="width: 50ch"></span></div><div class="bar" id="phase_bar"><div></div></div></div>
@@ -58,8 +63,8 @@
 <div id="levels_box">
   <div id="levels_label">energy levels by symmetry · faint while converging · click to show</div>
   <canvas id="levels"></canvas>
-  <div id="levels_rows" class="fields"><span style="width: 13ch">lowest levels</span><span id="level_0" style="width: 10ch"></span>
-    <span id="level_1" style="width: 10ch"></span><span id="level_2" style="width: 10ch"></span>
+  <div id="levels_rows" class="fields"><span style="width: 13ch">lowest levels</span><span id="level_0" style="width: 11ch"></span>
+    <span id="level_1" style="width: 11ch"></span><span id="level_2" style="width: 11ch"></span>
     <span id="levels_state" style="width: 10ch"></span></div></div>
 <div id="sliders">
   <label><span>well separation</span><input id="separation" type="range" step="any" list="separation_marks"><output id="separation_value"></output></label>
@@ -67,37 +72,37 @@
   <label><span>v/c</span><input id="velocity" type="range" step="0.01"><output id="velocity_value"></output></label>
   <label><span>magnetic field ω<sub>c</sub>/ω</span><input id="field" type="range" step="0.01"><output id="field_value"></output></label>
 </div>
-<table id="controls">
-  <tr><th colspan="2">Camera</th></tr>
-  <tr><td>drag</td><td>look around</td></tr>
-  <tr><td>W A S D</td><td>fly forward / left / back / right</td></tr>
-  <tr><td>Q E</td><td>fly down / up</td></tr>
-  <tr><td>Z C</td><td>roll</td></tr>
-  <tr><td>arrow keys</td><td>turn</td></tr>
-  <tr><th colspan="2">Energy levels</th></tr>
-  <tr><td>N P</td><td>energy level up / down</td></tr>
-  <tr><td>Y</td><td>spin / rotation cycle, same energy state</td></tr>
-  <tr><td>B</td><td>mode superposition</td></tr>
-  <tr><td>shift N P</td><td>add level above / below</td></tr>
-  <tr><td>R</td><td>mode refinement toggle</td></tr>
-  <tr><td>M</td><td>mode refinement step</td></tr>
-  <tr><td>1 – 3</td><td id="scene_keys"></td></tr>
-  <tr><th colspan="2">Views</th></tr>
-  <tr><td>F</td><td>component colours</td></tr>
-  <tr><td>I</td><td>probability density</td></tr>
-  <tr><td>U</td><td>phase</td></tr>
-  <tr><td>J</td><td>spin</td></tr>
-  <tr><td>O</td><td>orbital angular momentum</td></tr>
-  <tr><td>V</td><td>isosurface / volumetric toggle</td></tr>
-  <tr><td>- =</td><td>isosurface level lower / raise</td></tr>
-  <tr><td>K</td><td>slice view on / off</td></tr>
-  <tr><td>, .</td><td>slice view move</td></tr>
-  <tr><td>/</td><td>slice cycle axis</td></tr>
-  <tr><th colspan="2">Time evolution</th></tr>
-  <tr><td>space</td><td>pause / resume</td></tr>
-  <tr><td>[ ]</td><td>speed halve / double</td></tr>
-  <tr><td>T</td><td>timing measurement</td></tr>
-</table>
+<div id="help"><table id="controls">
+  <tbody><tr><th colspan="2">Camera</th></tr>
+    <tr><td>drag</td><td>look around</td></tr>
+    <tr><td><kbd>w</kbd> <kbd>a</kbd> <kbd>s</kbd> <kbd>d</kbd></td><td>fly forward, left, back, right</td></tr>
+    <tr><td><kbd>q</kbd> <kbd>e</kbd></td><td>fly down, up</td></tr>
+    <tr><td><kbd>z</kbd> <kbd>c</kbd></td><td>roll</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>turn</td></tr></tbody>
+  <tbody><tr><th colspan="2">Energy levels</th></tr>
+    <tr><td><kbd>n</kbd> <kbd>p</kbd></td><td>energy level up, down</td></tr>
+    <tr><td><kbd>y</kbd></td><td>spin / rotation cycle, same energy state</td></tr>
+    <tr><td><kbd>b</kbd></td><td>mode superposition</td></tr>
+    <tr><td><kbd>shift</kbd> <kbd>n</kbd> <kbd>p</kbd></td><td>add level above, below</td></tr>
+    <tr><td><kbd>r</kbd></td><td>mode refinement toggle</td></tr>
+    <tr><td><kbd>m</kbd></td><td>mode refinement step</td></tr>
+    <tr><td><kbd>1</kbd> – <kbd>3</kbd></td><td id="scene_keys"></td></tr></tbody>
+  <tbody><tr><th colspan="2">Views</th></tr>
+    <tr><td><kbd>f</kbd></td><td>component colours</td></tr>
+    <tr><td><kbd>i</kbd></td><td>probability density</td></tr>
+    <tr><td><kbd>u</kbd></td><td>phase</td></tr>
+    <tr><td><kbd>j</kbd></td><td>spin</td></tr>
+    <tr><td><kbd>o</kbd></td><td>orbital angular momentum</td></tr>
+    <tr><td><kbd>v</kbd></td><td>isosurface / volumetric toggle</td></tr>
+    <tr><td><kbd>-</kbd> <kbd>=</kbd></td><td>isosurface level lower, raise</td></tr>
+    <tr><td><kbd>k</kbd></td><td>slice view on, off</td></tr>
+    <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>slice view move</td></tr>
+    <tr><td><kbd>/</kbd></td><td>slice cycle axis</td></tr></tbody>
+  <tbody><tr><th colspan="2">Time</th></tr>
+    <tr><td><kbd>space</kbd></td><td>pause, resume</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>speed halve, double</td></tr>
+    <tr><td><kbd>t</kbd></td><td>timing measurement</td></tr></tbody>
+</table></div>
 <div id="status"></div>
 <script>
 // Filled in by examples/standard_model/fine_structure/spatial_web.py: the compiled programs and everything they read.
@@ -106,7 +111,8 @@ const C = /*CONTENTS*/null;
 const status = document.getElementById("status");
 const begun = performance.now();
 const say = text => { status.textContent = text; };
-// A field's text, written only where it changed.
+// A field's text, written only where it changed, with figure-space padding so numbers never shift neighbours.
+const pad = (value, width) => String(value).padStart(width, "\u2007");
 function setText(id, text) {
   const field = document.getElementById(id);
   if (field.textContent !== text) field.textContent = text;
@@ -131,9 +137,11 @@ function report(phase, done, total, detail) {
   drawWork();
 }
 function drawWork() {
-  progressBox.hidden = !work;
+  progressBox.classList.toggle("idle", !work);
   if (!work) {
     for (const id of ["progress_title", "progress_share", "progress_left", "phase_text"]) setText(id, "");
+    wholeBar.style.width = "0";
+    phaseBar.style.width = "0";
     return;
   }
   const now = performance.now();
@@ -143,8 +151,8 @@ function drawWork() {
   const whole = (weights.slice(0, work.phase).reduce((a, b) => a + b, 0) + weights[work.phase] * work.share) / total;
   const elapsed = (now - work.began) / 1000;
   setText("progress_title", work.title);
-  setText("progress_share", `${String(Math.round(100 * whole)).padStart(3)}%`);
-  setText("progress_left", whole > 0.02 ? `${String(Math.max(Math.ceil(elapsed * (1 - whole) / whole), 1)).padStart(3)} s left` : "");
+  setText("progress_share", `${pad(Math.round(100 * whole), 3)}%`);
+  setText("progress_left", whole > 0.02 ? `${pad(Math.max(Math.ceil(elapsed * (1 - whole) / whole), 1), 3)} s left` : "");
   wholeBar.style.width = `${100 * whole}%`;
   setText("phase_text", `${work.phases[work.phase][0]} ${work.detail}`);
   phaseBar.style.width = `${100 * work.share}%`;
@@ -979,7 +987,7 @@ async function start() {
     if (now - levelsWritten < 250) return;
     levelsWritten = now;
     const lowest = levels.slice(0, 3);
-    lowest.forEach((level, index) => setText(`level_${index}`, `${level.label.padEnd(5)} ${spacings(level.energy).toFixed(2).padStart(5)}`));
+    lowest.forEach((level, index) => setText(`level_${index}`, `${level.label.padEnd(5)} ${pad(spacings(level.energy).toFixed(2), 5)}`));
     for (let index = lowest.length; index < 3; index++) setText(`level_${index}`, "");
     setText("levels_state", !lowest.length ? "" : lowest.some(level => level.residual > C.mode_residual) ? "converging" : "settled");
   }
@@ -1701,9 +1709,9 @@ async function start() {
     // The lines of numbers under the picture, a few times a second.
     if (now - reported > 400) {
       setText("pace_scene", scene.name || "wells set by hand");
-      setText("pace_fps", `${(1000 / frameInterval).toFixed(0).padStart(3)} fps`);
-      setText("pace_steps", running ? `${stepRate.toFixed(0).padStart(3)} steps/s` : "paused");
-      setText("pace_count", `step ${String(stepsDone).padStart(6)}`);
+      setText("pace_fps", `${pad((1000 / frameInterval).toFixed(0), 3)} fps`);
+      setText("pace_steps", running ? `${pad(stepRate.toFixed(0), 3)} steps/s` : "paused");
+      setText("pace_count", `step ${pad(stepsDone, 6)}`);
       setText("timing_text", benchmarked);
       document.getElementById("timing").hidden = !benchmarked;
       frames = 0;

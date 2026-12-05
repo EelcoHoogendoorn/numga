@@ -6,16 +6,23 @@
 <title>Fourteen-Dimensional Standard Model Toy Universe</title>
 <style>
   :root { color-scheme: dark; }
-  body { margin: 0; padding: 16px; background: #070910; color: #cfd3df; font: 14px/1.5 system-ui, sans-serif;
+  body { margin: 0; padding: 16px; background: #0b0b0d; color: #c9c9cf; font: 14px/1.5 system-ui, sans-serif;
          display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  canvas { display: block; cursor: grab; touch-action: none; border-radius: 6px; border: 1px solid #1e2436; }
+  canvas { display: block; cursor: grab; touch-action: none; }
   canvas:active { cursor: grabbing; }
   canvas[hidden] { display: none; }
   #about { margin: 0; max-width: 580px; text-align: center; }
-  #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 620px; }
-  #controls button { font: inherit; color: #d8dce8; background: #141926; border: 1px solid #2f3952; border-radius: 6px;
+  /* Every line that shows changing numbers is a row of fields of fixed widths, one line high, never wrapping: a number
+     changing never moves its neighbours or the lines below. */
+  .fields { display: flex; justify-content: center; gap: 1.5ch; max-width: 100%; height: 1.5em; line-height: 1.5em;
+            white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; color: #8a8a93; }
+  .fields > span { flex: none; overflow: hidden; white-space: pre; }
+  .fields > .number { text-align: right; }
+  #live[hidden], #status[hidden] { display: none; }
+  #controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 620px; }
+  #controls button { font: inherit; font-size: 13px; color: #c9c9cf; background: #1c1c21; border: 1px solid #3a3a42; border-radius: 6px;
                      padding: 6px 12px; cursor: pointer; touch-action: manipulation; user-select: none; }
-  #controls button:hover { background: #1e263a; border-color: #4b5a80; }
+  #controls button:hover { background: #26262d; border-color: #545460; }
   #controls button.on { background: #263659; border-color: #6894e8; color: #f2f6ff; }
   #controls button.weak { border-color: #a64be0; color: #f4d6ff; }
   #controls button.weak:hover { background: #2c173d; }
@@ -23,17 +30,32 @@
   #controls button.gluon:hover { background: #36200d; }
   #controls button.proton { border-color: #2da8a8; color: #ccf7f7; }
   #controls button.proton:hover { background: #112d30; }
-  #help, #note { color: #8c92a4; text-align: center; max-width: 600px; }
-  #status { color: #9aa3b8; font-variant-numeric: tabular-nums; min-height: 1.5em; max-width: 600px; text-align: center; }
-  #fallback { display: block; border-radius: 6px; }
+  #help, #note { color: #8a8a93; text-align: center; max-width: 600px; }
+  #status { color: #8a8a93; font-variant-numeric: tabular-nums; min-height: 3em; max-width: 600px; text-align: center; }
+  #fallback { display: block; }
   #fallback[hidden] { display: none; }
-  a, kbd { font: inherit; color: #d5dbf0; }
+  a, kbd { font: inherit; color: #c9c9cf; }
+  /* The controls, a static table grouped by purpose. */
+  #help table { border-collapse: collapse; margin: 2px auto 0; }
+  #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
+             color: #8a8a93; padding: 8px 0 2px; }
+  #help tbody:first-child th { padding-top: 0; }
+  #help td { color: #8a8a93; padding: 1px 0; text-align: left; vertical-align: top; }
+  #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
+  kbd { background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
 </style>
 </head>
 <body>
 <p id="about">Fourteen-dimensional Standard Model dynamics on a focused simplicial three-sphere (5,664 simplices): a live B = +1 Skyrmion proton surface, a Higgs-coupled e_L &lt;-&gt; e_R orbiting electron, a dynamical charged W^+ field conserving Q_lepton + Q_W, and a three-colour quark packet coupled to simplicial SU(3)_C Yang-Mills gluon fields.</p>
 <canvas id="view"></canvas>
 <img id="fallback" hidden alt="Fourteen-dimensional W+ boson scattering and neutrino escape, traced ahead of time" src="../../../plots/toy_universe_w_scattering.gif" width="562" height="280">
+<div id="status">Starting WebGPU…</div>
+<div id="live" hidden>
+  <div class="fields"><span id="toy_pe" class="number" style="width: 10ch"></span><span id="toy_pnu" class="number" style="width: 13ch"></span>
+    <span id="toy_qw" class="number" style="width: 10ch"></span><span id="toy_qtot" class="number" style="width: 12ch"></span></div>
+  <div class="fields"><span id="toy_rgb" class="number" style="width: 24ch"></span><span id="toy_fps" class="number" style="width: 9ch"></span>
+    <span id="toy_size" class="number" style="width: 11ch"></span></div>
+</div>
 <div id="controls">
   <button id="btn-play" class="on">Pause [Space]</button>
   <button id="btn-w" class="weak">Fire W+ Packet [1]</button>
@@ -43,11 +65,23 @@
   <button id="btn-slice">Slice: Off [5]</button>
   <button id="btn-reset">Reset Atom [R]</button>
 </div>
-<div id="help">Drag to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows / scroll to fly ·
-  <kbd>Q</kbd><kbd>E</kbd> roll · <kbd>Shift</kbd>/<kbd>C</kbd> up/down ·
-  <kbd>1</kbd> W+ · <kbd>2</kbd> gluon · <kbd>3</kbd> proton · <kbd>4</kbd> quarks · <kbd>5</kbd> slice ·
-  <kbd>Space</kbd> pause · <kbd>R</kbd> reset</div>
-<div id="status">Starting WebGPU…</div>
+<div id="help"><table>
+  <tbody><tr><th colspan="2">Camera</th></tr>
+    <tr><td>drag</td><td>look around</td></tr>
+    <tr><td><kbd>w</kbd> <kbd>a</kbd> <kbd>s</kbd> <kbd>d</kbd>, <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>, scroll</td><td>fly</td></tr>
+    <tr><td><kbd>q</kbd> <kbd>e</kbd></td><td>roll</td></tr>
+    <tr><td><kbd>shift</kbd> <kbd>c</kbd></td><td>fly up, down</td></tr></tbody>
+  <tbody><tr><th colspan="2">Fields</th></tr>
+    <tr><td><kbd>1</kbd></td><td>fire W+ packet</td></tr>
+    <tr><td><kbd>2</kbd></td><td>excite gluon field</td></tr>
+    <tr><td><kbd>3</kbd></td><td>perturb proton</td></tr></tbody>
+  <tbody><tr><th colspan="2">View</th></tr>
+    <tr><td><kbd>4</kbd></td><td>hide or show quark core</td></tr>
+    <tr><td><kbd>5</kbd></td><td>slice on or off</td></tr></tbody>
+  <tbody><tr><th colspan="2">Time</th></tr>
+    <tr><td><kbd>space</kbd></td><td>pause, resume</td></tr>
+    <tr><td><kbd>r</kbd></td><td>reset atom</td></tr></tbody>
+</table></div>
 <div id="note">All 14D Clifford and SU(3)_C shaders compiled directly from <a href="https://github.com/EelcoHoogendoorn/numga">numga</a>
   (<a href="atom_with_quark.ipynb">atom_with_quark.ipynb</a>).</div>
 <script>
@@ -55,6 +89,9 @@
 const C = /*CONTENTS*/null;
 
 const statusEl = document.getElementById("status");
+const liveEl = document.getElementById("live");
+const pad = (value, width) => String(value).padStart(width, "\u2007");
+const setText = (id, text) => { const el = document.getElementById(id); if (el.textContent !== text) el.textContent = text; };
 const begun = performance.now();
 const stepMsg = text => { statusEl.textContent = `${text} (${((performance.now() - begun) / 1000).toFixed(1)} s)`; };
 const bytes = text => Uint8Array.from(atob(text), ch => ch.charCodeAt(0));
@@ -66,6 +103,8 @@ function fail(text) {
   document.getElementById("view").hidden = true;
   document.getElementById("controls").hidden = true;
   document.getElementById("help").hidden = true;
+  liveEl.hidden = true;
+  statusEl.hidden = false;
   document.getElementById("fallback").hidden = false;
   statusEl.textContent = "The live view needs a browser with WebGPU; showing the pre-rendered simulation instead. " + text;
 }
@@ -747,12 +786,16 @@ async function start() {
     if (now - reported > 600) {
       const fps = (frames * 1000 / (now - reported)).toFixed(1);
       const o = state.obs;
-      const coreText = state.quarkCore
-        ? ` · RGB (${o.pR.toFixed(2)}, ${o.pG.toFixed(2)}, ${o.pB.toFixed(2)})`
-        : "";
-      statusEl.textContent =
-        `P(e) ${o.pE.toFixed(2)} · P(nu_L) ${o.pNu.toFixed(2)} · Q_W ${o.qW.toFixed(2)} · ` +
-        `Q_tot ${(o.qW + o.qLep).toFixed(2)}${coreText} · ${fps} fps (${columns} × ${rows})`;
+      const fmtSigned = v => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`;
+      statusEl.hidden = true;
+      liveEl.hidden = false;
+      setText("toy_pe", `P(e) ${o.pE.toFixed(2)}`);
+      setText("toy_pnu", `P(nu_L) ${o.pNu.toFixed(2)}`);
+      setText("toy_qw", `Q_W ${fmtSigned(o.qW)}`);
+      setText("toy_qtot", `Q_tot ${fmtSigned(o.qW + o.qLep)}`);
+      setText("toy_rgb", state.quarkCore ? `RGB (${o.pR.toFixed(2)}, ${o.pG.toFixed(2)}, ${o.pB.toFixed(2)})` : "");
+      setText("toy_fps", `${pad(fps, 5)} fps`);
+      setText("toy_size", `${pad(columns, 4)} × ${pad(rows, 4)}`);
       frames = 0;
       reported = now;
     }

@@ -7,11 +7,11 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: #070a12; color: #d4daea; font: 14px/1.45 system-ui, -apple-system, sans-serif;
+  body { margin: 0; padding: 16px; background: #0b0b0d; color: #c9c9cf; font: 14px/1.5 system-ui, sans-serif;
          display: flex; flex-direction: column; align-items: center; gap: 10px; }
-  #about { margin: 0; max-width: 620px; text-align: center; color: #b8c2d8; }
+  #about { margin: 0; max-width: 620px; text-align: center; }
   #stage { position: relative; display: inline-block; line-height: 0; }
-  canvas { display: block; cursor: grab; touch-action: none; border-radius: 8px; border: 1px solid #1e273c; }
+  canvas { display: block; cursor: grab; touch-action: none; }
   canvas.dragging { cursor: grabbing; }
   canvas[hidden] { display: none; }
   .ripple { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
@@ -21,22 +21,36 @@
     from { transform: scale(0.4); opacity: 0.95; }
     to   { transform: scale(3.2); opacity: 0.0; }
   }
-  #fallback { display: block; border-radius: 8px; }
+  #fallback { display: block; }
   #fallback[hidden] { display: none; }
-  .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; max-width: 640px; }
-  button { font: inherit; font-size: 13px; color: #d8dff0; background: #131928; border: 1px solid #2b3652;
+  /* Every line that shows changing numbers is a row of fields of fixed widths, one line high, never wrapping: a number
+     changing never moves its neighbours or the lines below. */
+  .fields { display: flex; justify-content: center; gap: 1.5ch; max-width: 100%; height: 1.5em; line-height: 1.5em;
+            white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; color: #8a8a93; }
+  .fields > span { flex: none; overflow: hidden; white-space: pre; }
+  .fields > .number { text-align: right; }
+  #live[hidden], #status[hidden] { display: none; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 640px; }
+  button { font: inherit; font-size: 13px; color: #c9c9cf; background: #1c1c21; border: 1px solid #3a3a42;
            border-radius: 6px; padding: 6px 12px; cursor: pointer; touch-action: manipulation;
-           user-select: none; -webkit-user-select: none; transition: background 0.1s, border-color 0.1s; }
-  button:hover { background: #1d263d; border-color: #4b5f8a; }
-  button:active { background: #273556; }
+           user-select: none; -webkit-user-select: none; }
+  button:hover { background: #26262d; border-color: #545460; }
+  button:active { background: #34343c; }
   button.on { background: #22355e; border-color: #6694ee; color: #f4f8ff; }
   button.gold.on { background: #3d2a10; border-color: #ebb03c; color: #fff0c8; }
   button.bump.on { background: #16373f; border-color: #4cc2d4; color: #dcfaff; }
-  #help, #note { color: #8792ab; font-size: 12.5px; text-align: center; max-width: 640px; }
-  #status { color: #a0adc7; font-size: 13px; font-variant-numeric: tabular-nums; min-height: 2.8em;
+  #help, #note { color: #8a8a93; text-align: center; max-width: 640px; }
+  #status { color: #8a8a93; font-variant-numeric: tabular-nums; min-height: 3em;
             max-width: 640px; text-align: center; white-space: pre-line; }
-  a, kbd { font: inherit; color: #cad4ec; }
-  kbd { background: #141a29; border: 1px solid #2d3852; border-radius: 4px; padding: 0 4px; font-size: 11.5px; }
+  a, kbd { font: inherit; color: #c9c9cf; }
+  /* The controls, a static table grouped by purpose. */
+  #help table { border-collapse: collapse; margin: 2px auto 0; }
+  #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
+             color: #8a8a93; padding: 8px 0 2px; }
+  #help tbody:first-child th { padding-top: 0; }
+  #help td { color: #8a8a93; padding: 1px 0; text-align: left; vertical-align: top; }
+  #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
+  kbd { background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
 </style>
 </head>
 <body>
@@ -44,6 +58,13 @@
 <div id="stage">
   <canvas id="view"></canvas>
   <img id="fallback" hidden alt="Live three-sphere Skyrmion translational poke in Pion RGB and Blue-Gold Pressure" src="../../../plots/skyrmion_universe_poke.gif" width="564" height="280">
+</div>
+<div id="status">Starting WebGPU…</div>
+<div id="live" hidden>
+  <div class="fields"><span id="sky_desc" style="width: 64ch; text-align: center; color: #c9c9cf"></span></div>
+  <div class="fields"><span id="sky_b" class="number" style="width: 7ch"></span><span id="sky_ekin" class="number" style="width: 12ch"></span>
+    <span id="sky_epot" class="number" style="width: 12ch"></span><span id="sky_mode" style="width: 18ch"></span>
+    <span id="sky_fps" class="number" style="width: 7ch"></span><span id="sky_size" class="number" style="width: 11ch"></span></div>
 </div>
 <div id="scenes" class="bar"></div>
 <div id="controls" class="bar">
@@ -54,11 +75,24 @@
   <button id="btn-grid" class="on">600-cell [G]</button>
   <button id="btn-reset">Reset [R]</button>
 </div>
-<div id="help">Click any nucleus to push · Drag to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows fly ·
-  <kbd>Q</kbd><kbd>E</kbd> roll · <kbd>Shift</kbd>/<kbd>C</kbd> up/down ·
-  <kbd>V</kbd> Pion RGB / Blue-Gold · <kbd>P</kbd> gentle / smash push · <kbd>B</kbd> camera bump · <kbd>1</kbd>–<kbd>4</kbd> scenes ·
-  <kbd>Space</kbd> pause · <kbd>R</kbd> reset</div>
-<div id="status">Starting WebGPU…</div>
+<div id="help"><table>
+  <tbody><tr><th colspan="2">Camera</th></tr>
+    <tr><td>drag</td><td>look around</td></tr>
+    <tr><td><kbd>w</kbd> <kbd>a</kbd> <kbd>s</kbd> <kbd>d</kbd>, <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>fly</td></tr>
+    <tr><td><kbd>q</kbd> <kbd>e</kbd></td><td>roll</td></tr>
+    <tr><td><kbd>shift</kbd> <kbd>c</kbd></td><td>fly up, down</td></tr></tbody>
+  <tbody><tr><th colspan="2">Nuclei</th></tr>
+    <tr><td>click</td><td>push a nucleus</td></tr>
+    <tr><td><kbd>p</kbd></td><td>gentle or smash push</td></tr>
+    <tr><td><kbd>b</kbd></td><td>camera bump on or off</td></tr>
+    <tr><td><kbd>1</kbd> – <kbd>4</kbd></td><td>switch scene</td></tr></tbody>
+  <tbody><tr><th colspan="2">View</th></tr>
+    <tr><td><kbd>v</kbd></td><td>Pion RGB or Blue–Gold Pressure</td></tr>
+    <tr><td><kbd>g</kbd></td><td>hide or show the 600-cell</td></tr></tbody>
+  <tbody><tr><th colspan="2">Time</th></tr>
+    <tr><td><kbd>space</kbd></td><td>pause, resume</td></tr>
+    <tr><td><kbd>r</kbd></td><td>reset</td></tr></tbody>
+</table></div>
 <div id="note">All Skyrme PDE, geodesic Verlet, S³ ray-picking, and portal volumetric shaders compile directly from
   <a href="https://github.com/EelcoHoogendoorn/numga">numga</a> (<a href="struck_nucleus.ipynb">struck_nucleus.ipynb</a>).</div>
 <script>
@@ -66,7 +100,10 @@
 const C = /*CONTENTS*/null;
 
 const statusEl = document.getElementById("status");
+const liveEl = document.getElementById("live");
 const stageBox = document.getElementById("stage");
+const pad = (value, width) => String(value).padStart(width, "\u2007");
+const setText = (id, text) => { const el = document.getElementById(id); if (el.textContent !== text) el.textContent = text; };
 const begun = performance.now();
 const stepMsg = text => { statusEl.textContent = `${text} (${((performance.now() - begun) / 1000).toFixed(1)} s)`; };
 const b64Bytes = text => Uint8Array.from(atob(text), ch => ch.charCodeAt(0));
@@ -84,6 +121,8 @@ function fail(text) {
   document.getElementById("scenes").hidden = true;
   document.getElementById("controls").hidden = true;
   document.getElementById("help").hidden = true;
+  liveEl.hidden = true;
+  statusEl.hidden = false;
   document.getElementById("fallback").hidden = false;
   statusEl.textContent = "Live WebGPU unavailable; showing the pre-rendered simulation instead. " + text;
 }
@@ -753,11 +792,16 @@ async function start() {
     if (now - reported > 500) {
       const fps = (frames * 1000 / (now - reported)).toFixed(0);
       const o = state.obs;
-      const modeName = state.renderMode === 0 ? "Pion RGB" : "Blue-Gold Pressure";
-      statusEl.textContent =
-        `${preset.desc}\n` +
-        `B = ${o.baryon >= 0 ? "+" : ""}${o.baryon} · E_kin ${o.eKin.toFixed(1)} · E_pot ${o.ePot.toFixed(0)} · ` +
-        `${modeName} · ${fps} fps (${columns} × ${rows})`;
+      const modeName = state.renderMode === 0 ? "Pion RGB" : "Blue–Gold Pressure";
+      statusEl.hidden = true;
+      liveEl.hidden = false;
+      setText("sky_desc", preset.desc);
+      setText("sky_b", `B = ${o.baryon >= 0 ? "+" : "−"}${pad(Math.abs(o.baryon), 2)}`);
+      setText("sky_ekin", `E_kin ${pad(o.eKin.toFixed(1), 5)}`);
+      setText("sky_epot", `E_pot ${pad(o.ePot.toFixed(0), 5)}`);
+      setText("sky_mode", modeName);
+      setText("sky_fps", `${pad(fps, 3)} fps`);
+      setText("sky_size", `${pad(columns, 4)} × ${pad(rows, 4)}`);
       frames = 0;
       reported = now;
     }
