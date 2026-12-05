@@ -78,7 +78,7 @@ def shown_rows(runs: list[list[MultiChain]], cubical: Cubical) -> np.ndarray:
     components = np.stack([[real_components(electron, cubical, 1) for electron in run] for run in runs])   # [n_runs, n_frames, n_components, *shape]
     n_runs, n_frames, n_components = components.shape[:3]
     by_frame = np.moveaxis(components, 2, 0).reshape(n_components, n_runs, n_frames, -1)   # [n_components, n_runs, n_frames, V]
-    return staggered.component_rotation(by_frame, first_rotation(cubical))[:3]
+    return staggered.component_rotation(by_frame, first_rotation(cubical), np.ones((n_components, n_components)))[:3]
 
 
 def middle_density(electron: MultiChain, cubical: Cubical) -> float:

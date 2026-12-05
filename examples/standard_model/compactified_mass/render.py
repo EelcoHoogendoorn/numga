@@ -206,7 +206,7 @@ def electron_to_baryon_frames(
     electron_components = np.stack([real_components(pair, cubical, 1)[0] for pair in recorded])   # [n_frames, n_components, n, n, n]
     n_frames, n_components = electron_components.shape[:2]
     by_frame = np.moveaxis(electron_components, 1, 0).reshape(n_components, 1, n_frames, -1)   # [n_components, 1, n_frames, V]
-    shown_rows = staggered.component_rotation(by_frame, first_rotation(cubical))[:3]   # [3, n_components]
+    shown_rows = staggered.component_rotation(by_frame, first_rotation(cubical), np.ones((n_components, n_components)))[:3]   # [3, n_components]
     levels = surface_level * fermion_densities(recorded[0], cubical).max(axis=(1, 2, 3))   # [2]
     for pair in recorded:
         components = real_components(pair, cubical, refinement)               # [2, n_components, n_fine, n_fine, n_fine]
