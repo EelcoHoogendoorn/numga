@@ -14,7 +14,7 @@ from examples.util.animation import capture
 from numga.topology import Simplicial
 from numga.render import Camera, contours, drawing, simplices
 from examples.util.panels import overlay, panel
-from examples.mechanics.riccati import core
+from examples.estimation.riccati import core
 
 body_colour = "#3275a8"
 force_colour = "#d16a30"

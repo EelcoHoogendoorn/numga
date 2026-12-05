@@ -36,6 +36,10 @@ import examples.estimation.kalman.core
 import examples.estimation.kalman.scenarios
 import examples.estimation.pose_diffusion.core
 import examples.estimation.pose_diffusion.scenarios
+import examples.estimation.riccati.core
+import examples.estimation.riccati.scenarios
+import examples.estimation.rocket_lander.core
+import examples.estimation.rocket_lander.scenarios
 import examples.geometry.projection.core
 import examples.surfaces.qem.core
 import examples.geometry.registration.scenarios
@@ -71,8 +75,6 @@ import examples.mechanics.articulated.scenarios
 import examples.mechanics.tricycle.scenarios
 import examples.mechanics.modes.core
 import examples.mechanics.modal_xpbd.scenarios
-import examples.mechanics.riccati.core
-import examples.mechanics.riccati.scenarios
 import examples.mechanics.robot_arm.core
 import examples.mechanics.spinning_top.core
 import examples.mechanics.spinning_top.scenarios

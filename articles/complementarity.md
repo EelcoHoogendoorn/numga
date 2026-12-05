@@ -321,7 +321,7 @@ In mechanics and engineering thermodynamics, incremental work is commonly writte
 
 #### Optimal control and costates
 
-In linear-quadratic docking control, a vessel's pose error is an extrinsic twist while its thruster action is an intrinsic forque, and optimal feedback is a duality map from errors to forques. Representing state and effort penalties as quadratic forms (`value` on twists and `effort_cost` on forques) pulls the future cost back through `dynamics` and `actuation` without matrix transposes in a [Riccati feedback](../examples/mechanics/riccati/riccati.ipynb) example:
+In linear-quadratic docking control, a vessel's pose error is an extrinsic twist while its thruster action is an intrinsic forque, and optimal feedback is a duality map from errors to forques. Representing state and effort penalties as quadratic forms (`value` on twists and `effort_cost` on forques) pulls the future cost back through `dynamics` and `actuation` without matrix transposes in a [Riccati feedback](../examples/estimation/riccati/riccati.ipynb) example:
 
 ```python
 control_cost = effort_cost + value(actuation, actuation)              # [] Scalar+ <- (Antibivector-, Antibivector-)
