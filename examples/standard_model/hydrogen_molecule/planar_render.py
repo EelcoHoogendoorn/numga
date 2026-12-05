@@ -76,6 +76,18 @@ def blade_readings(electron: MultiChain, cubical: Cubical, factor: int) -> np.nd
     return np.concatenate((along_edges, at_vertices), axis=-cubical.n_dim - 1)
 
 
+def real_components(electron: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
+    """The real components of `electron` (`[...] MultiChain`) at the vertices, read `factor` times as finely
+    (`[..., 16, *shape * factor]`): the four of the edges along `x`, the four of the edges along `y`, the four of the
+    vertices and the four of the faces, each through `1`, `ts`, `ta` and `sa` (`components`), in the order of
+    `fine_structure.shell_render.real_components`."""
+    edges = staggered.brought_to_sites(components(electron[1]), cubical, 1, factor)   # [4, ..., 2, *shape * factor]
+    vertices = staggered.brought_to_sites(components(electron[0]), cubical, 0, factor)[..., 0, :, :]   # [4, ..., *shape * factor]
+    faces = staggered.brought_to_sites(components(electron[2]), cubical, 2, factor)[..., 0, :, :]
+    parts = (edges[..., 0, :, :], edges[..., 1, :, :], vertices, faces)
+    return np.concatenate([np.moveaxis(part, 0, -cubical.n_dim - 1) for part in parts], axis=-cubical.n_dim - 1)
+
+
 def orbital_frames(
     cubical: Cubical,
     positions: planar.SpacePoint,
@@ -154,8 +166,11 @@ def energies_figure(separations: np.ndarray, energies: planar.Scalar, n_bonding:
 
 
 def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) -> Iterator[np.ndarray]:
-    """One frame for each separation the flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`), red, green and blue the magnitudes of its components through `xt`, `yt` and `sa` read `factor` times as finely as the vertices (`blade_readings`), each mode in its own tile with one exposure for all its frames, `columns` tiles across, x across and y up."""
-    samples = np.abs(blade_readings(modes, cubical, factor))                  # [n_taken, k, 3, nx, ny]
+    """One frame for each separation the flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`), read `factor` times as finely as the vertices: red, green and blue the sizes of three real combinations of all of a site's components read at one phase, one choice for every tile, turned from `xt`, `yt` and `sa` for the most colours in every frame at a steady brightness (`fine_structure.shell_render.shared_components`), each mode in its own tile with one exposure for all its frames, `columns` tiles across, x across and y up."""
+    from examples.standard_model.fine_structure.shell_render import rotated_sizes, shared_components
+
+    # The choice weighs moments over the sites of every frame, which the vertices give without the finer reading.
+    samples = rotated_sizes(real_components(modes, cubical, factor), shared_components(real_components(modes, cubical, 1)))   # [n_taken, k, 3, nx, ny]
     exposures = np.percentile(samples, exposure_percentile, axis=(0, 2, 3, 4), keepdims=True)
     levels = np.clip(samples / np.maximum(exposures, 1e-12), 0.0, 1.0)
     pixels = (255 * np.moveaxis(levels, 2, -1)).round().astype(np.uint8)     # [n_taken, k, nx, ny, 3]

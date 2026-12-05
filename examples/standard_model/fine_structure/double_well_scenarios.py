@@ -4,7 +4,7 @@ The electron's mass dips below the background in two Gaussian wells, their centr
 
 Running `python -m examples.standard_model.fine_structure.double_well_scenarios` keeps the carried modes where `NUMGA_STATES` names, and draws every level against the separation (`plots/fine_structure_double_well_levels.png`), the same lines coloured by each mode's parity under the half turn about the middle of the box (`plots/fine_structure_double_well_parities.png`), every mode along the separation (`plots/fine_structure_double_well_modes.gif`), and the panels of the lowest levels as the wells pull apart, standing and travelling (`plots/fine_structure_double_well_standing.gif`, `plots/fine_structure_double_well_travelling.gif`), each line in the sizes of the field's own `xt`, `yt` and `sa` components as red, green and blue; running it with `pictures <name> <flux>` draws them all again from the modes kept under that name, `lines <name>` the lines alone from the states picked for them, and `colourings <name>` the lines in projections of all of a cell's components, for comparison.
 
-Running it with `blocks <flux>` carries the same modes, in a field of `<flux>` quanta, by `examples.util.block_flow` instead: at every separation the flow visits, the exact modes of the five lowest shells are solved from the ground up, and the carried modes continue into them toward their headings, a step halved where it is ambiguous, with a block solved at its middle. It draws the same pictures under names ending in `_blocks`.
+Running it with `blocks <flux>` carries the modes of the four lowest shells, one more than the pictures show, in a field of `<flux>` quanta, by `examples.util.block_flow` instead: at every separation the flow visits, the exact modes of the six lowest shells are solved from the ground up, and the carried modes continue into them toward their headings, a step halved where it is ambiguous, with a block solved at its middle. It draws the same pictures under names ending in `_blocks`.
 """
 
 from __future__ import annotations
@@ -64,9 +64,12 @@ mode_tile_factor = int(spacing)
 # The panels: the lowest lines of the level tree, a tile each, `n_panel_columns` tiles across, read `panel_factor` times
 # as finely as the vertices, the frames running through the separations.
 n_panel_lines, n_panel_columns, panel_factor = 6, 2, 5
-# The block flow: the states solved at every separation it visits, the five lowest shells of the merged well less the
-# highest level found, which may be incomplete, and the settings of its steps, those of the ported flow.
-n_solved = 2 * (4 + 8 + 12 + 16 + 20)
+# The block flow: the modes it carries, the merged well's four lowest shells, one more than the level charts show, so
+# that the highest shown never trade places with modes the flow does not carry; the states solved at every separation
+# it visits, the six lowest shells of the merged well less the highest level found, which may be incomplete; and the
+# settings of its steps, those of the ported flow.
+block_shell_sizes = (4, 8, 12, 16)
+n_solved = 2 * (4 + 8 + 12 + 16 + 20 + 24)
 # The block flow: a block of exact modes, solved from scratch, every half a step of the sweep, the walk's frames; the
 # start the same as the glide's.
 block_separations = separations[::2]                                          # [n_separations // 2 + 1]
@@ -75,7 +78,15 @@ block_settings = block_flow.Settings(level_tol=1e-4, least_overlap=0.5, residual
 # The level chart swept over the field: the block flows at these fields, in flux quanta, each its own run of `blocks`,
 # and the frames of the sweep, every frame between two computed fields read off the straight line between them once
 # those lines are checked against the fields they leave out (`field_sweep`).
-swept_fluxes = np.arange(7.0)                                                 # [n_fluxes]
+swept_fluxes = np.arange(0.0, 6.5, 0.5)                                       # [n_fluxes]
+# The states shown as the field grows at one separation: as many lines, half of each sector, each frame a computed field
+# shown this long.
+n_field_lines, field_frame_ms = 8, 300
+# An avoided crossing: a dip of the gap between two neighbouring lines of one sector narrower than `avoid_sharpness`
+# times their gap `avoid_reach` walked separations to either side, where the two trade slopes.
+avoid_sharpness, avoid_reach = 0.3, 4
+# The corner of separations and fields a change to the sweep is tried on first, quickly.
+corner_separations, corner_fluxes = (3.0, 9.0), (0.0, 2.0)
 n_field_frames = 61
 
 
@@ -156,7 +167,7 @@ def block_double_well(cubical: Cubical, flux: float) -> tuple[mode_flow.Flowed, 
         return found, block
 
     flowed = block_flow.flow(
-        solved_at, block_separations, block_start, n_states // 2, template, step_of, parameter_at, split, planar.mv.sa,
+        solved_at, block_separations, block_start, sum(block_shell_sizes), template, step_of, parameter_at, split, planar.mv.sa,
         staggered.reflection_pullback(cubical, (0, 1)),
         lambda separation: flow_step, lambda separation: omega, block_settings,
     )
@@ -225,9 +236,10 @@ def pictures(name: str, flux: float) -> None:
 
 def line_pictures(name: str) -> None:
     """Draws the lines a flow kept under `name` shows (`pictures` keeps them in `NUMGA_STATES`), each the state picked
-    for the most colour in the sizes of the field's own `xt`, `yt` and `sa` components, shown as red, green and blue
-    (`shell_render.colour_samples`): every line small, and the `n_panel_lines` lowest larger, standing and travelling."""
-    from examples.standard_model.fine_structure import planar_render, shell_render
+    for the most colour in the sizes of the field's own `xt`, `yt` and `sa` components: every line small, and the
+    `n_panel_lines` lowest larger, standing and travelling, red, green and blue the sizes of three real combinations
+    of all of a site's components turned from those three, one choice for every tile (`planar_render.flow_frames`)."""
+    from examples.standard_model.fine_structure import planar_render
     from examples.util.animation import save_animation
 
     cubical = Cubical.torus(box_shape)
@@ -236,16 +248,10 @@ def line_pictures(name: str) -> None:
     stored = np.load(Path(os.environ["NUMGA_STATES"]) / f"{name}_shown.npz", allow_pickle=True)
     label = str(stored["crash_label"])
     shown = {kind: template.unpack(xp.asarray(stored[f"{kind}_components"])) for kind in ("standing", "travelling")}   # [n_requested, n_lines] MultiChain each
-    save_animation(
-        planar_render.coloured_frames(shell_render.colour_samples(shown["standing"], cubical, mode_tile_factor), flow_columns),
-        f"{name}_modes" + label, flow_frame_ms, forward_then_back=True, stepped=True,
-    )
+    save_animation(planar_render.flow_frames(cubical, shown["standing"], mode_tile_factor, flow_columns), f"{name}_modes" + label, flow_frame_ms, forward_then_back=True, stepped=True)
     for kind, lines in shown.items():
         panels = lines.map(lambda chain: chain[:, :n_panel_lines])            # [n_requested, n_panel_lines] MultiChain
-        save_animation(
-            planar_render.coloured_frames(shell_render.colour_samples(panels, cubical, panel_factor), n_panel_columns),
-            f"{name}_{kind}" + label, flow_frame_ms, forward_then_back=True, stepped=True,
-        )
+        save_animation(planar_render.flow_frames(cubical, panels, panel_factor, n_panel_columns), f"{name}_{kind}" + label, flow_frame_ms, forward_then_back=True, stepped=True)
 
 
 def line_characters(name: str) -> None:
@@ -282,58 +288,308 @@ def line_characters(name: str) -> None:
             f"{name}_{kind}_characters" + label,
         )
 
-def field_sweep() -> None:
-    """Draws the level chart of the block flows at `swept_fluxes` (`blocks <flux>` keeps them in `NUMGA_STATES`) as the
-    field grows from none to the strongest: every carried mode's energy against the separation, coloured by the merged
-    well's shell it starts in without a field. A mode at one field is the mode at the next whose state at the start
-    overlaps it most, with its quarter turn. Between two computed fields each frame reads every mode's energy off the
-    straight line between them; that this shows nothing the computation does not is checked first, by reading every
-    other computed field off the straight line between its neighbours, and charted against one pixel of the sweep."""
-    from scipy.optimize import linear_sum_assignment
-
+def field_sweep(name: str, separation_window: tuple[float, float], flux_window: tuple[float, float]) -> None:
+    """Draws the level chart of the block flows at the `swept_fluxes` within `flux_window` (`blocks <flux>` keeps them
+    in `NUMGA_STATES`) over the separations within `separation_window`, as the field grows: at every separation and
+    field each line is the n-th lowest state of one sector of the half turn about the middle of the box, coloured by
+    its sector. States of one symmetry never cross and states of the two cross freely, the rule of correlation
+    diagrams; a crossing of two states of one symmetry without a field opens into a gap as the field grows, and no line
+    depends on where a flow chose to cross or bounce. Between two computed fields each frame reads every line off the
+    straight line between them. Checked and charted beside: every other computed field read off the straight lines
+    between its neighbours, against one pixel of the sweep; the sharpest bend of the lines drawn at each computed field
+    against that of the field's own flow; and every line's energy against the field at a few separations."""
     from examples.standard_model.fine_structure import planar_render
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
     cubical = Cubical.torus(box_shape)
     template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
     xp = planar.ctx.xp
-    stored = [np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_blocks_flux_{flux:g}.npz", allow_pickle=True) for flux in swept_fluxes]
-    # Every flow visits the separations of the walk, and halved its steps between them where it had to.
-    walked = [np.isin(flow["values"], block_separations) for flow in stored]
+    half_turn = staggered.reflection_pullback(cubical, (0, 1))
+    fluxes = swept_fluxes[(swept_fluxes >= flux_window[0]) & (swept_fluxes <= flux_window[1])]   # [n_fluxes]
+    stored = [np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_blocks_flux_{flux:g}.npz", allow_pickle=True) for flux in fluxes]
+    # The separations of the walk within the window, which every flow visits.
+    walked = [np.isin(flow["values"], block_separations) & (flow["values"] >= separation_window[0]) & (flow["values"] <= separation_window[1]) for flow in stored]
+    walked_separations = stored[0]["values"][walked[0]]                      # [n_walked]
     energies = np.stack([
         ((flow["energies"].reshape(len(flow["values"]), -1) - background_mass) / omega)[kept] for flow, kept in zip(stored, walked)
-    ])                                                                        # [n_fluxes, n_walked, k]
-    walked_separations = stored[0]["values"][walked[0]]                      # [n_walked]
-    start = int(np.argmin(np.abs(walked_separations - separations[separation_start])))
-    starts = [template.unpack(xp.asarray(flow["modes"][kept][start])) for flow, kept in zip(stored, walked)]   # [k] MultiChain each
-    # Each field's modes in the order of the modes without a field: the overlap of a mode with the next field's modes is
-    # that of its state with theirs and with their quarter turns, the same mode turned.
-    order = [np.arange(energies.shape[2])]
-    for before, after in zip(starts[:-1], starts[1:]):
-        rows, plain, turned = before.pack(), after.pack(), (planar.mv.sa * after).pack()   # [k, dof] each
-        overlaps = np.asarray(rows @ plain.T) ** 2 + np.asarray(rows @ turned.T) ** 2   # [k, k]
-        _, matched = linear_sum_assignment(-overlaps)
-        order.append(matched[order[-1]])
-    carried = np.stack([energies[field][:, order[field]] for field in range(len(swept_fluxes))])   # [n_fluxes, n_walked, k]
-    # The merged well's shell each mode starts in without a field, by its rank among the energies at the start.
-    ranks = np.argsort(np.argsort(carried[0, start]))
-    shells = np.searchsorted(np.cumsum(shell_sizes), ranks, side="right")    # [k]
-    limits = (float(carried.min()), float(carried.max()))
+    ])                                                                        # [n_fluxes, n_walked, k], each flow's own order
+    # Each carried state's sector of the half turn, the sign of its parity read in the plain product of its components.
+    sectors = []
+    for flow, kept in zip(stored, walked):
+        rows = flow["modes"][kept]                                            # [n_walked, k, dof]
+        flat = rows.reshape(-1, rows.shape[-1])                               # [n_walked * k, dof]
+        mirrored = np.asarray(half_turn(template.unpack(xp.asarray(flat))).pack())
+        sectors.append(np.sign((flat * mirrored).sum(axis=-1)).reshape(rows.shape[:2]))
+    sectors = np.stack(sectors)                                               # [n_fluxes, n_walked, k]
+    # In each sector its lowest states, as many as the merged well's lowest `shell_sizes` hold of that sector everywhere
+    # in the windows. Those are the states that end, with the wells apart, in the separated wells' two lowest levels, a
+    # set complete at both ends: no state outside it lies among or below its lines at any separation or field. A set
+    # of four shells is not: on the left its 40 states end inside the separated wells' third level, which also holds
+    # states of the fifth shell, so lines drawn among the carried states alone pass states the chart leaves out.
+    lowest = np.argsort(np.argsort(energies, axis=2), axis=2) < sum(shell_sizes)   # [n_fluxes, n_walked, k]
+    signs = (1.0, -1.0)
+    counts = [int(((sectors == sign) & lowest).sum(axis=2).min()) for sign in signs]
+    lines = np.concatenate([
+        np.sort(np.where(sectors == sign, energies, np.inf), axis=2)[..., :count] for sign, count in zip(signs, counts)
+    ], axis=2)                                                                # [n_fluxes, n_walked, n_lines]
+    groups = np.repeat(np.arange(len(signs)), counts)                         # [n_lines], the sector of each line
+    limits = (float(lines.min()), float(lines.max()))
+    label = "separation of the wells, in steps"
     # The check: every other field read off the straight line between its neighbours, against what was computed there.
-    left_out = np.arange(1, len(swept_fluxes) - 1, 2)
-    misses = np.abs(0.5 * (carried[left_out - 1] + carried[left_out + 1]) - carried[left_out]).max(axis=-1)   # [n_left_out, n_walked]
+    left_out = np.arange(1, len(fluxes) - 1, 2)
+    misses = np.abs(0.5 * (lines[left_out - 1] + lines[left_out + 1]) - lines[left_out]).max(axis=-1)   # [n_left_out, n_walked]
+    save_figure(planar_render.interpolation_figure(walked_separations, fluxes[left_out], misses, limits, label), f"{name}_field_interpolation")
+    # The second check: a line that jumps between states bends sharply. At each computed field, the sharpest bend of
+    # the lines drawn, against that of the field's own flow, whose modes keep their identity along the separations.
+    drawn_bends = np.abs(np.diff(lines, n=2, axis=1)).max(axis=(1, 2))        # [n_fluxes]
+    flow_bends = np.abs(np.diff(energies, n=2, axis=1)).max(axis=(1, 2))      # [n_fluxes]
+    save_figure(planar_render.bend_figure(fluxes, drawn_bends, flow_bends), f"{name}_field_bends")
+    # Every line's energy against the field at the window's two ends and its middle, through the computed fields.
+    places = np.round(np.linspace(0, len(walked_separations) - 1, 3)).astype(int)
     save_figure(
-        planar_render.interpolation_figure(walked_separations, swept_fluxes[left_out], misses, limits, "separation of the wells, in steps"),
-        "fine_structure_double_well_field_interpolation",
+        planar_render.field_fan_figure(fluxes, np.moveaxis(lines[:, places], 1, 0), walked_separations[places], groups, np.zeros(len(groups))),
+        f"{name}_field_fans",
     )
-    fields = np.linspace(swept_fluxes[0], swept_fluxes[-1], n_field_frames)  # [n_field_frames]
-    below = np.clip(np.searchsorted(swept_fluxes, fields, side="right") - 1, 0, len(swept_fluxes) - 2)
-    weights = (fields - swept_fluxes[below]) / (swept_fluxes[below + 1] - swept_fluxes[below])   # [n_field_frames]
-    frames = (1 - weights)[:, None, None] * carried[below] + weights[:, None, None] * carried[below + 1]   # [n_field_frames, n_walked, k]
+    frame_fields = np.linspace(fluxes[0], fluxes[-1], n_field_frames)         # [n_field_frames]
+    below = np.clip(np.searchsorted(fluxes, frame_fields, side="right") - 1, 0, len(fluxes) - 2)
+    weights = (frame_fields - fluxes[below]) / (fluxes[below + 1] - fluxes[below])   # [n_field_frames]
+    frames = (1 - weights)[:, None, None] * lines[below] + weights[:, None, None] * lines[below + 1]   # [n_field_frames, n_walked, n_lines]
+    save_animation(planar_render.field_sweep_frames(walked_separations, frames, groups, np.zeros(len(groups)), limits, "separation of the wells", ("merged", "apart"), [np.zeros((0, 2))] * len(frames)), f"{name}_field_sweep", SMOOTH_DURATION_MS)
+
+
+def level_grid(name: str, flux: float, walked: np.ndarray) -> None:
+    """Solves, at every separation `walked` in a field of `flux` quanta, the exact modes of the merged well's six
+    lowest shells from scratch, less the highest level found, with no flow carrying any of them, and keeps in
+    `NUMGA_STATES` (`<name>_flux_<flux>.npz`) their energies above the mass in units of `omega` and their sectors of
+    the half turn about the middle of the box, as many at every separation as the fewest found at any: the states of
+    the level chart of every state below a cutoff (`grid_sweep`)."""
+    cubical = Cubical.torus(box_shape)
+    centres, covariant, split, step_of = double_well_steps(cubical, flux)
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
+    xp = planar.ctx.xp
+    half_turn = staggered.reflection_pullback(cubical, (0, 1))
+    # One solver of exact modes for every separation, its step compiled once.
+    solve = exact_modes.mode_solver(step_of, split, planar.mv.sa, flow_step)
+    energies, sectors = [], []
+    for separation in walked:
+        began = time.perf_counter()
+        masses = double_well_masses(cubical, centres, separation)
+        lowest = min(float(cells.batch().min().to_array()) for cells in masses)
+        found, states = chain_numerical.chain_eigsh(planar.mass_well_hamiltonian(cubical, spacing, masses, covariant), template, n_solved, lowest)
+        whole = np.concatenate(block_flow.degenerate_sets(np.asarray(found.to_array()).ravel(), block_settings.level_tol * omega)[:-1])
+        exact, modes, _ = solve(states.map(lambda chain: chain[whole]), found[whole], (masses, xp.asarray(flow_step)), n_filter, n_rounds)
+        # The sectors: a mode of a degenerate set is any mixture of its partners, so its own parity says nothing; the
+        # half turn on the whole set, each mode beside its quarter turn, read in the set's own basis (its plain Gram's
+        # inverse times its pairings with the turned set), has the values plus and minus one, as many of each as the
+        # set holds of each sector.
+        rows = np.asarray(modes.pack())                                       # [2 K, dof], each mode beside its quarter turn
+        mirrored = np.asarray(half_turn(template.unpack(xp.asarray(rows))).pack())
+        values = np.asarray(exact.to_array()).ravel()                        # [2 K], ascending
+        signs = np.zeros(len(values))
+        for members in block_flow.degenerate_sets(values, block_settings.level_tol * omega):
+            on_set = np.linalg.solve(rows[members] @ rows[members].T, rows[members] @ mirrored[members].T)
+            signs[members] = np.sort(np.sign(np.linalg.eigvals(on_set).real))
+        energies.append((values[::2] - background_mass) / omega)
+        sectors.append(signs[::2])
+        print(f"   {separation:.4f}: {len(values) // 2} modes, {int((signs[::2] > 0).sum())} even, {int((signs[::2] < 0).sum())} odd, in {time.perf_counter() - began:.1f} s", flush=True)
+    kept = min(len(energy) for energy in energies)
+    np.savez(
+        Path(os.environ["NUMGA_STATES"]) / f"{name}_flux_{flux:g}.npz",
+        separations=walked, energies=np.stack([energy[:kept] for energy in energies]), sectors=np.stack([sector[:kept] for sector in sectors]),
+    )
+
+
+def avoided_crossings(lines: np.ndarray, kinds: np.ndarray, groups: np.ndarray) -> set[tuple[int, int, int]]:
+    """The avoided crossings between bands in one field's level chart (`lines`, `[n_walked, n_lines]`, each line's
+    energies, `kinds` `[n_lines]` its sector, `groups` `[n_lines]` its band), as the walked separation and the two
+    lines, lower first: where two neighbouring lines of one sector from different bands come closest in a sharp dip of
+    their gap, narrower than `avoid_sharpness` times their gap `avoid_reach` separations to either side, and trade
+    their slopes there, the lower leaving at about the slope the upper arrived with and the other way round. Lines of
+    one band, the partners of a multiplet the field splits, are left out."""
+    found = set()
+    for kind in np.unique(kinds):
+        members = np.flatnonzero(kinds == kind)                               # the sector's lines, in ascending order
+        sector = lines[:, members]                                            # [n_walked, n_of_sector]
+        gaps = np.diff(sector, axis=1)                                        # [n_walked, n_of_sector - 1]
+        between = groups[members[:-1]] != groups[members[1:]]
+        for at in range(avoid_reach, len(lines) - avoid_reach):
+            lowest = (gaps[at] <= gaps[at - 1]) & (gaps[at] <= gaps[at + 1])
+            sharp = gaps[at] < avoid_sharpness * np.minimum(gaps[at - avoid_reach], gaps[at + avoid_reach])
+            lower_in, upper_in = sector[at, :-1] - sector[at - avoid_reach, :-1], sector[at, 1:] - sector[at - avoid_reach, 1:]
+            lower_out, upper_out = sector[at + avoid_reach, :-1] - sector[at, :-1], sector[at + avoid_reach, 1:] - sector[at, 1:]
+            swing = np.abs(upper_in - lower_in)
+            traded = (np.abs(lower_out - upper_in) < 0.5 * swing) & (np.abs(upper_out - lower_in) < 0.5 * swing)
+            for pair in np.flatnonzero(lowest & sharp & traded & between):
+                found.add((at, int(members[pair]), int(members[pair + 1])))
+    return found
+
+
+def grid_sweep(name: str, separation_window: tuple[float, float], flux_window: tuple[float, float], margin: float) -> None:
+    """Draws the level chart of every state below a cutoff from the states `level_grid` solved at the `swept_fluxes`
+    within `flux_window` (`NUMGA_STATES`), over the separations within `separation_window`, as the field grows: at every
+    separation and field each line is the n-th lowest state of one sector of the half turn, as `field_sweep` draws
+    them, coloured by the band of the merged well it starts in without a field, a shade of the band's colour for each
+    of its lines in ascending order there. The cutoff is the lowest energy the highest state solved reaches anywhere,
+    so that no state below it is missing; the lines drawn are those at least `margin` (in units of `omega`) below it
+    at every separation and field, whole lines that never come near the states left out, and of those only whole
+    bands, every line of the band kept. Each avoided crossing (`avoided_crossings`) is ringed, thin and faint. Between two computed fields each frame
+    reads every line off the straight line between them, checked by reading every other computed field off its
+    neighbours against one pixel of the sweep; charted beside, every line's energy against the field at a few
+    separations."""
+    from examples.standard_model.fine_structure import planar_render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    fluxes = swept_fluxes[(swept_fluxes >= flux_window[0]) & (swept_fluxes <= flux_window[1])]   # [n_fluxes]
+    stored = [np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_grid_flux_{flux:g}.npz") for flux in fluxes]
+    inside = (stored[0]["separations"] >= separation_window[0]) & (stored[0]["separations"] <= separation_window[1])
+    grid_separations = stored[0]["separations"][inside]                       # [n_walked]
+    kept = min(grid["energies"].shape[1] for grid in stored)
+    energies = np.stack([grid["energies"][inside, :kept] for grid in stored])   # [n_fluxes, n_walked, K]
+    sectors = np.stack([grid["sectors"][inside, :kept] for grid in stored])    # [n_fluxes, n_walked, K]
+    cutoff = float(energies.max(axis=2).min())
+    # Each sector's states in ascending order, a line each, as many as any point has of the sector.
+    signs = (1.0, -1.0)
+    counts = [int((sectors == sign).sum(axis=2).max()) for sign in signs]
+    lines = np.concatenate([
+        np.sort(np.where(sectors == sign, energies, np.inf), axis=2)[..., :count] for sign, count in zip(signs, counts)
+    ], axis=2)                                                                # [n_fluxes, n_walked, n_lines]
+    kinds = np.repeat(np.arange(len(signs)), counts)                          # [n_lines], the sector of each line
+    # Whole lines only: those at least `margin` below the cutoff everywhere.
+    whole = (lines <= cutoff - margin).all(axis=(0, 1))                       # [n_lines]
+    lines, kinds = lines[..., whole], kinds[whole]
+    # Each line's band: the merged well's shell it starts in without a field, the shell `n` holding the next `4 * n`
+    # states of both sectors in ascending order; and its shade within the band, by its order there.
+    ranks = np.argsort(np.argsort(lines[0, 0]))                               # [n_lines]
+    ends = np.cumsum(4 * np.arange(1, len(ranks) + 1))
+    groups = np.searchsorted(ends, ranks, side="right")                       # [n_lines]
+    # Whole bands only: a band of which a line came near the cutoff is left out entirely.
+    complete = np.bincount(groups)[groups] == 4 * (groups + 1)                # [n_lines]
+    lines, kinds, ranks, groups = lines[..., complete], kinds[complete], ranks[complete], groups[complete]
+    starts = np.concatenate([[0], ends])[groups]
+    shades = (ranks - starts) / np.maximum(4 * (groups + 1) - 1, 1)           # [n_lines], 0 to 1 within the band
+    limits = (float(lines.min()), float(lines.max()))
+    label = "separation of the wells, in steps"
+    # The check: every other field read off the straight line between its neighbours, against what was computed there.
+    left_out = np.arange(1, len(fluxes) - 1, 2)
+    misses = np.abs(0.5 * (lines[left_out - 1] + lines[left_out + 1]) - lines[left_out]).max(axis=-1)   # [n_left_out, n_walked]
+    save_figure(planar_render.interpolation_figure(grid_separations, fluxes[left_out], misses, limits, label), f"{name}_field_interpolation")
+    places = np.round(np.linspace(0, len(grid_separations) - 1, 3)).astype(int)
+    save_figure(
+        planar_render.field_fan_figure(fluxes, np.moveaxis(lines[:, places], 1, 0), grid_separations[places], groups, shades),
+        f"{name}_field_fans",
+    )
+    frame_fields = np.linspace(fluxes[0], fluxes[-1], n_field_frames)         # [n_field_frames]
+    below = np.clip(np.searchsorted(fluxes, frame_fields, side="right") - 1, 0, len(fluxes) - 2)
+    weights = (frame_fields - fluxes[below]) / (fluxes[below + 1] - fluxes[below])   # [n_field_frames]
+    frames = (1 - weights)[:, None, None] * lines[below] + weights[:, None, None] * lines[below + 1]   # [n_field_frames, n_walked, n_lines]
+    # The rings: an avoided crossing found at both computed fields a frame lies between, the same two lines within
+    # `avoid_reach` separations of each other, ringed where the frame's gap between them is narrowest thereabouts.
+    found = [avoided_crossings(lines[field], kinds, groups) for field in range(len(fluxes))]
+    rings = []
+    for frame, field in zip(frames, below):
+        places = []
+        for at, lower, upper in found[field]:
+            for later, *pair in found[field + 1]:
+                if tuple(pair) == (lower, upper) and abs(later - at) <= avoid_reach:
+                    window = np.arange(min(at, later) - 1, max(at, later) + 2)
+                    narrowest = window[np.argmin(frame[window, upper] - frame[window, lower])]
+                    places.append((grid_separations[narrowest], 0.5 * (frame[narrowest, lower] + frame[narrowest, upper])))
+        rings.append(np.array(places).reshape(-1, 2))
+    print("avoided crossings per frame:", [len(places) for places in rings], flush=True)
+    save_animation(planar_render.field_sweep_frames(grid_separations, frames, groups, shades, limits, "separation of the wells", ("merged", "apart"), rings), f"{name}_field_sweep", SMOOTH_DURATION_MS)
+
+
+def field_slice(separation: float) -> None:
+    """Keeps, from the block flows at `swept_fluxes` (`blocks <flux>` keeps them in `NUMGA_STATES`), the carried modes
+    and their energies at the walked separation nearest `separation`, every field's, in one file
+    (`fine_structure_double_well_slice_<separation>.npz`): small enough to carry to the machine that draws them
+    (`field_modes`), where the flows themselves are not."""
+    rows, energies = [], []
+    for flux in swept_fluxes:
+        flow = np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_blocks_flux_{flux:g}.npz", allow_pickle=True)
+        index = int(np.argmin(np.abs(flow["values"] - separation)))
+        rows.append(flow["modes"][index])
+        energies.append(flow["energies"].reshape(len(flow["values"]), -1)[index])
+    np.savez(
+        Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_slice_{separation:g}.npz",
+        fluxes=swept_fluxes, modes=np.stack(rows), energies=np.stack(energies),
+    )
+
+
+def field_modes(separation: float) -> None:
+    """Draws, at one separation of the wells, the states of the lowest lines of the level chart as the field grows,
+    from the states computed at `swept_fluxes` (`field_slice` keeps them in `NUMGA_STATES`): each sector's
+    `n_field_lines // 2` lowest states of the half turn about the middle of the box, a tile each, red, green and blue
+    the sizes of three real combinations of all of a site's components, one for every tile and frame
+    (`shell_render.shared_components`). The frames between two computed fields read every state off the straight line
+    between the two fields' states, renormalized, checked first against every other computed field read off its
+    neighbours, as the largest change of a pixel's colour. At the strongest field each tile shows its mode as the flow
+    carries it;
+    at each weaker field it shows the state of its line, with its quarter turn and its partners of one degenerate set
+    of the same sector, nearest the stronger field's state, so that a line's state changes as little from field to
+    field as the field lets it, down to none, where a degenerate level allows any mixture of its partners."""
+    from examples.standard_model.fine_structure import planar_render, shell_render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    cubical = Cubical.torus(box_shape)
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
+    xp = planar.ctx.xp
+    half_turn = staggered.reflection_pullback(cubical, (0, 1))
+    stored = np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_slice_{separation:g}.npz")
+    fluxes = stored["fluxes"]                                                 # [n_fluxes]
+    rows, energies = stored["modes"], stored["energies"]                     # [n_fluxes, k, dof], [n_fluxes, k]
+    n_fluxes, k, dof = rows.shape
+    flat = rows.reshape(-1, dof)                                              # [n_fluxes * k, dof]
+    turned = np.asarray((planar.mv.sa * template.unpack(xp.asarray(flat))).pack()).reshape(rows.shape)
+    mirrored = np.asarray(half_turn(template.unpack(xp.asarray(flat))).pack())
+    # The flows keep every mode within one sector of the half turn.
+    sectors = np.sign((flat * mirrored).sum(axis=-1)).reshape(n_fluxes, k)    # [n_fluxes, k]
+    per_sector = n_field_lines // 2
+    # Each line's mode at every field: the n-th lowest of its sector.
+    lines = np.concatenate([
+        np.argsort(np.where(sectors == sign, energies, np.inf), axis=1)[:, :per_sector] for sign in (1.0, -1.0)
+    ], axis=1)                                                                # [n_fluxes, n_field_lines]
+    tolerance = block_settings.level_tol * omega
+    shown = np.zeros((n_fluxes, n_field_lines, dof))
+    for line in range(n_field_lines):
+        state = rows[-1, lines[-1, line]]
+        shown[-1, line] = state
+        for field in range(n_fluxes - 2, -1, -1):
+            mode = lines[field, line]
+            # The line's mode with its quarter turn and its degenerate partners of the same sector, and the state in
+            # their span nearest the stronger field's, by the plain product of the components.
+            partners = np.flatnonzero((sectors[field] == sectors[field, mode]) & (np.abs(energies[field] - energies[field, mode]) < tolerance))
+            basis = np.concatenate([rows[field, partners], turned[field, partners]])   # [2 m, dof]
+            state = np.linalg.solve(basis @ basis.T, basis @ state) @ basis
+            state = state / np.linalg.norm(state)
+            shown[field, line] = state
+    computed = template.unpack(xp.asarray(shown.astype(rows.dtype)))         # [n_fluxes, n_field_lines] MultiChain
+    # One combination of all of a site's components for every tile and frame, chosen over the computed fields.
+    rotations = shell_render.shared_components(shell_render.real_components(computed, cubical, 1))   # [n_field_lines, 16, 16]
+    # The check: every other computed field's states read off the straight lines between its neighbours', each
+    # renormalized, against the states computed there, as the largest change of a pixel's colour in the picture's
+    # 256 levels, at the exposure of the computed states.
+    left_out = np.arange(1, n_fluxes - 1, 2)
+    between = 0.5 * (shown[left_out - 1] + shown[left_out + 1])              # [n_left_out, n_field_lines, dof]
+    between = between / np.linalg.norm(between, axis=-1, keepdims=True)
+    read = shell_render.rotated_sizes(shell_render.real_components(template.unpack(xp.asarray(between.astype(rows.dtype))), cubical, 1), rotations)
+    truth = shell_render.rotated_sizes(shell_render.real_components(computed.map(lambda chain: chain[list(left_out)]), cubical, 1), rotations)
+    exposures = np.percentile(truth, shell_render.exposure_percentile, axis=(0, 2, 3, 4), keepdims=True)
+    changes = 255 * np.abs(np.clip(read / exposures, 0, 1) - np.clip(truth / exposures, 0, 1)).max(axis=(2, 3, 4))   # [n_left_out, n_field_lines]
+    save_figure(planar_render.state_interpolation_figure(fluxes[left_out], changes), f"fine_structure_double_well_field_modes_{separation:g}_interpolation")
+    # The sweep: at each frame's field, every line's state read off the straight line between the two nearest computed
+    # fields' states, renormalized.
+    frame_fields = np.linspace(fluxes[0], fluxes[-1], n_field_frames)         # [n_field_frames]
+    below = np.clip(np.searchsorted(fluxes, frame_fields, side="right") - 1, 0, n_fluxes - 2)
+    weights = ((frame_fields - fluxes[below]) / (fluxes[below + 1] - fluxes[below]))[:, None, None]
+    frames = (1 - weights) * shown[below] + weights * shown[below + 1]       # [n_field_frames, n_field_lines, dof]
+    frames = frames / np.linalg.norm(frames, axis=-1, keepdims=True)
+    panels = template.unpack(xp.asarray(frames.astype(rows.dtype)))         # [n_field_frames, n_field_lines] MultiChain
     save_animation(
-        planar_render.field_sweep_frames(walked_separations, frames, shells, limits, "separation of the wells, in steps"),
-        "fine_structure_double_well_field_sweep", SMOOTH_DURATION_MS,
+        planar_render.coloured_frames(shell_render.rotated_sizes(shell_render.real_components(panels, cubical, panel_factor), rotations), n_panel_columns),
+        f"fine_structure_double_well_field_modes_{separation:g}", SMOOTH_DURATION_MS,
     )
+
 
 def combined(name: str) -> None:
     """Draws the `n_panel_lines` lowest lines a flow kept under `name` shows, standing and travelling, each the state
@@ -422,4 +678,7 @@ if __name__ == "__main__":
     import sys
 
     arguments = sys.argv[1:]
-    {"blocks": lambda: blocks(float(arguments[1])), "pictures": lambda: pictures(arguments[1], float(arguments[2])), "lines": lambda: line_pictures(arguments[1]), "characters": lambda: line_characters(arguments[1]), "fields": field_sweep, "combined": lambda: combined(arguments[1]), "colourings": lambda: colourings(arguments[1])}.get(arguments[0] if arguments else "", main)()
+    {"blocks": lambda: blocks(float(arguments[1])), "pictures": lambda: pictures(arguments[1], float(arguments[2])), "lines": lambda: line_pictures(arguments[1]), "characters": lambda: line_characters(arguments[1]), "fields": lambda: field_sweep("fine_structure_double_well", (0.0, 32.0), (0.0, 6.0)), "corner": lambda: field_sweep("fine_structure_double_well_corner", corner_separations, corner_fluxes),
+     "slice": lambda: field_slice(float(arguments[1])), "field_modes": lambda: field_modes(float(arguments[1])),
+     "grid": lambda: level_grid("fine_structure_double_well_grid", float(arguments[1]), block_separations),
+     "grid_test": lambda: level_grid("fine_structure_double_well_grid_test", float(arguments[1]), block_separations[:9:2]), "grid_sweep": lambda: grid_sweep(f"fine_structure_double_well_bands_margin_{arguments[1]}", (0.0, 32.0), (0.0, 6.0), float(arguments[1])), "combined": lambda: combined(arguments[1]), "colourings": lambda: colourings(arguments[1])}.get(arguments[0] if arguments else "", main)()

@@ -100,12 +100,12 @@ def flow_figure(fluxes: np.ndarray, energies: planar.Scalar, spins: planar.Scala
 
 
 def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) -> Iterator[np.ndarray]:
-    """One frame for each value a flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`), each line in its own tile, coloured by a linear projection of all its components chosen for that tile (`shell_render.panel_rotations`), read `factor` times as finely as the vertices."""
-    from examples.standard_model.fine_structure.shell_render import frame_pairs, panel_rotations, projected_colours
+    """One frame for each value a flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`), each line in its own tile, read `factor` times as finely as the vertices: red, green and blue the sizes of three real combinations of all of a site's components read at one phase, one choice for every tile, turned from `xt`, `yt` and `sa` for the most colours in every frame at a steady brightness (`shell_render.shared_components`)."""
+    from examples.standard_model.fine_structure.shell_render import real_components, rotated_sizes, shared_components
 
     # The choice weighs moments over the sites of every frame, which the vertices give without the finer reading.
-    pairs = frame_pairs(modes, cubical, factor)                               # [n_taken, n_lines, 8, nx, ny]
-    return coloured_frames(projected_colours(pairs, panel_rotations(frame_pairs(modes, cubical, 1))), columns)
+    components = real_components(modes, cubical, factor)                      # [n_taken, n_lines, 16, nx, ny]
+    return coloured_frames(rotated_sizes(components, shared_components(real_components(modes, cubical, 1))), columns)
 
 
 def coloured_frames(colours: np.ndarray, columns: int) -> Iterator[np.ndarray]:
@@ -202,6 +202,8 @@ def line_character_figure(parameters: np.ndarray, lines: MultiChain, cubical: Cu
 
 # The sweep of the level chart over the field: the size of its frames, and of the chart of its check.
 sweep_size = (640, 420)
+# The room below the sweep's lowest line and above its highest, as a share of its range of energies.
+sweep_floor = 0.04
 interpolation_size = (640, 300)
 
 
@@ -223,22 +225,97 @@ def interpolation_figure(parameters: np.ndarray, fields: np.ndarray, misses: np.
     return figure
 
 
-def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, shells: np.ndarray, limits: tuple[float, float], parameter_label: str) -> Iterator[np.ndarray]:
-    """One frame of the level chart for each field of a sweep: every mode's energy above the mass in units of the
-    well's `omega` against the parameter (`energies`, `[n_frames, n_taken, k]`, `parameters` `[n_taken]`), coloured by
-    the shell it starts in (`shells`, `[k]`), on the same axes (`limits`) in every frame."""
+bend_size = (640, 300)
+
+
+@charts.style()
+def bend_figure(fluxes: np.ndarray, drawn: np.ndarray, flow: np.ndarray) -> Figure:
+    """At each computed field (`fluxes`, `[n_fluxes]` quanta), the sharpest bend between neighbouring separations of the
+    lines a sweep draws (`drawn`, `[n_fluxes]`, the largest second difference of their energies in units of the well's
+    `omega`), beside that of the field's own flow (`flow`), whose modes keep their identity along the separations."""
+    figure, axis = charts.subplots(*bend_size, layout="constrained")
+    axis.plot(fluxes, drawn, "o-", color=run_inks[1], label="lines drawn")
+    axis.plot(fluxes, flow, "o-", color=run_inks[0], label="each field's own flow")
+    axis.set_yscale("log")
+    axis.set_xlabel("field, in flux quanta")
+    axis.set_ylabel("sharpest bend / omega")
+    axis.legend(frameon=False)
+    axis.spines[["top", "right"]].set_visible(False)
+    return figure
+
+
+state_check_size = (640, 300)
+
+
+@charts.style()
+def state_interpolation_figure(fields: np.ndarray, changes: np.ndarray) -> Figure:
+    """For each left-out field (`fields`, `[n_left_out]` quanta), how far each line's picture read off the straight
+    line between its neighbours' states lies from the picture of the state computed there (`changes`, `[n_left_out,
+    n_lines]`, the largest change of a pixel's colour, in the picture's 256 levels), a line per tile."""
+    figure, axis = charts.subplots(*state_check_size, layout="constrained")
+    for line in range(changes.shape[1]):
+        axis.plot(fields, changes[:, line], "o-", color=shell_inks[line % len(shell_inks)], label=f"tile {line}")
+    axis.set_xlabel("left-out field, in flux quanta")
+    axis.set_ylabel("largest colour change, of 255")
+    axis.set_ylim(0, None)
+    axis.legend(frameon=False, ncols=4)
+    axis.spines[["top", "right"]].set_visible(False)
+    return figure
+
+
+fan_size = (260, 300)
+
+
+@charts.style()
+def field_fan_figure(fluxes: np.ndarray, energies: np.ndarray, places: np.ndarray, groups: np.ndarray, shades: np.ndarray) -> Figure:
+    """Every line's energy above the mass in units of the well's `omega` against the field (`fluxes`, `[n_fluxes]`
+    quanta) at each of a few separations (`energies`, `[n_places, n_fluxes, k]`, at `places`, `[n_places]`), a panel
+    a separation, each line drawn through the computed fields, in its group's colour at its shade (`band_ink`)."""
+    figure, axes = charts.subplots(len(places) * fan_size[0], fan_size[1], ncols=len(places), sharey=True, layout="constrained")
+    for axis, place, fan in zip(axes, places, energies):
+        for mode in range(fan.shape[1]):
+            axis.plot(fluxes, fan[:, mode], color=band_ink(groups[mode], shades[mode]), linewidth=0.5 * charts.LINE_WIDTH)
+        axis.set_title(f"separation {place:g}")
+        axis.set_xlabel("field, in flux quanta")
+        axis.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("energy above the mass / omega")
+    return figure
+
+
+def band_ink(group: int, shade: float) -> np.ndarray:
+    """The colour of a line of the group `group` (an index into `shell_inks`) at the shade `shade` within it, from 0,
+    the group's colour lightened a quarter of the way to white, to 1, darkened to six tenths of its own: every shade
+    still reads as the group's colour on white."""
+    ink = np.asarray(shell_inks[group % len(shell_inks)])
+    light, dark = ink + 0.25 * (1 - ink), 0.6 * ink
+    return light + shade * (dark - light)
+
+
+def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, groups: np.ndarray, shades: np.ndarray, limits: tuple[float, float], parameter_label: str, ends: tuple[str, str], rings: list[np.ndarray]) -> Iterator[np.ndarray]:
+    """One frame of the level chart for each field of a sweep: every line's energy above the mass in units of the
+    well's `omega` against the parameter (`energies`, `[n_frames, n_taken, k]`, `parameters` `[n_taken]`), in its
+    group's colour at its shade (`groups`, `shades`, `[k]` each, `band_ink`), on the same axes in every frame, the
+    parameter's two ends named (`ends`) instead of numbered: the parameter's whole
+    range edge to edge, and the energies `limits` with a little room below and above; and each frame's avoided
+    crossings (`rings`, `[n_frames]` of `[n_rings, 2]`, the parameter and the energy) ringed thin and faint, wide
+    enough to leave the gap inside in view."""
     from examples.util.animation import capture
 
     with charts.style():
         figure, axis = charts.subplots(*sweep_size, layout="constrained")
-        lines = [axis.plot(parameters, energies[0, :, mode], color=shell_inks[shells[mode] % len(shell_inks)], linewidth=0.5 * charts.LINE_WIDTH)[0] for mode in range(energies.shape[2])]
-        axis.set_ylim(*limits)
+        lines = [axis.plot(parameters, energies[0, :, mode], color=band_ink(groups[mode], shades[mode]), linewidth=0.5 * charts.LINE_WIDTH)[0] for mode in range(energies.shape[2])]
+        axis.set_xlim(parameters[0], parameters[-1])
+        axis.set_xticks([parameters[0], parameters[-1]], list(ends))
+        room = sweep_floor * (limits[1] - limits[0])
+        axis.set_ylim(limits[0] - room, limits[1] + room)
+        ringed, = axis.plot([], [], "o", markersize=3 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=0.5 * charts.FRAME_WIDTH, alpha=0.6)
         axis.set_xlabel(parameter_label)
         axis.set_ylabel("energy above the mass / omega")
         axis.spines[["top", "right"]].set_visible(False)
-        for frame in energies:
+        for frame, places in zip(energies, rings):
             for mode, line in enumerate(lines):
                 line.set_ydata(frame[:, mode])
+            ringed.set_data(places[:, 0], places[:, 1])
             yield capture(figure)
 
 

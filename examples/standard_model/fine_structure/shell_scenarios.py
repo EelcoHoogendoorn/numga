@@ -272,7 +272,7 @@ def main() -> None:
     )
     requested = speed_flow.at(speeds)
     # The state shown for each line: picked from the line's modes where the flow started, the same combination after.
-    readings = lambda states: shell_render.density_components(states, cubical, 1)
+    readings = lambda states: shell_render.blade_readings(states, cubical, 1)[:, :, None]
     shown = staggered.displayed_lines(
         requested.modes, levels[at_start], level_tol, requested.index(speeds[speed_start]), planar.mv.sa,
         planar.magnetic_half_turn(cubical, np.zeros(cubical.n_elements[1])), readings, cubical, False,

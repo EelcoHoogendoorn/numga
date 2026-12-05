@@ -180,7 +180,7 @@ def main() -> None:
     shown = staggered.displayed_lines(
         requested.modes, requested.energies[start], level_gap, start,
         mv.sa, planar.magnetic_half_turn(cubical, planar.tapered_field_angles(cubical, positions, spacing, box, np.array([fluxes[flow_start]]), taper_edge, taper_width)[0]),
-        lambda states: shell_render.density_components(states, cubical, 1), cubical, False,
+        lambda states: shell_render.blade_readings(states, cubical, 1)[:, :, None], cubical, False,
     )                                                                         # [n_requested, n_lines] MultiChain
     save_animation(
         planar_render.flow_frames(cubical, shown, 4, 4), "fine_structure_planar_zeeman_modes" + flowed.crash_label,
