@@ -191,6 +191,13 @@ def test_spectra_and_factors_of_a_field_map_are_those_of_its_blocks_as_one_matri
     # Against a metric: positive(mode) == eigenvalue * metric(mode).
     eigenvalues, modes = general.adjoint()(general).eigh(positive)
     np.testing.assert_allclose((general.adjoint()(general(modes)) - positive(modes) * eigenvalues).kernel, 0.0, atol=1e-9)
+    # Duality maps (`Antivector-[sites] <- Vector+[sites]`) pair into symmetric pencils for `eigh` and `eigvalsh`.
+    duality = general.adjugate()(Vector.dual()(general))
+    metric = Vector.dual()(positive)
+    dual_values, dual_modes = duality.eigh(metric)
+    np.testing.assert_allclose(dual_values.to_array(), eigenvalues.to_array(), atol=1e-9)
+    np.testing.assert_allclose(duality.eigvalsh(metric).to_array(), dual_values.to_array(), atol=1e-12)
+    np.testing.assert_allclose((duality(dual_modes) - metric(dual_modes) * dual_values).kernel, 0.0, atol=1e-9)
     lower = positive.cholesky()
     np.testing.assert_allclose(lower(lower.adjoint()).kernel, positive.kernel, atol=1e-10)
     left, singular, right = general.svd()

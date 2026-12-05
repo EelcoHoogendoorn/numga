@@ -58,8 +58,9 @@ def hamiltonian(bonds: Simplicial, next_bonds: Simplicial, positions: Point, bet
     near, far = next_ends * positions                                          # Point-[E_next], Point-[E_next]
     turns = (near - between).commutator(between - far).normalized()            # Bivector+[E_next]
     forward_turn = next_ends[0].adjugate() * spdiag(turns) * next_ends[1]      # Bivector+[V <- V]
+    backward_turn = next_ends[1].adjugate() * spdiag(~turns) * next_ends[0]    # Bivector+[V <- V]
     return (forward_hop + forward_hop.adjugate()
-            + (forward_turn + ~forward_turn) * spin_orbit + sublattice * mass)   # Up+[V <- V]
+            + (forward_turn + backward_turn) * spin_orbit + sublattice * mass)   # Up+[V <- V]
 
 
 def sector_levels(energy: SparseExtensor, sector: GAType, n_levels: int) -> tuple[Scalar, Even]:

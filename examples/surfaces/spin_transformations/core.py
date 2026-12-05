@@ -67,8 +67,9 @@ def deformed_surface(topology: Simplicial, vertices: Point, curvature_change: Sc
     edge_weights = spdiag(cotangent_weights(topology, sides))                  # Scalar+[E <- E]
     laplacian = topology.d[0].adjugate() * edge_weights * topology.d[0]        # Scalar+[V <- V]
 
-    residual = (spdiag(sides / (2 * areas) - curvature_change * unit_volume / 3) * topology.incidence[2, 0]).sum(axis=0)  # Even-[F <- V]
-    _, (field,) = ((~residual * face_areas * residual) * Even).eigh(vertex_areas * Even, 1)  # Even+[V]
+    residual = (spdiag((sides / (2 * areas) - curvature_change * unit_volume / 3) * Even) * topology.incidence[2, 0]).sum(axis=0)  # (Even- <- Even+)[F <- V]
+    energy = residual.adjugate()(face_areas * residual.dual())                 # (Odd- <- Even+)[V <- V]
+    _, (field,) = energy.eigh(vertex_areas * Even.dual(), 1)                   # Even+[V]
     rotors = field / ((vertex_areas * field).sites.sum() / areas.sites.sum())  # Even+[V]
     turned_edges = ((edge_means * (rotors << Point))(edges) + 2 * ((edge_means * rotors) << edges)) / 3  # Point-[E]
     return (laplacian * Point).lstsq(topology.d[0].adjugate() * edge_weights * turned_edges)  # Point-[V]
@@ -88,8 +89,9 @@ def dirac_spheres(topology: Simplicial, vertices: Point, eigenvalues: np.ndarray
     laplacian = topology.d[0].adjugate() * edge_weights * topology.d[0]        # Scalar+[V <- V]
 
     shifts = eigenvalues[:, None] * unit_volume / 3                            # [..., 1] Antipseudoscalar-
-    residual = (spdiag(sides / (2 * areas) - shifts) * topology.incidence[2, 0]).sum(axis=-1)  # [...] Even-[F <- V]
-    energies, eigenfields = ((~residual * face_areas * residual) * Even).eigh(vertex_areas * Even, n_states)  # [..., n_states] Even+[V]
+    residual = (spdiag((sides / (2 * areas) - shifts) * Even) * topology.incidence[2, 0]).sum(axis=-1)  # [...] (Even- <- Even+)[F <- V]
+    energy = residual.adjugate()(face_areas * residual.dual())                 # [...] (Odd- <- Even+)[V <- V]
+    energies, eigenfields = energy.eigh(vertex_areas * Even.dual(), n_states)  # [..., n_states] Scalar+, [..., n_states] Even+[V]
     turned_edges = ((edge_means * (eigenfields << Point))(edges) + 2 * ((edge_means * eigenfields) << edges)) / 3  # [..., n_states] Point-[E]
     return energies, (laplacian * Point).lstsq(topology.d[0].adjugate() * edge_weights * turned_edges)
 

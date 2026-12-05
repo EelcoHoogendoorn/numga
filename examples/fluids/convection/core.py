@@ -113,7 +113,7 @@ def forms(closed: Simplicial, opened: Simplicial, vertices: Point, density: floa
     kinetic = (corners[:, None].adjugate() * spdiag(local) * corners[None, :]).sum(axis=0).sum(axis=0)   # Scalar+[V <- V]
     # Mass-lumped vorticity on dual cells, and the viscous form from its cell-weighted square.
     vorticity = spdiag(1 / (density * dual_areas)) * kinetic                  # Scalar+[V <- V]
-    viscous = viscosity * ~vorticity * spdiag(dual_areas) * vorticity         # Scalar+[V <- V]
+    viscous = viscosity * vorticity.adjugate() * spdiag(dual_areas) * vorticity  # Scalar+[V <- V]
     # Thermal drives at the corners, minus each simplex gradient wedged with entropy, and isotropic entropy conductivity.
     drives = -gradients ^ mv.s                                                # [3] Bivector+[F]
     conductivity = ((directions & entropy) * (Drive & (directions & entropy))).sum(axis=0)   # [] Antibivector- <- Bivector+

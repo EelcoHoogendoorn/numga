@@ -13,11 +13,11 @@ Multiplying two sparse maps chains cell products across shared intermediate site
 `SparseExtensor` (`S(field)` or `S(T)`) applies or composes cells while preserving any input axes
 carried by a map-valued field.
 
-Operations that reverse multiplication or composition order also transpose `(rows, columns)`:
-`reverse` and `clifford_conjugate` transpose multivector-celled maps so `~(S * f) == ~f * ~S`, while
-`adjugate` and `adjoint` transpose unary map-celled operators across regressive pairings and metric
-scalar products. Operations that act on cell outputs alone (`involute`, grade and subspace
-projections, and `reverse` or `clifford_conjugate` on map cells) preserve the coupling direction.
+Operations that transpose the linear coupling swap `(rows, columns)`: `adjugate` and `adjoint`
+transpose unary map-celled operators (and extrinsic scalar-celled maps, matching numeric `Sparse`)
+across regressive pairings and metric scalar products. Cell-wise algebraic operations (`reverse`,
+`clifford_conjugate`, `involute`, `dual`, `dual_inverse`, and grade or subspace projections) act on
+each cell while preserving `(rows, columns)` at every arity.
 
 Diagonal promotion mirrors dense field algebra where a map acts as an operator. Calling a field of
 maps `F` on a sparse map (`F(S) == spdiag(F)(S)`) composes site by site across output rows, and
@@ -41,8 +41,9 @@ import numpy as np
 
 from numga import expression
 from numga.extension import ExtensionMethod
+from numga.extensions._linalg import _reading
 from numga.extensor import Extensor, concatenate, operands
-from numga.gatype import GAType
+from numga.gatype import GAType, Orientation
 
 from .numeric import Sparse, chain, summed_runs, typed
 
@@ -57,8 +58,6 @@ class SparseExtensor(Sparse):
 
     __slots__ = ("factors",)
     apply = ExtensionMethod("apply", takes="a sparse map")
-    reverse = ExtensionMethod("reverse", takes="a sparse extensor")
-    clifford_conjugate = ExtensionMethod("clifford_conjugate", takes="a sparse extensor")
     adjugate = ExtensionMethod("adjugate", takes="a sparse map")
     adjoint = ExtensionMethod("adjoint", takes="a sparse map")
     solve = ExtensionMethod("solve", takes="a sparse map whose cells map between spaces of equal dimension")
@@ -138,9 +137,25 @@ class SparseExtensor(Sparse):
     def __invert__(self) -> SparseExtensor:
         return self.reverse()
 
+    def reverse(self) -> SparseExtensor:
+        """Reversing each cell preserves the site couplings at every arity."""
+        return _cellwise(self, self.cells.reverse())
+
+    def clifford_conjugate(self) -> SparseExtensor:
+        """Applying Clifford conjugation to each cell preserves the site couplings at every arity."""
+        return _cellwise(self, self.cells.clifford_conjugate())
+
     def involute(self) -> SparseExtensor:
         """Applying grade involution to each cell preserves the site couplings."""
         return _cellwise(self, self.cells.involute())
+
+    def dual(self) -> SparseExtensor:
+        """Taking each cell's complement dual preserves the site couplings."""
+        return _cellwise(self, self.cells.dual())
+
+    def dual_inverse(self) -> SparseExtensor:
+        """Taking each cell's inverse complement dual preserves the site couplings."""
+        return _cellwise(self, self.cells.dual_inverse())
 
     def select_grade(self, grade: int) -> SparseExtensor:
         """Selecting `grade` on each cell zero-pads absent blades of that grade while preserving site couplings."""
@@ -271,7 +286,10 @@ def _right_number(other: Number, sparse_map: SparseExtensor, product: Callable) 
 
 
 @_right.register
-def _right_field(other: Extensor, sparse_map: SparseExtensor, product: Callable) -> Extensor:
+def _right_field(other: Extensor, sparse_map: SparseExtensor, product: Callable) -> SparseExtensor | Extensor:
+    if not other.gatype.fields:
+        value = sparse_map.cells.context.lower(other)[..., None]
+        return _cellwise(sparse_map, _cell_product(product, sparse_map.cells, value))
     reads = _reads(sparse_map) if product is expression.geometric_product else None
     if reads is not None:
         # Pure 0/1 selection maps index the field directly so unit-versor and subtype traits survive.
@@ -335,7 +353,10 @@ def _left_numbers(other: Sparse, sparse_map: SparseExtensor, product: Callable) 
 
 
 @_left.register
-def _left_field(other: Extensor, sparse_map: SparseExtensor, product: Callable) -> Extensor:
+def _left_field(other: Extensor, sparse_map: SparseExtensor, product: Callable) -> SparseExtensor | Extensor:
+    if not other.gatype.fields:
+        value = sparse_map.cells.context.lower(other)[..., None]
+        return _cellwise(sparse_map, _cell_product(product, value, sparse_map.cells))
     return _scatter(_cell_product(product, _sites(other)[..., sparse_map.rows], sparse_map.cells), sparse_map.columns, sparse_map.shape[1]).field()
 
 
@@ -370,7 +391,7 @@ def _application_numbers(operand: Sparse, operator: SparseExtensor) -> SparseExt
     return operator * operand
 
 
-# --- order-reversing involutions and transposes --------------------------------------------
+# --- transposes ----------------------------------------------------------------------------
 def _cellwise(sparse_map: SparseExtensor, cells: Extensor) -> SparseExtensor:
     return SparseExtensor(cells, sparse_map.rows, sparse_map.columns, sparse_map.shape)
 
@@ -379,28 +400,15 @@ def _transposed(sparse_map: SparseExtensor, cells: Extensor) -> SparseExtensor:
     return SparseExtensor(cells, sparse_map.columns, sparse_map.rows, sparse_map.shape[::-1])
 
 
-@SparseExtensor.reverse.register(lambda cell_type: cell_type.arity == 0)
-def reverse(sparse_map: SparseExtensor) -> SparseExtensor:
-    """Reversing multivector cells also transposes `(rows, columns)` so `~(S * T) == ~T * ~S` holds across site couplings."""
-    return _transposed(sparse_map, sparse_map.cells.reverse())
+def _is_extrinsic_scalar(cell_type: GAType) -> bool:
+    return cell_type.is_scalar and cell_type.orientation is Orientation.extrinsic
 
 
-@SparseExtensor.reverse.register(lambda cell_type: cell_type.arity > 0)
-def reverse_maps(operator: SparseExtensor) -> SparseExtensor:
-    """Reversing map cells reverses each cell's output without transposing site couplings, so `(~S)(f) == ~(S(f))`."""
-    return _cellwise(operator, operator.cells.reverse())
-
-
-@SparseExtensor.clifford_conjugate.register(lambda cell_type: cell_type.arity == 0)
-def clifford_conjugate(sparse_map: SparseExtensor) -> SparseExtensor:
-    """Clifford-conjugating multivector cells also transposes `(rows, columns)` so conjugation reverses product order across site couplings."""
-    return _transposed(sparse_map, sparse_map.cells.clifford_conjugate())
-
-
-@SparseExtensor.clifford_conjugate.register(lambda cell_type: cell_type.arity > 0)
-def clifford_conjugate_maps(operator: SparseExtensor) -> SparseExtensor:
-    """Clifford-conjugating map cells conjugates each cell's output while keeping site couplings in place."""
-    return _cellwise(operator, operator.cells.clifford_conjugate())
+@SparseExtensor.adjugate.register(_is_extrinsic_scalar)
+def adjugate_scalars(operator: SparseExtensor) -> SparseExtensor:
+    """Swapping `(rows, columns)` transposes an extrinsic scalar-celled map across regressive
+    pairings, matching numeric `Sparse.adjugate()`."""
+    return _transposed(operator, operator.cells)
 
 
 @SparseExtensor.adjugate.register(lambda cell_type: cell_type.arity == 1)
@@ -409,6 +417,13 @@ def adjugate(operator: SparseExtensor) -> SparseExtensor:
     regressive pairings summed over sites: `(S.adjugate()(c) & x).sites.sum() == (c & S(x)).sites.sum()`
     between intrinsic spaces."""
     return _transposed(operator, operator.cells.adjugate())
+
+
+@SparseExtensor.adjoint.register(_is_extrinsic_scalar)
+def adjoint_scalars(operator: SparseExtensor) -> SparseExtensor:
+    """Swapping `(rows, columns)` transposes an extrinsic scalar-celled map across metric scalar
+    products, matching numeric `Sparse.adjoint()`."""
+    return _transposed(operator, operator.cells)
 
 
 @SparseExtensor.adjoint.register(lambda cell_type: cell_type.arity == 1)
@@ -451,14 +466,16 @@ def lstsq(operator: SparseExtensor, rhs: Extensor) -> Extensor:
 def eigh(operator: SparseExtensor, metric: SparseExtensor, n_modes: int) -> tuple[Extensor, Extensor]:
     """Shift-invert `eigsh` near zero computes the `n_modes` smallest-magnitude generalized
     eigenpairs of `operator(x) == eigenvalue * metric(x)` with `metric`-orthonormal eigenfields,
-    shifting slightly below zero relative to the pencil scale so positive-semidefinite operators
-    with null spaces still factorize."""
+    pairing duality maps through `&` into a symmetric pencil and shifting slightly below zero
+    relative to the pencil scale so positive-semidefinite operators with null spaces still factorize."""
     from scipy.sparse.linalg import eigsh
 
     batch = np.broadcast_shapes(operator.cells.shape[:-1], metric.cells.shape[:-1])
+    operator_blocks = _symmetric_blocks(operator, batch)
+    metric_blocks = _symmetric_blocks(metric, batch)
     values, vectors = [], []
     for case in np.ndindex(batch):
-        matrix, mass = _matrix(operator, _blocks(operator, batch)[case]), _matrix(metric, _blocks(metric, batch)[case])
+        matrix, mass = _matrix(operator, operator_blocks[case]), _matrix(metric, metric_blocks[case])
         scale = np.abs(matrix.diagonal()).max() / np.abs(mass.diagonal()).max()
         found, modes = eigsh(matrix, k=n_modes, M=mass, sigma=-np.sqrt(np.finfo(matrix.dtype).eps) * scale)
         values.append(found)
@@ -486,6 +503,17 @@ def _per_map(operator: SparseExtensor, rhs: Extensor, solver: Callable) -> Exten
 
 def _blocks(operator: SparseExtensor, batch: tuple[int, ...]) -> np.ndarray:
     blocks = np.asarray(operator.cells.kernel)
+    return np.broadcast_to(blocks, batch + blocks.shape[-3:])
+
+
+def _symmetric_blocks(operator: SparseExtensor, batch: tuple[int, ...]) -> np.ndarray:
+    cells = operator.cells
+    if cells.gatype.is_correlation:
+        # Pair each duality cell on the left with its input complement so symmetric duality maps become symmetric matrices.
+        pairing = _reading(cells.gatype.derive.axis(1), cells.gatype.derive.output)
+        blocks = np.asarray(pairing.bind({1: cells}).kernel)[..., 0, :, :]
+    else:
+        blocks = np.asarray(cells.cast(cells.axes[1]).kernel)
     return np.broadcast_to(blocks, batch + blocks.shape[-3:])
 
 

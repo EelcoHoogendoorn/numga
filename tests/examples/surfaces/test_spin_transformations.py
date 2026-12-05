@@ -17,14 +17,15 @@ def test_the_dirac_operator_is_the_geometric_derivative_times_the_face_normals()
     derivative of position equals twice the intrinsic pseudoscalar on every face."""
     topology, coordinates = shapes.sphere(1)
     vertices = core.mv.vector(coordinates).dual().field()                      # Point-[V]
+    Even = core.Even
     sides = topology.boundary[2, 1] * (topology.d[0] * vertices)               # [3] Point-[F]
     patches = (sides[0] & sides[1]) / 2                                        # Patch-[F]
     areas = patches.norm()                                                     # Scalar+[F]
-    dirac = (spdiag(sides / (2 * areas)) * topology.incidence[2, 0]).sum(axis=0)  # Point-[F <- V]
+    dirac = (spdiag((sides / (2 * areas)) * Even) * topology.incidence[2, 0]).sum(axis=0)  # (Even- <- Even+)[F <- V]
     derivative = core.geometric_derivative(topology, vertices)                 # Plane+[F <- V]
     normals = patches / areas                                                  # Patch-[F]
-    difference = spdiag(normals) * derivative + dirac                          # Even-[F <- V]
-    assert ((~difference * difference).diagonal().scalar_norm_squared() < 1e-24).all()
+    difference = spdiag(normals) * derivative * Even + dirac                   # (Even- <- Even+)[F <- V]
+    assert (difference.adjugate()(difference.dual()).diagonal().dual_inverse().batch().trace().abs() < 1e-24).all()
     assert (((derivative * vertices).dual() - 2).scalar_norm_squared() < 1e-24).all()
     # Zero prescribed curvature change leaves a centred sphere invariant.
     unchanged = core.deformed_surface(topology, vertices, areas * 0) - (vertices - vertices.sites.mean())

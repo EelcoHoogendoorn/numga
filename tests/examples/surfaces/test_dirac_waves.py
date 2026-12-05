@@ -13,7 +13,7 @@ def test_the_scenes_run_and_draw():
     topology, vertices, dirac, face_areas, vertex_areas, initial_spinor = scenarios.sphere_bump_setup(0)
     assert ((vertex_areas.diagonal().sites.sum() - face_areas.diagonal().sites.sum()).abs() < 1e-12)
 
-    fig = render.spinor_figure(topology, vertices, initial_spinor, dirac * initial_spinor)
+    fig = render.spinor_figure(topology, vertices, initial_spinor, dirac(initial_spinor))
     plt.close(fig)
 
     pulse_frames = list(

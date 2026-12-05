@@ -622,7 +622,7 @@ def gauged_fermion_operators(
     hodge_map = ChainMap.diagonal(hodge_14)                                   # Scalar+[N[k] <- N[k]]
     hodge_inverse = ChainMap.diagonal(1 / hodge_14)                           # Scalar+[N[k] <- N[k]]
 
-    # Arity-0 rotor blocks keep 16 blades per edge (rather than dense 14D endomorphisms); `block.reverse()` gives the adjoint transpose.
+    # Arity-0 rotor blocks keep 16 blades per edge (rather than dense 14D endomorphisms); reversing cell transport on transposed incidences gives the adjoint coboundary.
     identity_rotor = (0 * edge_rotors[:1]) + 1                                # [1] Even+
     transport_pool = concatenate([edge_rotors.reverse(), identity_rotor])     # [E + 1] Even+
     d_blocks = [
@@ -632,8 +632,12 @@ def gauged_fermion_operators(
         )
         for dk, edge_idx in zip(topology.d, topology.coboundary_edges)
     ]
+    d_star_blocks = [
+        SparseExtensor(block.cells.reverse(), block.columns, block.rows, block.shape[::-1])
+        for block in d_blocks
+    ]
     d_a = ChainMap.from_shift(d_blocks, shift=1)                              # Even+[N[k + 1] <- N[k]]
-    d_a_star = hodge_inverse * ChainMap.from_shift([block.reverse() for block in d_blocks], shift=-1) * hodge_map   # Even+[N[k - 1] <- N[k]]
+    d_a_star = hodge_inverse * ChainMap.from_shift(d_star_blocks, shift=-1) * hodge_map   # Even+[N[k - 1] <- N[k]]
     skew_d = d_a - d_a_star                                                   # Even+[N[k] <- N[j]]
     if mass == 0.0:
         dirac = skew_d                                                        # Even+[N[k] <- N[j]]

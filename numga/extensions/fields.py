@@ -34,7 +34,7 @@ from numga.extensor import Extensor
 from numga.extensor.fields import _aligned
 from numga.gatype import GAType
 
-from numga.extensions._linalg import _result, _scalars
+from numga.extensions._linalg import _reading, _result, _scalars
 
 
 @Extensor.solve.register(lambda t, rhs: t.over_sites.is_map_system(rhs), fields=True)
@@ -267,15 +267,24 @@ def eigvalsh_field(operator: Extensor) -> Extensor:
                         and t.axis_roles.same_as(metric), fields=True)
 def eigh_field_metric(operator: Extensor, metric: Extensor) -> tuple[Extensor, Extensor]:
     """The generalized Hermitian eigendecomposition solves `operator(x) == eigenvalue * metric(x)` for
-    matching endomorphisms, forms, or correlations, returning ascending eigenvalues `[..., modes] Scalar`
+    matching endomorphisms, forms, or duality maps, returning ascending eigenvalues `[..., modes] Scalar`
     and `metric`-orthonormal modal fields `[..., modes] X[n]`."""
     xp = operator.context.xp
+    operator, metric = _paired(operator, metric)
     first, second = _square_axes(operator)
     matrix, _, columns = _flattened(operator, first, second)
     lower = xp.linalg.cholesky(_flattened(metric, first, second)[0])
     reduced = xp.linalg.solve(lower, _conjugate_transpose(xp, xp.linalg.solve(lower, matrix)))
     values, vectors = xp.linalg.eigh(_conjugate_transpose(xp, reduced), UPLO="L")
     return _scalars(operator, values), _modes(operator, second, columns, xp.linalg.solve(_conjugate_transpose(xp, lower), vectors))
+
+
+def _paired(operator: Extensor, metric: Extensor) -> tuple[Extensor, Extensor]:
+    if not operator.gatype.over_sites.is_correlation:
+        return operator, metric
+    # Pair duality maps on the left with their input complement to form symmetric bilinear field forms.
+    pairing = _reading(operator.gatype.derive.axis(1).derive.plain, operator.gatype.derive.output.derive.plain)
+    return pairing.bind({1: operator.batch()}).field(1, 2), pairing.bind({1: metric.batch()}).field(1, 2)
 
 
 @Extensor.eigvalsh.register(lambda t, metric: (t.over_sites.is_square or t.over_sites.is_correlation)

@@ -131,7 +131,7 @@ ends = SparseExtensor(mv.scalar([[-1], [1], [-1], [1], [-1], [1]]),
                       np.array([0, 0, 1, 1, 2, 2]), np.array([0, 1, 1, 2, 2, 3]), (3, 4))
 stretches = ends * positions                                        # Vector+[3]
 anchors = mv.scalar(np.ones((4, 1))).field()                        # Scalar+[4]
-sparse_stiffness = (~ends * ends + anchors) * Vector                # (Vector+ <- Vector+)[4 <- 4]
+sparse_stiffness = (ends.adjugate() * ends + anchors) * Vector      # (Vector+ <- Vector+)[4 <- 4]
 print((sparse_stiffness.solve(loads) - displacements).norm().batch().max() < 1e-12)
 ```
 
@@ -139,19 +139,19 @@ print((sparse_stiffness.solve(loads) - displacements).norm().batch().max() < 1e-
 True
 ```
 
-`cells` has shape `[..., couplings]`, with any leading axes indexing separate sparse maps that share one sparsity pattern (`S[..., None]`), and `shape` is `(output_sites, input_sites)`. Plain-number `Sparse` maps carry no algebra until they meet a field, a `GAType` or a `SparseExtensor`, where their weights promote to `Scalar` cells of that algebra. Adding a field or a site-free value or map to a square sparse map adds along the diagonal: `(Vector - S)(f) == f - S(f)` and `(~ends * ends + anchors) * f == ~ends * ends * f + anchors * f`.
+`cells` has shape `[..., couplings]`, with any leading axes indexing separate sparse maps that share one sparsity pattern (`S[..., None]`), and `shape` is `(output_sites, input_sites)`. Plain-number `Sparse` maps carry no algebra until they meet a field, a `GAType` or a `SparseExtensor`, where their weights promote to `Scalar` cells of that algebra. Adding a field or a site-free value or map to a square sparse map adds along the diagonal: `(Vector - S)(f) == f - S(f)` and `(ends.adjugate() * ends + anchors) * f == ends.adjugate() * ends * f + anchors * f`.
 
-A sparse map couples sites through whichever product an expression writes: `ends * positions`, `ends ^ positions`, `ends | positions` and `ends & positions` multiply each cell with the element at its column and sum at the rows, while a field on the left (`stretches * ends`) pairs with the rows. Two sparse maps multiply their cells along shared sites, multiplying by a `GAType` (`(~ends * ends) * Vector`) produces map cells that apply and compose, and calling a field of maps (`maps(sparse_stiffness)`) composes each site's map with that row's cells.
+A sparse map couples sites through whichever product an expression writes: `ends * positions`, `ends ^ positions`, `ends | positions` and `ends & positions` multiply each cell with the element at its column and sum at the rows, while a field on the left (`stretches * ends`) pairs with the rows. Two sparse maps multiply their cells along shared sites, multiplying by a `GAType` or site-free map (`(ends.adjugate() * ends) * Vector`, `vertex_areas * Even.dual()`) produces map cells that apply and compose, and calling a field of maps (`maps(sparse_stiffness)`) composes each site's map with that row's cells.
 
-Operations that reverse product order transpose the couplings from rows to columns; all other elementwise operations act cell by cell:
+Transposing the couplings from rows to columns belongs exclusively to `.adjugate()` and `.adjoint()`, while unary algebraic operations act cell by cell at every arity:
 
-| Cells | Couplings transposed | Cell by cell |
+| Operation | Site couplings | Action inside each cell |
 | --- | --- | --- |
-| Plain numbers (`Sparse`) | `adjugate`, `adjoint` | scaling |
-| Multivectors (`SparseExtensor`) | reverse (`~`), Clifford conjugate | involute, grade selection, scaling |
-| Maps (`SparseExtensor`) | `adjoint`, `adjugate` | reverse and Clifford conjugate of outputs, involute, grade selection, scaling |
+| `adjugate` | transposed (maps, `Sparse`, and extrinsic `Scalar+` cells) | metric-free regressive adjugate (unchanged on scalars) |
+| `adjoint` | transposed (maps, `Sparse`, and extrinsic `Scalar+` cells) | metric inner-product adjoint (unchanged on scalars) |
+| `reverse` (`~`), `clifford_conjugate`, `involute`, `dual`, `dual_inverse`, grade selection | unchanged | applied cell by cell at every arity |
 
-Because `~(a * b) == ~b * ~a`, reversing a multivector-celled product swaps the coupled index (`~(ends * positions) == ~positions * ~ends`), so `~ends * ends` builds the string's graph Laplacian and `d0.adjugate() * spdiag(edge_weights) * d0` builds a weighted Laplacian from plain-number coboundary differences `d0` and per-edge weights. On map cells, `~` reverses each cell's output while keeping its row and column, whereas `.adjoint()` and `.adjugate()` reverse composition and transpose the couplings.
+Because `ends` has extrinsic `Scalar+` cells, `ends.adjugate() * ends` builds the string's graph Laplacian just as `d0.adjugate() * spdiag(edge_weights) * d0` builds a weighted Laplacian from plain-number coboundary differences `d0` and per-edge weights. For general multivector couplings, multiplying by the input space (`M = couplings * Even`) forms a linear map whose `.adjugate()` and `.adjoint()` transpose both site couplings and each cell, while `~`, `clifford_conjugate`, `involute`, `dual` and `dual_inverse` always act cell by cell without swapping rows and columns.
 
 Common sparse constructors and conversions:
 
@@ -163,9 +163,9 @@ Common sparse constructors and conversions:
 | `Sparse.selection(indices, size)` | plain-number sparse gather from an index array |
 | `sparse.to_dense()` | materializes the dense `Out[rows] <- In[cols]` extensor |
 
-Sparse `solve`, `lstsq` and `eigh` take map cells and multivector fields and dispatch through SciPy on the NumPy backend, with `eigh` returning modes as a batch of fields.
+Sparse `solve`, `lstsq` and `eigh` take map cells and multivector fields and dispatch through SciPy on the NumPy backend, with `eigh` returning modes as a batch of fields (pairing duality maps through `&` into a symmetric pencil).
 
-In block-matrix notation a sparse extensor of multivector cells is a sparse matrix over the geometric algebra, and its reverse is the conjugate transpose with reversion as the conjugation.
+In block-matrix notation a sparse extensor of map cells is a block-sparse matrix over the algebra's blade subspaces, and its adjugate or adjoint transposes the block graph while acting on every block.
 
 ## Graded cochains
 

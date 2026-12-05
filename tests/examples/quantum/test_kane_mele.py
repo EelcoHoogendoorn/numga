@@ -16,7 +16,8 @@ def test_small_flake_spectrum_evolution_and_figures():
         flake.sublattice, scenarios.spin_orbit, 0.0,
     )
     in_gap, edge_states = core.sector_levels(energy, core.Even, 8)
-    assert (((~energy - energy) * edge_states).scalar_norm_squared().sites.sum() < 1e-20).all()
+    energy_duality = (energy * core.Even).dual()
+    assert ((energy_duality.adjugate()(edge_states) - energy_duality(edge_states)).scalar_norm_squared().sites.sum() < 1e-20).all()
 
     energies, shares = scenarios.mass_sweep(flake, scenarios.sample_masses, 4)
     densities = scenarios.gap_edge_densities(flake, scenarios.sample_masses)

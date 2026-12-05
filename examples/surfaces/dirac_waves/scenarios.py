@@ -84,7 +84,7 @@ def main() -> None:
     from examples.util.animation import save_figure
 
     topology, vertices, dirac, face_areas, vertex_areas, initial_spinor = sphere_bump_setup(n_subdivisions)
-    bump_fig = render.spinor_figure(topology, vertices, initial_spinor, dirac * initial_spinor)
+    bump_fig = render.spinor_figure(topology, vertices, initial_spinor, dirac(initial_spinor))
     save_figure(bump_fig, "dirac_waves_bump")
     plt.close(bump_fig)
 
@@ -112,10 +112,10 @@ def main() -> None:
     )
 
     # checks
-    # Area-weighted `dirac` and `~dirac` are mutual adjoints under the scalar product.
+    # Area-weighted `dirac` and `dirac.adjugate()` preserve the regressive pairing summed over sites.
     sample_face = recorded_modes[n_phases // 4][1][0]                           # Even-[F]
-    forward_pair = (face_areas * sample_face.reverse().scalar_product(dirac * probe)).sites.sum()   # Scalar+
-    reverse_pair = (~dirac * (face_areas * sample_face)).reverse().scalar_product(probe).sites.sum()   # Scalar+
+    forward_pair = ((face_areas * sample_face.dual()) & dirac(probe)).select[0].sites.sum()   # [] Scalar+
+    reverse_pair = (probe & dirac.adjugate()(face_areas * sample_face.dual())).select[0].sites.sum()   # [] Scalar+
     assert (forward_pair - reverse_pair).abs() < 1e-12 * forward_pair.abs()
 
     # Staggered leapfrog integration conserves the discrete Dirac wave energy across every step.

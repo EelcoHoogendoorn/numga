@@ -196,8 +196,9 @@ def main() -> None:
     spins = stack(recorded_spins)                                              # [n_frames + 1] Spin-[V]
 
     # checks
-    # The Hamiltonian equals its own reverse because every coupling reverses into the opposite direction's coupling.
-    assert (((~zero_mass_energy - zero_mass_energy) * edge_states).scalar_norm_squared().sites.sum() < 1e-20).all()
+    # The Hamiltonian duality map equals its own adjugate because opposite hops carry reversed couplings.
+    energy_duality = (zero_mass_energy * core.Even).dual()
+    assert ((energy_duality.adjugate()(edge_states) - energy_duality(edge_states)).scalar_norm_squared().sites.sum() < 1e-20).all()
     # Every spin-up level is doubly degenerate (psi and psi * xy share the same energy).
     sweep_order = energies.argsort(axis=-1)
     ordered_energies = stack([energies[row][sweep_order[row]] for row in range(n_masses)])   # [n_masses, n_levels] Scalar+

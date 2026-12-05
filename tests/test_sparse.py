@@ -30,8 +30,9 @@ def dense_product(sparse, field):
                 sparse.cells[0] * elements[0] * 0.0) for r in range(sparse.shape[0])]
 
 
-def test_products_and_reverse_match_dense_sums(context):
+def test_products_and_cellwise_involutions_match_dense_sums(context):
     mv = context.multivector
+    Even = context.algebra.gatype.even()
     rng = np.random.default_rng(0)
     first, second = random_sparse(context, (4, 5), 9, 1), random_sparse(context, (5, 6), 11, 2)
     field = mv.even(rng.normal(size=(6, 4))).field()                          # Even[6]
@@ -39,11 +40,16 @@ def test_products_and_reverse_match_dense_sums(context):
     for row, expected in enumerate(dense_product(second, field)):
         np.testing.assert_allclose(np.asarray(product.batch()[row].kernel), np.asarray(expected.kernel), atol=1e-5)
     np.testing.assert_allclose(np.asarray(((first * second) * field).kernel), np.asarray((first * (second * field)).kernel), atol=1e-4)
-    # The reverse turns every product around: the reverse of a product is the product of the reverses
-    # in turn, which runs every coupling the other way.
-    reversed_field = mv.even(rng.normal(size=(4, 4))).field()
-    np.testing.assert_allclose(np.asarray((~(first * second) * reversed_field).kernel),
-                               np.asarray((~second * (~first * reversed_field)).kernel), atol=1e-4)
+    # Reverse, Clifford conjugate, and dual act cell by cell at every arity without transposing couplings.
+    second_map = second * Even                                                # (Odd <- Even)[5 <- 6]
+    for sparse_op in (second, second_map):
+        assert (~sparse_op).shape == sparse_op.shape
+        assert sparse_op.clifford_conjugate().shape == sparse_op.shape
+    np.testing.assert_allclose(np.asarray((~second * field).kernel), np.asarray((SparseExtensor(~second.cells, second.rows, second.columns, second.shape) * field).kernel), atol=1e-5)
+    np.testing.assert_allclose(np.asarray((~second_map)(field).kernel), np.asarray((~product).kernel), atol=1e-5)
+    np.testing.assert_allclose(np.asarray(second_map.clifford_conjugate()(field).kernel), np.asarray(product.clifford_conjugate().kernel), atol=1e-5)
+    np.testing.assert_allclose(np.asarray(second_map.dual()(field).kernel), np.asarray(product.dual().kernel), atol=1e-5)
+    np.testing.assert_allclose(np.asarray(second_map.dual().dual_inverse()(field).kernel), np.asarray(product.kernel), atol=1e-5)
 
 
 def test_open_type_cells_apply_solve_and_take_least_squares():
@@ -57,7 +63,7 @@ def test_open_type_cells_apply_solve_and_take_least_squares():
         mv.scalar(np.tile([[-1.0], [1.0]], (count - 1, 1))),
         np.repeat(np.arange(count - 1), 2), np.stack([np.arange(count - 1), np.arange(1, count)], -1).ravel(), (count - 1, count),
     )
-    laplacian = ~boundary * boundary
+    laplacian = boundary.adjugate() * boundary
     field = mv.vector(rng.normal(size=(count, 3))).field()                    # Vector[count]
     np.testing.assert_allclose((laplacian * Vector)(field).kernel, (laplacian * field).kernel, atol=1e-12)
     solved = (laplacian * Vector).lstsq(laplacian * field)
@@ -82,7 +88,7 @@ def test_couplings_of_one_pair_sum_exactly():
     assert len(boundary.rows) == 3
     np.testing.assert_array_equal(np.asarray(boundary.cells.kernel), 0.0)
     # Each corner lies on two edges.
-    np.testing.assert_array_equal(np.asarray((~edges * edges).diagonal().kernel), 2.0)
+    np.testing.assert_array_equal(np.asarray((edges.adjugate() * edges).diagonal().kernel), 2.0)
 
 
 def test_square_maps_between_other_blades_solve_batched_fields():
@@ -188,7 +194,7 @@ def test_a_pencil_of_forms_has_the_eigenpairs_of_its_numbers():
         mv.scalar(np.tile([[-1.0], [1.0]], (count - 1, 1))),
         np.repeat(np.arange(count - 1), 2), np.stack([np.arange(count - 1), np.arange(1, count)], -1).ravel(), (count - 1, count),
     )
-    laplacian = ~boundary * boundary
+    laplacian = boundary.adjugate() * boundary
     weights = SparseExtensor.from_diagonal(mv.scalar(np.linspace(1.0, 2.0, count)[:, None]).field())
     to_amount = SparseExtensor.from_diagonal(mv.scalar(np.ones((count, 1))).field() * (unit_amount * Scalar))
     stiffness, mass = to_amount(laplacian * Scalar), to_amount(weights * Scalar)  # [count] Amount <- [count] Scalar
@@ -357,3 +363,23 @@ def test_an_array_given_to_a_map_is_a_field_of_scalars(context):
     heights = np.random.default_rng(12).normal(size=(3, 4))                    # [cases, vertices]
     as_field = mv.scalar(heights[..., None]).field()                           # [cases] Scalar+[vertices]
     np.testing.assert_allclose(np.asarray(gradient(heights).kernel), np.asarray(gradient(as_field).kernel), atol=0.0)
+
+
+def test_multiblade_duality_eigh_matches_dense_and_preserves_orthonormality():
+    pytest.importorskip("scipy")
+    context = NumpyContext(Algebra("x+y+z+"))
+    mv, Even = context.multivector, context.algebra.gatype.even()
+    rng = np.random.default_rng(15)
+    rows, cols = np.array([0, 0, 1, 1, 2, 2, 3, 3]), np.array([0, 1, 1, 2, 2, 3, 3, 0])
+    cells = mv.antivector(rng.normal(size=(len(rows), 3))) + mv.scalar(rng.normal(size=(len(rows), 1))) * mv.xyz.dual()
+    operator = SparseExtensor(cells * Even, rows, cols, (4, 4))               # (Even- <- Even+)[4 <- 4]
+    face_weights = spdiag(mv.scalar(rng.uniform(0.5, 1.5, size=(4, 1))).field())
+    vertex_weights = spdiag(mv.scalar(rng.uniform(0.5, 1.5, size=(4, 1))).field())
+    stiffness = operator.adjugate()(face_weights * operator.dual())           # (Odd- <- Even+)[4 <- 4]
+    metric = vertex_weights * Even.dual()                                     # (Odd- <- Even+)[4 <- 4]
+    values, modes = stiffness.eigh(metric, 4)                                 # [4] Scalar+, [4] Even+[4]
+    dense_values, _ = stiffness.to_dense().eigh(metric.to_dense())
+    np.testing.assert_allclose(values.to_array(), dense_values.to_array()[:4], atol=1e-11)
+    np.testing.assert_allclose((stiffness(modes) - values * metric(modes)).kernel, 0.0, atol=1e-10)
+    gram = (modes[:, None] & metric(modes)[None, :]).select[0].sites.sum().to_array()
+    np.testing.assert_allclose(gram, np.eye(4), atol=1e-10)
