@@ -71,10 +71,11 @@ ball_through = 0.4
 # bottom to top. The rays reach as far as `reach`, beyond anywhere the eye is flown, so that the box shows whole from
 # far off; the grid's lines are spaced for a view reaching `grid_reach_share` of the box along `x`.
 readings_per_texel, half_angle, reach, grid_reach_share = 2.0, 0.55, 1e5, 0.65
-# The eye at the start, facing the middle of the box from `eye_distance` away, along the direction `eye_azimuth`
-# around from `x` towards `y` and `eye_elevation` up towards `z`: a little aside and above, off the planes of the grid,
-# and far enough out that two wells as far apart as the scenes have them show whole.
-eye_distance, eye_azimuth, eye_elevation = 1.1 * min(scenarios.box_size), np.pi / 2 + 0.22, -0.2
+# The eye at the start, facing the middle of the box from `eye_distance` away, looking along the direction
+# `eye_azimuth` around from `x` towards `y` and `eye_elevation` up towards `z`: diagonally across the wells' axis and
+# down onto it from above, off the planes of the grid, and far enough that the highest shell the solve covers, whose
+# classical diameter is `fill` of the box's short side about each well, shows whole in the default scene.
+eye_distance, eye_azimuth, eye_elevation = 6.0 * scenarios.ell, 0.85, -0.42
 # The exposure's percentile over a state's sites and phases.
 exposure_percentile = 99.3
 # The most steps of the leapfrog a second of wall time, however fast the display or the GPU, and the time the shown
