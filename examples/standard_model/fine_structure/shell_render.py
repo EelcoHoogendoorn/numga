@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-import jax
 import numpy as np
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
@@ -75,7 +74,7 @@ def density_components(field: MultiChain, cubical: Cubical, factor: int) -> np.n
     finely and grouped by the colour they light (`[..., 3, 8, *shape * factor]`): red the four components of the edges
     along `x` and green those of the edges along `y` (each beside four zeros), blue the four of the vertices and the
     four of the faces. Every component is read by pairing with its blade and brought to the vertices by a shift in the
-    torus's Fourier basis; a colour's density is the sum of its components' squares (`density_samples`)."""
+    torus's Fourier basis."""
     mv = planar.mv
 
     def sites(chain: MultiChain, grade: int) -> np.ndarray:
@@ -94,21 +93,11 @@ def density_components(field: MultiChain, cubical: Cubical, factor: int) -> np.n
     return np.stack((red, green, blue), axis=-4)
 
 
-def density_samples(field: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
-    """The density of `field` (`[...] MultiChain`, the electron on the cells) on each kind of cell at the vertices, read
-    `factor` times as finely (`[..., 3, *shape * factor]`): red its density on the edges along `x`, green on the edges
-    along `y`, blue on the vertices and faces together, the sums of the squares of `density_components`. No turn in the
-    charge plane `sa` changes them: the picture is the same wherever the field's phase or the gauge turns it, and the
-    light of a tile, summed, is the field's norm, conserved as the field moves."""
-    return (density_components(field, cubical, factor) ** 2).sum(axis=-3)
-
-
 def phase_pairs(field: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
     """The components of `field` (`[...] MultiChain`, the electron on the cells) at the vertices as complex pairs that
     every turn in the charge plane `sa` turns by the same phase (`[..., 8, *shape * factor]`): `1 + i sa` and
     `ts - i ta` of the edges along `x`, then of the edges along `y`, then of the vertices, then of the faces (from
-    `density_components`). The sum of their squared sizes is the field's density, and their split into the first two,
-    the next two and the last four is the colours of `density_samples`."""
+    `density_components`). The sum of their squared sizes is the field's density."""
     red, green, blue = np.moveaxis(density_components(field, cubical, factor), -4, 0)   # [..., 8, *shape * factor] each
     kinds = (red[..., :4, :, :], green[..., :4, :, :], blue[..., :4, :, :], blue[..., 4:, :, :])
     return np.concatenate([
@@ -117,66 +106,11 @@ def phase_pairs(field: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
     ], axis=-3)
 
 
-def frame_pairs(modes: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
-    """The phase pairs (`phase_pairs`) of every state of a flow's lines (`[n_taken, n_lines] MultiChain`) at the
-    vertices, read `factor` times as finely (`[n_taken, n_lines, 8, *shape * factor]`), computed once, a batch of
-    frames at a time, for every colouring to draw from."""
-    n_taken = modes.shape[0]
-    batches = [range(start, min(start + frames_per_batch, n_taken)) for start in range(0, n_taken, frames_per_batch)]
-    return np.concatenate([phase_pairs(modes.map(lambda chain: chain[list(batch)]), cubical, factor) for batch in batches])
-
-
 def line_pairs(pairs: np.ndarray) -> np.ndarray:
     """Components of the frames of lines (`[n_frames, n_lines, m, nx, ny]`, phase pairs or real components) as a
     projection's choice reads them (`[m, n_lines, n_frames, nx * ny]`): each frame of each line is measured on its
     own."""
     return np.moveaxis(pairs, (2, 1), (0, 1)).reshape(pairs.shape[2], pairs.shape[1], pairs.shape[0], -1)
-
-
-def chosen_blades(pairs: np.ndarray) -> np.ndarray:
-    """The three of a site's phase pairs (`[8, n_lines, n_frames, n_sites]` complex) whose squared sizes, as red, green and blue,
-    score best by `staggered.colour_measure` among every choice of three in order, as the rotation that picks them
-    (`[8, 8]`, the chosen pairs first)."""
-    from itertools import permutations
-
-    densities = np.abs(pairs) ** 2                                            # [8, n_lines, n_frames, n_sites]
-    choices = np.array(list(permutations(range(len(pairs)), 3)))              # [n_choices, 3]
-    best = choices[int(np.argmin(colour_measures(densities, choices)))]
-    order = list(best) + [index for index in range(len(pairs)) if index not in best]
-    return np.eye(len(pairs))[order].astype(complex)
-
-
-@jax.jit
-def colour_measures(densities: jax.Array, choices: jax.Array) -> jax.Array:
-    """`staggered.colour_measure` of every choice (`choices`, `[n_choices, 3]`) of three of the `densities` (`[8,
-    n_lines, n_frames, n_sites]`) as colours, one choice at a time in a compiled loop (`[n_choices]`)."""
-    whole = densities.sum(axis=0)
-    return jax.lax.map(lambda choice: staggered.colour_measure(densities[choice], whole), choices)
-
-
-def panel_blades(pairs: np.ndarray) -> np.ndarray:
-    """For each line (`pairs`, `[n_frames, n_lines, 8, nx, ny]`), the three basis pairs it shows (`chosen_blades`), as
-    rotations (`[n_lines, 8, 8]`)."""
-    return np.stack([chosen_blades(line_pairs(pairs[:, line:line + 1])) for line in range(pairs.shape[1])])
-
-
-def shared_blades(pairs: np.ndarray) -> np.ndarray:
-    """The three basis pairs every line shows (`chosen_blades` over all lines of `pairs` together, `[n_frames, n_lines,
-    8, nx, ny]`), repeated for each line (`[n_lines, 8, 8]`)."""
-    return np.repeat(chosen_blades(line_pairs(pairs))[None], pairs.shape[1], axis=0)
-
-
-def panel_rotations(pairs: np.ndarray) -> np.ndarray:
-    """For each line (`pairs`, `[n_frames, n_lines, 8, nx, ny]`), one rotation of the phase pairs chosen by
-    `staggered.colour_rotation` (`[n_lines, 8, 8]`)."""
-    return np.stack([staggered.colour_rotation(line_pairs(pairs[:, line:line + 1])) for line in range(pairs.shape[1])])
-
-
-def shared_rotation(pairs: np.ndarray) -> np.ndarray:
-    """One rotation of the phase pairs for all lines of `pairs` together (`[n_frames, n_lines, 8, nx, ny]`,
-    `staggered.colour_rotation`), repeated for each line (`[n_lines, 8, 8]`), so that a colour means the same
-    combination of components in every tile."""
-    return np.repeat(staggered.colour_rotation(line_pairs(pairs))[None], pairs.shape[1], axis=0)
 
 
 def real_components(field: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
@@ -194,22 +128,10 @@ shown_components = (0, 4, 11)
 first_components = np.eye(16)[list(shown_components) + [index for index in range(16) if index not in shown_components]]   # [16, 16]
 
 
-def default_components(components: np.ndarray) -> np.ndarray:
-    """The rotation that shows `xt`, `yt` and `sa` (`first_components`), for each line of `components` (`[n_frames,
-    n_lines, 16, nx, ny]`, `real_components`), as `[n_lines, 16, 16]`."""
-    return np.repeat(first_components[None], components.shape[1], axis=0)
-
-
 def shared_components(components: np.ndarray) -> np.ndarray:
     """One rotation of the real components for all lines of `components` together (`[n_frames, n_lines, 16, nx, ny]`,
     `staggered.component_rotation` turning from `first_components`), repeated for each line (`[n_lines, 16, 16]`)."""
     return np.repeat(staggered.component_rotation(line_pairs(components), first_components)[None], components.shape[1], axis=0)
-
-
-def panel_components(components: np.ndarray) -> np.ndarray:
-    """For each line of `components` (`[n_frames, n_lines, 16, nx, ny]`), one rotation of the real components
-    (`staggered.component_rotation` turning from `first_components`), as `[n_lines, 16, 16]`."""
-    return np.stack([staggered.component_rotation(line_pairs(components[:, line:line + 1]), first_components) for line in range(components.shape[1])])
 
 
 def rotated_sizes(components: np.ndarray, rotations: np.ndarray) -> np.ndarray:
@@ -231,27 +153,6 @@ def site_spin() -> np.ndarray:
     # From the vertices to the faces, from the faces to minus the vertices.
     star[6:8, 4:6], star[4:6, 6:8] = identity, -identity
     return 1j * star
-
-
-def spin_rotations(pairs: np.ndarray) -> np.ndarray:
-    """For each line (`pairs`, `[n_frames, n_lines, 8, nx, ny]`), a projection that respects spin (`staggered.
-    spin_projection`), completed to a rotation whose first rows are red, green and blue (`[n_lines, 8, 8]`)."""
-    rotations = []
-    for line in range(pairs.shape[1]):
-        rows = staggered.spin_projection(line_pairs(pairs[:, line:line + 1]), site_spin())
-        # A colour pairs its row with a site's pairs, so the rotation's first rows are the rows' conjugates; the rest is
-        # any orthonormal completion.
-        completed, _ = np.linalg.qr(np.concatenate([rows.T, np.eye(8)], axis=1))
-        rotations.append(np.concatenate([rows.conj(), completed[:, 3:8].conj().T]))
-    return np.stack(rotations)
-
-
-def projected_colours(pairs: np.ndarray, rotations: np.ndarray) -> np.ndarray:
-    """The colours of a flow's lines (`pairs`, `[n_frames, n_lines, 8, nx, ny]`): each line's phase pairs turned by its
-    rotation (`[n_lines, 8, 8]`), red, green and blue the squared sizes of the first three rows (`[n_frames, n_lines, 3,
-    nx, ny]`)."""
-    turned = rotations[:, :3] @ pairs.reshape(pairs.shape[:3] + (-1,))       # [n_frames, n_lines, 3, nx * ny]
-    return (np.abs(turned) ** 2).reshape(pairs.shape[:2] + (3,) + pairs.shape[3:])
 
 
 def loop_frames(cubical: Cubical, runs: list[list[MultiChain]]) -> Iterator[np.ndarray]:

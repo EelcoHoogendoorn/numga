@@ -127,16 +127,6 @@ def coloured_frames(colours: np.ndarray, columns: int) -> Iterator[np.ndarray]:
         yield canvas
 
 
-def gridded_frames(grid: list[list[Iterator[np.ndarray]]]) -> Iterator[np.ndarray]:
-    """The frames of several animations of one size laid out as a grid (rows of columns of frame iterators), with the
-    tiles' gap between them, one frame at a time."""
-    from examples.standard_model.fine_structure.shell_render import tile_gap
-
-    for frames in zip(*(zip(*row) for row in grid)):
-        rows = [np.concatenate([np.pad(frame, ((0, 0), (0, 2 * tile_gap), (0, 0))) for frame in row], axis=1)[:, :-2 * tile_gap] for row in frames]
-        yield np.concatenate([np.pad(row, ((0, 2 * tile_gap), (0, 0), (0, 0))) for row in rows], axis=0)[:-2 * tile_gap]
-
-
 @charts.style()
 def parity_tree_figure(parameters: np.ndarray, energies: planar.Scalar, parities: np.ndarray, bounces: np.ndarray, parameter_label: str) -> Figure:
     """Every carried mode's energy above the mass in units of the well's `omega` against the parameter (`[n_taken]`, `[n_taken, k] Scalar+`), each line coloured along its length by the mode's parity under the half turn (`[n_taken, k]`, red for plus one, blue for minus one, pale between for a mixture), with a ring where two modes bounce (`[n_marks, 2]`, the parameter and the energy)."""
@@ -228,22 +218,6 @@ def interpolation_figure(parameters: np.ndarray, fields: np.ndarray, misses: np.
 bend_size = (640, 300)
 
 
-@charts.style()
-def bend_figure(fluxes: np.ndarray, drawn: np.ndarray, flow: np.ndarray) -> Figure:
-    """At each computed field (`fluxes`, `[n_fluxes]` quanta), the sharpest bend between neighbouring separations of the
-    lines a sweep draws (`drawn`, `[n_fluxes]`, the largest second difference of their energies in units of the well's
-    `omega`), beside that of the field's own flow (`flow`), whose modes keep their identity along the separations."""
-    figure, axis = charts.subplots(*bend_size, layout="constrained")
-    axis.plot(fluxes, drawn, "o-", color=run_inks[1], label="lines drawn")
-    axis.plot(fluxes, flow, "o-", color=run_inks[0], label="each field's own flow")
-    axis.set_yscale("log")
-    axis.set_xlabel("field, in flux quanta")
-    axis.set_ylabel("sharpest bend / omega")
-    axis.legend(frameon=False)
-    axis.spines[["top", "right"]].set_visible(False)
-    return figure
-
-
 state_check_size = (640, 300)
 
 
@@ -297,8 +271,8 @@ def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, groups: np.
     group's colour at its shade (`groups`, `shades`, `[k]` each, `band_ink`), on the same axes in every frame, the
     parameter's two ends named (`ends`) instead of numbered: the parameter's whole
     range edge to edge, and the energies `limits` with a little room below and above; and each frame's avoided
-    crossings (`rings`, `[n_frames]` of `[n_rings, 2]`, the parameter and the energy) ringed thin and faint, wide
-    enough to leave the gap inside in view."""
+    crossings (`rings`, `[n_frames]` of `[n_rings, 3]`, the parameter, the energy and the ring's strength from 0 to 1)
+    ringed thin and faint, wide enough to leave the gap inside in view."""
     from examples.util.animation import capture
 
     with charts.style():
@@ -308,15 +282,39 @@ def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, groups: np.
         axis.set_xticks([parameters[0], parameters[-1]], list(ends))
         room = sweep_floor * (limits[1] - limits[0])
         axis.set_ylim(limits[0] - room, limits[1] + room)
-        ringed, = axis.plot([], [], "o", markersize=3 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=0.5 * charts.FRAME_WIDTH, alpha=0.6)
+        ringed = axis.scatter([], [], s=(3 * charts.MARKER_SIZE) ** 2, facecolors="none", edgecolors=[], linewidths=0.5 * charts.FRAME_WIDTH)
+        ink = np.array(to_rgb(level_ink))
         axis.set_xlabel(parameter_label)
         axis.set_ylabel("energy above the mass / omega")
         axis.spines[["top", "right"]].set_visible(False)
         for frame, places in zip(energies, rings):
             for mode, line in enumerate(lines):
                 line.set_ydata(frame[:, mode])
-            ringed.set_data(places[:, 0], places[:, 1])
+            ringed.set_offsets(places[:, :2])
+            ringed.set_edgecolors(np.concatenate([np.broadcast_to(ink, (len(places), 3)), 0.6 * places[:, 2:3]], axis=1))
             yield capture(figure)
+
+
+ring_panel_size = (400, 420)
+
+
+@charts.style()
+def ring_figure(parameters: np.ndarray, panels: list[tuple[np.ndarray, np.ndarray]], groups: np.ndarray, shades: np.ndarray, limits: tuple[float, float], titles: list[str]) -> Figure:
+    """The level chart at a few fields side by side, each panel's lines (`[n_taken, n_lines]` energies above the mass
+    in units of the well's `omega`, against `parameters`) in their group's colour at their shade (`band_ink`) and its
+    avoided crossings ringed (`[n_rings, 2]`), on the same axes, a title per panel."""
+    figure, axes = charts.subplots(len(panels) * ring_panel_size[0], ring_panel_size[1], ncols=len(panels), sharey=True, layout="constrained")
+    room = sweep_floor * (limits[1] - limits[0])
+    for axis, (lines, rings), title in zip(axes, panels, titles):
+        for line in range(lines.shape[1]):
+            axis.plot(parameters, lines[:, line], color=band_ink(groups[line], shades[line]), linewidth=0.5 * charts.LINE_WIDTH)
+        axis.plot(rings[:, 0], rings[:, 1], "o", markersize=3 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=0.5 * charts.FRAME_WIDTH, alpha=0.6)
+        axis.set_xlim(parameters[0], parameters[-1])
+        axis.set_ylim(limits[0] - room, limits[1] + room)
+        axis.set_title(title)
+        axis.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("energy above the mass / omega")
+    return figure
 
 
 @charts.style()

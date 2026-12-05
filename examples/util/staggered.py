@@ -339,7 +339,6 @@ def displayed_state(
     return copies.map(lambda chain: (chosen[:, None] * chain.batch()).sum(axis=0).field())
 
 
-# The colours of a projection: the first rows of the rotated pairs of a site, one row for each colour.
 colour_groups = (1, 1, 1)
 # How strongly a projection is held to show the state at a steady amplitude: the share of the density its colours
 # hold, frame by frame, is asked to stay the same over the run and close to the whole.
@@ -368,18 +367,6 @@ def frame_colour_volumes(colours: jax.Array) -> jax.Array:
     offsets = hues - jnp.einsum("lfs,lfsh->lfh", weights, hues)[:, :, None]   # [n_lines, n_frames, n_sites, 2]
     spreads = jnp.einsum("lfs,lfsh,lfsk->lfhk", weights, offsets, offsets)   # [n_lines, n_frames, 2, 2]
     return jnp.linalg.det(spreads + hue_floor * jnp.eye(2))
-
-
-def colour_measure(colours: jax.Array, whole: jax.Array) -> jax.Array:
-    """Minus the mean over every frame of every line of the log of how many colours the frame shows at once
-    (`frame_colour_volumes` of the colours, `[3, n_lines, n_frames, n_sites]`): a projection that shows many colours in
-    every frame shows many over the run. Added is `amplitude_weight` times the worst line's spread of the share of its
-    density (`whole`, `[n_lines, n_frames, n_sites]`) the colours hold from frame to frame, over its mean, and its
-    shortfall from the whole: a projection through which any line passes into darkness scores badly however colourful
-    it is."""
-    shares = colours.sum(axis=(0, 3)) / whole.sum(axis=2)                    # [n_lines, n_frames]
-    mean = shares.mean(axis=1)
-    return -jnp.log(frame_colour_volumes(colours)).mean() + amplitude_weight * (shares.std(axis=1) / mean + 1 - mean).max()
 
 
 def component_measure(colours: jax.Array) -> jax.Array:
@@ -422,93 +409,6 @@ def component_rotation(components: np.ndarray, first: np.ndarray) -> np.ndarray:
     best = minimize(objective, np.zeros(m * m), jac=True, method="L-BFGS-B", options={"maxiter": 300})
     generator = best.x.reshape(m, m)
     return first @ np.asarray(jax.scipy.linalg.expm(jnp.asarray((generator - generator.T) / 2)))
-
-
-@jax.jit
-def colour_spread(generator: jax.Array, pairs: jax.Array) -> jax.Array:
-    """The colour measure (`colour_measure`) of the rotation `exp(i H)` (`H` Hermitian, its real and imaginary
-    parts the two halves of `generator`, `[2, m, m]`): the squared sizes of the first rows of the rotated `pairs`
-    (`[m, n_lines, n_frames, n_sites]` complex), one row for each colour (`colour_groups`), are the three colours."""
-    real, imaginary = generator[0], generator[1]
-    hermitian = (real + real.T) / 2 + 1j * (imaginary - imaginary.T) / 2
-    rotation = jax.scipy.linalg.expm(1j * hermitian)
-    densities = jnp.abs(jnp.einsum("ij,jlfp->ilfp", rotation, pairs)) ** 2    # [m, n_lines, n_frames, n_sites]
-    bounds = np.cumsum((0,) + colour_groups)
-    colours = jnp.stack([densities[start:end].sum(axis=0) for start, end in zip(bounds[:-1], bounds[1:])])   # [3, n_lines, n_frames, n_sites]
-    return colour_measure(colours, (jnp.abs(pairs) ** 2).sum(axis=0))
-
-
-colour_spread_and_gradient = jax.jit(jax.value_and_grad(colour_spread))
-
-
-def colour_rotation(pairs: np.ndarray) -> np.ndarray:
-    """The unitary rotation (`[m, m]` complex) of every site's phase pairs whose first rows are a picture's colours
-    (`colour_groups`), chosen once for a whole run: the one whose colours walk most widely around the hues over `pairs`
-    (`[m, n_lines, n_frames, n_sites]` complex, the pairs of the sites of the frames of the lines shown with it, each
-    pair turned alike by any turn of the phase), every line at a steady brightness (`colour_measure`). Each colour is the squared size of one fixed complex combination of all of a site's components, so the
-    picture is a linear projection of the field itself, unchanged by any turn of the phase or the gauge, and the three
-    colours together hold as much of the density as three such combinations can."""
-    from scipy.optimize import minimize
-
-    m = pairs.shape[0]
-    pairs = jnp.asarray(pairs, dtype=jnp.complex128)
-
-    def objective(flat: np.ndarray) -> tuple[float, np.ndarray]:
-        value, gradient = colour_spread_and_gradient(jnp.asarray(flat.reshape(2, m, m)), pairs)
-        return float(value), np.asarray(gradient, dtype=float).ravel()
-
-    best = minimize(objective, np.zeros(2 * m * m), jac=True, method="L-BFGS-B", options={"maxiter": 300})
-    real, imaginary = best.x.reshape(2, m, m)
-    hermitian = (real + real.T) / 2 + 1j * (imaginary - imaginary.T) / 2
-    return np.asarray(jax.scipy.linalg.expm(1j * jnp.asarray(hermitian)))
-
-
-@jax.jit
-def spin_spread(parameters: jax.Array, pairs: jax.Array, up: jax.Array, down: jax.Array) -> jax.Array:
-    """The colour measure (`colour_measure`) of a projection that respects spin: red a combination of the spin-up pairs
-    (`up`, `[4, m]`, orthonormal rows), blue a combination of the spin-down pairs (`down`), green any combination
-    orthogonal to both; each colour the squared size of its combination of `pairs` (`[m, n_lines, n_frames, n_sites]` complex). The red
-    and blue combinations and green's direction are the real and imaginary halves of `parameters` (`[2, 4 + 4 + m]`)."""
-    weights = parameters[0] + 1j * parameters[1]
-    red = weights[:4] @ up
-    red = red / jnp.linalg.norm(red)
-    blue = weights[4:8] @ down
-    blue = blue / jnp.linalg.norm(blue)
-    green = weights[8:] - (jnp.vdot(red, weights[8:]) * red + jnp.vdot(blue, weights[8:]) * blue)
-    green = green / jnp.linalg.norm(green)
-    colours = jnp.abs(jnp.einsum("ci,ilfp->clfp", jnp.stack([red, green, blue]).conj(), pairs)) ** 2   # [3, n_lines, n_frames, n_sites]
-    return colour_measure(colours, (jnp.abs(pairs) ** 2).sum(axis=0))
-
-
-spin_spread_and_gradient = jax.jit(jax.value_and_grad(spin_spread))
-
-
-def spin_projection(pairs: np.ndarray, spin: np.ndarray) -> np.ndarray:
-    """The three rows (`[3, m]` complex) of a projection of every site's phase pairs that respects spin, chosen once for
-    a whole run for the widest walk around the hues over `pairs` (`[m, n_lines, n_frames, n_sites]` complex): red from the pairs of spin up, blue
-    from those of spin down, green any combination orthogonal to both, where `spin` (`[m, m]` Hermitian, squaring to
-    one) is the spin read at a site. A state of one spin shows in red and green or in blue and green, a mixture in all
-    three."""
-    from scipy.optimize import minimize
-
-    values, vectors = np.linalg.eigh(spin)
-    up, down = vectors[:, values > 0].T, vectors[:, values < 0].T            # [4, m] each
-    m = pairs.shape[0]
-    arguments = (jnp.asarray(pairs, dtype=jnp.complex128), jnp.asarray(up), jnp.asarray(down))
-
-    def objective(flat: np.ndarray) -> tuple[float, np.ndarray]:
-        value, gradient = spin_spread_and_gradient(jnp.asarray(flat.reshape(2, -1)), *arguments)
-        return float(value), np.asarray(gradient, dtype=float).ravel()
-
-    start = np.random.default_rng(0).normal(size=(2, 8 + m))
-    best = minimize(objective, start.ravel(), jac=True, method="L-BFGS-B", options={"maxiter": 300})
-    weights = best.x.reshape(2, -1)[0] + 1j * best.x.reshape(2, -1)[1]
-    red = weights[:4] @ up
-    red = red / np.linalg.norm(red)
-    blue = weights[4:8] @ down
-    blue = blue / np.linalg.norm(blue)
-    green = weights[8:] - (np.vdot(red, weights[8:]) * red + np.vdot(blue, weights[8:]) * blue)
-    return np.stack([red, green / np.linalg.norm(green), blue])
 
 
 def displayed_lines(
