@@ -85,7 +85,7 @@ def trap_camera(radius: float) -> Camera:
 
 
 def plane_camera(across: Extensor, up: Extensor, center: np.ndarray, half: np.ndarray, pixels: int) -> Camera:
-    """Orthographic camera reading any two phase-space covector planes at unit `t` weight."""
+    """Orthographic camera reading any two phase-space planes at unit `t` weight."""
     return Camera(across, up, 0 * across, mv.t, 0.0, center, half, pixels)
 
 
@@ -183,43 +183,50 @@ def animate_orbits(
     # Static horizontal reference lines of constant `y` (magnetic-field contours) on the `(x, y)` panel.
     y_levels = np.linspace(xy_center[1] - xy_half * 0.75, xy_center[1] + xy_half * 0.75, 5)
     guide_x0, guide_x1 = xy_center[0] - xy_half, xy_center[0] + xy_half
-    guide_pts = core.time + mv.scalar(np.repeat([guide_x0, guide_x1], len(y_levels))[:, None]) * core.east + mv.scalar(
-        np.tile(y_levels, 2)[:, None]
-    ) * core.north
+    guide_points = (
+        core.time
+        + np.repeat([guide_x0, guide_x1], len(y_levels)) * core.east
+        + np.tile(y_levels, 2) * core.north
+    )
     guide_edges = Simplicial(2 * len(y_levels), [[i, i + len(y_levels)] for i in range(len(y_levels))])
-    xy_guides = simplices.strokes(guide_pts, guide_edges, guide_colour, guide_width, xy_cam, opacity=0.7)
+    xy_guides = simplices.strokes(guide_points, guide_edges, guide_colour, guide_width, xy_cam, opacity=0.7)
 
     # Build lead-particle trajectory chain once for progressive trail display.
     lead_points = [state.batch()[0] for state in recorded]
     spacer = np.full((orbit_pixels, orbit_gap, 3), 255, dtype=np.uint8)
     for index, state in enumerate(recorded):
-        pts = state.batch()
-        lead = pts[0:1]
+        points = state.batch()
+        lead = points[0:1]
         xy_layers = [xy_guides]
         uv_layers = []
         if index > 0:
             trail_topo = Simplicial.chains([index + 1])
-            trail_pts = stack(lead_points[: index + 1])
-            xy_layers.append(simplices.strokes(trail_pts, trail_topo, trail_colour, trail_width, xy_cam, opacity=0.75))
-            uv_layers.append(simplices.strokes(trail_pts, trail_topo, trail_colour, trail_width, uv_cam, opacity=0.75))
-        xy_layers.append(simplices.strokes(pts, loop, loop_colour, loop_width, xy_cam))
+            trail_points = stack(lead_points[: index + 1])
+            xy_layers.append(simplices.strokes(trail_points, trail_topo, trail_colour, trail_width, xy_cam, opacity=0.75))
+            uv_layers.append(simplices.strokes(trail_points, trail_topo, trail_colour, trail_width, uv_cam, opacity=0.75))
+        xy_layers.append(simplices.strokes(points, loop, loop_colour, loop_width, xy_cam))
         xy_layers.append(simplices.markers(lead, lead_colour, lead_radius, xy_cam))
-        uv_layers.append(simplices.strokes(pts, loop, loop_colour, loop_width, uv_cam))
+        uv_layers.append(simplices.strokes(points, loop, loop_colour, loop_width, uv_cam))
         uv_layers.append(simplices.markers(lead, lead_colour, lead_radius, uv_cam))
         left = on_white(drawing.composited(xy_layers))
         right = on_white(drawing.composited(uv_layers))
         yield np.concatenate([left, spacer, right], axis=1)
 
 
+def draw_orbits_setup(loop: Simplicial, initial: Extensor) -> Figure:
+    """Still side-by-side `(x, y)` and `(u, v)` figure of the initial four-dimensional phase ring."""
+    return image_figure(next(animate_orbits(loop, [initial])))
+
+
 @charts.style()
 def draw_two_stream_energy(times: np.ndarray, kinetic: Extensor, electric: Extensor) -> Figure:
     """Chart of kinetic, electrostatic, and total energy changes across the two-stream instability."""
     figure, axis = charts.subplots(*energy_chart_size, layout="constrained")
-    k_vals = kinetic.to_array()
-    e_vals = electric.to_array()
-    total = k_vals + e_vals
-    axis.plot(times, k_vals - k_vals[0], color=kinetic_colour, label="kinetic")
-    axis.plot(times, e_vals - e_vals[0], color=electric_colour, label="electric")
+    kinetic_values = kinetic.to_array()
+    electric_values = electric.to_array()
+    total = kinetic_values + electric_values
+    axis.plot(times, kinetic_values - kinetic_values[0], color=kinetic_colour, label="kinetic")
+    axis.plot(times, electric_values - electric_values[0], color=electric_colour, label="electric")
     axis.plot(times, total - total[0], color=total_colour, linestyle="--", label="total")
     axis.axhline(0.0, color=axis_colour, linewidth=charts.FRAME_WIDTH)
     axis.set(xlim=(times[0], times[-1]), xlabel="time", ylabel="energy change")

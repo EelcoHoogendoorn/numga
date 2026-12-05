@@ -31,6 +31,7 @@ two_stream_period, u_max = 8 * np.pi, 4.4
 n_x, n_u = 96, 72
 beam_speed, beam_spread = 1.55, 0.45
 mode_two_amp, mode_one_amp = 0.08, 0.04
+two_stream_peak = (1 + mode_two_amp + mode_one_amp) / (2 * np.sqrt(2 * np.pi) * beam_spread)
 two_stream_dt, two_stream_stride, two_stream_frames = 0.04, 10, 110
 two_stream_upwind = 0.28
 
@@ -39,12 +40,13 @@ trap_radius, n_trap_divisions = 1.0, 36
 trap_magnetic = 1.0 * mv.xy                                                   # [] Magnetic+
 ring_radius, ring_width, ring_peak = 0.50, 0.075, 8.0
 ring_mode_four, ring_mode_two = 0.08, 0.03
+diocotron_peak = ring_peak * (1 + ring_mode_four + ring_mode_two)
 diocotron_dt, diocotron_stride, diocotron_frames = 0.015, 8, 100
 diocotron_upwind = 0.22
 
 
 def graded_trap_field(state: core.Point) -> tuple[core.Field, core.Magnetic]:
-    """Radial harmonic electric trap and linearly graded axial magnetic field (`[...] Field+`, `[...] Magnetic+`)."""
+    """Radial harmonic electric trap and linearly graded axial magnetic field."""
     x_pos, y_pos = mv.x & state, mv.y & state                                 # [...] Scalar+, [...] Scalar+
     # Electric field `E = -grad(phi)` for `phi = 0.5 * well_stiffness * (x^2 + y^2)`.
     electric = -well_stiffness * (x_pos * mv.xt + y_pos * mv.yt)              # [...] ElectricXY+
@@ -53,7 +55,7 @@ def graded_trap_field(state: core.Point) -> tuple[core.Field, core.Magnetic]:
 
 
 def graded_vector_potential(state: core.Point) -> core.PhaseSlope:
-    """Magnetic vector potential covector (`[...] PhaseSlope+`) whose exterior derivative is the graded magnetic field."""
+    """Magnetic vector potential whose exterior derivative is the graded magnetic field."""
     y_pos = mv.y & state                                                      # [...] Scalar+
     return -base_magnetic * (y_pos + 0.5 * magnetic_gradient * y_pos ** 2) * mv.x
 
@@ -68,10 +70,10 @@ def initial_phase_loop(n_points: int) -> tuple[Simplicial, core.Point]:
     v_pts = 0.95 + 0.30 * np.cos(angles)
     points = (
         core.time
-        + mv.scalar(x_pts[:, None]) * core.east
-        + mv.scalar(y_pts[:, None]) * core.north
-        + mv.scalar(u_pts[:, None]) * core.u_axis
-        + mv.scalar(v_pts[:, None]) * core.v_axis
+        + x_pts * core.east
+        + y_pts * core.north
+        + u_pts * core.u_axis
+        + v_pts * core.v_axis
     )                                                                         # [n_points] Point-
     return loop, points
 
@@ -81,14 +83,14 @@ def orbit_scene(
     n_frames: int,
     stride: int,
 ) -> tuple[Simplicial, list[core.Point], core.Scalar, core.Scalar, core.Scalar]:
-    """Records the four-dimensional phase loop together with its twisted, canonical, and magnetic loop circulations."""
+    """Four-dimensional phase loop together with its twisted, canonical, and magnetic loop circulations."""
     loop, initial = initial_phase_loop(n_points)
     states = list(
         core.orbit_trajectory(initial, graded_trap_field, charge, orbit_dt, n_frames, stride, orbit_fixed_point)
     )
-    twisted = stack([core.loop_symplectic_area(loop, s, graded_vector_potential, charge) for s in states])
-    zero_potential = lambda p: 0 * mv.x + 0 * (mv.x & p) * mv.x
-    canonical = stack([core.loop_symplectic_area(loop, s, zero_potential, charge) for s in states])
+    twisted = stack([core.loop_symplectic_area(loop, state, graded_vector_potential, charge) for state in states])
+    zero_potential = lambda point: 0 * mv.x + 0 * (mv.x & point) * mv.x
+    canonical = stack([core.loop_symplectic_area(loop, state, zero_potential, charge) for state in states])
     magnetic_share = twisted - canonical
     return loop, states, twisted, canonical, magnetic_share
 
@@ -113,15 +115,15 @@ def phase_strip(
     )
     vertices_xu = (
         core.time
-        + mv.scalar(xs.reshape(-1, 1)) * core.east
-        + mv.scalar(us.reshape(-1, 1)) * core.u_axis
+        + xs.reshape(-1) * core.east
+        + us.reshape(-1) * core.u_axis
     ).field()                                                                 # Point-[V_open]
 
     loop_x = Simplicial.loops([n_along])
     opened_x = Simplicial.chains([n_along + 1])
     opening_x = loop_x.reading(np.arange(n_along + 1) % n_along, 0)           # Scalar+[V_x_open <- V_x]
     vertices_x = (
-        core.time + mv.scalar((np.arange(n_along + 1) / n_along * period)[:, None]) * core.east
+        core.time + (np.arange(n_along + 1) / n_along * period) * core.east
     ).field()                                                                 # Point-[V_x_open]
     # Lift 1D spatial scalars onto `(x, u)` columns; its adjugate sums over `u` back to 1D `x`.
     lift_x = loop_x.reading(np.repeat(np.arange(n_along), n_across), 0)       # Scalar+[V <- V_x]
@@ -133,7 +135,7 @@ def phase_strip(
 
 
 def two_stream_initial(x_coords: core.Scalar, u_coords: core.Scalar, period: float) -> core.Scalar:
-    """Two counter-streaming warm electron beams perturbed by second and first spatial harmonics (`Scalar+[V]`)."""
+    """Two counter-streaming warm electron beams perturbed by second and first spatial harmonics."""
     norm = 1.0 / (2 * np.sqrt(2 * np.pi) * beam_spread)
     beams = norm * (
         (-((u_coords - beam_speed) ** 2) / (2 * beam_spread ** 2)).exp()
@@ -171,8 +173,8 @@ def penning_trap(n_divisions: int) -> tuple[Simplicial, core.Point]:
     topology, coords = shapes.concentric_disk(np.array([trap_radius]), n_divisions)
     vertices = (
         core.time
-        + mv.scalar(coords[:, 0:1]) * core.east
-        + mv.scalar(coords[:, 1:2]) * core.north
+        + coords[:, 0] * core.east
+        + coords[:, 1] * core.north
     ).field()                                                                 # Point-[V]
     return topology, vertices
 
@@ -217,31 +219,29 @@ def main() -> None:
     # 2. Electrostatic two-stream instability and vortex merger in `(x, u)`.
     opened_xu, vertices_xu, opening_xu, xu_ops, xu_stream = two_stream_scene(n_x, n_u, two_stream_frames, two_stream_stride)
     xu_states = list(xu_stream)
-    xu_peak = (1 + mode_two_amp + mode_one_amp) / (2 * np.sqrt(2 * np.pi) * beam_spread)
     save_animation(
-        render.animate_two_stream(opened_xu, vertices_xu, opening_xu, two_stream_period, u_max, xu_peak, xu_states),
+        render.animate_two_stream(opened_xu, vertices_xu, opening_xu, two_stream_period, u_max, two_stream_peak, xu_states),
         "vlasov_two_stream",
         frame_duration_ms,
         colors=64,
     )
     xu_times = np.arange(two_stream_frames) * two_stream_stride * two_stream_dt
     masses, kinetics, electrics = map(
-        stack, zip(*(core.two_stream_energies(xu_ops, d, e) for d, _, e in xu_states))
+        stack, zip(*(core.two_stream_energies(xu_ops, density, electric) for density, _, electric in xu_states))
     )
     save_figure(render.draw_two_stream_energy(xu_times, kinetics, electrics), "vlasov_two_stream_energy")
 
     # 3. Magnetized diocotron instability in a circular conducting trap in `(x, y)`.
     trap_topo, trap_verts, trap_ops, trap_stream = diocotron_scene(n_trap_divisions, diocotron_frames, diocotron_stride)
     trap_states = list(trap_stream)
-    trap_peak = ring_peak * (1 + ring_mode_four + ring_mode_two)
     save_animation(
-        render.animate_diocotron(trap_topo, trap_verts, trap_radius, trap_peak, trap_states),
+        render.animate_diocotron(trap_topo, trap_verts, trap_radius, diocotron_peak, trap_states),
         "vlasov_diocotron",
         frame_duration_ms,
         colors=64,
     )
     trap_charges, trap_el_energies = map(
-        stack, zip(*(core.trap_energies(trap_ops, d, e) for d, _, e in trap_states))
+        stack, zip(*(core.trap_energies(trap_ops, density, electric) for density, _, electric in trap_states))
     )
 
     # checks
