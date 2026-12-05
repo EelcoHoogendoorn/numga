@@ -294,7 +294,7 @@ def main() -> None:
     lines = [np.stack([render.real_components(np.cos(angle) * state + np.sin(angle) * state.map(lambda chain: mv.sa * chain), cubical, 1)
                        for angle in angles]) for states in shown.values() for state in states]   # [n_lines][n_phases, 32, *shape]
     components = np.moveaxis(np.stack(lines).reshape(len(lines), n_phases, 32, -1), 2, 0)      # [32, n_lines, n_phases, n_sites]
-    rotation = staggered.component_rotation(components, web.first_components)
+    rotation = staggered.component_rotation(components, web.first_components, np.ones((32, 32)))
     np.savez(states_folder / "electron_flythrough_colours.npz", rotation=rotation)
     print("colours chosen: first rows", np.round(rotation[:3], 3).tolist(), flush=True)
 
