@@ -18,8 +18,7 @@
   #fallback { display: block; }
   #fallback[hidden] { display: none; }
   a, kbd { font: inherit; color: #c9c9cf; }
-  /* The controls, a table grouped by purpose under a line that opens and closes it. */
-  #help summary { cursor: pointer; }
+  /* The controls, a static table grouped by purpose. */
   #help table { border-collapse: collapse; margin: 2px auto 0; }
   #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
              padding: 8px 0 2px; }
@@ -50,7 +49,7 @@
   <button data-key="-">wave −</button><button data-key="=">wave +</button><button data-key="c">crystals</button>
   <button data-key="[">finer</button><button data-key="]">coarser</button>
 </div>
-<details id="help" open><summary>Controls</summary><table id="key-help">
+<div id="help"><table id="key-help">
   <tbody><tr><th colspan="2">Camera</th></tr>
     <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd>, drag</td><td>turn</td></tr>
     <tr><td><kbd>a</kbd> <kbd>d</kbd></td><td>roll</td></tr>
@@ -64,14 +63,12 @@
   <tbody><tr><th colspan="2">Time</th></tr>
     <tr><td><kbd>p</kbd></td><td>hold or run time</td></tr>
     <tr><td><kbd>r</kbd></td><td>start again</td></tr></tbody>
-  <tbody><tr><th colspan="2">Other</th></tr>
-    <tr><td><kbd>h</kbd></td><td>hide or show this table</td></tr></tbody>
 </table><table id="touch-help">
   <tbody><tr><th colspan="2">Camera</th></tr>
     <tr><td>drag</td><td>turn</td></tr>
     <tr><td>twist two fingers</td><td>roll</td></tr>
     <tr><td>pinch</td><td>faster, slower</td></tr></tbody>
-</table></details>
+</table></div>
 <div id="status">Starting WebGPU…</div>
 <div id="note">The shaders are written in <a href="https://github.com/EelcoHoogendoorn/numga">numga</a>:
   run <a href="https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/relativity/gravitational_waves/waves.ipynb">the waves notebook</a> or
@@ -85,11 +82,6 @@ const status = document.getElementById("status");
 const begun = performance.now();
 const step = text => { status.textContent = `${text} (${((performance.now() - begun) / 1000).toFixed(1)} s)`; };
 const bytes = text => Uint8Array.from(atob(text), character => character.charCodeAt(0));
-// The controls' table, open while the page starts and closed some seconds into the tracing, unless opened or closed
-// before then; `h`, or a click on its line, opens or closes it.
-const help = document.getElementById("help");
-let helpToggled = false;
-help.querySelector("summary").addEventListener("click", () => { helpToggled = true; });
 // A part of the state the advance pass carries, its bytes as many times as it has levels.
 const tiled = part => {
   const level = bytes(part.data), all = new Uint8Array(level.length * part.tiles);
@@ -318,7 +310,6 @@ async function start() {
     else if (key === "-") state.wave = Math.max(Math.round(state.wave / waveStep) - 1, 0) * waveStep;
     else if (key === "=" || key === "+") state.wave = Math.min(Math.round(state.wave / waveStep) + 1, mostWave / waveStep) * waveStep;
     else if (key === "c") state.crystals = !state.crystals;
-    else if (key === "h") { help.open = !help.open; helpToggled = true; }
     else return false;
     return true;
   };
@@ -429,7 +420,6 @@ async function start() {
     step("Tracing the first frame…");
     last = performance.now();
     requestAnimationFrame(frame);
-    setTimeout(() => { if (!helpToggled) help.open = false; }, 8000);
   }, 1000);
 }
 
