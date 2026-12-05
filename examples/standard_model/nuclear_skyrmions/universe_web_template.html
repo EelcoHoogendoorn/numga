@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyrmion Universe — Live WebGPU on S³</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #0b0b0d; color: #c9c9cf; font: 14px/1.5 system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #about { margin: 0; max-width: 620px; text-align: center; }
+  #stage { position: relative; display: inline-block; line-height: 0; }
+  canvas { display: block; cursor: grab; touch-action: none; }
+  canvas.dragging { cursor: grabbing; }
+  canvas[hidden] { display: none; }
+  .ripple { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+            border: 2px solid rgba(255, 212, 92, 0.92); pointer-events: none;
+            animation: poke-ring 0.45s cubic-bezier(0.16, 0.84, 0.44, 1) forwards; }
+  @keyframes poke-ring {
+    from { transform: scale(0.4); opacity: 0.95; }
+    to   { transform: scale(3.2); opacity: 0.0; }
+  }
+  #fallback { display: block; }
+  #fallback[hidden] { display: none; }
+  /* Every line that shows changing numbers is a row of fields of fixed widths, one line high, never wrapping: a number
+     changing never moves its neighbours or the lines below. */
+  .fields { display: flex; justify-content: center; gap: 1.5ch; max-width: 100%; height: 1.5em; line-height: 1.5em;
+            white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; color: #8a8a93; }
+  .fields > span { flex: none; overflow: hidden; white-space: pre; }
+  .fields > .number { text-align: right; }
+  #live[hidden], #status[hidden] { display: none; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 640px; }
+  button { font: inherit; font-size: 13px; color: #c9c9cf; background: #1c1c21; border: 1px solid #3a3a42;
+           border-radius: 6px; padding: 6px 12px; cursor: pointer; touch-action: manipulation;
+           user-select: none; -webkit-user-select: none; }
+  button:hover { background: #26262d; border-color: #545460; }
+  button:active { background: #34343c; }
+  button.on { background: #22355e; border-color: #6694ee; color: #f4f8ff; }
+  button.gold.on { background: #3d2a10; border-color: #ebb03c; color: #fff0c8; }
+  button.bump.on { background: #16373f; border-color: #4cc2d4; color: #dcfaff; }
+  #help, #note { color: #8a8a93; text-align: center; max-width: 640px; }
+  #status { color: #8a8a93; font-variant-numeric: tabular-nums; min-height: 3em;
+            max-width: 640px; text-align: center; white-space: pre-line; }
+  a, kbd { font: inherit; color: #c9c9cf; }
+  /* The controls, a static table grouped by purpose. */
+  #help table { border-collapse: collapse; margin: 2px auto 0; }
+  #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
+             color: #8a8a93; padding: 8px 0 2px; }
+  #help tbody:first-child th { padding-top: 0; }
+  #help td { color: #8a8a93; padding: 1px 0; text-align: left; vertical-align: top; }
+  #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
+  kbd { background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
+</style>
+</head>
+<body>
+<p id="about">Live nonlinear Skyrmion nuclei evolving on a closed curved three-sphere S³: click any polyhedron to poke it into recoil, fly freely through its open windows, or switch instantaneously between blown-glass Pion RGB and Blue–Gold Energy &amp; Pressure.</p>
+<div id="stage">
+  <canvas id="view"></canvas>
+  <img id="fallback" hidden alt="Live three-sphere Skyrmion translational poke in Pion RGB and Blue-Gold Pressure" src="../../../plots/skyrmion_universe_poke.gif" width="564" height="280">
+</div>
+<div id="status">Starting WebGPU…</div>
+<div id="live" hidden>
+  <div class="fields"><span id="sky_desc" style="width: 64ch; text-align: center; color: #c9c9cf"></span></div>
+  <div class="fields"><span id="sky_b" class="number" style="width: 7ch"></span><span id="sky_ekin" class="number" style="width: 12ch"></span>
+    <span id="sky_epot" class="number" style="width: 12ch"></span><span id="sky_mode" style="width: 18ch"></span>
+    <span id="sky_fps" class="number" style="width: 7ch"></span><span id="sky_size" class="number" style="width: 11ch"></span></div>
+</div>
+<div id="scenes" class="bar"></div>
+<div id="controls" class="bar">
+  <button id="btn-play" class="on">Pause [Space]</button>
+  <button id="btn-mode" class="gold">Mode: Pion RGB [V]</button>
+  <button id="btn-poke" class="on">Push: Gentle [P]</button>
+  <button id="btn-bump" class="bump on">Bump: On [B]</button>
+  <button id="btn-grid" class="on">600-cell [G]</button>
+  <button id="btn-reset">Reset [R]</button>
+</div>
+<div id="help"><table>
+  <tbody><tr><th colspan="2">Camera</th></tr>
+    <tr><td>drag</td><td>look around</td></tr>
+    <tr><td><kbd>w</kbd> <kbd>a</kbd> <kbd>s</kbd> <kbd>d</kbd>, <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></td><td>fly</td></tr>
+    <tr><td><kbd>q</kbd> <kbd>e</kbd></td><td>roll</td></tr>
+    <tr><td><kbd>shift</kbd> <kbd>c</kbd></td><td>fly up, down</td></tr></tbody>
+  <tbody><tr><th colspan="2">Nuclei</th></tr>
+    <tr><td>click</td><td>push a nucleus</td></tr>
+    <tr><td><kbd>p</kbd></td><td>gentle or smash push</td></tr>
+    <tr><td><kbd>b</kbd></td><td>camera bump on or off</td></tr>
+    <tr><td><kbd>1</kbd> – <kbd>4</kbd></td><td>switch scene</td></tr></tbody>
+  <tbody><tr><th colspan="2">View</th></tr>
+    <tr><td><kbd>v</kbd></td><td>Pion RGB or Blue–Gold Pressure</td></tr>
+    <tr><td><kbd>g</kbd></td><td>hide or show the 600-cell</td></tr></tbody>
+  <tbody><tr><th colspan="2">Time</th></tr>
+    <tr><td><kbd>space</kbd></td><td>pause, resume</td></tr>
+    <tr><td><kbd>r</kbd></td><td>reset</td></tr></tbody>
+</table></div>
+<div id="note">All Skyrme PDE, geodesic Verlet, S³ ray-picking, and portal volumetric shaders compile directly from
+  <a href="https://github.com/EelcoHoogendoorn/numga">numga</a> (<a href="struck_nucleus.ipynb">struck_nucleus.ipynb</a>).</div>
+<script>
+// Populated by examples/standard_model/nuclear_skyrmions/universe_web.py.
+const C = /*CONTENTS*/null;
+
+const statusEl = document.getElementById("status");
+const liveEl = document.getElementById("live");
+const stageBox = document.getElementById("stage");
+const pad = (value, width) => String(value).padStart(width, "\u2007");
+const setText = (id, text) => { const el = document.getElementById(id); if (el.textContent !== text) el.textContent = text; };
+const begun = performance.now();
+const stepMsg = text => { statusEl.textContent = `${text} (${((performance.now() - begun) / 1000).toFixed(1)} s)`; };
+const b64Bytes = text => Uint8Array.from(atob(text), ch => ch.charCodeAt(0));
+const gunzip = async b64 => {
+  const raw = b64Bytes(b64);
+  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+};
+
+let failed = false;
+function fail(text) {
+  if (failed) return;
+  failed = true;
+  document.getElementById("view").hidden = true;
+  document.getElementById("scenes").hidden = true;
+  document.getElementById("controls").hidden = true;
+  document.getElementById("help").hidden = true;
+  liveEl.hidden = true;
+  statusEl.hidden = false;
+  document.getElementById("fallback").hidden = false;
+  statusEl.textContent = "Live WebGPU unavailable; showing the pre-rendered simulation instead. " + text;
+}
+
+async function start() {
+  if (!navigator.gpu) {
+    return fail("This browser lacks WebGPU or has it disabled (Chrome, Edge, Safari 26+, or Firefox with WebGPU enabled).");
+  }
+  stepMsg("Requesting GPU adapter…");
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  if (!adapter) {
+    return fail("WebGPU is enabled, but no compatible GPU adapter was found.");
+  }
+  const device = await adapter.requestDevice({ label: "skyrmion-universe" });
+  device.addEventListener("uncapturederror", e => fail("WebGPU: " + e.error.message));
+  device.lost.then(info => fail(`GPU lost (${info.reason}): ${info.message}`));
+
+  const stage = async (what, make) => {
+    device.pushErrorScope("internal");
+    device.pushErrorScope("out-of-memory");
+    device.pushErrorScope("validation");
+    let made, rejected;
+    try { made = await make(); } catch (err) { rejected = err; }
+    const errs = [await device.popErrorScope(), await device.popErrorScope(), await device.popErrorScope()];
+    const err = errs.find(Boolean) || rejected;
+    if (err) throw new Error(`${what}: ${err.message}`);
+    return made;
+  };
+
+  const canvas = document.getElementById("view");
+  const maxDim = 720;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const maxScale = Math.min(dpr, maxDim / Math.max(C.size[0], C.size[1]));
+  const largest = [Math.round(C.size[0] * maxScale), Math.round(C.size[1] * maxScale)];
+  let full = largest, share = 0.85, columns = full[0], rows = full[1], paced = performance.now(), frameTime = 1 / 60;
+  const resize = () => {
+    columns = Math.max(96, Math.round(full[0] * share));
+    rows = Math.max(64, Math.round(full[1] * share));
+    canvas.width = columns;
+    canvas.height = rows;
+  };
+  const fit = () => {
+    const width = Math.min(C.size[0], document.documentElement.clientWidth - 32);
+    const height = Math.round(width * C.size[1] / C.size[0]);
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    const fullScale = Math.min(dpr, largest[0] / width, largest[1] / height);
+    full = [Math.round(width * fullScale), Math.round(height * fullScale)];
+    resize();
+  };
+  fit();
+  window.addEventListener("resize", fit);
+
+  const context = canvas.getContext("webgpu");
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  await stage("configuring canvas", () => context.configure({ device, format, alphaMode: "opaque" }));
+
+  // Pure Spin(4) algebra in packed WGSL order (1, xy, xz, yz, xw, yw, zw, xyzw).
+  const mulMotor = (a, b) => new Float32Array([
+    + a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3] - a[4]*b[4] - a[5]*b[5] - a[6]*b[6] + a[7]*b[7],
+    + a[0]*b[1] + a[1]*b[0] - a[2]*b[3] + a[3]*b[2] - a[4]*b[5] + a[5]*b[4] - a[6]*b[7] - a[7]*b[6],
+    + a[0]*b[2] + a[1]*b[3] + a[2]*b[0] - a[3]*b[1] - a[4]*b[6] + a[5]*b[7] + a[6]*b[4] + a[7]*b[5],
+    + a[0]*b[3] - a[1]*b[2] + a[2]*b[1] + a[3]*b[0] - a[4]*b[7] - a[5]*b[6] + a[6]*b[5] - a[7]*b[4],
+    + a[0]*b[4] + a[1]*b[5] + a[2]*b[6] - a[3]*b[7] + a[4]*b[0] - a[5]*b[1] - a[6]*b[2] - a[7]*b[3],
+    + a[0]*b[5] - a[1]*b[4] + a[2]*b[7] + a[3]*b[6] + a[4]*b[1] + a[5]*b[0] - a[6]*b[3] + a[7]*b[2],
+    + a[0]*b[6] - a[1]*b[7] - a[2]*b[4] - a[3]*b[5] + a[4]*b[2] + a[5]*b[3] + a[6]*b[0] - a[7]*b[1],
+    + a[0]*b[7] + a[1]*b[6] - a[2]*b[5] + a[3]*b[4] + a[4]*b[3] - a[5]*b[2] + a[6]*b[1] + a[7]*b[0],
+  ]);
+  // Exact Spin(4) = SU(2)_+ x SU(2)_- renormalization keeps R * ~R == 1 with zero xyzw drift.
+  const normalizeSpin4 = r => {
+    let p0 = r[0] + r[7], p1 = r[1] - r[6], p2 = r[2] + r[5], p3 = r[3] - r[4];
+    let m0 = r[0] - r[7], m1 = r[1] + r[6], m2 = r[2] - r[5], m3 = r[3] + r[4];
+    const pn = Math.hypot(p0, p1, p2, p3) || 1;
+    const mn = Math.hypot(m0, m1, m2, m3) || 1;
+    p0 /= pn; p1 /= pn; p2 /= pn; p3 /= pn;
+    m0 /= mn; m1 /= mn; m2 /= mn; m3 /= mn;
+    return new Float32Array([
+      0.5 * (p0 + m0), 0.5 * (p1 + m1), 0.5 * (p2 + m2), 0.5 * (p3 + m3),
+      0.5 * (m3 - p3), 0.5 * (p2 - m2), 0.5 * (m1 - p1), 0.5 * (p0 - m0),
+    ]);
+  };
+  const expSimple = (idx, angle) => {
+    const m = new Float32Array(8);
+    m[0] = Math.cos(0.5 * angle);
+    m[idx] = Math.sin(0.5 * angle);
+    return m;
+  };
+  const rotorOriginWxyz = r => [
+    r[0]*r[0] + r[1]*r[1] + r[2]*r[2] + r[3]*r[3] - r[4]*r[4] - r[5]*r[5] - r[6]*r[6] - r[7]*r[7],
+    2 * (r[0]*r[4] + r[1]*r[5] + r[2]*r[6] + r[3]*r[7]),
+    2 * (r[0]*r[5] - r[1]*r[4] - r[2]*r[7] + r[3]*r[6]),
+    2 * (r[0]*r[6] + r[1]*r[7] - r[2]*r[4] - r[3]*r[5]),
+  ];
+
+  // Compile all numga.wgsl compute shaders.
+  stepMsg("Compiling geometric algebra shaders…");
+  const programs = {};
+  for (const [name, spec] of Object.entries(C.shaders)) {
+    const mod = await stage(`compiling ${name}`, () => device.createShaderModule({ label: name, code: spec.code }));
+    const err = (await mod.getCompilationInfo()).messages.find(m => m.type === "error");
+    if (err) throw new Error(`${name} line ${err.lineNum}: ${err.message}`);
+    const layout = await stage(`layout ${name}`, () => device.createBindGroupLayout({
+      label: `${name} bgl`,
+      entries: spec.bindings.map(b => ({
+        binding: b.index,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: { type: b.writable ? "storage" : "read-only-storage", minBindingSize: b.least },
+      })),
+    }));
+    const pl = device.createPipelineLayout({ label: `${name} pl`, bindGroupLayouts: [layout] });
+    const pipes = {};
+    for (const [ep, sz] of spec.entry_points) {
+      pipes[ep] = {
+        pipe: await stage(`${name}:${ep}`, () => device.createComputePipelineAsync({
+          label: `${name}:${ep}`, layout: pl, compute: { module: mod, entryPoint: ep },
+        })),
+        sz,
+      };
+    }
+    const block = b64Bytes(spec.uniforms);
+    const hasUniforms = spec.bindings.some(b => b.kind === "uniforms");
+    const uniforms = hasUniforms ? device.createBuffer({
+      label: `${name} uniforms`, size: block.byteLength,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    }) : null;
+    if (uniforms) device.queue.writeBuffer(uniforms, 0, block);
+    programs[name] = { spec, layout, pipes, block, uniforms, view: new DataView(block.buffer) };
+  }
+
+  // Unpack gzipped uniform S^3 triangulation and construct static CSR gather tables.
+  stepMsg("Unpacking uniform S³ triangulation…");
+  const nVerts = C.sphere.n_verts, nTets = C.sphere.n_tets;
+  const [placesRaw, cornersRaw, nbRaw, enRaw, v600Raw, e600Raw] = await Promise.all([
+    gunzip(C.sphere.places), gunzip(C.sphere.corners), gunzip(C.sphere.neighbours),
+    gunzip(C.sphere.entries), gunzip(C.sphere.cell_verts), gunzip(C.sphere.cell_edges),
+  ]);
+  const placesF32 = new Float32Array(placesRaw.buffer, placesRaw.byteOffset, nVerts * 4);
+  const cornersU16 = new Uint16Array(cornersRaw.buffer, cornersRaw.byteOffset, nTets * 4);
+  const nbU16 = new Uint16Array(nbRaw.buffer, nbRaw.byteOffset, nTets * 4);
+
+  // Compute exact unit-sphere coframe `[T, 4, 4]` in `(w, x, y, z)` order from `places` (WGSL `Point` stores `[-w, z, -y, x]`).
+  const coframeWxyz = new Float32Array(nTets * 16);
+  {
+    const pw = new Float32Array(nVerts), px = new Float32Array(nVerts);
+    const py = new Float32Array(nVerts), pz = new Float32Array(nVerts);
+    for (let v = 0; v < nVerts; v++) {
+      const o = v * 4;
+      pw[v] = -placesF32[o]; px[v] = placesF32[o + 3]; py[v] = -placesF32[o + 2]; pz[v] = placesF32[o + 1];
+    }
+    for (let t = 0; t < nTets; t++) {
+      const c = t * 4, v0 = cornersU16[c], v1 = cornersU16[c + 1], v2 = cornersU16[c + 2], v3 = cornersU16[c + 3];
+      // Matrix M has columns p0, p1, p2, p3; rows of M^{-1} are the exact four coframe planes.
+      const a00 = pw[v0], a01 = pw[v1], a02 = pw[v2], a03 = pw[v3];
+      const a10 = px[v0], a11 = px[v1], a12 = px[v2], a13 = px[v3];
+      const a20 = py[v0], a21 = py[v1], a22 = py[v2], a23 = py[v3];
+      const a30 = pz[v0], a31 = pz[v1], a32 = pz[v2], a33 = pz[v3];
+      const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10;
+      const b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+      const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30;
+      const b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+      const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+      const inv = 1.0 / (Math.abs(det) > 1e-12 ? det : 1e-12);
+      const o = t * 16;
+      coframeWxyz[o +  0] = ( a11 * b11 - a12 * b10 + a13 * b09) * inv;
+      coframeWxyz[o +  1] = (-a01 * b11 + a02 * b10 - a03 * b09) * inv;
+      coframeWxyz[o +  2] = ( a31 * b05 - a32 * b04 + a33 * b03) * inv;
+      coframeWxyz[o +  3] = (-a21 * b05 + a22 * b04 - a23 * b03) * inv;
+      coframeWxyz[o +  4] = (-a10 * b11 + a12 * b08 - a13 * b07) * inv;
+      coframeWxyz[o +  5] = ( a00 * b11 - a02 * b08 + a03 * b07) * inv;
+      coframeWxyz[o +  6] = (-a30 * b05 + a32 * b02 - a33 * b01) * inv;
+      coframeWxyz[o +  7] = ( a20 * b05 - a22 * b02 + a23 * b01) * inv;
+      coframeWxyz[o +  8] = ( a10 * b10 - a11 * b08 + a13 * b06) * inv;
+      coframeWxyz[o +  9] = (-a00 * b10 + a01 * b08 - a03 * b06) * inv;
+      coframeWxyz[o + 10] = ( a30 * b04 - a31 * b02 + a33 * b00) * inv;
+      coframeWxyz[o + 11] = (-a20 * b04 + a21 * b02 - a23 * b00) * inv;
+      coframeWxyz[o + 12] = (-a10 * b09 + a11 * b07 - a12 * b06) * inv;
+      coframeWxyz[o + 13] = ( a00 * b09 - a01 * b07 + a02 * b06) * inv;
+      coframeWxyz[o + 14] = (-a30 * b03 + a31 * b01 - a32 * b00) * inv;
+      coframeWxyz[o + 15] = ( a20 * b03 - a21 * b01 + a22 * b00) * inv;
+    }
+  }
+
+  const findStartTet = r => {
+    const [pw, px, py, pz] = rotorOriginWxyz(r);
+    let bestTet = 0, bestMin = -1e30;
+    for (let t = 0; t < nTets; t++) {
+      let minVal = 1e30;
+      const base = t * 16;
+      for (let f = 0; f < 4; f++) {
+        const o = base + f * 4;
+        const val = coframeWxyz[o] * pw + coframeWxyz[o + 1] * px + coframeWxyz[o + 2] * py + coframeWxyz[o + 3] * pz;
+        if (val < minVal) minVal = val;
+      }
+      if (minVal > bestMin) { bestMin = minVal; bestTet = t; }
+    }
+    return bestTet;
+  };
+
+  const sStrideW = C.sphere.simplex_stride / 4;
+  const simplexWords = new Uint32Array(nTets * sStrideW);
+  for (let t = 0; t < nTets; t++) {
+    const base = t * sStrideW, c4 = t * 4, ep = enRaw[t];
+    simplexWords[base + 0] = cornersU16[c4 + 0];
+    simplexWords[base + 1] = cornersU16[c4 + 1];
+    simplexWords[base + 2] = cornersU16[c4 + 2];
+    simplexWords[base + 3] = cornersU16[c4 + 3];
+    simplexWords[base + 4] = nbU16[c4 + 0];
+    simplexWords[base + 5] = nbU16[c4 + 1];
+    simplexWords[base + 6] = nbU16[c4 + 2];
+    simplexWords[base + 7] = nbU16[c4 + 3];
+    simplexWords[base + 8] = (ep >> 0) & 3;
+    simplexWords[base + 9] = (ep >> 2) & 3;
+    simplexWords[base + 10] = (ep >> 4) & 3;
+    simplexWords[base + 11] = (ep >> 6) & 3;
+  }
+
+  const counts = new Uint32Array(nVerts);
+  for (let i = 0; i < cornersU16.length; i++) counts[cornersU16[i]]++;
+  const csrOffsets = new Uint32Array(nVerts + 1);
+  for (let v = 0; v < nVerts; v++) csrOffsets[v + 1] = csrOffsets[v] + counts[v];
+  const csrSlots = new Uint32Array(cornersU16.length);
+  const cursor = csrOffsets.slice(0, nVerts);
+  for (let slot = 0; slot < cornersU16.length; slot++) {
+    const v = cornersU16[slot];
+    csrSlots[cursor[v]++] = slot;
+  }
+
+  const RW = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+  const buffers = {};
+  const uploadBuf = (name, data) => {
+    const b = device.createBuffer({ label: name, size: data.byteLength, usage: RW });
+    device.queue.writeBuffer(b, 0, data);
+    buffers[name] = b;
+  };
+  await stage("allocating GPU buffers", async () => {
+    uploadBuf("simplices", new Uint8Array(simplexWords.buffer));
+    uploadBuf("places", placesRaw);
+    uploadBuf("csr_offsets", new Uint8Array(csrOffsets.buffer));
+    uploadBuf("csr_slots", new Uint8Array(csrSlots.buffer));
+    uploadBuf("cell_verts", v600Raw);
+    uploadBuf("cell_edges", e600Raw);
+    for (const [name, size] of Object.entries(C.outputs)) {
+      buffers[name] = device.createBuffer({ label: name, size, usage: RW });
+    }
+    buffers.stats_read = device.createBuffer({ label: "stats_read", size: 64 * 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    buffers.image = device.createBuffer({ label: "image", size: largest[0] * largest[1] * C.image_stride, usage: RW });
+  });
+
+  const groups = {};
+  for (const [name, p] of Object.entries(programs)) {
+    groups[name] = await stage(`bind group ${name}`, () => device.createBindGroup({
+      label: `${name} bg`, layout: p.layout,
+      entries: p.spec.bindings.map(b => ({
+        binding: b.index,
+        resource: { buffer: b.kind === "uniforms" ? p.uniforms : buffers[b.name] },
+      })),
+    }));
+  }
+
+  const disp = (pass, name, ep, nx, ny = 1) => {
+    const p = programs[name];
+    pass.setPipeline(p.pipes[ep].pipe);
+    pass.setBindGroup(0, groups[name]);
+    pass.dispatchWorkgroups(nx, ny);
+  };
+
+  const wgT = Math.ceil(nTets / 64);
+  const wgV = Math.ceil(nVerts / 64);
+
+  // Build unit-sphere simplex geometry once on GPU.
+  stepMsg("Building S³ simplex geometry on GPU…");
+  await stage("setup geometry", async () => {
+    const enc = device.createCommandEncoder({ label: "setup" });
+    const cp = enc.beginComputePass();
+    disp(cp, "setup_tets", "setup_tets", wgT);
+    disp(cp, "setup_verts", "setup_verts", wgV);
+    cp.end();
+    device.queue.submit([enc.finish()]);
+    await device.queue.onSubmittedWorkDone();
+  });
+
+  // Display pipeline.
+  const dispMod = await stage("display shader", () => device.createShaderModule({ label: "display", code: C.display }));
+  const drawPipe = await stage("display pipeline", () => device.createRenderPipelineAsync({
+    label: "display", layout: "auto",
+    vertex: { module: dispMod, entryPoint: "vertex" },
+    fragment: { module: dispMod, entryPoint: "fragment", targets: [{ format }] },
+    primitive: { topology: "triangle-list" },
+  }));
+  const viewBuf = device.createBuffer({ label: "view", size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const drawGroup = device.createBindGroup({
+    layout: drawPipe.getBindGroupLayout(0),
+    entries: [{ binding: 0, resource: { buffer: buffers.image } }, { binding: 1, resource: { buffer: viewBuf } }],
+  });
+
+  const setF32 = (name, field, val) => programs[name].view.setFloat32(programs[name].spec.offsets[field], val, true);
+  const setU32 = (name, field, val) => programs[name].view.setUint32(programs[name].spec.offsets[field], val, true);
+  const setRotor = (name, field, r) => {
+    const off = programs[name].spec.offsets[field];
+    for (let k = 0; k < 8; k++) programs[name].view.setFloat32(off + 4 * k, r[k], true);
+  };
+  const flushU = name => device.queue.writeBuffer(programs[name].uniforms, 0, programs[name].block);
+
+  // Decode & cache presets on demand.
+  const decodedCache = new Map();
+  const decodePreset = async preset => {
+    if (decodedCache.has(preset.id)) return decodedCache.get(preset.id);
+    const fBytes = await gunzip(preset.field);
+    const fI16 = new Int16Array(fBytes.buffer, fBytes.byteOffset, nVerts * 4);
+    const fF32 = new Float32Array(nVerts * 4);
+    for (let i = 0; i < fI16.length; i++) fF32[i] = fI16[i] / 32767.0;
+    const rF32 = new Float32Array(nVerts * 3);
+    if (preset.rate.scale > 0 && preset.rate.data) {
+      const rBytes = await gunzip(preset.rate.data);
+      const rI16 = new Int16Array(rBytes.buffer, rBytes.byteOffset, nVerts * 3);
+      const sc = preset.rate.scale / 32767.0;
+      for (let i = 0; i < rI16.length; i++) rF32[i] = rI16[i] * sc;
+    }
+    const res = { field: new Uint8Array(fF32.buffer), rate: new Uint8Array(rF32.buffer) };
+    decodedCache.set(preset.id, res);
+    return res;
+  };
+
+  const held = new Set();
+  const state = {
+    sceneIdx: 0,
+    running: true,
+    renderMode: 0, // 0 = Pion RGB Glass, 1 = Blue-Gold Energy & Pressure
+    gentlePoke: true, // true = coherent whole-nucleus shove, false = localized spallation smash
+    bumpOn: true,
+    gridOn: true,
+    rotor: normalizeSpin4(new Float32Array(C.presets[0].start_rotor)),
+    startTet: 0,
+    vel: { fwd: 0, right: 0, up: 0 },
+    dragged: [0, 0],
+    pendingPoke: null,
+    pendingScene: null,
+    obs: { baryon: C.presets[0].baryon_expected, eKin: 0, ePot: 0 },
+  };
+  state.startTet = findStartTet(state.rotor);
+
+  const sceneButtons = [];
+  const sceneBar = document.getElementById("scenes");
+  const btnPlay = document.getElementById("btn-play");
+  const btnMode = document.getElementById("btn-mode");
+  const btnPoke = document.getElementById("btn-poke");
+  const btnBump = document.getElementById("btn-bump");
+  const btnGrid = document.getElementById("btn-grid");
+  const btnReset = document.getElementById("btn-reset");
+
+  const syncButtons = () => {
+    sceneButtons.forEach((btn, i) => btn.classList.toggle("on", i === state.sceneIdx));
+    btnPlay.textContent = state.running ? "Pause [Space]" : "Play [Space]";
+    btnPlay.classList.toggle("on", state.running);
+    btnMode.textContent = state.renderMode === 0 ? "Mode: Pion RGB [V]" : "Mode: Blue-Gold [V]";
+    btnMode.classList.toggle("on", state.renderMode === 1);
+    btnPoke.textContent = state.gentlePoke ? "Push: Gentle [P]" : "Push: Smash [P]";
+    btnPoke.classList.toggle("on", state.gentlePoke);
+    btnBump.textContent = state.bumpOn ? "Bump: On [B]" : "Bump: Off [B]";
+    btnBump.classList.toggle("on", state.bumpOn);
+    btnGrid.classList.toggle("on", state.gridOn);
+  };
+
+  const loadSceneNow = async (idx, resetCamera = true) => {
+    state.sceneIdx = idx;
+    const p = C.presets[idx];
+    const { field, rate } = await decodePreset(p);
+    device.queue.writeBuffer(buffers.init_field, 0, field);
+    device.queue.writeBuffer(buffers.init_rate, 0, rate);
+    setF32("tet_force", "radius", p.radius);
+    setF32("tet_force", "pion_mass", p.pion_mass);
+    flushU("tet_force");
+    setF32("vert_verlet", "dt", p.dt);
+    setF32("vert_verlet", "radius", p.radius);
+    flushU("vert_verlet");
+    setF32("tet_poke", "radius", p.radius);
+    flushU("tet_poke");
+    setF32("stats_reduce", "radius", p.radius);
+    flushU("stats_reduce");
+    if (resetCamera) {
+      state.rotor = normalizeSpin4(new Float32Array(p.start_rotor));
+      state.vel = { fwd: 0, right: 0, up: 0 };
+      state.dragged = [0, 0];
+      state.startTet = findStartTet(state.rotor);
+    }
+    const enc = device.createCommandEncoder({ label: "load_scene" });
+    const cp = enc.beginComputePass();
+    disp(cp, "load_state", "load_state", wgV);
+    disp(cp, "tet_force", "tet_force", wgT);
+    disp(cp, "vert_verlet", "init_accel", wgV);
+    cp.end();
+    device.queue.submit([enc.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    state.obs.baryon = p.baryon_expected;
+    syncButtons();
+  };
+
+  C.presets.forEach((p, idx) => {
+    const btn = document.createElement("button");
+    btn.textContent = `${idx + 1}. ${p.label}`;
+    btn.title = `${p.desc} [${idx + 1}]`;
+    btn.addEventListener("click", () => { btn.blur(); state.pendingScene = { idx, resetCamera: true }; });
+    sceneBar.appendChild(btn);
+    sceneButtons.push(btn);
+  });
+
+  const wireBtn = (btn, fn) => btn.addEventListener("click", () => { btn.blur(); fn(); syncButtons(); });
+  wireBtn(btnPlay, () => { state.running = !state.running; });
+  wireBtn(btnMode, () => { state.renderMode = 1 - state.renderMode; });
+  wireBtn(btnPoke, () => { state.gentlePoke = !state.gentlePoke; });
+  wireBtn(btnBump, () => { state.bumpOn = !state.bumpOn; });
+  wireBtn(btnGrid, () => { state.gridOn = !state.gridOn; });
+  wireBtn(btnReset, () => { state.pendingScene = { idx: state.sceneIdx, resetCamera: true }; });
+
+  window.addEventListener("keydown", e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (e.key === " " || e.key.startsWith("Arrow")) e.preventDefault();
+    if (e.repeat) return;
+    if (e.key === " ") { state.running = !state.running; syncButtons(); }
+    else if (k === "v") { state.renderMode = 1 - state.renderMode; syncButtons(); }
+    else if (k === "p") { state.gentlePoke = !state.gentlePoke; syncButtons(); }
+    else if (k === "b") { state.bumpOn = !state.bumpOn; syncButtons(); }
+    else if (k === "g") { state.gridOn = !state.gridOn; syncButtons(); }
+    else if (k === "r") { state.pendingScene = { idx: state.sceneIdx, resetCamera: true }; }
+    else if (k >= "1" && k <= String(C.presets.length)) {
+      state.pendingScene = { idx: Number(k) - 1, resetCamera: true };
+    } else {
+      held.add(k);
+    }
+  });
+  window.addEventListener("keyup", e => { held.delete(e.key.toLowerCase()); });
+  window.addEventListener("blur", () => { held.clear(); });
+
+  // Single-pointer drag to look around + clean click/tap (<= 5 px, < 300 ms) to poke!
+  // Scroll-wheel and two-finger pinch zoom are intentionally unbound so trackpad gestures never corrupt orientation.
+  const showRipple = (cssX, cssY) => {
+    const ring = document.createElement("span");
+    ring.className = "ripple";
+    ring.style.left = cssX + "px";
+    ring.style.top = cssY + "px";
+    stageBox.appendChild(ring);
+    ring.addEventListener("animationend", () => ring.remove());
+  };
+
+  let activePtr = null;
+  canvas.addEventListener("pointerdown", e => {
+    if (activePtr !== null) return;
+    activePtr = { id: e.pointerId, lastX: e.clientX, lastY: e.clientY, t0: performance.now(), moved: 0 };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!activePtr || activePtr.id !== e.pointerId) return;
+    const dx = e.clientX - activePtr.lastX, dy = e.clientY - activePtr.lastY;
+    activePtr.lastX = e.clientX;
+    activePtr.lastY = e.clientY;
+    activePtr.moved += Math.hypot(dx, dy);
+    if (activePtr.moved > 5) {
+      canvas.classList.add("dragging");
+      state.dragged[0] += dx;
+      state.dragged[1] += dy;
+    }
+  });
+  const endPointer = e => {
+    if (!activePtr || activePtr.id !== e.pointerId) return;
+    const wasClick = e.type === "pointerup" && activePtr.moved <= 5 && (performance.now() - activePtr.t0) < 300;
+    activePtr = null;
+    canvas.classList.remove("dragging");
+    if (wasClick) {
+      const rect = canvas.getBoundingClientRect();
+      const cssX = e.clientX - rect.left, cssY = e.clientY - rect.top;
+      const preset = C.presets[state.sceneIdx];
+      const halfH = (preset.fov_deg * Math.PI / 180) * 0.5;
+      const acrossX = ((cssX / rect.width) * 2 - 1) * (rect.width / rect.height) * halfH;
+      const acrossY = (1 - (cssY / rect.height) * 2) * halfH;
+      state.pendingPoke = { acrossX, acrossY };
+      showRipple(cssX, cssY);
+    }
+  };
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+
+  stepMsg("Loading Polyhedral Zoo…");
+  await loadSceneNow(0, true);
+
+  let last = performance.now(), reported = last, frames = 0, frameIdx = 0, statsMapping = false, stepBudget = 0;
+
+  async function frame() {
+    if (failed) return;
+    if (state.pendingScene) {
+      const req = state.pendingScene;
+      state.pendingScene = null;
+      stepBudget = 0;
+      await loadSceneNow(req.idx, req.resetCamera);
+    }
+
+    const now = performance.now(), seconds = Math.min((now - last) / 1000, 0.08);
+    last = now;
+    frameTime += 0.18 * (seconds - frameTime);
+    if (now - paced > 500) {
+      const wanted = frameTime > 1 / 32 ? Math.max(share * 0.88, 0.45)
+                   : frameTime < 1 / 55 ? Math.min(share * 1.08, 1.0) : share;
+      if (Math.abs(wanted - share) > 0.02) { share = wanted; resize(); }
+      paced = now;
+    }
+
+    // Pure Spin(4) 6-DOF geodesic wandering (WASD / Arrows / Q E / Shift C / drag).
+    const accel = 5.4, damp = Math.exp(-6.2 * seconds);
+    const inFwd = (held.has("w") || held.has("arrowup") ? 1 : 0) - (held.has("s") || held.has("arrowdown") ? 1 : 0);
+    const inRight = (held.has("d") || held.has("arrowright") ? 1 : 0) - (held.has("a") || held.has("arrowleft") ? 1 : 0);
+    const inUp = (held.has("shift") ? 1 : 0) - (held.has("c") ? 1 : 0);
+    const inRoll = (held.has("e") ? 1 : 0) - (held.has("q") ? 1 : 0);
+
+    state.vel.fwd = Math.max(-1.6, Math.min(1.6, state.vel.fwd * damp + inFwd * accel * seconds));
+    state.vel.right = Math.max(-1.4, Math.min(1.4, state.vel.right * damp + inRight * accel * seconds));
+    state.vel.up = Math.max(-1.4, Math.min(1.4, state.vel.up * damp + inUp * accel * seconds));
+    if (Math.abs(state.vel.fwd) < 1e-4 && inFwd === 0) state.vel.fwd = 0;
+    if (Math.abs(state.vel.right) < 1e-4 && inRight === 0) state.vel.right = 0;
+    if (Math.abs(state.vel.up) < 1e-4 && inUp === 0) state.vel.up = 0;
+
+    const dyaw = 0.0052 * state.dragged[0];
+    const dpitch = -0.0052 * state.dragged[1];
+    const droll = 1.35 * seconds * inRoll;
+    const dfwd = state.vel.fwd * seconds;
+    const dright = state.vel.right * seconds;
+    const dup = state.vel.up * seconds;
+    state.dragged = [0, 0];
+
+    let r = state.rotor, moved = false;
+    if (dyaw !== 0) { r = mulMotor(r, expSimple(1, -dyaw)); moved = true; }
+    if (dpitch !== 0) { r = mulMotor(r, expSimple(2, -dpitch)); moved = true; }
+    if (droll !== 0) { r = mulMotor(r, expSimple(3, droll)); moved = true; }
+    if (dfwd !== 0) { r = mulMotor(r, expSimple(4, dfwd)); moved = true; }
+    if (dright !== 0) { r = mulMotor(r, expSimple(5, dright)); moved = true; }
+    if (dup !== 0) { r = mulMotor(r, expSimple(6, dup)); moved = true; }
+    if (moved) {
+      state.rotor = normalizeSpin4(r);
+      state.startTet = findStartTet(state.rotor);
+    }
+
+    const preset = C.presets[state.sceneIdx];
+    const halfH = (preset.fov_deg * Math.PI / 180) * 0.5;
+    const camSpeed = Math.hypot(state.vel.fwd, state.vel.right, state.vel.up);
+
+    // Update slope & tracer uniforms.
+    setU32("tet_slope", "render_mode", state.renderMode);
+    setF32("tet_slope", "p_pos_ref", preset.p_pos_ref);
+    setF32("tet_slope", "p_neg_ref", preset.p_neg_ref);
+    flushU("tet_slope");
+
+    const tv = programs.tracer.view, to = programs.tracer.spec.offsets;
+    tv.setUint32(to.pixels, columns, true);
+    tv.setUint32(to.pixels + 4, rows, true);
+    setRotor("tracer", "camera_rotor", state.rotor);
+    tv.setUint32(to.start_tet, state.startTet, true);
+    tv.setFloat32(to.half_height, halfH, true);
+    tv.setUint32(to.render_mode, state.renderMode, true);
+    tv.setFloat32(to.b_floor, preset.b_floor_frac * preset.b_ref, true);
+    tv.setFloat32(to.b_scale, 0.18 * preset.b_ref, true);
+    tv.setFloat32(to.p_pos_ref, preset.p_pos_ref, true);
+    tv.setFloat32(to.p_neg_ref, preset.p_neg_ref, true);
+    tv.setFloat32(to.p_floor, 0.15, true);
+    tv.setFloat32(to.p_scale, 0.36, true);
+    tv.setFloat32(to.opacity, 7.4, true);
+    tv.setFloat32(to.grid_gain, state.gridOn ? 0.88 : 0.0, true);
+    flushU("tracer");
+    device.queue.writeBuffer(viewBuf, 0, new Uint32Array([columns, C.image_stride / 4, 0, 0]));
+
+    const doClickPoke = state.pendingPoke !== null;
+    // Camera bump only fires when actively flying (`camSpeed > 0.05`) at close contact (`0.24 rad`), never while idle.
+    const doBump = !doClickPoke && state.bumpOn && state.running && camSpeed > 0.05;
+    if (doClickPoke) {
+      const pk = state.pendingPoke;
+      state.pendingPoke = null;
+      setRotor("ray_pick", "camera_rotor", state.rotor);
+      setU32("ray_pick", "start_tet", state.startTet);
+      const po = programs.ray_pick.spec.offsets;
+      programs.ray_pick.view.setFloat32(po.across, pk.acrossX, true);
+      programs.ray_pick.view.setFloat32(po.across + 4, pk.acrossY, true);
+      setF32("ray_pick", "b_thresh", 0.26 * preset.b_ref);
+      // Physical velocities in units of `c = 1` (`tet_poke` divides by `radius`).
+      setF32("ray_pick", "strength", state.gentlePoke ? 0.36 : 1.25);
+      setF32("ray_pick", "wobble", state.gentlePoke ? 0.0 : 0.45);
+      setF32("ray_pick", "width", state.gentlePoke ? 0.62 : 0.44);
+      setU32("ray_pick", "mode", 1);
+      flushU("ray_pick");
+    } else if (doBump) {
+      setRotor("ray_pick", "camera_rotor", state.rotor);
+      setU32("ray_pick", "start_tet", state.startTet);
+      setF32("ray_pick", "b_thresh", 0.26 * preset.b_ref);
+      setF32("ray_pick", "strength", Math.min(0.20, camSpeed * 0.32 * seconds));
+      setF32("ray_pick", "wobble", 0.0);
+      setF32("ray_pick", "width", 0.24);
+      setU32("ray_pick", "mode", 2);
+      flushU("ray_pick");
+    }
+
+    const enc = device.createCommandEncoder({ label: "frame" });
+    const cp = enc.beginComputePass({ label: "skyrmion-step-and-trace" });
+
+    if (doClickPoke || doBump) {
+      disp(cp, "ray_pick", "ray_pick", 1);
+      disp(cp, "tet_poke", "tet_poke", wgT);
+      disp(cp, "vert_poke", "vert_poke", wgV);
+    }
+
+    let nSteps = 0;
+    if (state.running) {
+      const targetSimRate = preset.id === "fusion" ? 1.15 : 0.45;
+      stepBudget = Math.min(stepBudget + seconds * targetSimRate, preset.dt * 2);
+      while (stepBudget >= preset.dt && nSteps < 2) {
+        stepBudget -= preset.dt;
+        nSteps += 1;
+      }
+      for (let s = 0; s < nSteps; s++) {
+        disp(cp, "vert_verlet", "kick_drift", wgV);
+        disp(cp, "tet_force", "tet_force", wgT);
+        disp(cp, "vert_verlet", "finish_kick", wgV);
+      }
+    }
+
+    disp(cp, "tet_slope", "tet_slope", wgT);
+    disp(cp, "vert_slope", "vert_slope", wgV);
+
+    const readStats = !statsMapping && (frameIdx % 12 === 0);
+    if (readStats) {
+      disp(cp, "stats_reduce", "reduce_stats", 1);
+    }
+
+    disp(cp, "tracer", "trace", Math.ceil(columns / 8), Math.ceil(rows / 8));
+    cp.end();
+
+    if (readStats) {
+      enc.copyBufferToBuffer(buffers.stats_buckets, 0, buffers.stats_read, 0, 64 * 16);
+    }
+
+    const rp = enc.beginRenderPass({
+      colorAttachments: [{
+        view: context.getCurrentTexture().createView(),
+        loadOp: "clear", storeOp: "store", clearValue: { r: 0.014, g: 0.019, b: 0.034, a: 1 },
+      }],
+    });
+    rp.setPipeline(drawPipe);
+    rp.setBindGroup(0, drawGroup);
+    rp.draw(3);
+    rp.end();
+    device.queue.submit([enc.finish()]);
+
+    if (readStats) {
+      statsMapping = true;
+      buffers.stats_read.mapAsync(GPUMapMode.READ).then(() => {
+        const arr = new Float32Array(buffers.stats_read.getMappedRange().slice(0));
+        buffers.stats_read.unmap();
+        let w = 0, ek = 0, ep = 0;
+        for (let i = 0; i < 64; i++) {
+          w += arr[4 * i];
+          ek += arr[4 * i + 1];
+          ep += arr[4 * i + 2];
+        }
+        state.obs = { baryon: Math.round(w), eKin: ek, ePot: ep };
+        statsMapping = false;
+      }).catch(() => { statsMapping = false; });
+    }
+
+    frames += 1;
+    frameIdx += 1;
+    if (now - reported > 500) {
+      const fps = (frames * 1000 / (now - reported)).toFixed(0);
+      const o = state.obs;
+      const modeName = state.renderMode === 0 ? "Pion RGB" : "Blue–Gold Pressure";
+      statusEl.hidden = true;
+      liveEl.hidden = false;
+      setText("sky_desc", preset.desc);
+      setText("sky_b", `B = ${o.baryon >= 0 ? "+" : "−"}${pad(Math.abs(o.baryon), 2)}`);
+      setText("sky_ekin", `E_kin ${pad(o.eKin.toFixed(1), 5)}`);
+      setText("sky_epot", `E_pot ${pad(o.ePot.toFixed(0), 5)}`);
+      setText("sky_mode", modeName);
+      setText("sky_fps", `${pad(fps, 3)} fps`);
+      setText("sky_size", `${pad(columns, 4)} × ${pad(rows, 4)}`);
+      frames = 0;
+      reported = now;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+}
+
+start().catch(err => fail(String(err)));
+</script>
+</body>
+</html>

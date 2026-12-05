@@ -116,7 +116,7 @@ In linear irreversible thermodynamics, flux densities relate to thermodynamic fo
 
 Each of those named effects comes from scalar readings of that single map. Because the force on a carrier and the flux it makes are one advection map read backwards and forwards, symmetric spatial mobilities carry directly into Onsager's and Kelvin's relations, reversing the magnetic field turns the response into its adjugate as in Onsager–Casimir reciprocity, and pairing a drive with its flux gives a dissipation `drive & flux` that is not negative when the carriers' mobilities are positive, as a [magnetotransport](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb) example computes on a planar bar and a Corbino ring.
 
-In the matrix notation of linear irreversible thermodynamics, coupled electric and thermal transport in a plane with magnetic field $B$ has the form $J_i = \sum_j L_{ij}(B)\,X_j$ with $L_{ij}(B) = L_{ji}(-B)$ for equal-parity forces. In the planar carrier model above, scalar readings of the single response give the sixteen entries for two currents in two directions.
+In the matrix notation of linear irreversible thermodynamics, coupled electric and thermal transport in a plane with magnetic field $B$ has the form $J_i = \sum_j L_{ij}(B)\thinspace X_j$ with $L_{ij}(B) = L_{ji}(-B)$ for equal-parity forces. In the planar carrier model above, scalar readings of the single response give the sixteen entries for two currents in two directions.
 
 ## Specialized algebras and calculi
 
@@ -128,7 +128,7 @@ Each row below gives the signature, grade subspace and orientation at the multiv
 
 | Algebra or system | Representation in multivectors |
 | --- | --- |
-| Complex, split-complex and dual numbers ($\mathbb{C}$, $\mathbb{R}[\varepsilon]/(\varepsilon^2=0)$) [[13]](#references) | Even subalgebra (`Scalar+ + Bivector+`) of `x+ y+`, `x+ t-` and `x+ w0` |
+| Complex, split-complex and dual numbers ($\mathbb{C}$, $\mathbb{R}[\varepsilon]/(\varepsilon^2=0){}$) [[13]](#references) | Even subalgebra (`Scalar+ + Bivector+`) of `x+ y+`, `x+ t-` and `x+ w0` |
 | Quaternions [[14]](#references) and biquaternions ($\mathbb{H}$, $\mathbb{H}\otimes\mathbb{C}$) | Even subalgebras of `x+ y+ z+` and `x+ y+ z+ t-` |
 | Dual quaternions and screw / motor algebra ($\mathrm{SE}(3)$, $\mathfrak{se}(3)$, $\mathfrak{se}(3)^*$) [[15]](#references) | Motors (`Rotor+`), twists (`Bivector+`) and forques (`Antibivector-`) in `w0 x+ y+ z+` |
 | Plücker coordinates and Grassmann–Cayley algebra [[15]](#references) | Meets of planes (`Bivector+`) and joins of points (`Antibivector-`) in projective space |
@@ -137,7 +137,7 @@ Each row below gives the signature, grade subspace and orientation at the multiv
 | Conformal geometry and Möbius transformations [[18]](#references), [[2, §1.1]](#references) | Null-cone points, spheres, circles, planes and $\mathrm{Spin}(4,1)$ versors in `x+ y+ z+ e+ f-` |
 | Lie sphere geometry in three dimensions [[19]](#references) | Oriented spheres on the null quadric in $\mathrm{Cl}(4,2)$ and totally null contact two-planes |
 | Pauli and spacetime spinor/bivector algebras [[20]](#references) | `x+ y+ z+` and even subalgebra of `x+ y+ z+ t-`, with intrinsic spins (`Antibivector-`) and extrinsic fields (`Bivector+`) |
-| Twistors and conformal spacetime spinors ($\mathrm{SU}(2,2) \cong \mathrm{Spin}_0(4,2)$) [[21]](#references) | Spinors of conformal spacetime $\mathrm{Cl}(4,2)$, with real null twistors tracing light rays ([twistors](../examples/relativity/twistors/twistors.ipynb)) |
+| Twistors and conformal spacetime spinors ($\mathrm{SU}(2,2) \cong \mathrm{Spin}_0(4,2){}$) [[21]](#references) | Spinors of conformal spacetime $\mathrm{Cl}(4,2)$, with real null twistors tracing light rays ([twistors](../examples/relativity/twistors/twistors.ipynb)) |
 
 ### Extensor constructions
 
@@ -149,7 +149,7 @@ Each row below supplies multivector subspaces as inputs and outputs to represent
 | Octonions, split octonions, $\mathfrak{g}_2$ derivations and $\mathrm{Spin}(8)$ triality ($\mathbb{O}$, $\mathbb{O}_s$) [[22]](#references) | Bilinear multiplication on `Scalar+ + Vector+` in $\mathrm{Cl}(0,7)$ via an invariant trivector, with $\mathfrak{g}_2$ as its stabilizer ([octonions](../examples/math/octonions/octonions.ipynb), [octonionic rolling](../examples/math/g2_rolling/g2_rolling.ipynb), [triality](../examples/math/triality/triality.ipynb)) |
 | Bloch-ball states, POVM effects and Pauli transfer channels [[23]](#references) | Unit-weight projective points (`Antivector-`), effect planes (`Vector+`) and channels `Antivector- <- Antivector-` ([process tomography](../examples/quantum/process_tomography/process_tomography.ipynb)) |
 | Jones and Stokes polarization calculus [[24]](#references) | Screen slices (`Vector+`), screen rotors and polarization coherency `Antivector- <- Vector+` ([Kerr polarization](../examples/relativity/kerr/kerr.ipynb)) |
-| Multiparticle quantum registers and stabilizer codes [[25]](#references) | Direct-sum signatures ($\mathrm{Cl}(3n,0)$ or $\mathrm{Cl}(3n,n)$), commuting blade projectors and multilinear state maps ([two spins](../examples/quantum/two_spins/two_spins.ipynb), [stabilizer code](../examples/quantum/stabilizer/stabilizer.ipynb)) |
+| Multiparticle quantum registers and stabilizer codes [[25]](#references) | Direct-sum signatures ($\mathrm{Cl}(3n,0)$ or $\mathrm{Cl}(3n,n){}$), commuting blade projectors and multilinear state maps ([two spins](../examples/quantum/two_spins/two_spins.ipynb), [stabilizer code](../examples/quantum/stabilizer/stabilizer.ipynb)) |
 | Projective quadrics, conics and absolute metrics [[26]](#references) | Polarities `Vector+ <- Antivector-` and `Antivector- <- Vector+`, pulled back through projections by `.adjugate()` ([multiview reconstruction](../examples/estimation/multiview/multiview_reconstruction.ipynb)) |
 | Algebraic relationships of discrete exterior calculus [[27]](#references) | Coboundaries, simplex gradients and material pullbacks by `.adjugate()` ([surface connections](../examples/surfaces/connections/connections.ipynb), [Discrete differential geometric algebra](ddga.md)) |
 | Symplectic / Poisson brackets and Onsager–GENERIC thermodynamics [[28]](#references) | Duality maps `Vector+ <- Antivector-` and `Antivector- <- Vector+` on null state spaces ([GENERIC](../examples/thermodynamics/generic/generic.ipynb), [Ruppeiner](../examples/thermodynamics/ruppeiner/ruppeiner.ipynb)), and transport responses `Antibivector- <- Bivector+` ([magnetotransport](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb)) |

@@ -687,3 +687,20 @@ def test_anchor_vertex_average_betti_and_noether_edge_pairing_simplicial_and_cub
             betti.append(int(np.sum(np.abs(vals) < 1e-10)))
         assert tuple(betti) == expected_betti
 
+
+def test_a_number_added_to_a_map_of_a_jax_context_stays_in_it():
+    """Subtracting a number from a `ChainMap` whose blocks live in a JAX context gives the map less that number
+    times the identity, in the same context."""
+    pytest.importorskip("jax")
+    from numga import JaxContext
+
+    ctx = JaxContext(Algebra("t-s+a+"))
+    mv = ctx.multivector
+    Electron = ctx.algebra.gatype.even()
+    n_sites = 3
+    turns = ChainMap.diagonal((((np.arange(n_sites) * mv.sa) * Electron).field(),))   # (Electron+ <- Electron+)[V <- V]
+    template = MultiChain.zeros(ctx, (n_sites,), Electron)
+    chain = template.unpack(np.random.default_rng(0).normal(size=template.size))
+    shifted = (turns - 0.5)(chain)
+    expected = turns(chain) + -0.5 * chain
+    assert np.abs(np.asarray(shifted.pack()) - np.asarray(expected.pack())).max() < 1e-12

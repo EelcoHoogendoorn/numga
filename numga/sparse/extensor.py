@@ -523,6 +523,8 @@ def _scatter(cells: Extensor, index: np.ndarray, size: int) -> Extensor:
     # NumPy uses sorted pairwise `reduceat` for long-run accuracy; other backends use functional `.at[...].add`.
     kernel = cells.kernel
     if not isinstance(kernel, np.ndarray):
+        # The cells are summed in their context's precision, whatever precision a product of plain numbers left them in.
+        cells = cells.context.extensor(cells.gatype, kernel.astype(cells.dtype))
         zeros = cells.context.xp.zeros(cells.shape[:-1] + (size,) + cells.structural_shape, dtype=cells.dtype)
         return cells.context.extensor(cells.gatype, zeros).at[..., index].add(cells)
     return cells.context.extensor(cells.gatype.derive.structural, summed_runs(kernel, index, size, cells.ndim - 1))

@@ -102,3 +102,21 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     )
     moved = sta_shader((2,), boosts=boosts, v=vec)["moved"]
     assert np.allclose(moved.kernel, (boosts.exp() >> vec).kernel, atol=ATOL)
+
+
+def test_a_turn_at_the_gpu_keeps_every_other_process_waiting(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    from numga.wgsl import runner
+
+    monkeypatch.setenv("NUMGA_GPU_LOCK", str(tmp_path / "gpu.lock"))
+    runner._gpu_lock.cache_clear()
+    # Another process that asks for the lock without waiting: it exits with one if the lock is held.
+    asking = ("import fcntl, sys\n"
+              f"lock = open({str(tmp_path / 'gpu.lock')!r}, 'a')\n"
+              "try:\n    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)\nexcept BlockingIOError:\n    sys.exit(1)\n")
+    with runner.turn():
+        assert subprocess.run([sys.executable, "-c", asking]).returncode == 1
+    assert subprocess.run([sys.executable, "-c", asking]).returncode == 0
+    runner._gpu_lock.cache_clear()

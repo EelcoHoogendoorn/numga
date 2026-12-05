@@ -1,6 +1,6 @@
 """Light rays and polarization in the Kerr geometry are traced from a coframe potential, its exterior derivative, and the resulting bivector connection.
 
-Events and directions are intrinsic antivectors, while covectors and spatial gradients are extrinsic vectors that pair with directions via `momentum & direction`. Subtracting the square-zero Kerr–Schild null dyad from the identity forms the gravitational coframe, and adding the same dyad forms its exact inverse frame. Pulling `-local_coframe.dual()` back through `local_coframe.adjugate()` gives the curved physical metric, while the analytical exterior derivative of `local_coframe.adjugate()` pulled back through `local_frame.adjugate()` defines the first-order coframe field strength that determines the torsion-free Levi-Civita connection algebraically. Carrying that connection into the local orthonormal frame produces `local_connection`, which bends the ray's null `heading` and rotates the camera's transverse `screen` under the same bivector commutator `-turn.commutator(...)` while `local_frame(heading)` advances position; stepping `(heading, screen)` by Lorentz rotors preserves exact nullity and screen orthonormality along every ray.
+Events and directions are intrinsic antivectors, while momenta, planes, and spatial gradients are extrinsic vectors that pair with directions via `momentum & direction`. Subtracting the square-zero Kerr–Schild null dyad from the identity forms the gravitational `coframe`, and adding the same dyad forms its exact inverse `frame`. Pulling `coframe.dual_inverse()` back through `coframe.adjugate()` gives the curved spacetime `metric` with mostly-plus Lorentzian signature matching `STA`, while the analytical exterior derivative of `coframe.adjugate()` pulled back through `frame.adjugate()` defines the first-order gravitational `field` that determines the torsion-free Levi-Civita `connection` algebraically. Carrying `connection` into the local orthonormal frame produces `local_connection`, which bends the ray's local null `heading` and rotates the camera's transverse `screen` under the same bivector commutator `turn.commutator(...)` while `frame(heading)` advances position; stepping `(heading, screen)` by Lorentz rotors preserves exact nullity and screen orthonormality along every ray.
 
 Ingoing Cartesian Kerr–Schild coordinates cover the future horizon on the positive radial branch away from the singular ring, in units with gravitational constant and speed of light set to one. The hole's spin per unit mass is an intrinsic spatial patch whose dual inverse is the turning plane, following Pelle et al., Skylight (2022), equations 24–26, https://arxiv.org/abs/2206.06429.
 """
@@ -65,43 +65,43 @@ def field_components(position: Antivector, spin: Spin, mass: float) -> tuple[Sca
     profile = mass * radius**3 / denominator                                                # [...] Scalar+
     profile_gradient = profile * (3 * radius_gradient / radius
         - (4 * radius**3 * radius_gradient - 2 * height.dual()) / denominator)              # [...] Vector+
-    # Exterior curl of the null covector, `-(Vector ^ null_gradient(Antivector).dual()).trace(1, 2)`.
+    # Exterior curl of the null plane, `-(Vector ^ null_gradient(Antivector).dual()).trace(1, 2)`.
     null_curl = ((radius_gradient ^ lever.dual()) - 2 * turning) / (radius_squared + spin_squared)  # [...] Bivector+
     return radius, profile, time - direction, profile_gradient, -direction_gradient, null_curl
 
 
-def connection(profile: Scalar, null: Antivector, profile_gradient: Vector,
-               null_gradient: DirectionGradient, null_curl: Bivector) -> Connection:
+def frame_connection(profile: Scalar, null: Antivector, profile_gradient: Vector,
+                     null_gradient: DirectionGradient, null_curl: Bivector) -> Connection:
     """Torsion-free Levi-Civita connection (`[...] Bivector+ <- Antivector-`) determined algebraically from the exterior derivative of the Kerr–Schild coframe."""
     null_plane = -null.dual()                                                               # [...] Vector+
     null_dyad = profile * null * (null_plane & Antivector)                                  # [...] Antivector- <- Antivector-
-    local_coframe = Antivector - null_dyad                                                  # [...] Antivector- <- Antivector-
-    local_frame = Antivector + null_dyad                                                    # [...] Antivector- <- Antivector-
-    curved_metric = -local_coframe.adjugate()(local_coframe.dual())                         # [...] Vector+ <- Antivector-
-    # Exterior derivative of `local_coframe.adjugate()`, pulled back through `local_frame.adjugate()`.
+    coframe = Antivector - null_dyad                                                        # [...] Antivector- <- Antivector-
+    frame = Antivector + null_dyad                                                          # [...] Antivector- <- Antivector-
+    metric = coframe.adjugate()(coframe.dual_inverse())                                     # [...] Vector+ <- Antivector-
+    # Exterior derivative of `coframe.adjugate()`, pulled back through `frame.adjugate()`.
     weight_gradient = (profile_gradient * (Vector & null)
                        + profile * null_gradient.adjugate()(Vector))                        # [...] Vector+ <- Vector+
     coframe_derivative = -(weight_gradient ^ null_plane) - profile * null_curl * (Vector & null)  # [...] Bivector+ <- Vector+
-    coframe_field = coframe_derivative(local_frame.adjugate())                              # [...] Bivector+ <- Vector+
-    lowered_field = coframe_field(curved_metric(Antivector))                                # [...] Bivector+ <- Antivector-
-    return 0.5 * (lowered_field + (Vector ^ (lowered_field & Antivector)).trace(1, 2))      # [...] Bivector+ <- Antivector-
+    field = coframe_derivative(frame.adjugate())                                            # [...] Bivector+ <- Vector+
+    metric_field = field(metric(Antivector))                                                # [...] Bivector+ <- Antivector-
+    return 0.5 * (metric_field + (Vector ^ (metric_field & Antivector)).trace(1, 2))        # [...] Bivector+ <- Antivector-
 
 
 def local_connection(profile: Scalar, null: Antivector, profile_gradient: Vector,
                      null_gradient: DirectionGradient, null_curl: Bivector) -> Connection:
     """Local orthonormal spin connection (`[...] Bivector+ <- Antivector-`) carrying coordinate `connection` through the inverse coframe."""
-    local_frame = Antivector + profile * null * (-null.dual() & Antivector)                 # [...] Antivector- <- Antivector-
-    levi_civita = connection(profile, null, profile_gradient, null_gradient, null_curl)     # [...] Bivector+ <- Antivector-
-    return local_frame.adjugate().outermorphism(Bivector)(levi_civita)(local_frame)         # [...] Bivector+ <- Antivector-
+    frame = Antivector + profile * null * (-null.dual() & Antivector)                       # [...] Antivector- <- Antivector-
+    connection = frame_connection(profile, null, profile_gradient, null_gradient, null_curl)  # [...] Bivector+ <- Antivector-
+    return frame.adjugate().outermorphism(Bivector)(connection)(frame)                      # [...] Bivector+ <- Antivector-
 
 
 def flow(position: Antivector, heading: Antivector, spin: Spin, mass: float) -> tuple[Antivector, Bivector]:
     """Coordinate tangent (`[...] Antivector-`) and local Lorentz rate bivector (`[...] Bivector+`) along a local `heading`."""
     _, profile, null, profile_gradient, null_gradient, null_curl = field_components(position, spin, mass)
-    local_frame = Antivector + profile * null * (-null.dual() & Antivector)                 # [...] Antivector- <- Antivector-
-    tangent = local_frame(heading)                                                          # [...] Antivector-
-    levi_civita = connection(profile, null, profile_gradient, null_gradient, null_curl)     # [...] Bivector+ <- Antivector-
-    turn = local_frame.adjugate().outermorphism(Bivector)(levi_civita(tangent))             # [...] Bivector+
+    frame = Antivector + profile * null * (-null.dual() & Antivector)                       # [...] Antivector- <- Antivector-
+    tangent = frame(heading)                                                                # [...] Antivector-
+    connection = frame_connection(profile, null, profile_gradient, null_gradient, null_curl)  # [...] Bivector+ <- Antivector-
+    turn = frame.adjugate().outermorphism(Bivector)(connection(tangent))                    # [...] Bivector+
     return tangent, turn                                                                    # [...] Antivector-, [...] Bivector+
 
 
@@ -115,7 +115,7 @@ def camera_flow(position: Antivector, heading: Antivector, spin: Spin, mass: flo
 def initial_heading(position: Antivector, direction: Antivector, spin: Spin, mass: float) -> Antivector:
     """Future-directed null local heading (`[...] Antivector-`) from unit spatial `direction` at unit coordinate energy."""
     local_null = time + direction                                                           # [...] Antivector-
-    energy = covector_momentum(position, local_null, spin, mass) & time                     # [...] Scalar+
+    energy = -(momentum(position, local_null, spin, mass) & time)                           # [...] Scalar+
     return local_null / energy                                                              # [...] Antivector-
 
 
@@ -123,8 +123,8 @@ def camera_state(eye: Antivector, orientation: Rotor, n_width: int, n_height: in
                  half_view: float, spin: Spin, mass: float) -> tuple[Antivector, Antivector, ScreenFrame]:
     """Initial ray origins (`[n_height * n_width] Antivector-`), past-directed local null headings (`[n_height * n_width] Antivector-`), and transverse screens (`[n_height * n_width] Antivector- <- Screen-`)."""
     _, profile, null, _, _, _ = field_components(eye, spin, mass)
-    local_coframe = Antivector - profile * null * (-null.dual() & Antivector)               # [] Antivector- <- Antivector-
-    carried_time = local_coframe(time)                                                      # [] Antivector-
+    coframe = Antivector - profile * null * (-null.dual() & Antivector)                     # [] Antivector- <- Antivector-
+    carried_time = coframe(time)                                                            # [] Antivector-
     observer = carried_time / (-carried_time.squared()).square_root()                       # [] Antivector-
     boost = (1 - observer * time).normalized()                                              # [] Rotor+
     # One grid of rest-frame pixel sightlines feeds both the past-directed headings and the transverse screens.
@@ -134,7 +134,7 @@ def camera_state(eye: Antivector, orientation: Rotor, n_width: int, n_height: in
     sightlines = (grid / grid.antinorm()).reshape(-1)                                       # [n_height * n_width] Antivector-
     # Future photons arrive opposite `sightlines`; reversing gives past-directed local null headings at unit coordinate energy.
     arriving = boost >> (time - sightlines)                                                 # [n_height * n_width] Antivector-
-    energy = -local_coframe.adjugate()(arriving.dual()) & time                              # [n_height * n_width] Scalar+
+    energy = -(coframe.adjugate()(arriving.dual_inverse()) & time)                          # [n_height * n_width] Scalar+
     heading = -arriving / energy                                                            # [n_height * n_width] Antivector-
     # Turn the camera's forward axis onto each sightline and boost its right and up axes into the local coframe.
     forward = orientation >> camera_forward                                                 # [] Antivector-
@@ -145,8 +145,8 @@ def camera_state(eye: Antivector, orientation: Rotor, n_width: int, n_height: in
     return eye.broadcast_to(heading.shape), heading, screen
 
 
-def covector_momentum(position: Antivector, heading: Antivector, spin: Spin, mass: float) -> Vector:
-    """Canonical coordinate covector momentum (`[...] Vector+`) pulled back from a local orthonormal `heading`."""
+def momentum(position: Antivector, heading: Antivector, spin: Spin, mass: float) -> Vector:
+    """Canonical coordinate momentum (`[...] Vector+`) pulled back from a local orthonormal `heading`."""
     _, profile, null, _, _, _ = field_components(position, spin, mass)
-    local_coframe = Antivector - profile * null * (-null.dual() & Antivector)               # [...] Antivector- <- Antivector-
-    return -local_coframe.adjugate()(heading.dual())                                        # [...] Vector+
+    coframe = Antivector - profile * null * (-null.dual() & Antivector)                     # [...] Antivector- <- Antivector-
+    return coframe.adjugate()(heading.dual_inverse())                                       # [...] Vector+

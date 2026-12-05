@@ -1,5 +1,5 @@
-"""Scenario parameters and entry points for a Bose-Einstein condensate stirred in real time by a rotating elliptical
-harmonic trap into a triangular Abrikosov lattice of quantized vortices.
+"""This module defines scenario parameters and entry points for a Bose–Einstein condensate stirred in
+real time by a rotating elliptical harmonic trap into a triangular Abrikosov lattice of quantized vortices.
 """
 
 from __future__ import annotations
@@ -32,14 +32,14 @@ vortex_threshold = 0.5
 
 
 def trap_disk(n_disk_rings: int) -> tuple[Simplicial, np.ndarray]:
-    """A concentric triangulated disk of radius `radius` with `n_disk_rings` rings provides the trap topology and
-    vertex coordinates (`[V, 2]`)."""
+    """A concentric triangulated disk of radius `radius` with `n_disk_rings` rings provides the
+    trap topology and vertex coordinates."""
     return shapes.concentric_disk(np.array([radius]), n_disk_rings)
 
 
 def initial_cloud(coordinates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """A non-rotating Thomas-Fermi amplitude profile (`[V]`) with a small random perturbation and phase angles (`[V]`)
-    seeds the cloud at rest across the vertex coordinates (`[V, 2]`)."""
+    """A non-rotating Thomas–Fermi amplitude profile with a small random perturbation and phase
+    angles seeds the cloud at rest across the vertex coordinates."""
     rng = np.random.default_rng(seed)
     trap = 0.5 * ((1 + ellipticity) * coordinates[:, 0] ** 2 + (1 - ellipticity) * coordinates[:, 1] ** 2)   # [V]
     chemical_potential = np.sqrt(repulsion / np.pi)
@@ -51,22 +51,22 @@ def initial_cloud(coordinates: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def trap_evolution(n_disk_rings: int, n_evolution_steps: int,
-                   frame_stride: int) -> tuple[Simplicial, core.Point, core.Scalar, Iterator[core.Wave]]:
-    """The elliptical trap geometry (`Point-[V]`, `Scalar+[V]`) and rest Thomas-Fermi cloud feed the real-time damped
-    Gross-Pitaevskii stream (`Wave+[V]`)."""
+                   frame_stride: int) -> tuple[Simplicial, core.Point, core.Scalar, Iterator[core.Condensate]]:
+    """The elliptical trap geometry and rest Thomas–Fermi cloud feed the real-time damped
+    Gross–Pitaevskii stream."""
     topology, coordinates = trap_disk(n_disk_rings)
     vertices = (core.horizontal * coordinates[:, 0] + core.vertical * coordinates[:, 1]).field()   # Point-[V]
     trap_potential = 0.5 * ((1 + ellipticity) * (mv.x & vertices).squared() +
                             (1 - ellipticity) * (mv.y & vertices).squared())   # Scalar+[V]
     amplitudes, angles = initial_cloud(coordinates)
     phase_rotors = (mv.ab * (-angles / 2)).exp()                              # [V] Even+
-    raw_wave = (amplitudes * (phase_rotors >> mv.a)).field()                  # Wave+[V]
+    raw_condensate = (amplitudes * (phase_rotors >> mv.a)).field()            # Condensate+[V]
     areas, gradients, dual_areas = core.triangle_geometry(topology, vertices)
-    atom_count = (dual_areas * raw_wave.scalar_norm_squared()).sites.sum()    # [] Scalar+
-    initial_wave = raw_wave / atom_count.square_root()                        # Wave+[V]
+    atom_count = (dual_areas * raw_condensate.scalar_norm_squared()).sites.sum()  # [] Scalar+
+    initial_condensate = raw_condensate / atom_count.square_root()            # Condensate+[V]
     states = core.condensate_states(
         topology, vertices, areas, gradients, dual_areas, trap_potential,
-        repulsion, rotation, damping, initial_wave, step, n_evolution_steps, frame_stride,
+        repulsion, rotation, damping, initial_condensate, step, n_evolution_steps, frame_stride,
     )
     return topology, vertices, dual_areas, states
 
@@ -78,23 +78,23 @@ def main() -> None:
     topology, vertices, dual_areas, states = trap_evolution(n_rings, n_steps, stride)
     drawn_states = []
 
-    def recorded() -> Iterator[core.Wave]:
-        for wave in states:
-            drawn_states.append(wave)
-            yield wave
+    def recorded() -> Iterator[core.Condensate]:
+        for condensate in states:
+            drawn_states.append(condensate)
+            yield condensate
 
-    save_animation(render.wave_animation(topology, vertices, rotation, frame_time, recorded()), "condensate",
+    save_animation(render.condensate_animation(topology, vertices, rotation, frame_time, recorded()), "condensate",
                    frame_duration_ms, colors=n_animation_colours)
-    settled_wave = drawn_states[-1]                                           # Wave+[V]
+    settled_condensate = drawn_states[-1]                                     # Condensate+[V]
 
-    counts = core.vortex_counts(topology, vertices, settled_wave, counting_radii, vortex_threshold)   # [n_radii]
+    counts = core.vortex_counts(topology, vertices, settled_condensate, counting_radii, vortex_threshold)  # [n_radii]
     feynman_counts = rotation * counting_radii ** 2                           # [n_radii]
     save_figure(render.count_figure(counting_radii, counts, feynman_counts), "condensate_count")
 
     # checks
-    atom_count = (dual_areas * settled_wave.scalar_norm_squared()).sites.sum()   # [] Scalar+
+    atom_count = (dual_areas * settled_condensate.scalar_norm_squared()).sites.sum()  # [] Scalar+
     assert (atom_count - 1).abs() < 1e-10
-    turns = core.triangle_windings(topology, settled_wave).scalar_product(~mv.ab)   # Scalar+[F]
+    turns = core.triangle_windings(topology, settled_condensate).scalar_product(~mv.ab)  # Scalar+[F]
     vortices = (turns > vortex_threshold) | (turns < -vortex_threshold)       # [F]
     assert ((turns + 1).abs() < 1e-6)[vortices].all()
     assert (turns.abs() < 1e-6)[~vortices].all()
@@ -108,7 +108,7 @@ def pinned() -> None:
     from examples.util.animation import pin_animation
 
     topology, vertices, _, states = trap_evolution(n_rings, n_steps, stride)
-    pin_animation(render.wave_animation(topology, vertices, rotation, frame_time, states), "condensate",
+    pin_animation(render.condensate_animation(topology, vertices, rotation, frame_time, states), "condensate",
                   frame_duration_ms, colors=n_animation_colours)
 
 

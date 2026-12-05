@@ -13,7 +13,14 @@
   canvas[hidden] { display: none; }
   #about { margin: 0; max-width: 480px; text-align: center; }
   #help, #note { color: #8a8a93; text-align: center; }
-  #status { color: #8a8a93; font-variant-numeric: tabular-nums; min-height: 3em; max-width: 480px; text-align: left;
+  /* Every line that shows changing numbers is a row of fields of fixed widths, one line high, never wrapping: a number
+     changing never moves its neighbours or the lines below. */
+  .fields { display: flex; justify-content: center; gap: 1.5ch; max-width: 100%; height: 1.5em; line-height: 1.5em;
+            white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; color: #8a8a93; }
+  .fields > span { flex: none; overflow: hidden; white-space: pre; }
+  .fields > .number { text-align: right; }
+  #live[hidden], #status[hidden] { display: none; }
+  #status { color: #8a8a93; font-variant-numeric: tabular-nums; min-height: 3em; max-width: 480px; text-align: center;
             white-space: pre-line; }
   #fallback { display: block; }
   #fallback[hidden] { display: none; }
@@ -21,9 +28,9 @@
   /* The controls, a static table grouped by purpose. */
   #help table { border-collapse: collapse; margin: 2px auto 0; }
   #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
-             padding: 8px 0 2px; }
+             color: #8a8a93; padding: 8px 0 2px; }
   #help tbody:first-child th { padding-top: 0; }
-  #help td { padding: 1px 0; text-align: left; }
+  #help td { color: #8a8a93; padding: 1px 0; text-align: left; vertical-align: top; }
   #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
   kbd { background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
   /* The buttons for what the keys do, on screens worked by touch only. */
@@ -44,6 +51,13 @@
 <p id="about">A flight through a closed universe, a space that curves back on itself, as a gravitational wave stretches and squeezes it around three small crystals.</p>
 <canvas id="view"></canvas>
 <img id="fallback" hidden alt="The closed universe's slowest wave seen from inside, traced ahead of time" src="../../../plots/gravitational_waves_inside.gif" width="400" height="300">
+<div id="status">Starting WebGPU…</div>
+<div id="live" hidden>
+  <div class="fields"><span id="gw_speed" class="number" style="width: 21ch"></span><span id="gw_thrust" style="width: 11ch"></span>
+    <span id="gw_hold" style="width: 10ch"></span><span id="gw_crystals" style="width: 15ch"></span></div>
+  <div class="fields"><span id="gw_wave" class="number" style="width: 10ch"></span><span id="gw_leg" class="number" style="width: 10ch"></span>
+    <span id="gw_fps" class="number" style="width: 8ch"></span><span id="gw_size" class="number" style="width: 12ch"></span></div>
+</div>
 <div id="buttons">
   <button data-key="p">hold time</button><button data-hold=" ">stop</button><button data-key="r">start again</button>
   <button data-key="-">wave −</button><button data-key="=">wave +</button><button data-key="c">crystals</button>
@@ -69,7 +83,6 @@
     <tr><td>twist two fingers</td><td>roll</td></tr>
     <tr><td>pinch</td><td>faster, slower</td></tr></tbody>
 </table></div>
-<div id="status">Starting WebGPU…</div>
 <div id="note">The shaders are written in <a href="https://github.com/EelcoHoogendoorn/numga">numga</a>:
   run <a href="https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/relativity/gravitational_waves/waves.ipynb">the waves notebook</a> or
   <a href="https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/relativity/gravitational_waves/rendering.ipynb">the rendering notebook</a> in Colab</div>
@@ -78,6 +91,9 @@
 const C = /*CONTENTS*/null;
 
 const status = document.getElementById("status");
+const live = document.getElementById("live");
+const pad = (value, width) => String(value).padStart(width, "\u2007");
+const setText = (id, text) => { const el = document.getElementById(id); if (el.textContent !== text) el.textContent = text; };
 // Each step of starting up, shown as it begins, with the seconds the steps before it took.
 const begun = performance.now();
 const step = text => { status.textContent = `${text} (${((performance.now() - begun) / 1000).toFixed(1)} s)`; };
@@ -113,6 +129,8 @@ function fail(text) {
   failed = true;
   document.getElementById("view").hidden = true;
   document.getElementById("help").hidden = true;
+  live.hidden = true;
+  status.hidden = false;
   document.getElementById("fallback").hidden = false;
   status.textContent = "The live view needs a browser with WebGPU; here is the scene traced ahead of time. " + text;
 }
@@ -403,15 +421,18 @@ async function start() {
       return fail("WebGPU stopped at " + error.message);
     }
     drawn += 1;
-    // The two lines, every frame: the speed along the view at this frame, marked while a key changes it, and time if
-    // held; then the leg and the pace, each number padded to its widest, so that the lines never wrap anew and, set
-    // flush left, the marks come and go without moving anything.
-    const marked = braking ? " ■ stopping" : thrusting > 0 ? " ▲ faster" : thrusting < 0 ? " ▼ slower" : "";
-    const padded = (number, digits) => String(number).padStart(digits, "\u2007");
-    status.textContent = `speed ${state.speed.toFixed(2)} of light's${marked}` + (state.holding ? " · time held" : "") +
-                         (state.crystals ? "" : " · crystals hidden") +
-                         `\nwave ×${state.wave.toFixed(1)} · leg ${state.leg.toFixed(3)} · ${padded((1 / frameTime).toFixed(0), 3)} frames a second at ` +
-                         `${padded(columns, String(full[0]).length)} × ${padded(rows, String(full[1]).length)} pixels`;
+    // Two fixed-width rows of fields, every frame, so no changing number or toggle shifts its neighbours.
+    status.hidden = true;
+    live.hidden = false;
+    const marked = braking ? "■ stopping" : thrusting > 0 ? "▲ faster" : thrusting < 0 ? "▼ slower" : "";
+    setText("gw_speed", `speed ${state.speed.toFixed(2)} of light's`);
+    setText("gw_thrust", marked);
+    setText("gw_hold", state.holding ? "time held" : "");
+    setText("gw_crystals", state.crystals ? "" : "crystals hidden");
+    setText("gw_wave", `wave ×${pad(state.wave.toFixed(1), 3)}`);
+    setText("gw_leg", `leg ${state.leg.toFixed(3)}`);
+    setText("gw_fps", `${pad((1 / frameTime).toFixed(0), 3)} fps`);
+    setText("gw_size", `${pad(columns, 4)} × ${pad(rows, 4)}`);
     requestAnimationFrame(frame);
   }
   // The first frame a second after everything is ready, so that the page shows itself before the tracing begins.

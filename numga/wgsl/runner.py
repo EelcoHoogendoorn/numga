@@ -17,11 +17,20 @@ otherwise (after installing Mesa's software Vulkan driver on headless Colab runt
 caches its GPU buffers and textures across calls by role key, reallocating buffers only when a larger
 byte capacity is needed and skipping texture uploads when passed the identical NumPy array object
 across frames.
+
+Every process on the machine that draws through this module shares the one GPU, and takes its `turn`
+at it: from submitting its commands until their results are read back, a process holds a lock that
+every other waits for, so each picture is computed with the GPU to itself. The lock is a file,
+`~/.cache/numga/gpu.lock` unless NUMGA_GPU_LOCK names another, held only for the length of one
+submission and released by the system if its holder dies.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from functools import cache
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -36,6 +45,28 @@ from numga.gatype import GAType
 from .dialect import Binding, Program, compile, template
 
 _device = None
+
+
+@cache
+def _gpu_lock() -> Any:
+    """The file every process locks for its turn at the GPU, opened once."""
+    path = Path(os.environ.get("NUMGA_GPU_LOCK") or Path.home() / ".cache" / "numga" / "gpu.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return open(path, "a")
+
+
+@contextmanager
+def turn() -> Iterator[None]:
+    """One process's turn at the machine's GPU: the block submits its commands and reads their results
+    back while every other process that draws through this module waits for the lock."""
+    import fcntl
+
+    lock = _gpu_lock()
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        yield
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def software_driver() -> None:
@@ -324,15 +355,15 @@ class Shader:
             readback = self.buffer_kept(("readback", name), count * element_size, wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ)
             encoder.copy_buffer_to_buffer(buffer, 0, readback, 0, count * element_size)
             readbacks[name] = readback
-        self.device.queue.submit([encoder.finish()])
-
         results = {}
-        for name, readback in readbacks.items():
-            _, element, element_size = outputs[name]
-            readback.map_sync(wgpu.MapMode.READ, 0, count * element_size)
-            raw = np.frombuffer(readback.read_mapped(0, count * element_size), dtype=np.uint8).reshape(count, element_size).copy()
-            readback.unmap()
-            results[name] = self.unpack(element, raw, tuple(shape))
+        with turn():
+            self.device.queue.submit([encoder.finish()])
+            for name, readback in readbacks.items():
+                _, element, element_size = outputs[name]
+                readback.map_sync(wgpu.MapMode.READ, 0, count * element_size)
+                raw = np.frombuffer(readback.read_mapped(0, count * element_size), dtype=np.uint8).reshape(count, element_size).copy()
+                readback.unmap()
+                results[name] = self.unpack(element, raw, tuple(shape))
         return results
 
     def unpack(self, kind: GAType | str, raw: np.ndarray, shape: tuple[int, ...]) -> Any:
