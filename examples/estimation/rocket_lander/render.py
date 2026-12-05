@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import to_rgb
 import numpy as np
 
-from numga import stack
+from numga import NumpyContext, concatenate, stack
 from numga.render import Camera, contours, drawing, simplices
 from numga.topology import Simplicial
 from examples.util import charts
@@ -16,7 +16,14 @@ from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 from examples.estimation.rocket_lander import core
 
-mv = core.mv
+# Materialize display geometry on NumPy so per-frame GPU assembly incurs zero eager JAX dispatch overhead.
+render_context = NumpyContext(core.ga)
+mv = render_context.multivector
+origin = mv.w.dual()                                                          # [] Point-
+east = mv.x.dual()                                                            # [] State-
+north = mv.y.dual()                                                           # [] State-
+mass_axis = mv.m.dual()                                                       # [] State-
+heat_axis = mv.h.dual()                                                       # [] State-
 
 # Dark twilight sky and crisp aerospace palette shared across the side-by-side landing panels.
 sky_colour = "#0d1526"
@@ -48,7 +55,7 @@ viewport_ylim = (-0.9, 12.1)
 panel_width_px = 300
 panel_height_px = 420
 
-# Full-sky implicit sampling grid and constant cost levels for the live Riccati duality map.
+# Full-sky implicit sampling grid and constant cost levels for the local value curvature.
 n_funnel_x = 55
 n_funnel_y = 75
 funnel_levels = (
@@ -58,31 +65,31 @@ funnel_levels = (
 
 # Rigid-body rocket geometry in the lander's own projective algebra (`y = 0` at landing footpads).
 hull_body = (
-    core.origin
-    + core.east * np.array([-0.22, 0.22, 0.22, 0.14, 0.0, -0.14, -0.22])
-    + core.north * np.array([0.28, 0.28, 1.06, 1.36, 1.56, 1.36, 1.06])
+    origin
+    + east * np.array([-0.22, 0.22, 0.22, 0.14, 0.0, -0.14, -0.22])
+    + north * np.array([0.28, 0.28, 1.06, 1.36, 1.56, 1.36, 1.06])
 )                                                                             # [7] Point-
 nozzle_body = (
-    core.origin
-    + core.east * np.array([-0.17, 0.17, 0.11, -0.11])
-    + core.north * np.array([0.08, 0.08, 0.28, 0.28])
+    origin
+    + east * np.array([-0.17, 0.17, 0.11, -0.11])
+    + north * np.array([0.08, 0.08, 0.28, 0.28])
 )                                                                             # [4] Point-
 tank_window_body = (
-    core.origin
-    + core.east * np.array([-0.14, 0.14, 0.14, -0.14])
-    + core.north * np.array([0.36, 0.36, 1.04, 1.04])
+    origin
+    + east * np.array([-0.14, 0.14, 0.14, -0.14])
+    + north * np.array([0.36, 0.36, 1.04, 1.04])
 )                                                                             # [4] Point-
 legs_body = (
-    core.origin
-    + core.east * np.array([-0.20, -0.44, 0.20, 0.44])
-    + core.north * np.array([0.52, 0.0, 0.52, 0.0])
+    origin
+    + east * np.array([-0.20, -0.44, 0.20, 0.44])
+    + north * np.array([0.52, 0.0, 0.52, 0.0])
 )                                                                             # [4] Point-
 footpads_body = (
-    core.origin
-    + core.east * np.array([-0.44, 0.44])
-    + core.north * np.array([0.0, 0.0])
+    origin
+    + east * np.array([-0.44, 0.44])
+    + north * np.array([0.0, 0.0])
 )                                                                             # [2] Point-
-nozzle_exit = core.origin + 0.08 * core.north                                 # [] Point-
+nozzle_exit = origin + 0.08 * north                                           # [] Point-
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -104,29 +111,29 @@ funnel_grid = Simplicial.grid((n_funnel_x, n_funnel_y))
 # Full-viewport world sample grid (`[n_funnel_x * n_funnel_y]`) so wide Riccati ellipses never clip mid-sky.
 _grid_x = np.linspace(viewport_xlim[0], viewport_xlim[1], n_funnel_x)
 _grid_y = np.linspace(0.0, viewport_ylim[1], n_funnel_y)
-_sky_offsets = (_grid_x[:, None] * core.east + _grid_y[None, :] * core.north).reshape(-1)   # [n_funnel_x * n_funnel_y] State-
-_sky_points = core.origin + _sky_offsets                                                    # [n_funnel_x * n_funnel_y] Point-
+_sky_offsets = (_grid_x[:, None] * east + _grid_y[None, :] * north).reshape(-1)   # [n_funnel_x * n_funnel_y] State-
+_sky_points = origin + _sky_offsets                                               # [n_funnel_x * n_funnel_y] Point-
 
 # Static scene polygons and landing pad geometry.
 _ground_poly = (
-    core.origin
-    + core.east * np.array([viewport_xlim[0] - 1.0, viewport_xlim[1] + 1.0, viewport_xlim[1] + 1.0, viewport_xlim[0] - 1.0])
-    + core.north * np.array([viewport_ylim[0] - 1.0, viewport_ylim[0] - 1.0, 0.0, 0.0])
+    origin
+    + east * np.array([viewport_xlim[0] - 1.0, viewport_xlim[1] + 1.0, viewport_xlim[1] + 1.0, viewport_xlim[0] - 1.0])
+    + north * np.array([viewport_ylim[0] - 1.0, viewport_ylim[0] - 1.0, 0.0, 0.0])
 )                                                                             # [4] Point-
 _sky_poly = (
-    core.origin
-    + core.east * np.array([viewport_xlim[0] - 1.0, viewport_xlim[1] + 1.0, viewport_xlim[1] + 1.0, viewport_xlim[0] - 1.0])
-    + core.north * np.array([0.0, 0.0, viewport_ylim[1] + 1.0, viewport_ylim[1] + 1.0])
+    origin
+    + east * np.array([viewport_xlim[0] - 1.0, viewport_xlim[1] + 1.0, viewport_xlim[1] + 1.0, viewport_xlim[0] - 1.0])
+    + north * np.array([0.0, 0.0, viewport_ylim[1] + 1.0, viewport_ylim[1] + 1.0])
 )                                                                             # [4] Point-
 _horizon_line = (
-    core.origin
-    + core.east * np.array([viewport_xlim[0] - 1.0, viewport_xlim[1] + 1.0])
-    + core.north * np.array([0.0, 0.0])
+    origin
+    + east * np.array([viewport_xlim[0] - 1.0, viewport_xlim[1] + 1.0])
+    + north * np.array([0.0, 0.0])
 )                                                                             # [2] Point-
 _pad_bar = (
-    core.origin
-    + core.east * np.array([-0.95, 0.95])
-    + core.north * np.array([0.0, 0.0])
+    origin
+    + east * np.array([-0.95, 0.95])
+    + north * np.array([0.0, 0.0])
 )                                                                             # [2] Point-
 
 
@@ -145,7 +152,7 @@ def _panel_axes(axes: plt.Axes) -> None:
 
 def _world_positions(states: core.State) -> core.Point:
     """Projective planar positions (`[n_frames] Point-`) extracted from trajectory states."""
-    return core.origin + (mv.x & states) * core.east + (mv.y & states) * core.north
+    return origin + (mv.x & states) * east + (mv.y & states) * north
 
 
 def _sky_guides(
@@ -186,7 +193,7 @@ def _rocket_layers(
     camera: Camera,
     state: core.State,
     control: core.Control,
-    riccati: core.RiccatiMap | None,
+    riccati: core.StateCost | None,
     initial_fuel: float,
     heat_scale: float,
     max_thrust: float,
@@ -198,12 +205,12 @@ def _rocket_layers(
     """Dynamic GPU layers for one rocket frame: full-sky Riccati value funnel, trail, gimballed plume masked cleanly
     at the landing pad, glowing nozzle, fuselage, live propellant tank level, and landing legs."""
     layers = []
-    pos_offset = (mv.x & state) * core.east + (mv.y & state) * core.north     # [] State-
+    pos_offset = (mv.x & state) * east + (mv.y & state) * north               # [] State-
 
     if riccati is not None:
-        # Evaluate the spatial slice of `riccati(delta) & delta` implicitly across the full sky grid.
+        # Evaluate the spatial slice of `riccati(delta, delta)` implicitly across the full sky grid.
         delta = _sky_offsets - pos_offset                                     # [n_funnel_x * n_funnel_y] State-
-        funnel_values = (riccati(delta) & delta).to_array()
+        funnel_values = riccati(delta, delta).to_array()
         layers.append(
             contours.picture(
                 _sky_points, funnel_grid, funnel_values, np.zeros(3), camera,
@@ -226,7 +233,7 @@ def _rocket_layers(
 
     if thrust_ratio > 0.01:
         # Exhaust jet points opposite the body-frame thrust force; perpendicular width comes from the xy commutator.
-        f_body = t_gimbal * core.east + t_axial * core.north                  # [] State-
+        f_body = t_gimbal * east + t_axial * north                            # [] State-
         plume_dir = -f_body / thrust_norm                                     # [] State-
         plume_side = -mv.xy.commutator(plume_dir)                             # [] State-
         outer_len = 0.25 + 2.05 * thrust_ratio
@@ -273,9 +280,9 @@ def _rocket_layers(
     if fuel_frac > 0.01:
         tank_top = 0.36 + 0.68 * fuel_frac
         tank_fill_body = (
-            core.origin
-            + core.east * np.array([-0.14, 0.14, 0.14, -0.14])
-            + core.north * np.array([0.36, 0.36, tank_top, tank_top])
+            origin
+            + east * np.array([-0.14, 0.14, 0.14, -0.14])
+            + north * np.array([0.36, 0.36, tank_top, tank_top])
         )                                                                     # [4] Point-
         posed_fill = motor >> tank_fill_body                                  # [4] Point-
         layers.append(contours.picture(posed_fill, quad_surface, np.zeros(4), to_rgb(fuel_colour), camera, opacity=1.0))
@@ -286,19 +293,20 @@ def _rocket_layers(
 @charts.style()
 def draw_setup(initial: core.State, max_thrust: float, thrust_eps: float) -> plt.Figure:
     """Draws the initial release pose of the rocket above the landing pad with its initial velocity vector."""
-    initial_fuel = float((mv.m & initial).to_array())
-    idle = 0.0 * core.east + 0.0 * core.north                                 # [] Control-
+    state = initial.materialize(render_context)
+    initial_fuel = float((mv.m & state).to_array())
+    idle = 0.0 * east + 0.0 * north                                           # [] Control-
     figure, axes = charts.subplots(panel_width_px, panel_height_px, layout="constrained")
     _panel_axes(axes)
     camera = panel(axes, mv.x, mv.y, mv.w)
-    motor = core.pose_motor(initial)                                          # [] Motor+
-    center = motor >> (core.origin + 0.7 * core.north)                        # [] Point-
-    vel_tip = center + 0.75 * ((mv.u & initial) * core.east + (mv.v & initial) * core.north)
+    motor = core.pose_motor(state)                                            # [] Motor+
+    center = motor >> (origin + 0.7 * north)                                  # [] Point-
+    vel_tip = center + 0.75 * ((mv.u & state) * east + (mv.v & state) * north)
     layers = [
         contours.picture(_sky_poly, quad_surface, np.zeros(4), to_rgb(sky_colour), camera, opacity=1.0),
         simplices.strokes(stack([center, vel_tip]), pad_topology, to_rgb(fuel_colour), 2.0, camera, chevrons=np.ones(1), chevron=8.0),
         *_rocket_layers(
-            camera, initial, idle, None, initial_fuel, 1.0, max_thrust, thrust_eps,
+            camera, state, idle, None, initial_fuel, 1.0, max_thrust, thrust_eps,
             None, trail_colours[0], _ground_foreground(camera),
         ),
     ]
@@ -307,20 +315,31 @@ def draw_setup(initial: core.State, max_thrust: float, thrust_eps: float) -> plt
 
 
 def landing_frames(
-    states_list: list[core.State],
-    controls_list: list[core.Control],
-    riccatis_list: list[core.RiccatiMap],
+    cases: list[tuple[core.State, core.State, core.Control, core.StateCost]],
     max_thrust: float,
     thrust_eps: float,
     heat_scale: float,
     colours: tuple[str, ...],
 ) -> Iterator[np.ndarray]:
-    """Yields GPU frames comparing one or more converged landing policies on a shared locked camera and thermal scale."""
-    n_cases = len(states_list)
-    n_frames = len(states_list[0])
-    initial_fuel = float((mv.m & states_list[0][0]).to_array())
-    paths = [_world_positions(states) for states in states_list]
-    zero_control = 0.0 * core.east + 0.0 * core.north                         # [] Control-
+    """Yields GPU frames for one or more `(states, final_state, controls, riccatis)` landing cases on a shared
+    locked camera and thermal scale, ending on the engine-off touchdown pose."""
+    materialized = [
+        (
+            states.materialize(render_context),
+            final_state.materialize(render_context),
+            controls.materialize(render_context),
+            riccatis.materialize(render_context),
+        )
+        for states, final_state, controls, riccatis in cases
+    ]
+    n_cases = len(materialized)
+    n_steps = len(materialized[0][0])
+    initial_fuel = float((mv.m & materialized[0][0][0]).to_array())
+    paths = [
+        concatenate((_world_positions(states), _world_positions(final_state)[None]))
+        for states, final_state, _, _ in materialized
+    ]
+    zero_control = 0.0 * east + 0.0 * north                                   # [] Control-
 
     with charts.style():
         gutter = 16 if n_cases > 1 else 0
@@ -340,17 +359,20 @@ def landing_frames(
     ground_layers = [_ground_foreground(camera) for camera in cameras]
     images = [overlay(axes, [*sky, *gnd]) for axes, sky, gnd in zip(panels[0], sky_layers, ground_layers)]
 
-    for step in range(n_frames):
+    for step in range(n_steps + 1):
         for case, (image, camera) in enumerate(zip(images, cameras)):
-            control = controls_list[case][step] if step < len(controls_list[case]) else zero_control
+            states, final_state, controls, riccatis = materialized[case]
+            state = states[step] if step < n_steps else final_state
+            control = controls[step] if step < n_steps else zero_control
+            riccati = riccatis[step] if step < n_steps else None
             trail = paths[case][: step + 1] if step > 0 else None
             frame_layers = [
                 *sky_layers[case],
                 *_rocket_layers(
                     camera,
-                    states_list[case][step],
+                    state,
                     control,
-                    riccatis_list[case][step],
+                    riccati,
                     initial_fuel,
                     heat_scale,
                     max_thrust,
@@ -375,15 +397,13 @@ def draw_resources(
 ) -> plt.Figure:
     """Draws axial thrust, remaining propellant mass, and nozzle temperature over time across policies."""
     figure, axes = charts.subplots(760, 250, ncols=3, layout="constrained")
-    control_times = times[:-1]
 
     for states, controls, label, colour in zip(states_list, controls_list, labels, colours):
-        thrust_ax = (mv.y & controls).to_array()
-        fuel = (mv.m & states).to_array()
-        heat = (mv.h & states).to_array()
-        axes[0].plot(control_times, thrust_ax, color=colour, label=label)
-        axes[1].plot(times, fuel, color=colour, label=label)
-        axes[2].plot(times, heat, color=colour, label=label)
+        states_np = states.materialize(render_context)
+        controls_np = controls.materialize(render_context)
+        axes[0].plot(times, (mv.y & controls_np).to_array(), color=colour, label=label)
+        axes[1].plot(times, (mv.m & states_np).to_array(), color=colour, label=label)
+        axes[2].plot(times, (mv.h & states_np).to_array(), color=colour, label=label)
 
     axes[0].set(xlabel="Time (s)", ylabel="Axial thrust")
     axes[1].set(xlabel="Time (s)", ylabel="Propellant mass")
@@ -410,10 +430,9 @@ def draw_costates(
     figure, axes = charts.subplots(620, 250, ncols=2, layout="constrained")
 
     for costates, label, colour in zip(costates_list, labels, colours):
-        fuel_price = (costates & core.mass_axis).to_array()
-        heat_price = (costates & core.heat_axis).to_array()
-        axes[0].plot(times, fuel_price, color=colour, label=label)
-        axes[1].plot(times, heat_price, color=colour, label=label)
+        costates_np = costates.materialize(render_context)
+        axes[0].plot(times, costates_np(mass_axis).to_array(), color=colour, label=label)
+        axes[1].plot(times, costates_np(heat_axis).to_array(), color=colour, label=label)
 
     axes[0].axhline(0.0, color="0.45", linewidth=0.9, linestyle="--")
     axes[0].set(xlabel="Time (s)", ylabel="Fuel costate")

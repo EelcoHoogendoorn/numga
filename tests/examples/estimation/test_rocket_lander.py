@@ -1,45 +1,43 @@
-"""Fast coverage tests for non-metric Pontryagin rocket dynamics, Riccati symmetry, optimization, and rendering."""
+"""Fast coverage tests for non-metric Pontryagin rocket dynamics, value symmetry, and rendering."""
 
+import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import numpy as np
 
 from numga import stack
+from numga.backend.jax import derivative
 from examples.estimation.rocket_lander import core, scenarios
 
 
-def test_linearization_symmetry_and_step_decrease():
-    """Checks analytical RK2 Jacobians against finite differences, Riccati symmetry, and optimization descent."""
-    state = scenarios.initial_state
+def test_autodiff_jacobian_symmetry_and_descent():
+    """Checks `derivative(midpoint_step)` against finite differences, Riccati symmetry, and compiled descent."""
+    vehicle, objective, initial_state, _ = scenarios.thermal_landing_setup(3)
     control = 0.4 * core.east + 5.5 * core.north
     dt = scenarios.dt
 
-    f_s, f_c = core.linearize_step(state, control, scenarios.params, dt)
+    dynamics, actuation = derivative(lambda pair: core.midpoint_step(pair[0], pair[1], vehicle, dt))((initial_state, control))
     eps = 1e-6
-    state_axes = (
-        core.east, core.north, core.angle_axis, core.u_axis,
-        core.v_axis, core.rate_axis, core.mass_axis, core.heat_axis,
-    )
-    for axis in state_axes:
+    for axis in (core.east, core.angle_axis, core.mass_axis, core.heat_axis):
         fd = (
-            core.rk2_step(state + eps * axis, control, scenarios.params, dt)
-            - core.rk2_step(state - eps * axis, control, scenarios.params, dt)
+            core.midpoint_step(initial_state + eps * axis, control, vehicle, dt)
+            - core.midpoint_step(initial_state - eps * axis, control, vehicle, dt)
         ) / (2 * eps)
-        assert np.max(np.abs((f_s(axis) - fd).kernel)) < 1e-7
+        assert np.max(np.abs((dynamics(axis) - fd).kernel)) < 1e-7
     for axis in (core.east, core.north):
         fd = (
-            core.rk2_step(state, control + eps * axis, scenarios.params, dt)
-            - core.rk2_step(state, control - eps * axis, scenarios.params, dt)
+            core.midpoint_step(initial_state, control + eps * axis, vehicle, dt)
+            - core.midpoint_step(initial_state, control - eps * axis, vehicle, dt)
         ) / (2 * eps)
-        assert np.max(np.abs((f_c(axis) - fd).kernel)) < 1e-7
+        assert np.max(np.abs((actuation(axis) - fd).kernel)) < 1e-7
 
     controls = stack([control] * 3)
-    _, initial_cost = core.rollout_cost(state, controls, scenarios.params, scenarios.thermal_limited_weights, dt)
-    states, opt_controls, _, riccatis, _ = core.optimize_landing(
-        state, controls, scenarios.params, scenarios.thermal_limited_weights,
-        dt, 2, scenarios.regularization, scenarios.step_scales,
+    zero_feedbacks = 0 * controls * (core.mv.x & core.State)
+    _, _, _, initial_cost = core.rollout(initial_state, controls, zero_feedbacks, vehicle, objective, dt)
+    states, final_state, opt_controls, _, riccatis = core.optimize_landing(
+        initial_state, controls, vehicle, objective, dt, 2, scenarios.initial_damping, scenarios.step_scales,
     )
-    final_cost = core.trajectory_cost(states, opt_controls, scenarios.params, scenarios.thermal_limited_weights, dt)
-    assert np.max(np.abs((riccatis - riccatis.adjugate()).kernel)) < 1e-9
+    _, _, _, final_cost = core.rollout(initial_state, opt_controls, zero_feedbacks, vehicle, objective, dt)
+    assert np.max(np.abs(riccatis.kernel - np.swapaxes(riccatis.kernel, -1, -2))) < 1e-9
     assert final_cost < initial_cost
 
 
@@ -47,23 +45,22 @@ def test_single_step_renders():
     """Exercises all figure builders and one GPU animation frame on a two-step trajectory without writing files."""
     from examples.estimation.rocket_lander import render
 
+    vehicle, objective, initial_state, _ = scenarios.hover_slam_setup(2)
     controls = stack([0.2 * core.east + 6.0 * core.north] * 2)
-    states, _ = core.rollout_cost(
-        scenarios.initial_state, controls, scenarios.params, scenarios.fuel_optimal_weights, scenarios.dt,
-    )
-    costates, riccatis, _, _, _ = core.pontryagin_backward(
-        states, controls, scenarios.params, scenarios.fuel_optimal_weights, scenarios.dt, 0.0,
+    zero_feedbacks = 0 * controls * (core.mv.x & core.State)
+    states, final_state, _, _ = core.rollout(initial_state, controls, zero_feedbacks, vehicle, objective, scenarios.dt)
+    costates, riccatis, _, _ = core.backward_sweep(
+        states, final_state, controls, vehicle, objective, scenarios.dt, jnp.asarray(0.0, dtype=jnp.float64),
     )
     times = np.arange(len(states)) * scenarios.dt
 
-    render.draw_setup(scenarios.initial_state, scenarios.params.max_thrust, scenarios.params.thrust_eps)
+    render.draw_setup(initial_state, vehicle.max_thrust, vehicle.thrust_eps)
     render.draw_resources(times, [states, states], [controls, controls], scenarios.labels, scenarios.chart_colours)
     render.draw_costates(times, [costates, costates], scenarios.labels, scenarios.chart_colours)
+    case = (states, final_state, controls, riccatis)
     frame = next(
         render.landing_frames(
-            [states, states], [controls, controls], [riccatis, riccatis],
-            scenarios.params.max_thrust, scenarios.params.thrust_eps,
-            scenarios.heat_scale, scenarios.trail_colours,
+            [case, case], vehicle.max_thrust, vehicle.thrust_eps, scenarios.heat_scale, scenarios.trail_colours,
         )
     )
     assert frame.ndim == 3

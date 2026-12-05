@@ -1,50 +1,50 @@
 """Non-metric Pontryagin optimal control of a thrust-vectoring rocket lander in planar projective geometry joined with
 six degenerate state directions for pitch, velocities, pitch rate, propellant mass, and nozzle temperature.
 
-A descending rocket carries heterogeneous physical quantities that share no Euclidean inner product: spatial position
-in metres, pitch angle in radians, linear and angular velocities, remaining fuel mass in kilograms, and nozzle thermal
-load in kelvin. As the engine burns propellant, total mass and rotational inertia drop dynamically, raising the
-thrust-to-weight ratio while heating the nozzle quadratically with thrust. Joining planar projective geometry
-`x+ y+ w0` with `a0 u0 v0 r0 m0 h0` places the rigid-body hull geometry and all eight heterogeneous state variables
-inside one algebra.
+A descending rocket carries heterogeneous physical quantities that share no Euclidean inner product: spatial position,
+pitch angle, linear and angular velocities, propellant mass, and nozzle temperature. Burning propellant lowers total
+mass and rotational inertia while engine thrust heats the nozzle quadratically against radiative cooling. Joining
+planar projective geometry `x+ y+ w0` with `a0 u0 v0 r0 m0 h0` places the rocket hull and all eight state variables in
+one algebra.
 
-An eight-dimensional state perturbation `State-` pairs without a metric against its extrinsic complement `Costate+`
-through the regressive product, so `costate & state_rate` forms the Pontryagin Hamiltonian in units of cost rate,
-`costate & mass_axis` reads the shadow price of fuel, and `costate & heat_axis` reads the shadow price of nozzle heat.
-Linearizing each discrete rocket step into `State- <- State-` and `State- <- Control-` maps pulls the costate backward
-via `f_s.adjugate()` and propagates the Riccati duality map `riccati` (`Costate+ <- State-`, symmetric under
-`riccati == riccati.adjugate()`) without a metric anywhere in the sweep.
+Optimal control lives in a non-metric symplectic phase space of intrinsic states paired with extrinsic Pontryagin
+costates. Pulling costates and local value curvatures backward across linearized step dynamics by composition
+(`costate(dynamics)`, `riccati(dynamics, actuation)`) transports shadow prices across heterogeneous coordinates without
+a metric, while evaluating `costate(mass_axis)` and `costate(heat_axis)` reads the marginal costs of fuel and heat.
 """
 
 from __future__ import annotations
 
+from functools import partial
 from typing import NamedTuple
 
-import numpy as np
+import jax
+import jax.numpy as jnp
 
-from numga import Algebra, NumpyContext, stack
+from numga import Algebra, where
+from numga.backend.jax import JaxContext, derivative
 
 # Planar projective geometry `x+ y+ w0` joined with pitch, velocity, pitch-rate, fuel-mass, and nozzle-heat axes.
 ga = Algebra("x+y+w0") * Algebra("a0u0v0r0m0h0")
-mv = NumpyContext(ga).multivector
+mv = JaxContext(ga).multivector
 
 Scalar = ga.gatype.scalar()                                                   # Scalar+
 Plane = ga.gatype.vector()                                                    # Vector+
 Point = ga.gatype.antivector()                                                # Antivector-
 Motor = ga.gatype.rotor().derive.within("x y w")                              # Rotor+
 
-# Eight heterogeneous state directions and their extrinsic Pontryagin costates (shadow prices).
-Costate = Plane.derive.without("w")                                           # Vector+
-State = Costate.derive.dual                                                   # Antivector-
-# Two-component body-frame thrust control `(gimbal_force, axial_thrust)` and its cost slope.
-ControlSlope = Plane.derive.within("x y")                                     # Vector+
-Control = ControlSlope.derive.dual                                            # Antivector-
+# Eight-dimensional rocket state and two-component body-frame thrust control `(gimbal_force, axial_thrust)`.
+State = Plane.derive.without("w").derive.dual                                 # Antivector-
+Control = Plane.derive.within("x y").derive.dual                              # Antivector-
 
-StateMap = ga.gatype((State, State))                                          # State- <- State-
-ControlMap = ga.gatype((State, Control))                                      # State- <- Control-
-RiccatiMap = ga.gatype((Costate, State))                                      # Costate+ <- State-
-ControlHessian = ga.gatype((ControlSlope, Control))                           # ControlSlope+ <- Control-
-FeedbackMap = ga.gatype((Control, State))                                     # Control- <- State-
+# Linear tangent maps, Pontryagin costates, local curvatures, and feedback gains.
+Dynamics = ga.gatype((State, State))                                          # State- <- State-
+Actuation = ga.gatype((State, Control))                                       # State- <- Control-
+Costate = ga.gatype((Scalar, State))                                          # Scalar+ <- State-
+ControlSlope = ga.gatype((Scalar, Control))                                   # Scalar+ <- Control-
+StateCost = ga.gatype((Scalar, State, State))                                 # Scalar+ <- (State-, State-)
+ControlCost = ga.gatype((Scalar, Control, Control))                           # Scalar+ <- (Control-, Control-)
+Feedback = ga.gatype((Control, State))                                        # Control- <- State-
 
 # Projective origin and intrinsic basis directions of the eight-dimensional rocket state.
 origin = mv.w.dual()                                                          # [] Point-
@@ -57,10 +57,10 @@ rate_axis = mv.r.dual()                                                       # 
 mass_axis = mv.m.dual()                                                       # [] State-
 heat_axis = mv.h.dual()                                                       # [] State-
 
-# Static linear structure maps shared across dynamics, linearization, and objective derivatives.
+# Static linear structure maps shared across dynamics, objective construction, and control damping.
 vel_lift = u_axis * (mv.x & State) + v_axis * (mv.y & State)                  # [] State- <- State-
-control_eye = mv.x * (mv.x & Control) + mv.y * (mv.y & Control)               # [] ControlSlope+ <- Control-
-ground_wall = -mv.y                                                           # [] Costate+
+control_metric = (mv.x & Control) * (mv.x & Control) + (mv.y & Control) * (mv.y & Control)
+ground_wall = -mv.y                                                           # [] Plane+
 
 
 class RocketParams(NamedTuple):
@@ -79,306 +79,228 @@ class RocketParams(NamedTuple):
     thrust_eps: float
 
 
-class LandingWeights(NamedTuple):
-    """Running and terminal Pontryagin objective weights trading fuel preservation against nozzle heating."""
+class LandingObjective(NamedTuple):
+    """Scenario cost planes, weights, throttle walls, and barrier parameters for Pontryagin landing."""
+    state_planes: Plane
+    state_weights: jnp.ndarray
+    control_planes: Plane
+    control_weights: jnp.ndarray
+    terminal_planes: Plane
+    terminal_weights: jnp.ndarray
+    control_walls: Plane
+    control_limits: jnp.ndarray
     fuel_value: float
-    heat_weight: float
-    heat_terminal: float
-    axial_effort: float
-    gimbal_effort: float
-    angle_weight: float
-    rate_weight: float
     barrier_weight: float
     barrier_sharpness: float
     ground_weight: float
-    terminal_pos: float
-    terminal_angle: float
-    terminal_vel: float
-    terminal_rate: float
 
 
 # --- math -----------------------------------------------------------------------------
 def pose_motor(state: State) -> Motor:
     """Planar rigid-body motor (`[...] Motor+`) placing the rocket at `(x, y)` with pitch angle `a`."""
-    x_pos, y_pos, angle = mv.x & state, mv.y & state, mv.a & state            # [...] Scalar+, Scalar+, Scalar+
-    translation = ((x_pos * mv.xw + y_pos * mv.yw) / 2).exp()                 # [...] Motor+
-    rotation = (mv.xy * (-angle / 2)).exp()                                   # [...] Motor+
+    local = state.context.multivector
+    x_pos, y_pos, angle = local.x & state, local.y & state, local.a & state   # [...] Scalar+, Scalar+, Scalar+
+    translation = ((x_pos * local.xw + y_pos * local.yw) / 2).exp()           # [...] Motor+
+    rotation = (local.xy * (-angle / 2)).exp()                                # [...] Motor+
     return translation * rotation
-
-
-def kinematics_map(params: RocketParams) -> StateMap:
-    """Linear drift map (`[] State- <- State-`) advancing positions, pitch angle, and radiative nozzle cooling."""
-    return (
-        east * (mv.u & State)
-        + north * (mv.v & State)
-        + angle_axis * (mv.r & State)
-        - params.cool_rate * heat_axis * (mv.h & State)
-    )
-
-
-def smooth_hinge(excess: Scalar, sharpness: float) -> tuple[Scalar, Scalar, Scalar]:
-    """Twice-differentiable penalty `softplus(excess)^2 / 2` with its first and second derivatives (`[...] Scalar+`)."""
-    scaled = sharpness * excess                                               # [...] Scalar+
-    # Keep every exponential argument non-positive so large negative margins never overflow.
-    positive = (scaled + scaled.abs()) / 2                                    # [...] Scalar+
-    negative = (scaled - scaled.abs()) / 2                                    # [...] Scalar+
-    decay = (-scaled.abs()).exp()                                             # [...] Scalar+
-    soft = (positive + (1 + decay).log()) / sharpness                         # [...] Scalar+
-    sigmoid = negative.exp() / (1 + decay)                                    # [...] Scalar+
-    return 0.5 * soft ** 2, soft * sigmoid, sigmoid ** 2 + sharpness * soft * sigmoid * (1 - sigmoid)
 
 
 def rocket_rate(state: State, control: Control, params: RocketParams) -> State:
     """Continuous-time rate (`[...] State-`) of the eight-dimensional variable-mass, heated-nozzle rocket."""
+    kinematics = (
+        east * (mv.u & State) + north * (mv.v & State)
+        + angle_axis * (mv.r & State) - params.cool_rate * heat_axis * (mv.h & State)
+    )                                                                         # [] State- <- State-
     fuel = mv.m & state                                                       # [...] Scalar+
     total_mass = params.dry_mass + fuel                                       # [...] Scalar+
     total_inertia = params.dry_inertia + params.fuel_inertia_factor * fuel    # [...] Scalar+
-    thrust_sq = control_eye(control) & control                                # [...] Scalar+
-    thrust_norm = (thrust_sq + params.thrust_eps ** 2).square_root()          # [...] Scalar+
-
+    thrust_squared = control_metric(control, control)                         # [...] Scalar+
+    thrust_magnitude = (thrust_squared + params.thrust_eps ** 2).square_root()
     turn = (mv.xy * (-(mv.a & state) / 2)).exp()                              # [...] Motor+
-    accel = (turn >> control) / total_mass - params.gravity * north           # [...] State-
+    acceleration = (turn >> control) / total_mass - params.gravity * north    # [...] State-
     return (
-        kinematics_map(params)(state)
-        + vel_lift(accel)
+        kinematics(state)
+        + vel_lift(acceleration)
         + (params.lever_arm * (mv.x & control) / total_inertia) * rate_axis
-        - (thrust_norm / params.exhaust_speed) * mass_axis
-        + (params.heat_rate * thrust_sq) * heat_axis
+        - (thrust_magnitude / params.exhaust_speed) * mass_axis
+        + (params.heat_rate * thrust_squared) * heat_axis
     )
 
 
-def linearize_rate(state: State, control: Control, params: RocketParams) -> tuple[StateMap, ControlMap]:
-    """Analytical state (`[...] State- <- State-`) and control (`[...] State- <- Control-`) Jacobians of `rocket_rate`."""
-    fuel = mv.m & state                                                       # [...] Scalar+
-    total_mass = params.dry_mass + fuel                                       # [...] Scalar+
-    total_inertia = params.dry_inertia + params.fuel_inertia_factor * fuel    # [...] Scalar+
-    thrust_slope = control_eye(control)                                       # [...] ControlSlope+
-    thrust_norm = ((thrust_slope & control) + params.thrust_eps ** 2).square_root()
-
-    turn = (mv.xy * (-(mv.a & state) / 2)).exp()                              # [...] Motor+
-    world_thrust = turn >> control                                            # [...] State-
-    jac_s = (
-        kinematics_map(params)
-        - vel_lift(mv.xy.commutator(world_thrust) / total_mass) * (mv.a & State)
-        - vel_lift(world_thrust / total_mass ** 2) * (mv.m & State)
-        - (params.lever_arm * (mv.x & control) * params.fuel_inertia_factor / total_inertia ** 2)
-        * rate_axis * (mv.m & State)
-    )                                                                         # [...] State- <- State-
-    jac_c = (
-        vel_lift(turn >> Control) / total_mass
-        + (params.lever_arm / total_inertia) * rate_axis * (mv.x & Control)
-        - (1 / (params.exhaust_speed * thrust_norm)) * mass_axis * (thrust_slope & Control)
-        + (2 * params.heat_rate) * heat_axis * (thrust_slope & Control)
-    )                                                                         # [...] State- <- Control-
-    return jac_s, jac_c
+def midpoint_step(state: State, control: Control, params: RocketParams, dt: float) -> State:
+    """Explicit midpoint step (`[...] State-`) of the variable-mass rocket over interval `dt`."""
+    midpoint = state + (dt / 2) * rocket_rate(state, control, params)         # [...] State-
+    return state + dt * rocket_rate(midpoint, control, params)
 
 
-def rk2_step(state: State, control: Control, params: RocketParams, dt: float) -> State:
-    """Explicit midpoint (RK2) step (`[...] State-`) of the variable-mass rocket."""
-    k1 = rocket_rate(state, control, params)                                  # [...] State-
-    return state + dt * rocket_rate(state + (dt / 2) * k1, control, params)
+def softplus_barrier(excess: Scalar, sharpness: float) -> Scalar:
+    """Smooth quadratic barrier `softplus(excess)^2 / 2` (`[...] Scalar+`) free of exponential overflow."""
+    scaled = sharpness * excess                                               # [...] Scalar+
+    positive = (scaled + scaled.abs()) / 2                                    # [...] Scalar+
+    soft = (positive + (1 + (-scaled.abs()).exp()).log()) / sharpness         # [...] Scalar+
+    return 0.5 * soft ** 2
 
 
-def linearize_step(state: State, control: Control, params: RocketParams, dt: float) -> tuple[StateMap, ControlMap]:
-    """Exact chain-rule state (`[...] State- <- State-`) and control (`[...] State- <- Control-`) Jacobians of `rk2_step`."""
-    mid = state + (dt / 2) * rocket_rate(state, control, params)              # [...] State-
-    a0, b0 = linearize_rate(state, control, params)
-    am, bm = linearize_rate(mid, control, params)
-    return State + dt * am(State + (dt / 2) * a0), dt * (bm + (dt / 2) * am(b0))
-
-
-def stage_cost_derivatives(
-    state: State,
-    control: Control,
-    params: RocketParams,
-    weights: LandingWeights,
-    dt: float,
-) -> tuple[Scalar, Costate, ControlSlope, RiccatiMap, ControlHessian]:
-    """Stage cost (`[...] Scalar+`), costate and control slopes, and symmetric duality Hessians."""
-    state_effort = (
-        weights.angle_weight * mv.a * (mv.a & State)
-        + weights.rate_weight * mv.r * (mv.r & State)
-        + weights.heat_weight * mv.h * (mv.h & State)
-    )                                                                         # [] Costate+ <- State-
-    control_effort = (
-        weights.gimbal_effort * mv.x * (mv.x & Control)
-        + weights.axial_effort * mv.y * (mv.y & Control)
-    )                                                                         # [] ControlSlope+ <- Control-
-    # Four linear control walls enforce `[min_thrust, max_thrust]` and the gimbal cone `|t_g| <= ratio * t_a`.
-    control_walls = stack([
-        -mv.y, mv.y, mv.x - params.gimbal_ratio * mv.y, -mv.x - params.gimbal_ratio * mv.y,
-    ])                                                                        # [4] ControlSlope+
-    control_limits = np.array([-params.min_thrust, params.max_thrust, 0.0, 0.0])
-
-    c_val, c_slope, c_curv = smooth_hinge(
-        (control_walls & control[..., None]) - control_limits, weights.barrier_sharpness,
-    )
-    g_val, g_slope, g_curv = smooth_hinge(ground_wall & state, weights.barrier_sharpness)
-
-    cost = dt * (
-        0.5 * (state_effort(state) & state)
-        + 0.5 * (control_effort(control) & control)
-        + weights.barrier_weight * c_val.sum(axis=-1)
-        + weights.ground_weight * g_val
-    )                                                                         # [...] Scalar+
-    q_s = dt * (state_effort(state) + weights.ground_weight * g_slope * ground_wall)
-    r_ss = dt * (state_effort + weights.ground_weight * g_curv * ground_wall * (ground_wall & State))
-    q_c = dt * (control_effort(control) + weights.barrier_weight * (c_slope * control_walls).sum(axis=-1))
-    r_cc = dt * (
-        control_effort + weights.barrier_weight * (c_curv * control_walls * (control_walls & Control)).sum(axis=-1)
-    )
-    return cost, q_s, q_c, r_ss, r_cc
-
-
-def terminal_riccati_map(weights: LandingWeights) -> RiccatiMap:
-    """Symmetric terminal Riccati duality map (`[] Costate+ <- State-`) penalizing touchdown pose, speed, and heat."""
-    return (
-        weights.terminal_pos * (mv.x * (mv.x & State) + mv.y * (mv.y & State))
-        + weights.terminal_angle * mv.a * (mv.a & State)
-        + weights.terminal_vel * (mv.u * (mv.u & State) + mv.v * (mv.v & State))
-        + weights.terminal_rate * mv.r * (mv.r & State)
-        + weights.heat_terminal * mv.h * (mv.h & State)
+def stage_cost(state: State, control: Control, objective: LandingObjective, dt: float) -> Scalar:
+    """Running stage cost (`[...] Scalar+`) combining attitude, nozzle heat, effort, throttle walls, and ground clearance."""
+    state_reads = objective.state_planes & State                              # [3] Scalar+ <- State-
+    state_effort = (objective.state_weights * state_reads * state_reads).sum(axis=0)
+    control_reads = objective.control_planes & Control                        # [2] Scalar+ <- Control-
+    control_effort = (objective.control_weights * control_reads * control_reads).sum(axis=0)
+    control_penalty = softplus_barrier(
+        (objective.control_walls & control[..., None]) - objective.control_limits,
+        objective.barrier_sharpness,
+    ).sum(axis=-1)                                                            # [...] Scalar+
+    ground_penalty = softplus_barrier(ground_wall & state, objective.barrier_sharpness)
+    return dt * (
+        0.5 * state_effort(state, state)
+        + 0.5 * control_effort(control, control)
+        + objective.barrier_weight * control_penalty
+        + objective.ground_weight * ground_penalty
     )
 
 
-def trajectory_cost(
-    states: State,
-    controls: Control,
-    params: RocketParams,
-    weights: LandingWeights,
-    dt: float,
-) -> Scalar:
-    """Total running plus terminal objective (`[] Scalar+`) evaluated across a trajectory."""
-    stage_costs, _, _, _, _ = stage_cost_derivatives(states[:-1], controls, params, weights, dt)
-    riccati_term = terminal_riccati_map(weights)                              # [] Costate+ <- State-
-    final = states[-1]                                                        # [] State-
-    term_cost = 0.5 * (riccati_term(final) & final) - weights.fuel_value * (mv.m & final)
-    return stage_costs.sum(axis=0) + term_cost
+def terminal_riccati_cost(objective: LandingObjective) -> StateCost:
+    """Symmetric terminal state cost penalizing touchdown error and nozzle temperature."""
+    reads = objective.terminal_planes & State                                 # [7] Scalar+ <- State-
+    return (objective.terminal_weights * reads * reads).sum(axis=0)
 
 
-def rollout_cost(
+def terminal_cost(state: State, objective: LandingObjective) -> Scalar:
+    """Touchdown objective rewarding remaining propellant mass `-fuel_value * (mv.m & state)`."""
+    return 0.5 * terminal_riccati_cost(objective)(state, state) - objective.fuel_value * (mv.m & state)
+
+
+def psd_control(curvature: ControlCost) -> ControlCost:
+    """Positive-semidefinite projection of a symmetric control curvature."""
+    eigenvalues, directions = curvature.eigh(control_metric)                  # [2] Scalar+, [2] Control-
+    clipped = (eigenvalues + eigenvalues.abs()) / 2                           # [2] Scalar+
+    dual_directions = control_metric(directions, Control)                     # [2] Scalar+ <- Control-
+    return (clipped * dual_directions * dual_directions).sum(axis=0)
+
+
+def rollout(
     initial: State,
-    controls: Control,
+    bias_controls: Control,
+    feedbacks: Feedback,
     params: RocketParams,
-    weights: LandingWeights,
+    objective: LandingObjective,
     dt: float,
-) -> tuple[State, Scalar]:
-    """Forward trajectory (`[n_steps + 1] State-`) and total objective (`[] Scalar+`) for a control sequence."""
-    states = [initial]
-    for control in controls:
-        states.append(rk2_step(states[-1], control, params, dt))
-    trajectory = stack(states)                                                # [n_steps + 1] State-
-    return trajectory, trajectory_cost(trajectory, controls, params, weights, dt)
+) -> tuple[State, State, Control, Scalar]:
+    """Forward flight states (`[n_steps] State-`), touchdown state (`[] State-`), controls, and total objective."""
+    def step(state: State, policy: tuple[Control, Feedback]) -> tuple[State, tuple[State, Control]]:
+        bias_control, feedback = policy
+        control = bias_control + feedback(state)                              # [] Control-
+        return midpoint_step(state, control, params, dt), (state, control)
+
+    final_state, (states, controls) = jax.lax.scan(step, initial, (bias_controls, feedbacks))
+    total_cost = stage_cost(states, controls, objective, dt).sum(axis=0) + terminal_cost(final_state, objective)
+    return states, final_state, controls, total_cost
 
 
-def pontryagin_backward(
+def backward_sweep(
     states: State,
+    final_state: State,
     controls: Control,
     params: RocketParams,
-    weights: LandingWeights,
+    objective: LandingObjective,
     dt: float,
-    regularization: float,
-) -> tuple[Costate, RiccatiMap, Control, FeedbackMap, ControlSlope]:
-    """Backward Pontryagin costate and symmetric Riccati sweep across the trajectory."""
-    n_steps = len(controls)
-    _, q_s_all, q_c_all, r_ss_all, r_cc_all = stage_cost_derivatives(states[:-1], controls, params, weights, dt)
-    f_s_all, f_c_all = linearize_step(states[:-1], controls, params, dt)
+    damping: jnp.ndarray,
+) -> tuple[Costate, StateCost, Control, Feedback]:
+    """Backward Pontryagin costates, local value curvatures, feedforward steps, and feedback gains."""
+    dynamics_all, actuation_all = derivative(lambda pair: midpoint_step(pair[0], pair[1], params, dt))((states, controls))
+    stage_state_slopes, stage_control_slopes = derivative(
+        lambda pair: stage_cost(pair[0], pair[1], objective, dt),
+    )((states, controls))
+    stage_state_curvatures = derivative(derivative(lambda state: stage_cost(state, controls, objective, dt)))(states)
+    terminal_costate = derivative(lambda state: terminal_cost(state, objective))(final_state)   # [] Scalar+ <- State-
+    terminal_riccati = terminal_riccati_cost(objective)                       # [] Scalar+ <- (State-, State-)
 
-    riccati_next = terminal_riccati_map(weights)                              # [] Costate+ <- State-
-    p_next = riccati_next(states[-1]) - weights.fuel_value * mv.m             # [] Costate+
-    reg_map = regularization * control_eye                                    # [] ControlSlope+ <- Control-
+    def step(
+        carry: tuple[Costate, StateCost],
+        step_data: tuple[State, Control, Dynamics, Actuation, Costate, ControlSlope, StateCost],
+    ) -> tuple[tuple[Costate, StateCost], tuple[Costate, StateCost, Control, Feedback]]:
+        costate, riccati = carry
+        state, control, dynamics, actuation, stage_state_slope, stage_control_slope, stage_state_curvature = step_data
+        # Pull future costate and local value curvature back by composition without a metric.
+        state_slope = stage_state_slope + costate(dynamics)                   # [] Scalar+ <- State-
+        control_slope = stage_control_slope + costate(actuation)              # [] Scalar+ <- Control-
+        hamiltonian = lambda trial: stage_cost(state, trial, objective, dt) + costate(
+            midpoint_step(state, trial, params, dt),
+        )
+        hamiltonian_curvature = psd_control(derivative(derivative(hamiltonian))(control))
+        action_curvature = hamiltonian_curvature + riccati(actuation, actuation)
+        cross_curvature = riccati(dynamics, actuation)                        # [] Scalar+ <- (State-, Control-)
 
-    # Precompute control slopes and transverse directions for second-order Hamiltonian curvatures.
-    thrust_slopes = control_eye(controls)                                     # [n_steps] ControlSlope+
-    perp_slopes = mv.xy.commutator(thrust_slopes)                             # [n_steps] ControlSlope+
-    thrust_norms = ((thrust_slopes & controls) + params.thrust_eps ** 2).square_root()
-    heat_ddp_factor = 2 * dt * params.heat_rate * (1 - 0.5 * dt * params.cool_rate)
+        damped_curvature = action_curvature + damping * control_metric        # [] Scalar+ <- (Control-, Control-)
+        feedforward = -damped_curvature.solve(control_slope)                  # [] Control-
+        feedback = -damped_curvature.solve(cross_curvature)                   # [] Control- <- State-
+        # Closed-loop pullback preserves symmetry and positive definiteness of the value curvature.
+        closed_loop = dynamics + actuation(feedback)                          # [] State- <- State-
+        prev_costate = (
+            state_slope
+            + (control_slope + action_curvature(Control, feedforward))(feedback)
+            + cross_curvature(State, feedforward)
+        )                                                                     # [] Scalar+ <- State-
+        prev_riccati = (
+            stage_state_curvature
+            + hamiltonian_curvature(feedback, feedback)
+            + riccati(closed_loop, closed_loop)
+        )                                                                     # [] Scalar+ <- (State-, State-)
+        return (prev_costate, prev_riccati), (prev_costate, prev_riccati, feedforward, feedback)
 
-    costates, riccatis, feedforwards, feedbacks, stationarities = [p_next], [riccati_next], [], [], []
-    for step in range(n_steps - 1, -1, -1):
-        f_s, f_c = f_s_all[step], f_c_all[step]
-        bellman_s = q_s_all[step] + f_s.adjugate()(p_next)                    # [] Costate+
-        bellman_c = q_c_all[step] + f_c.adjugate()(p_next)                    # [] ControlSlope+
-
-        # Positive-semidefinite control curvatures of `p_next & step` along nozzle heating and propellant burn.
-        heat_price = p_next & heat_axis                                       # [] Scalar+
-        mass_saving = -(p_next & mass_axis)                                   # [] Scalar+
-        perp = perp_slopes[step]                                              # [] ControlSlope+
-        dynamics_cc = (
-            (heat_ddp_factor * (heat_price + heat_price.abs()) / 2) * control_eye
-            + (dt * (mass_saving + mass_saving.abs()) / (2 * params.exhaust_speed * thrust_norms[step] ** 3))
-            * (perp * (perp & Control) + params.thrust_eps ** 2 * control_eye)
-        )                                                                     # [] ControlSlope+ <- Control-
-        bellman_cc = r_cc_all[step] + dynamics_cc + f_c.adjugate()(riccati_next(f_c))
-        bellman_cs = f_c.adjugate()(riccati_next(f_s))                        # [] ControlSlope+ <- State-
-        bellman_sc = bellman_cs.adjugate()                                    # [] Costate+ <- Control-
-
-        damped_cc = bellman_cc + reg_map                                      # [] ControlSlope+ <- Control-
-        feedforward = -damped_cc.solve(bellman_c)                             # [] Control-
-        feedback = -damped_cc.solve(bellman_cs)                               # [] Control- <- State-
-        # Joseph-form update preserves symmetry `riccati == riccati.adjugate()` and positive definiteness.
-        f_cl = f_s + f_c(feedback)                                            # [] State- <- State-
-        p_next = (
-            bellman_s
-            + feedback.adjugate()(bellman_c + bellman_cc(feedforward))
-            + bellman_sc(feedforward)
-        )                                                                     # [] Costate+
-        riccati_next = (
-            r_ss_all[step]
-            + feedback.adjugate()((r_cc_all[step] + dynamics_cc)(feedback))
-            + f_cl.adjugate()(riccati_next(f_cl))
-        )                                                                     # [] Costate+ <- State-
-
-        costates.append(p_next)
-        riccatis.append(riccati_next)
-        feedforwards.append(feedforward)
-        feedbacks.append(feedback)
-        stationarities.append(bellman_c)
-
-    return (
-        stack(costates[::-1]),
-        stack(riccatis[::-1]),
-        stack(feedforwards[::-1]),
-        stack(feedbacks[::-1]),
-        stack(stationarities[::-1]),
+    step_inputs = (
+        states, controls, dynamics_all, actuation_all,
+        stage_state_slopes, stage_control_slopes, stage_state_curvatures,
     )
+    _, (costates, riccatis, feedforwards, feedbacks) = jax.lax.scan(
+        step, (terminal_costate, terminal_riccati), step_inputs, reverse=True,
+    )
+    return costates, riccatis, feedforwards, feedbacks
 
 
+@partial(jax.jit, static_argnames=("params", "dt", "n_iterations"))
 def optimize_landing(
     initial: State,
     initial_controls: Control,
     params: RocketParams,
-    weights: LandingWeights,
+    objective: LandingObjective,
     dt: float,
     n_iterations: int,
-    regularization: float,
-    step_scales: np.ndarray,
-) -> tuple[State, Control, Costate, RiccatiMap, ControlSlope]:
-    """Converged landing trajectory, controls, Pontryagin costates, Riccati duality maps, and stationarity residuals."""
-    controls = initial_controls                                               # [n_steps] Control-
-    states, current_cost = rollout_cost(initial, controls, params, weights, dt)
-    reg = regularization
+    initial_damping: float,
+    step_scales: jnp.ndarray,
+) -> tuple[State, State, Control, Costate, StateCost]:
+    """Optimal flight states, touchdown state, controls, Pontryagin costates, and local value curvatures."""
+    zero_feedbacks = 0 * initial_controls * (mv.x & State)                    # [n_steps] Control- <- State-
+    states, final_state, controls, current_cost = rollout(
+        initial, initial_controls, zero_feedbacks, params, objective, dt,
+    )
+    damping = jnp.asarray(initial_damping, dtype=jnp.float64)
 
-    for _ in range(n_iterations):
-        _, _, feedforwards, feedbacks, _ = pontryagin_backward(states, controls, params, weights, dt, reg)
-        for alpha in step_scales:
-            trial_states, trial_controls = [initial], []
-            state = initial                                                   # [] State-
-            for step in range(len(controls)):
-                control = controls[step] + alpha * feedforwards[step] + feedbacks[step](state - states[step])
-                state = rk2_step(state, control, params, dt)
-                trial_controls.append(control)
-                trial_states.append(state)
-            trial_traj, trial_ctrl = stack(trial_states), stack(trial_controls)
-            trial_cost = trajectory_cost(trial_traj, trial_ctrl, params, weights, dt)
-            if trial_cost < current_cost:
-                states, controls, current_cost = trial_traj, trial_ctrl, trial_cost
-                reg = max(1e-6, reg * 0.4)
-                break
-        else:
-            reg = min(reg * 5.0, 1e4)
-            if reg >= 1e4:
-                break
+    def iteration(
+        _: int,
+        carry: tuple[State, State, Control, Scalar, jnp.ndarray],
+    ) -> tuple[State, State, Control, Scalar, jnp.ndarray]:
+        states, final_state, controls, current_cost, damping = carry
+        _, _, feedforwards, feedbacks = backward_sweep(states, final_state, controls, params, objective, dt, damping)
+        bias_trials = controls + step_scales[:, None] * feedforwards - feedbacks(states)   # [n_scales, n_steps] Control-
+        trial_states, trial_finals, trial_controls, trial_costs = jax.vmap(
+            lambda bias: rollout(initial, bias, feedbacks, params, objective, dt),
+        )(bias_trials)
+        best = trial_costs.argmin()
+        improved = trial_costs[best] < current_cost
+        return (
+            where(improved, trial_states[best], states),
+            where(improved, trial_finals[best], final_state),
+            where(improved, trial_controls[best], controls),
+            where(improved, trial_costs[best], current_cost),
+            jnp.where(improved, jnp.clip(damping * 0.4, 1e-7, 1e4), jnp.clip(damping * 5.0, 1e-7, 1e4)),
+        )
 
-    costates, riccatis, _, _, stationarities = pontryagin_backward(states, controls, params, weights, dt, 0.0)
-    return states, controls, costates, riccatis, stationarities
+    states, final_state, controls, _, _ = jax.lax.fori_loop(
+        0, n_iterations, iteration, (states, final_state, controls, current_cost, damping),
+    )
+    costates, riccatis, _, _ = backward_sweep(
+        states, final_state, controls, params, objective, dt, jnp.asarray(0.0, dtype=jnp.float64),
+    )
+    return states, final_state, controls, costates, riccatis
