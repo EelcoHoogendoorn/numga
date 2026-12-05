@@ -253,11 +253,11 @@ A compact direction of the grid parallels the compactification of an extra dimen
 
 ## References
 
-1. *Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media* (K. S. Yee, *IEEE Transactions on Antennas and Propagation* 14, 302–307, 1966).
-2. [*Geometric Computational Electrodynamics with Variational Integrators and Discrete Differential Forms*](https://arxiv.org/pdf/0707.4470) (Ari Stern, Yiying Tong, Mathieu Desbrun and Jerrold E. Marsden, in *Geometry, Mechanics, and Dynamics*, Fields Institute Communications 73, 437–475, 2015; arXiv:0707.4470, 2009).
+1. *Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media* (Kane S. Yee, *IEEE Transactions on Antennas and Propagation* 14, 302–307, 1966).
+2. [*Geometric Computational Electrodynamics with Variational Integrators and Discrete Differential Forms*](https://arxiv.org/pdf/0707.4470) (Ari Stern, Yiying Tong, Mathieu Desbrun and Jerrold E. Marsden, in *Geometry, Mechanics, and Dynamics*, Fields Institute Communications 73, 437–475, 2015; arXiv:0707.4470).
 3. [*Discrete Exterior Calculus*](https://doi.org/10.7907/ZHY8-V329) (Anil N. Hirani, PhD thesis, California Institute of Technology, 2003).
-4. *Hamiltonian formulation of Wilson's lattice gauge theories* (John Kogut and Leonard Susskind, *Physical Review D* 11, 395, 1975).
-5. *The Dirac–Kähler equation and fermions on the lattice* (P. Becher and H. Joos, *Zeitschrift für Physik C* 15, 343, 1982).
-6. *Homology theory of lattice fermion doubling* (J. M. Rabin, *Nuclear Physics B* 201, 315, 1982).
-7. *Confinement of quarks* (Kenneth G. Wilson, *Physical Review D* 10, 2445, 1974).
-8. *Real spinor fields* (David Hestenes, *Journal of Mathematical Physics* 8, 798, 1967).
+4. *Hamiltonian formulation of Wilson's lattice gauge theories* (John Kogut and Leonard Susskind, *Physical Review D* 11, 395–408, 1975) and *Lattice fermions* (Leonard Susskind, *Physical Review D* 16, 3031–3039, 1977).
+5. *The Dirac–Kähler equation and fermions on the lattice* (P. Becher and H. Joos, *Zeitschrift für Physik C* 15, 343–365, 1982).
+6. *Homology theory of lattice fermion doubling* (Jeffrey M. Rabin, *Nuclear Physics B* 201, 315–332, 1982).
+7. *Confinement of quarks* (Kenneth G. Wilson, *Physical Review D* 10, 2445–2459, 1974).
+8. [*Real Spinor Fields*](https://davidhestenes.net/geocalc/pdf/RealSpinorFields.pdf) (David Hestenes, *Journal of Mathematical Physics* 8, 798–808, 1967).
