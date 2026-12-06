@@ -22,7 +22,7 @@ projects it onto its sector, and turns the block into the Ritz states of the ene
 filters its blocks. Each new state carries on the name of the state it continues, so that the level diagram drawn
 from the block follows each level through a change of the wells or the field. Of a level's four copies on the four
 kinds of cell, the two whose large parts lie on the vertices and the faces read the orbital's own symmetry and are
-the ones drawn. Switched on, refinement fades in the shown state's projection onto its level's states in the block,
+the ones drawn. Refinement, on by default, fades in the shown state's projection onto its level's states in the block,
 where it leaves at most half what the state leaves outside its turning in one step.
 
 The field is drawn as an image a whole number of screen pixels to a cell, in the house colours of `planar_render`:
@@ -90,12 +90,6 @@ field_quanta = float(mass_omega * np.prod(box_size) / (2 * np.pi))
 # three quarters, a half and a quarter of one well's spacing from `1s` to `1p` at the scenes' speed, read off the exact
 # modes of the leapfrog in these wells by `planar_web_frames sweep`.
 three_quarters_separation, halfway_separation, quarter_separation = 0.98, 1.83, 2.74
-# The scenes the page starts from, each with every symmetry the diagram reads split, two wells of one depth clearly
-# apart: the separation of the wells along `x` in `ell`, the speed, and the field.
-scene_separations = np.array([halfway_separation, quarter_separation, three_quarters_separation, halfway_separation])   # [n_scenes]
-scene_velocities = np.full(len(scene_separations), velocity)                  # [n_scenes]
-scene_fields = np.array([0.0, 0.0, 0.0, 0.07])                                # [n_scenes]
-scene_names = tuple(f"wells {separation:.1f} ℓ apart" + (", magnetic field" if field else "") for separation, field in zip(scene_separations, scene_fields))
 # The sliders' ranges: the separation up to half the box's long side, the wells as far apart as the torus allows, each
 # as far from the other either way around, where the lower of the two dips is the torus's own; the speed from
 # where the beat of the lowest two levels, at the scenes' separation, takes about ten seconds at the page's pace, the
@@ -103,6 +97,13 @@ scene_names = tuple(f"wells {separation:.1f} ℓ apart" + (", magnetic field" if
 # reaches the mass; and the field up to a quarter of the level spacing, about seven flux quanta through the box, which
 # splits the levels by their spin without crowding the orbital into the lattice's cells.
 separation_range, velocity_range, field_range = (0.0, float(box_size[0] / 2 / ell)), (0.2, 0.5), (0.0, 0.25)
+# The scenes the page starts from, each with every symmetry broken that the diagram reads: two wells of one depth
+# clearly apart, the separation of the wells along `x` in `ell`, at the speed, in a field of a third of the most,
+# which parts every level by its spin.
+scene_separations = np.array([halfway_separation, quarter_separation, three_quarters_separation])   # [n_scenes]
+scene_velocities = np.full(len(scene_separations), velocity)                  # [n_scenes]
+scene_fields = np.full(len(scene_separations), field_range[1] / 3)            # [n_scenes]
+scene_names = tuple(f"wells {separation:.1f} ℓ apart in a field" for separation in scene_separations)
 # The random states a block is seeded with: noise on every component, gathered about each well within a Gaussian as wide
 # as the top shell's classical reach, and the seed of the noise.
 reach, noise_seed = fill / 2 * box_size[1], 1

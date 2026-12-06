@@ -155,8 +155,8 @@ def measured(page, speed: float) -> str:
                   for index in range(4) if page.locator(f"#level_{index}").inner_text().strip())
     turn = lambda spacings: 2 * np.arcsin(0.5 * step * (mass + spacings * omega))
     beat = lambda first, second: 2 * np.pi / abs(turn(second) - turn(first)) / web.most_steps
-    # The lowest level of each symmetry the diagram reads, whatever its number.
-    lowest = {symmetry: min(value for label, value in values.items() if label.endswith(symmetry)) for symmetry in ("σg", "σu")}
+    # The lowest level of each symmetry the diagram reads, whatever its number or spin arrow.
+    lowest = {symmetry: min(value for label, value in values.items() if label.rstrip("↑↓").endswith(symmetry)) for symmetry in ("σg", "σu")}
     return (f"v/c {speed:.2f}: step {step:.3f}, σg–σu beat {beat(lowest['σg'], lowest['σu']):.1f} s, level spacing beat "
             f"{beat(lowest['σg'], lowest['σg'] + 1):.1f} s, top shell voltage {4 * omega / (web.voltage_cap * mass):.2f} of the cap and "
             f"{4 * omega / mass:.2f} of the mass, highest level read {max(values.values()) * omega / (web.voltage_cap * mass):.2f} of the cap")

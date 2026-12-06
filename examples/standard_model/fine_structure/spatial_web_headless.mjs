@@ -26,6 +26,7 @@ function element(id) {
     });
     elements.set(id, {
       id, textContent: "", hidden: false, value: "0", min: "0", max: "1", width: 0, height: 0, style: {},
+      classList: { toggle() {} },
       handlers: {},
       addEventListener(type, handler) { this.handlers[type] = handler; },
       getContext(kind) {

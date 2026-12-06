@@ -26,6 +26,7 @@ function element(id) {
     });
     elements.set(id, {
       id, textContent: "", hidden: false, value: "0", min: "0", max: "1", width: 0, height: 0, style: {},
+      classList: { toggle() {} },
       handlers: {},
       addEventListener(type, handler) { this.handlers[type] = handler; },
       getContext(kind) {
@@ -139,8 +140,8 @@ element("levels").handlers.click({ clientX: 120, clientY: 150, shiftKey: false }
 await settled("diagram click");
 press("2");
 await settled("scene 2");
-press("4");
-await settled("scene 4");
+press("3");
+await settled("scene 3");
 console.log(`${frames} frames drawn`);
 if (caught.length) {
   console.log("errors:\n" + caught.join("\n"));
