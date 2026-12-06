@@ -72,60 +72,82 @@ t00 xt00 t10 xt10 t20
 
 Writing `edx` and `idx` for the exterior and interior differences along x, `edt` and `idt` for the exterior and interior differences across a time step, and `s` for the scalar component on vertices, that entire cycle on `x+ t-` collapses to four lines:
 
-```text
+```python
 # spatial cells updated from temporal cells
-edt(s)  = -idx(xt)
-edt(x)  = +edx(t)
+edt[s]  = -idx[xt]
+edt[x]  = +edx[t]
 
 # temporal cells updated from spatial cells
-idt(xt) = -edx(s)
-idt(t)  = +idx(x)
+idt[xt] = -edx[s]
+idt[t]  = +idx[x]
 ```
 
 Every equation on a temporal cell updates a spatial cell, and every equation on a spatial cell updates a temporal cell. That alternation is an explicit leapfrog, with no matrix inversion and no special case for any grade or dimension. Because multiplying by a grid direction shifts grade by one, the equations on odd cells couple only to even components of the field and vice versa, so the even and odd parts evolve side by side without mixing (`s` couples only to `xt`, and `x` couples only to `t`).
 
-## Grades, slices and the Yee scheme
+On a periodic grid where each blade component is stored as an array, exterior and interior differences are circular shifts along each axis. Wrapping those shifts in bracket indexing and giving the time step an assignment handler turns the stencil lines directly into executable Python, as in a [roll-stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) example:
 
-Expanding the spacetime geometric derivative onto the sixteen basis blades of `x+ y+ z+ t-` lays out the full leapfrog anatomy in three dimensions of space. Every sign follows directly from the geometric product of the grid's basis directions with each blade, counting the swaps that bring the factors into order together with the square of any contracted direction:
+```python
+class Difference:
+    def __init__(self, fn): self.fn = fn
+    def __getitem__(self, f): return self.fn(f)
 
-```text
-# spatial cells updated from temporal cells
-edt(s)    = -idx(xt)   -idy(yt)   -idz(zt)
-edt(xy)   = -edx(yt)   +edy(xt)   -idz(xyzt)
-edt(xz)   = -edx(zt)   +idy(xyzt) +edz(xt)
-edt(yz)   = -idx(xyzt) -edy(zt)   +edz(yt)
+class Step:
+    def __init__(self, dt): self.dt = dt
+    def __setitem__(self, f, r): f += self.dt * r
 
-edt(x)    = +edx(t)    -idy(xyt)  -idz(xzt)
-edt(y)    = +idx(xyt)  +edy(t)    -idz(yzt)
-edt(z)    = +idx(xzt)  +idy(yzt)  +edz(t)
-edt(xyz)  = +edx(yzt)  -edy(xzt)  +edz(xyt)
-
-# temporal cells updated from spatial cells
-idt(xt)   = -edx(s)    +idy(xy)   +idz(xz)
-idt(yt)   = -idx(xy)   -edy(s)    +idz(yz)
-idt(zt)   = -idx(xz)   -idy(yz)   -edz(s)
-idt(xyzt) = -edx(yz)   +edy(xz)   -edz(xy)
-
-idt(t)    = +idx(x)    +idy(y)    +idz(z)
-idt(xyt)  = +edx(y)    -edy(x)    +idz(xyz)
-idt(xzt)  = +edx(z)    -idy(xyz)  -edz(x)
-idt(yzt)  = +idx(xyz)  +edy(z)    -edz(y)
+# Exterior (forward, raising grade) and interior (backward, lowering grade) differences.
+ed = lambda axis, w=1.0: Difference(lambda f: (np.roll(f, -1, axis=axis) - f) * w)
+id = lambda axis, w=1.0: Difference(lambda f: (f - np.roll(f, +1, axis=axis)) * w)
+edx, idx, edy, idy, edz, idz = ed(0), id(0), ed(1), id(1), ed(2), id(2)
 ```
 
-Even and odd grades decouple into two independent eight-equation blocks, visible as the upper and lower four-row groups inside each half of the system. Keeping only the even subalgebra leaves the scalar `s`, the six spacetime bivectors, and the four-volume `xyzt` stepping on their own.
+## Grades, slices and the Yee scheme
 
-Restricting that even block further by setting `s` and `xyzt` to zero isolates a pure spacetime bivector field. In electromagnetism, the spatial bivectors `xy`, `xz`, `yz` model the magnetic field on spatial faces and the spacetime bivectors `xt`, `yt`, `zt` model the electric field on edges swept across time. Six of the eight equations then reduce directly to Faraday's law and the Ampère–Maxwell law, while the two dropped rows that stepped `s` and `xyzt` lose their time differences and become the electric and magnetic Gauss's laws. The full construction accommodates every grade, while selecting a subset of grades can turn dropped rows into constraints on the initial data:
+Expanding the massive first-order wave equation onto the sixteen basis blades of `x+ y+ z+ t-` lays out the full leapfrog in three dimensions of space. Every sign follows directly from the geometric product of the grid's basis directions with each blade, counting the swaps that bring the factors into order together with the square of any contracted direction; a geometric algebra code generator can emit these signs for any signature, and writing them out directly with `Difference` and `Step` produces a complete runnable step:
 
-```text
+```python
+def step_xyzt(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
+    """One explicit leapfrog step of `d(phi) = mass * phi` on all sixteen blades of `x+ y+ z+ t-`."""
+    edt = idt = Step(dt)
+    s, xy, xz, yz, x, y, z, xyz, xt, yt, zt, xyzt, t, xyt, xzt, yzt = phi
+
+    # spatial cells updated from temporal cells
+    edt[s]    = -idx[xt]   - idy[yt]   - idz[zt]    + mass * t
+    edt[xy]   = -edx[yt]   + edy[xt]   - idz[xyzt]  + mass * xyt
+    edt[xz]   = -edx[zt]   + idy[xyzt] + edz[xt]    + mass * xzt
+    edt[yz]   = -idx[xyzt] - edy[zt]   + edz[yt]    + mass * yzt
+
+    edt[x]    = +edx[t]    - idy[xyt]  - idz[xzt]   - mass * xt
+    edt[y]    = +idx[xyt]  + edy[t]    - idz[yzt]   - mass * yt
+    edt[z]    = +idx[xzt]  + idy[yzt]  + edz[t]     - mass * zt
+    edt[xyz]  = +edx[yzt]  - edy[xzt]  + edz[xyt]   - mass * xyzt
+
+    # temporal cells updated from spatial cells
+    idt[xt]   = -edx[s]    + idy[xy]   + idz[xz]    + mass * x
+    idt[yt]   = -idx[xy]   - edy[s]    + idz[yz]    + mass * y
+    idt[zt]   = -idx[xz]   - idy[yz]   - edz[s]     + mass * z
+    idt[xyzt] = -edx[yz]   + edy[xz]   - edz[xy]    + mass * xyz
+
+    idt[t]    = +idx[x]    + idy[y]    + idz[z]     - mass * s
+    idt[xyt]  = +edx[y]    - edy[x]    + idz[xyz]   - mass * xy
+    idt[xzt]  = +edx[z]    - idy[xyz]  - edz[x]     - mass * xz
+    idt[yzt]  = +idx[xyz]  + edy[z]    - edz[y]     - mass * yz
+```
+
+When `mass` is zero, even and odd grades decouple into two independent eight-equation blocks, visible as the upper and lower four-row groups inside each half of the system. Keeping only the even subalgebra leaves the scalar `s`, the six spacetime bivectors, and the four-volume `xyzt` stepping on their own. A nonzero `mass` couples each even component to its odd partner across the two blocks while keeping every update strictly between spatial and temporal halves, so a spatially varying mass well traps waves under the same explicit leapfrog, as in the [roll-stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) example.
+
+Restricting that massless even block further by setting `s` and `xyzt` to zero isolates a pure spacetime bivector field. In electromagnetism, the spatial bivectors `xy`, `xz`, `yz` model the magnetic field on spatial faces and the spacetime bivectors `xt`, `yt`, `zt` model the electric field on edges swept across time. Six of the eight equations then reduce directly to Faraday's law and the Ampère–Maxwell law, while the two dropped rows that stepped `s` and `xyzt` lose their time differences and become the electric and magnetic Gauss's laws. The full construction accommodates every grade, while selecting a subset of grades can turn dropped rows into constraints on the initial data:
+
+```python
 # magnetic faces updated from electric faces (Faraday)
-edt(xy)   = -edx(yt)   +edy(xt)
-edt(xz)   = -edx(zt)   +edz(xt)
-edt(yz)   = -edy(zt)   +edz(yt)
+edt[xy]   = -edx[yt]   + edy[xt]
+edt[xz]   = -edx[zt]   + edz[xt]
+edt[yz]   = -edy[zt]   + edz[yt]
 
 # electric faces updated from magnetic faces (Ampère–Maxwell)
-idt(xt)   = +idy(xy)   +idz(xz)
-idt(yt)   = -idx(xy)   +idz(yz)
-idt(zt)   = -idx(xz)   -idy(yz)
+idt[xt]   = +idy[xy]   + idz[xz]
+idt[yt]   = -idx[xy]   + idz[yz]
+idt[zt]   = -idx[xz]   - idy[yz]
 ```
 
 Those six staggered updates are the Yee scheme of computational electromagnetism, emerging directly as the bivector slice of the full geometric leapfrog, as in a [Yee scheme](../examples/electromagnetism/yee/yee.ipynb) example. Because the boundary of a boundary vanishes, both Gauss's laws stay exact at every step. Lower-dimensional grids sit inside the same blocks by dropping unused spatial axes, and higher-dimensional grids extend them by multiplying with each added axis.
@@ -150,7 +172,7 @@ codifferential = duality.inverse()(duality(coboundary).adjugate()) # (Even+ <- E
 derivative = (coboundary - codifferential) / spacing               # (Even+ <- Even+)[N[k] <- N[j]]
 ```
 
-Following one spatial edge along `x` connects this operator directly back to the component blocks. Factoring `t` out on the left of odd spatial cells stores `tx` (which equals `-xt`) on each `x`-edge, turning the stencil row `idt(xt) = -edx(s) + idy(xy) + idz(xz)` into `idt(tx) = +edx(s) - idy(xy) - idz(xz)`. In `coboundary - codifferential`, `coboundary` takes the difference of `s` at the edge's far and near vertices (`+edx(s)`). Each `xy` face carries `+1` on its lower `x`-edge and `-1` on its upper `x`-edge, so reading `d` backwards through `duality` and subtracting `codifferential` gives the lower `xy` face minus the upper `xy` face (`-idy(xy)`), and the neighbouring `xz` faces contribute `-idz(xz)`, matching the component stencil term for term.
+Following one spatial edge along `x` connects this operator directly back to the component blocks. Factoring `t` out on the left of odd spatial cells stores `tx` (which equals `-xt`) on each `x`-edge, turning the massless stencil row `idt[xt] = -edx[s] + idy[xy] + idz[xz]` into `idt[tx] = +edx[s] - idy[xy] - idz[xz]`. In `coboundary - codifferential`, `coboundary` takes the difference of `s` at the edge's far and near vertices (`+edx[s]`). Each `xy` face carries `+1` on its lower `x`-edge and `-1` on its upper `x`-edge, so reading `d` backwards through `duality` and subtracting `codifferential` gives the lower `xy` face minus the upper `xy` face (`-idy[xy]`), and the neighbouring `xz` faces contribute `-idz[xz]`, matching the component stencil term for term.
 
 <p align="center"><img src="https://media.numga.org/articles/fine_structure_double_well_blocks_flux_2_bound_states_16-80c74cef.png" alt="Six bound states of a relativistic field in a double harmonic well, produced directly by the staggered grid operator" width="328" /></p>
 
@@ -207,18 +229,43 @@ Each property is verified in runnable examples:
 
 | Property | Verified behaviour | Example notebook |
 | --- | --- | --- |
-| Conserved norm | Shifted squared norm flat across 1D, 2D and 3D grids | [staggered leapfrog](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb) |
-| Any grade | Even, odd and full fields stepped by the same lines | [staggered leapfrog](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb) |
+| Conserved norm | Shifted squared norm flat across 1D, 2D and 3D grids | [staggered leapfrog](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb), [roll stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) |
+| Any grade | Even, odd and full fields stepped by the same lines | [staggered leapfrog](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb), [roll stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) |
 | Scalar potential | Shifted norm with half-turns flat in a potential well | [staggered leapfrog](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb) |
 | Stability limit | Bounded below the step limit, growing above | [staggered leapfrog](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb) |
 | Change of gauge and flux | Turned run matches turned result, loop rotor matches flux | [Aharonov–Bohm](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb) |
 | Yee slice and Gauss's law | Matches Yee update with electric divergence unchanged | [Yee scheme](../examples/electromagnetism/yee/yee.ipynb) |
+| Compact mass | Two-cell compact even subalgebra matches full massive wave | [roll stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) |
 
 ## Compact directions
 
 Because nothing in the method depends on the number of dimensions, adding one more spatial axis to the grid requires no change to the operators or the leapfrog. Making that extra direction periodic and compact, as short as two cells, closes it into a loop and splits the field into waves of two distinct kinds as seen from the remaining directions. A wave that is constant around the compact loop has no difference along it, so it evolves identically to a wave on the grid without that axis. A wave that winds around the compact loop carries a nonzero difference along it at every cell, adding a fixed squared mass that slows it below the constant wave. The term ***massive wave*** here means such a winding wave.
 
 The mass of a massive wave is set directly by the circumference of the compact direction. Reading frequency and wavenumber through the discrete step and cell differences, every wave obeys squared frequency equal to squared mass plus squared wavenumber. On a compact loop of `n_compact` cells of width `spacing`, a wave that wraps `winding` times around the loop has mass `2 * sin(pi * winding / n_compact) / spacing`, verified in a [staggered leapfrog](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb) example. On the shortest loop of two cells, where a winding wave alternates in sign between the two cells, there is a single massive wave with mass `2 / spacing`.
+
+On a two-cell periodic axis `w`, an alternating component has forward difference `-2 * f` and backward difference `+2 * f`, so weighting the `w` differences by `m / 2` yields `edw[f] == -m * f` and `idw[f] == +m * f`. On the alternating sector, the massless even subalgebra of `w+ x+ t-` therefore reproduces the massive full algebra on `x+ t-` after relabelling `wx = -x` and `wt = -t`, even when `m` varies in space, as verified in the [roll-stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) example:
+
+```python
+def step_xt_mass(phi: np.ndarray, m: np.ndarray, dt: float) -> None:
+    """One explicit leapfrog step of `d(phi) = m * phi` on `(s, x, xt, t)` of `x+ t-`."""
+    edt = idt = Step(dt)
+    s, x, xt, t = phi
+    edt[s]  = -idx[xt] + m * t
+    edt[x]  = +edx[t]  - m * xt
+    idt[xt] = -edx[s]  + m * x
+    idt[t]  = +idx[x]  - m * s
+
+def step_wxt_even(phi: np.ndarray, m: np.ndarray, dt: float) -> None:
+    """One explicit leapfrog step of `d(phi) = 0` on `(s, wx, xt, wt)` of `w+ x+ t-` with weight `m / 2` along `w`."""
+    edt = idt = Step(dt)
+    edw, idw = ed(0, m / 2), id(0, m / 2)
+    edx, idx = ed(1), id(1)
+    s, wx, xt, wt = phi
+    edt[s]  = -idx[xt] - idw[wt]
+    edt[wx] = +edx[wt] - edw[xt]
+    idt[xt] = -edx[s]  - idw[wx]
+    idt[wt] = +idx[wx] - edw[s]
+```
 
 <p align="center"><img src="https://media.numga.org/articles/staggered_leapfrog_light_cone-1648f6d9.png" alt="Two spacetime x-t diagrams with space horizontal and time running upward: on the left, a green wave constant around a two-cell compact loop splits along 45-degree light-cone diagonals and wraps around the periodic ring; on the right, a winding massive wave alternates between its two leapfrog halves in red and blue while spreading slowly inside the light cone" width="611" /></p>
 
