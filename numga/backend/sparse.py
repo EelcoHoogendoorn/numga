@@ -129,8 +129,15 @@ def compile_sparse_bind(
             return prod((array.reshape(shape) for array, shape in zip(arrays, shapes)), start=coefficient)
 
         # Stacking independent components lets XLA fuse their evaluation without sequential in-place updates.
-        ordered_terms = tuple(groups.get(coordinate, ()) for coordinate in np.ndindex(retained_shape))
-        if ordered_terms:
+        flat_size = prod(retained_shape)
+        if not terms_by_output:
+            def assemble(
+                operands: tuple[Extensor, ...], shapes: tuple, component_shape: tuple[int, ...],
+            ) -> Any:
+                return xp.zeros(component_shape + retained_shape, dtype=dtype)
+        elif len(terms_by_output) == flat_size:
+            ordered_terms = tuple(groups[coordinate] for coordinate in np.ndindex(retained_shape))
+
             def assemble(
                 operands: tuple[Extensor, ...], shapes: tuple, component_shape: tuple[int, ...],
             ) -> Any:
@@ -139,10 +146,22 @@ def compile_sparse_bind(
                     for terms in ordered_terms
                 ), axis=-1).reshape(component_shape + retained_shape)
         else:
+            # Stack only nonzero coordinates beside one zero slice and gather into retained_shape so
+            # sparse high-dimensional outputs never ask XLA to concatenate thousands of structural zeros.
+            nonzero_terms = tuple(terms for _, terms in terms_by_output)
+            gather = np.zeros(retained_shape, dtype=np.intp)
+            for slot, (coordinate, _) in enumerate(terms_by_output, start=1):
+                gather[coordinate] = slot
+            gather_index = xp.asarray(gather, dtype=int) if hasattr(xp, "device") else gather
+
             def assemble(
                 operands: tuple[Extensor, ...], shapes: tuple, component_shape: tuple[int, ...],
             ) -> Any:
-                return xp.zeros(component_shape + retained_shape, dtype=dtype)
+                packed = xp.stack((
+                    xp.zeros(component_shape, dtype=dtype),
+                    *(xp.broadcast_to(component(terms, operands, shapes), component_shape) for terms in nonzero_terms),
+                ), axis=-1)
+                return packed[(Ellipsis, gather_index)]
 
     def component(
         terms: Any, operands: tuple[Extensor, ...], shapes: tuple,

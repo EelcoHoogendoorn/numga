@@ -120,8 +120,9 @@ def sweep(files: list[Path]) -> int:
         key=lambda key: (-seconds.get(key, 0), -declared(checkout / key), key),
     )
     timeout = 300.0 if os.environ.get("CI") else float("inf")
+    floor = 2.0 if os.environ.get("CI") else JOB_MEMORY
     jobs = [{"command": [sys.executable, "-m", "pytest", "-q", f"--full-sweep={SWEEP_OCCASION}", key], "cwd": checkout,
-             "cores": JOB_CORES, "memory": declared(checkout / key), "what": f"pytest {key} in {checkout.name}",
+             "cores": JOB_CORES, "memory": max(floor, declared(checkout / key)), "what": f"pytest {key} in {checkout.name}",
              "key": key, "timeout": timeout} for key in keys]
     counts: dict[str, int] = {}
     failed, reran, results = {}, [], []

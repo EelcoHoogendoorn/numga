@@ -112,3 +112,23 @@ def test_sparse_binding_splices_open_inputs_and_preserves_empty_batches(backend)
     np.testing.assert_allclose(outputs[0].kernel, outputs[1].kernel, atol=1e-6)
 
 
+def test_sparse_high_dimensional_operators_gather_nonzero_entries_identically_to_dense(backend):
+    """Sparse operators whose retained shape is mostly structural zeros (e.g. 128 nonzeros in a 128x128 8D map)
+    match dense execution on every backend, including traced JAX and PyTorch autograd."""
+    from numga import Algebra
+
+    context_type, compile = backend
+    ga = Algebra("x+y+z+t-") * Algebra("s+a+d+e+")
+    Even = ga.gatype.even()
+    results = []
+    for execution in ("dense", "sparse"):
+        mv = context_type(ga, np.float32, execution=execution).multivector
+        duality = compile(lambda t: (t >> Even).dual_inverse())(mv.t)
+        phase = compile(lambda a, b: a * Even * b)(mv.xyzt, mv.sade)
+        results.append((duality, phase))
+    for dense, sparse in zip(*results):
+        assert dense.gatype is sparse.gatype
+        np.testing.assert_allclose(dense.kernel, sparse.kernel, atol=1e-6)
+
+
+
