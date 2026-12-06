@@ -210,6 +210,8 @@ import examples.standard_model.qcd_dynamics.core
 import examples.standard_model.qcd_dynamics.scenarios
 import examples.standard_model.spectrometer.core
 import examples.standard_model.spectrometer.scenarios
+import examples.standard_model.staggered_leapfrog.stencil
+import examples.standard_model.staggered_leapfrog.stencil_scenarios
 import examples.standard_model.three_generations.core
 import examples.standard_model.three_generations.scenarios
 import examples.standard_model.toy_universe.core
