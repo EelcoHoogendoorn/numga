@@ -40,3 +40,60 @@ def test_real_algebra_duality_current_and_skew_adjoint_generator():
     assert ((core.mv.t & curr) - rho).abs() < 1e-13
     flux_direct = (core.electron_duality(electron)[..., None] & ((-core.mv.t * core.space_axes) * electron[..., None])).select[0]   # [3] Scalar+
     assert ((core.space_axes & curr[..., None]) - flux_direct).abs().max() < 1e-13
+
+
+def test_planar_double_well_parity_sectors_decouple():
+    """On a planar cubical torus with two equal mass wells and a perpendicular magnetic field, both
+    `planar.rest_parity` and the half turn commute with the Hamiltonian, decoupling the `gerade`
+    and `ungerade` sectors of the single `rest_parity == +1` copy identically; reflection across the
+    wells' axis (`mirror_y`) commutes at zero field and is broken by the magnetic field; and on the
+    leapfrog step, `rest_parity` after the first half-kick is its exact square root."""
+    from examples.standard_model.compactified_mass import numerical as chain_numerical
+    from examples.standard_model.fine_structure import double_well_scenarios as dw, planar
+    from examples.util import staggered
+    from numga.chains import ChainMap, MultiChain
+    from numga.topology import Cubical
+
+    cubical = Cubical.torus((6, 4))
+    spacing = 2.0
+    middle = (np.array(cubical.shape) // 2) * spacing
+    box = planar.smv.vector(np.array(cubical.shape) * spacing).dual()
+    positions = planar.smv.vector(cubical.coordinates * spacing - middle).dual().field()
+    centres = planar.cell_centres(cubical, positions, box)
+    masses = dw.double_well_masses(cubical, centres, 4.0)
+    template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
+    bases = dw.sector_bases(cubical, template)
+    mirror_y = chain_numerical._chainmap_to_csc(staggered.reflection_pullback(cubical, (1,)), template).astype(np.float64)
+
+    for flux_value, mirror_broken in ((0.0, False), (1.0, True)):
+        angles = planar.tapered_field_angles(cubical, positions, spacing, box, np.array([flux_value]), 0.45, 0.1)[0]
+        covariant = planar.half_link_coboundary(cubical, angles)
+        hamiltonian = planar.mass_well_hamiltonian(cubical, spacing, masses, covariant)
+        h_csc = chain_numerical._chainmap_to_csc(hamiltonian, template).astype(np.float64)
+        # Gerade (+1) and ungerade (-1) of the rest_parity == +1 copy decouple to float32 round-off.
+        assert abs(bases[1.0].T @ h_csc @ bases[-1.0]).max() < 1e-6
+        mirror_comm = abs(h_csc @ mirror_y - mirror_y @ h_csc).max()
+        if mirror_broken:
+            assert mirror_comm > 1e-3
+        else:
+            assert mirror_comm < 1e-6
+
+    # On the leapfrog step L, S = rest_parity after the first half-kick satisfies S^2 == L and [L, S] == 0.
+    split = ChainMap.parity(cubical.n_elements) * (planar.mv.t * planar.Electron * planar.mv.t.inverse())
+    no_well = MultiChain(*(planar.mv.scalar(np.zeros((count, 1))).field() for count in cubical.n_elements))
+    dt = 0.2
+    rng = np.random.default_rng(0)
+    probe = template.unpack(planar.ctx.xp.asarray(rng.standard_normal(int(template.pack().shape[0])), dtype=planar.ctx.xp.float32))
+    stepped = planar.leapfrog_step(hamiltonian, no_well, split, probe, dt)
+    rest = dw.rest_parity_map(cubical)
+
+    def half_step_root(state: MultiChain) -> MultiChain:
+        resting = 0.5 * (state + split(state))
+        moving = 0.5 * (state - split(state))
+        return rest(resting + dt * (-planar.mv.sa * hamiltonian)(moving) + moving)
+
+    squared = half_step_root(half_step_root(probe))
+    comm = half_step_root(stepped) - planar.leapfrog_step(hamiltonian, no_well, split, half_step_root(probe), dt)
+    norm = float(np.linalg.norm(np.asarray(stepped.pack())))
+    assert float(np.linalg.norm(np.asarray((squared - stepped).pack()))) / norm < 1e-6
+    assert float(np.linalg.norm(np.asarray(comm.pack()))) / norm < 1e-6

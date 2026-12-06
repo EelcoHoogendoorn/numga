@@ -99,23 +99,39 @@ def flow_figure(fluxes: np.ndarray, energies: planar.Scalar, spins: planar.Scala
     return figure
 
 
-def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) -> Iterator[np.ndarray]:
-    """One frame for each value a flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`), each line in its own tile, read `factor` times as finely as the vertices: red, green and blue the sizes of three real combinations of all of a site's components read at one phase, one choice for every tile, turned from `xt`, `yt` and `sa` for the most colours in every frame at a steady brightness (`shell_render.shared_components`)."""
-    from examples.standard_model.fine_structure.shell_render import real_components, rotated_sizes, shared_components
+# The four orthonormal positive-energy `V+F` directions out of `shell_render.real_components` (`Ex`, `Ey`, `V`, `F` of
+# `1, ts, ta, sa`): `(1 - ta) / sqrt(2)` and `(sa - ts) / sqrt(2)` on vertices and faces, carrying > 92% of every bound
+# `planar.rest_parity == +1` orbital and keeping each tile's nodal structure free of the 4% relativistic edge part.
+positive_vf_basis = np.zeros((4, 16))
+positive_vf_basis[0, 8], positive_vf_basis[0, 10] = 1 / np.sqrt(2), -1 / np.sqrt(2)
+positive_vf_basis[1, 11], positive_vf_basis[1, 9] = 1 / np.sqrt(2), -1 / np.sqrt(2)
+positive_vf_basis[2, 12], positive_vf_basis[2, 14] = 1 / np.sqrt(2), -1 / np.sqrt(2)
+positive_vf_basis[3, 15], positive_vf_basis[3, 13] = 1 / np.sqrt(2), -1 / np.sqrt(2)
 
-    # The choice weighs moments over the sites of every frame, which the vertices give without the finer reading.
-    components = real_components(modes, cubical, factor)                      # [n_taken, n_lines, 16, nx, ny]
-    return coloured_frames(rotated_sizes(components, shared_components(real_components(modes, cubical, 1))), columns)
+
+def orbital_colours(cubical: Cubical, modes: MultiChain, factor: int) -> np.ndarray:
+    """RGB magnitudes (`[n_taken, n_lines, 3, nx, ny]`) of `modes` read inside the four-dimensional positive-energy
+    `V+F` subspace (`positive_vf_basis`), rotated once over the whole run for maximum colour contrast."""
+    from examples.standard_model.fine_structure.shell_render import line_pairs, real_components
+    from examples.util import staggered
+
+    coarse = np.einsum("ai,tlixy->tlaxy", positive_vf_basis, real_components(modes, cubical, 1))
+    rotation = staggered.component_rotation(line_pairs(coarse), np.eye(4), np.ones((4, 4)))
+    fine = np.einsum("ai,tlixy->tlaxy", positive_vf_basis, real_components(modes, cubical, factor))
+    return np.abs(np.einsum("ca,tlaxy->tlcxy", rotation[:3], fine))
+
+
+def flow_frames(cubical: Cubical, modes: MultiChain, factor: int, columns: int) -> Iterator[np.ndarray]:
+    """One frame for each value a flow took, of the state shown for each of its lines (`[n_taken, n_lines] MultiChain`, `staggered.displayed_lines`), each line in its own tile, read `factor` times as finely as the vertices inside the positive-energy `V+F` orbital subspace (`orbital_colours`)."""
+    return coloured_frames(orbital_colours(cubical, modes, factor), columns)
 
 
 def mode_still(cubical: Cubical, lines: MultiChain, factor: int, columns: int, window: tuple[int, int]) -> np.ndarray:
     """One picture of the state shown for each of a flow's lines at one value it took (`[n_lines] MultiChain`), each
     line in its own tile of the middle `window` cells of the torus along x and y, read `factor` times as finely as the
-    vertices, in the colours of `flow_frames`: one combination of all of a site's components for every tile."""
-    from examples.standard_model.fine_structure.shell_render import real_components, rotated_sizes, shared_components
-
+    vertices, in the colours of `flow_frames`."""
     taken = lines.map(lambda chain: chain[None])                              # [1, n_lines] MultiChain
-    colours = rotated_sizes(real_components(taken, cubical, factor), shared_components(real_components(taken, cubical, 1)))   # [1, n_lines, 3, nx, ny]
+    colours = orbital_colours(cubical, taken, factor)                         # [1, n_lines, 3, nx, ny]
     # The window about the middle vertex, from which the places read run.
     middles = np.array(cubical.shape) // 2 * factor
     halves = np.array(window) * factor // 2
@@ -280,7 +296,21 @@ def band_ink(group: int, shade: float) -> np.ndarray:
     return light + shade * (dark - light)
 
 
-def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, groups: np.ndarray, shades: np.ndarray, limits: tuple[float, float], parameter_label: str, ends: tuple[str, str], rings: list[np.ndarray]) -> Iterator[np.ndarray]:
+def _band_legend_handles(groups: np.ndarray, has_rings: bool) -> list:
+    """Compact legend handles naming each merged-well shell and its parity (`even` / `odd`), plus the avoided-crossing
+    ring where drawn."""
+    from matplotlib.lines import Line2D
+
+    handles = []
+    for group in sorted(int(g) for g in np.unique(groups)):
+        parity = "even (g)" if group % 2 == 0 else "odd (u)"
+        handles.append(Line2D([], [], color=band_ink(group, 0.5), linewidth=charts.LINE_WIDTH, label=f"shell {group + 1} · {parity}"))
+    if has_rings:
+        handles.append(Line2D([], [], linestyle="none", marker="o", markersize=2 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=0.6 * charts.FRAME_WIDTH, alpha=0.7, label="avoided crossing"))
+    return handles
+
+
+def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, groups: np.ndarray, shades: np.ndarray, limits: tuple[float, float], parameter_label: str, ends: tuple[str, str], rings: list[np.ndarray], fields: np.ndarray | None = None) -> Iterator[np.ndarray]:
     """One frame of the level chart for each field of a sweep: every line's energy above the mass in units of the
     well's `omega` against the parameter (`energies`, `[n_frames, n_taken, k]`, `parameters` `[n_taken]`), in its
     group's colour at its shade (`groups`, `shades`, `[k]` each, `band_ink`), on the same axes in every frame, the
@@ -292,21 +322,26 @@ def field_sweep_frames(parameters: np.ndarray, energies: np.ndarray, groups: np.
 
     with charts.style():
         figure, axis = charts.subplots(*sweep_size, layout="constrained")
-        lines = [axis.plot(parameters, energies[0, :, mode], color=band_ink(groups[mode], shades[mode]), linewidth=0.5 * charts.LINE_WIDTH)[0] for mode in range(energies.shape[2])]
+        lines = [axis.plot(parameters, energies[0, :, mode], color=band_ink(groups[mode], shades[mode]), linewidth=0.75 * charts.LINE_WIDTH)[0] for mode in range(energies.shape[2])]
         axis.set_xlim(parameters[0], parameters[-1])
         axis.set_xticks([parameters[0], parameters[-1]], list(ends))
         room = sweep_floor * (limits[1] - limits[0])
         axis.set_ylim(limits[0] - room, limits[1] + room)
-        ringed = axis.scatter([], [], s=(3 * charts.MARKER_SIZE) ** 2, facecolors="none", edgecolors=[], linewidths=0.5 * charts.FRAME_WIDTH)
+        ringed = axis.scatter([], [], s=(3 * charts.MARKER_SIZE) ** 2, facecolors="none", edgecolors=[], linewidths=0.75 * charts.FRAME_WIDTH)
         ink = np.array(to_rgb(level_ink))
+        has_rings = any(len(places) > 0 for places in rings)
+        axis.legend(handles=_band_legend_handles(groups, has_rings), loc="lower right", frameon=False)
+        field_text = axis.text(0.02, 0.96, "", transform=axis.transAxes, ha="left", va="top", color=level_ink) if fields is not None else None
         axis.set_xlabel(parameter_label)
         axis.set_ylabel("energy above the mass / omega")
         axis.spines[["top", "right"]].set_visible(False)
-        for frame, places in zip(energies, rings):
+        for index, (frame, places) in enumerate(zip(energies, rings)):
             for mode, line in enumerate(lines):
                 line.set_ydata(frame[:, mode])
             ringed.set_offsets(places[:, :2])
-            ringed.set_edgecolors(np.concatenate([np.broadcast_to(ink, (len(places), 3)), 0.6 * places[:, 2:3]], axis=1))
+            ringed.set_edgecolors(np.concatenate([np.broadcast_to(ink, (len(places), 3)), 0.85 * places[:, 2:3]], axis=1))
+            if field_text is not None:
+                field_text.set_text(f"{fields[index]:.1f} flux quanta")
             yield capture(figure)
 
 
@@ -317,17 +352,24 @@ ring_panel_size = (400, 420)
 def ring_figure(parameters: np.ndarray, panels: list[tuple[np.ndarray, np.ndarray]], groups: np.ndarray, shades: np.ndarray, limits: tuple[float, float], titles: list[str]) -> Figure:
     """The level chart at a few fields side by side, each panel's lines (`[n_taken, n_lines]` energies above the mass
     in units of the well's `omega`, against `parameters`) in their group's colour at their shade (`band_ink`) and its
-    avoided crossings ringed (`[n_rings, 2]`), on the same axes, a title per panel."""
+    avoided crossings ringed (`[n_rings, 3]`, the parameter, the energy and the ring's strength from 0 to 1), on the
+    same axes, a title per panel."""
     figure, axes = charts.subplots(len(panels) * ring_panel_size[0], ring_panel_size[1], ncols=len(panels), sharey=True, layout="constrained")
     room = sweep_floor * (limits[1] - limits[0])
-    for axis, (lines, rings), title in zip(axes, panels, titles):
+    ink = np.array(to_rgb(level_ink))
+    for index, (axis, (lines, rings), title) in enumerate(zip(axes, panels, titles)):
         for line in range(lines.shape[1]):
-            axis.plot(parameters, lines[:, line], color=band_ink(groups[line], shades[line]), linewidth=0.5 * charts.LINE_WIDTH)
-        axis.plot(rings[:, 0], rings[:, 1], "o", markersize=3 * charts.MARKER_SIZE, markerfacecolor="none", markeredgecolor=level_ink, markeredgewidth=0.5 * charts.FRAME_WIDTH, alpha=0.6)
+            axis.plot(parameters, lines[:, line], color=band_ink(groups[line], shades[line]), linewidth=0.75 * charts.LINE_WIDTH)
+        if len(rings) > 0:
+            strengths = rings[:, 2:3] if rings.shape[1] >= 3 else np.ones((len(rings), 1))
+            edgecolors = np.concatenate([np.broadcast_to(ink, (len(rings), 3)), 0.85 * strengths], axis=1)
+            axis.scatter(rings[:, 0], rings[:, 1], s=(3 * charts.MARKER_SIZE) ** 2, facecolors="none", edgecolors=edgecolors, linewidths=0.75 * charts.FRAME_WIDTH)
         axis.set_xlim(parameters[0], parameters[-1])
         axis.set_ylim(limits[0] - room, limits[1] + room)
         axis.set_title(title)
         axis.spines[["top", "right"]].set_visible(False)
+        if index == 0:
+            axis.legend(handles=_band_legend_handles(groups, True), loc="lower right", frameon=False)
     axes[0].set_ylabel("energy above the mass / omega")
     return figure
 

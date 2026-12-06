@@ -44,6 +44,10 @@ PhaseRotor = (mv.scalar() + mv.sa).gatype                                     # 
 # Positive-definite metric pairing on even internal states: `(electron_metric(e) & e).select[0] == ||e||^2`.
 electron_metric = (mv.t >> Electron).dual_inverse()                           # [] Electron- <- Electron+
 electron_metric_inv = electron_metric.inverse()                               # [] Electron+ <- Electron-
+# The electron's own internal parity, the sign of the rest energy on vertices and faces; commutes with both the
+# electric-potential and mass-well Hamiltonians, splitting the staggered lattice into two decoupled identical copies
+# whose half-turn signs on edges are opposite.
+rest_parity = -(mv.tsa * Electron * mv.s)                                     # [] Electron+ <- Electron+
 
 
 # --- plumbing -------------------------------------------------------------------------

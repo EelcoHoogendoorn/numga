@@ -4,7 +4,7 @@ The electron's mass dips below the background in two Gaussian wells, their centr
 
 Running `python -m examples.standard_model.fine_structure.double_well_scenarios` keeps the carried modes where `NUMGA_STATES` names, and draws every level against the separation (`plots/fine_structure_double_well_levels.png`), the same lines coloured by each mode's parity under the half turn about the middle of the box (`plots/fine_structure_double_well_parities.png`), every mode along the separation (`plots/fine_structure_double_well_modes.gif`), and the panels of the lowest levels as the wells pull apart, standing and travelling (`plots/fine_structure_double_well_standing.gif`, `plots/fine_structure_double_well_travelling.gif`), red, green and blue the sizes of three real combinations of a site's components turned from `xt`, `yt` and `sa`; running it with `pictures <name> <flux>` draws them all again from the modes kept under that name, `lines <name>` the lines alone from the states picked for them, and `characters <name>` a chart of each panel line's character.
 
-Running it with `grid <flux>` solves the exact modes from scratch at every separation in a field of `<flux>` quanta, and `grid_sweep <margin>` draws from those the level chart of every whole band below a cutoff as the field grows, each line the n-th lowest state of one sector of the half turn; `swaps` finds its avoided crossings by the identities of the states on its lines, drawn ringed beside it. `slice <separation>` and `field_modes <separation>` draw the lowest lines' states at one separation as the field grows, and `shown_slice <name> <separation>` and `bound_states <name> <separation>` a still of the lowest lines' standing states at one separation.
+Running it with `grid <flux>` solves the exact modes of one decoupled lattice copy (`planar.rest_parity == +1`) from scratch at every separation in a field of `<flux>` quanta, split into its two physical parity sectors (`gerade` and `ungerade` under the half turn about the middle of the box), and records the same-parity avoided crossings alongside them; `grid_sweep <margin>` draws from those the level chart of every whole band below a cutoff as the field grows, each line the n-th lowest state of its physical parity so opposite-parity levels cross freely while same-parity levels repel. `slice <separation>` and `field_modes <separation>` draw the lowest lines' states at one separation as the field grows, and `shown_slice <name> <separation>` and `bound_states <name> <separation>` a still of the lowest lines' standing states at one separation.
 
 Running it with `blocks <flux>` carries the modes of the four lowest shells, one more than the pictures show, in a field of `<flux>` quanta, by `examples.util.block_flow` instead: at every separation the flow visits, the exact modes of the six lowest shells are solved from the ground up, and the carried modes continue into them toward their headings, a step halved where it is ambiguous, with a block solved at its middle. It draws the same pictures under names ending in `_blocks`.
 """
@@ -66,11 +66,12 @@ mode_tile_factor = int(spacing)
 # The panels: the lowest lines of the level tree, a tile each, `n_panel_columns` tiles across, read `panel_factor` times
 # as finely as the vertices, the frames running through the separations.
 n_panel_lines, n_panel_columns, panel_factor = 6, 2, 5
-# The block flow: the modes it carries, the merged well's four lowest shells, one more than the level charts show, so
-# that the highest shown never trade places with modes the flow does not carry; the states solved at every separation
-# it visits, the six lowest shells of the merged well less the highest level found, which may be incomplete; and the
-# settings of its steps, those of the ported flow.
-block_shell_sizes = (4, 8, 12, 16)
+# The block flow: the modes it carries, the merged well's four lowest shells of one decoupled copy (`planar.rest_parity == +1`),
+# one more than the level charts show, so that the highest shown never trade places with modes the flow does not carry;
+# per physical parity sector (`gerade`, `ungerade`), the real states solved at every separation cover all six lowest shells
+# (18 gerade levels = 36 real states, 24 ungerade levels = 48 real states, plus margin).
+block_shell_sizes = (2, 4, 6, 8)
+n_sector_solved = 52
 n_solved = 2 * (4 + 8 + 12 + 16 + 20 + 24)
 # The block flow: a block of exact modes, solved from scratch, every half a step of the sweep, the walk's frames; the
 # start the same as the glide's.
@@ -92,6 +93,10 @@ bounce_reach = 1.0
 swap_reach = 1
 # Two lines meet where their gap is under this, in units of `omega`.
 swap_gap = 0.08
+# Mutual repulsion acceleration `min(-lower'', +upper'')` in `omega / step^2` below which a close encounter has no
+# visible bend and above which its avoided-crossing ring reaches full strength.
+bounce_acc_floor = 0.020
+bounce_acc_full = 0.070
 n_field_frames = 61
 # The still of the bound states at one separation: the lowest lines, standing, in tiles `n_still_columns` across of the
 # middle `still_window` cells of the box along x and y, read `still_factor` times as finely as the vertices.
@@ -152,10 +157,61 @@ def double_well_flow(cubical: Cubical) -> tuple[mode_flow.Flowed, planar.Scalar]
     return flowed, (flowed.energies - background_mass) / omega
 
 
+def rest_parity_map(cubical: Cubical) -> ChainMap:
+    """The electron's internal parity (`planar.rest_parity`) applied across every cell grade of `cubical`: commutes
+    identically with the Hamiltonian and separates the staggered lattice's two decoupled identical copies (`+1` on
+    vertices and faces, `-1` on edges)."""
+    return ChainMap.identity(cubical.n_elements) * planar.rest_parity
+
+
+def sector_bases(cubical: Cubical, template: MultiChain) -> dict[float, object]:
+    """Exact sparse orthonormal bases (`[dof, dof_sector]` CSC matrices) for the `gerade` (`+1.0`) and `ungerade`
+    (`-1.0`) physical parity sectors of the single `planar.rest_parity == +1` copy on `cubical`."""
+    from scipy.sparse import csc_matrix, hstack
+
+    rest = chain_numerical._chainmap_to_csc(rest_parity_map(cubical), template).astype(np.float64)
+    turn = chain_numerical._chainmap_to_csc(staggered.reflection_pullback(cubical, (0, 1)), template).astype(np.float64)
+    identity = csc_matrix(np.eye(rest.shape[0]))
+    bases = {}
+    for parity in (1.0, -1.0):
+        projector = (0.25 * (identity + rest) @ (identity + parity * turn)).tocsc()
+        seen: set[int] = set()
+        columns = []
+        for column in range(projector.shape[1]):
+            entry = projector.getcol(column)
+            if entry.nnz == 0 or int(entry.indices[0]) in seen:
+                continue
+            seen.update(entry.indices.tolist())
+            columns.append(entry / np.sqrt(float((entry.data ** 2).sum())))
+        bases[parity] = hstack(columns, format="csc")
+    return bases
+
+
+def physical_parities(cubical: Cubical, template: MultiChain, flat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The copy sign (`planar.rest_parity`, `+1` on vertices/faces and `-1` on edges) and physical orbital parity
+    (`half_turn * sign(copy_sign)`, `+1` gerade and `-1` ungerade on either copy) of packed mode rows (`[m, dof]`)."""
+    xp = planar.ctx.xp
+    states = template.unpack(xp.asarray(flat))
+    half_turn = staggered.reflection_pullback(cubical, (0, 1))
+    mirrored = np.asarray(half_turn(states).pack(), dtype=np.float64)
+    rest = np.asarray(rest_parity_map(cubical)(states).pack(), dtype=np.float64)
+    rows = flat.astype(np.float64)
+    norms = (rows * rows).sum(axis=-1)
+    copy_values = (rows * rest).sum(axis=-1) / norms                          # [m]
+    turn_values = (rows * mirrored).sum(axis=-1) / norms                      # [m]
+    return copy_values, turn_values * np.sign(copy_values)
+
+
 def block_double_well(cubical: Cubical, flux: float) -> tuple[mode_flow.Flowed, planar.Scalar]:
-    """The exact modes of the merged well's three lowest shells carried along `block_separations` from `block_start` through blocks of the five lowest shells (`block_flow.flow`), each solved from scratch, and their energies above the background mass in units of `omega` (`[n_taken, k] Scalar+`)."""
+    """The exact modes of the merged well's four lowest shells of the `planar.rest_parity == +1` copy carried along
+    `block_separations` from `block_start` through blocks of the six lowest shells (`block_flow.flow`), each parity
+    sector solved from scratch, and their energies above the background mass in units of `omega` (`[n_taken, k] Scalar+`)."""
+    from scipy.sparse.linalg import eigsh
+
     centres, covariant, split, step_of = double_well_steps(cubical, flux)
     template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
+    xp = planar.ctx.xp
+    bases = sector_bases(cubical, template)
 
     def parameter_at(separation: float) -> tuple:
         return double_well_masses(cubical, centres, separation), planar.ctx.xp.asarray(flow_step)
@@ -164,16 +220,35 @@ def block_double_well(cubical: Cubical, flux: float) -> tuple[mode_flow.Flowed, 
     solve = exact_modes.mode_solver(step_of, split, planar.mv.sa, flow_step)
 
     def solved_at(separation: float) -> tuple[planar.Scalar, MultiChain]:
-        # The lowest states from scratch, the highest level found left out, made exact modes of the step.
+        # Solve gerade (+1) and ungerade (-1) of the single copy separately, drop each top incomplete degenerate set,
+        # polish each sector to exact leapfrog modes, and merge in ascending order of energy.
         began = time.perf_counter()
         masses = double_well_masses(cubical, centres, separation)
         lowest = min(float(cells.batch().min().to_array()) for cells in masses)
-        energies, states = chain_numerical.chain_eigsh(planar.mass_well_hamiltonian(cubical, spacing, masses, covariant), template, n_solved, lowest)
-        whole = np.concatenate(block_flow.degenerate_sets(np.asarray(energies.to_array()).ravel(), block_settings.level_tol * omega)[:-1])
+        hamiltonian = chain_numerical._chainmap_to_csc(planar.mass_well_hamiltonian(cubical, spacing, masses, covariant), template).astype(np.float64)
+        sector_energies, sector_modes = [], []
+        for parity, basis in bases.items():
+            v0 = np.random.default_rng(0).standard_normal(basis.shape[1])
+            values, vectors = eigsh(basis.T @ hamiltonian @ basis, k=n_sector_solved, sigma=lowest, which="LM", v0=v0)
+            order = np.argsort(values)
+            values, vectors = values[order], vectors[:, order]
+            whole = np.concatenate(block_flow.degenerate_sets(values, block_settings.level_tol * omega)[:-1])
+            packed = (basis @ vectors[:, whole]).T
+            exact, modes, _ = solve(
+                template.unpack(xp.asarray(packed, dtype=xp.float32)),
+                planar.mv.scalar(xp.asarray(values[whole, None], dtype=xp.float32)),
+                parameter_at(separation), n_filter, n_rounds,
+            )
+            sector_energies.append(np.asarray(exact.to_array()).ravel())
+            sector_modes.append(np.asarray(modes.pack()))
         solved = time.perf_counter()
-        found, block, _ = solve(states.map(lambda chain: chain[whole]), energies[whole], parameter_at(separation), n_filter, n_rounds)
-        print(f"   {separation:.4f}: eigensolve {solved - began:.1f} s, exact modes {time.perf_counter() - solved:.1f} s", flush=True)
-        return found, block
+        all_energies = np.concatenate(sector_energies)                        # [2 K]
+        all_modes = np.concatenate(sector_modes, axis=0)                      # [2 K, dof]
+        # Sort by pair energy so every mode stays beside its quarter turn `sa * mode`.
+        pair_order = np.argsort(all_energies[::2])
+        interleaved = np.stack([2 * pair_order, 2 * pair_order + 1], axis=1).ravel()
+        print(f"   {separation:.4f}: sector solve + exact modes in {solved - began:.1f} s", flush=True)
+        return planar.mv.scalar(xp.asarray(all_energies[interleaved, None], dtype=xp.float32)), template.unpack(xp.asarray(all_modes[interleaved], dtype=xp.float32))
 
     flowed = block_flow.flow(
         solved_at, block_separations, block_start, sum(block_shell_sizes), template, step_of, parameter_at, split, planar.mv.sa,
@@ -208,28 +283,34 @@ def pictures(name: str, flux: float) -> None:
     taken, label, rows = stored["values"], str(stored["crash_label"]), stored["modes"]   # [n_taken], [n_taken, k, dof]
     above = (stored["energies"].reshape(len(taken), -1) - background_mass) / omega   # [n_taken, k]
     levels = planar.mv.scalar(above[..., None])                               # [n_taken, k] Scalar+
-    at_start = above[int(np.argmin(np.abs(taken - separations[separation_start])))]   # [k]
+    # Keep the single `planar.rest_parity > 0` copy when a stored flow holds both copies, so every shell holds `2 * n`
+    # distinct physical levels and every tile shows the vertices-and-faces copy whose half-turn sign is physical parity.
+    flat = rows.reshape(-1, rows.shape[-1])                                   # [n_taken * k, dof]
+    copy_values, parity_values = physical_parities(cubical, template, flat)
+    copy_signs = copy_values.reshape(rows.shape[:2])                          # [n_taken, k]
+    parities = parity_values.reshape(rows.shape[:2])                          # [n_taken, k]
+    start_index = int(np.argmin(np.abs(taken - separations[separation_start])))
+    single_copy = copy_signs[start_index] > 0                                 # [k]
+    if single_copy.any() and not single_copy.all():
+        rows, above, parities = rows[:, single_copy], above[:, single_copy], parities[:, single_copy]
+        levels = planar.mv.scalar(above[..., None])
+    at_start = above[start_index]                                             # [k]
     # The levels at the start, as sets of modes within `level_tol` of each other, and the merged well's shells as sets of
-    # levels, the shell `n` holding the next `4 * n` modes in ascending order.
-    start_levels = np.split(np.arange(len(at_start)), np.flatnonzero(np.diff(at_start) > level_tol) + 1)
-    ends = np.cumsum(4 * np.arange(1, len(at_start) + 1))
-    shell_of_level = np.searchsorted(ends, [level[0] for level in start_levels], side="right")
+    # levels, the shell `n` holding the next `2 * n` physical modes in ascending order.
+    order_start = np.argsort(at_start)
+    start_levels = np.split(order_start, np.flatnonzero(np.diff(at_start[order_start]) > level_tol) + 1)
+    ends = np.cumsum(2 * np.arange(1, len(at_start) + 1))
+    shell_of_level = np.searchsorted(ends, [int(np.flatnonzero(order_start == level[0])[0]) for level in start_levels], side="right")
     shells = [np.flatnonzero(shell_of_level == shell) for shell in range(len(ends))]
     bounces = np.stack([stored["bounces"][:, 0], (stored["bounces"][:, 1] - background_mass) / omega], axis=-1).reshape(-1, 2)
     save_figure(planar_render.level_tree_figure(taken, levels, start_levels, shells, bounces, "separation of the wells, in steps"), f"{name}_levels" + label)
-    # Each mode's parity under the half turn, read in the plain product of its components: plus or minus one for a mode
-    # of one sector, between them for a mixture of the two.
-    # The half turn about the middle: with each cell held in the frame of its middle, a plain reflection of the cells.
-    half_turn = staggered.reflection_pullback(cubical, (0, 1))
-    flat = rows.reshape(-1, rows.shape[-1])                                   # [n_taken * k, dof]
-    mirrored = np.asarray(half_turn(template.unpack(xp.asarray(flat))).pack())   # [n_taken * k, dof], one application
-    parities = ((flat * mirrored).sum(axis=-1) / (flat * flat).sum(axis=-1)).reshape(rows.shape[:2])   # [n_taken, k]
     save_figure(planar_render.parity_tree_figure(taken, levels, parities, bounces, "separation of the wells, in steps"), f"{name}_parities" + label)
     # The walk shows every other separation of the sweep, the halved steps between them left out.
     requested = np.isin(taken, separations[::2])
     start = int(np.argmin(np.abs(taken[requested] - separations[separation_start])))
     # The state shown for each line, picked for the most colour in the sizes of the `xt`, `yt` and `sa` components, the
     # readout the colouring turns from; kept beside the modes so that the pictures are drawn again without picking.
+    half_turn = staggered.reflection_pullback(cubical, (0, 1))
     modes_at = template.unpack(xp.asarray(rows[requested]))
     readings = lambda states: shell_render.blade_readings(states, cubical, 1)[:, :, None]
     shown = {
@@ -277,17 +358,20 @@ def line_characters(name: str) -> None:
     label = str(stored["crash_label"])
     taken = flowed["values"]                                                  # [n_taken]
     requested = np.isin(taken, separations[::2])
-    # The lines as `staggered.displayed_lines` makes them: the carried modes within `level_tol` of each other at the
-    # start, each mode a state whose quarter turn in `sa` is the same mode.
-    at_start = ((flowed["energies"].reshape(len(taken), -1) - background_mass) / omega)[int(np.argmin(np.abs(taken - separations[separation_start])))]   # [k]
+    # The lines as `staggered.displayed_lines` makes them: the carried modes of the single `rest_parity > 0` copy
+    # within `level_tol` of each other at the start, each mode a state whose quarter turn in `sa` is the same mode.
+    start_index = int(np.argmin(np.abs(taken - separations[separation_start])))
+    start_rows = flowed["modes"][start_index]
+    copy_values, _ = physical_parities(cubical, template, start_rows)
+    single_copy = copy_values > 0 if (copy_values > 0).any() and (copy_values < 0).any() else np.ones(len(copy_values), dtype=bool)
+    at_start = ((flowed["energies"].reshape(len(taken), -1) - background_mass) / omega)[start_index, single_copy]
     order = np.argsort(at_start)
     multiplicities = [len(line) for line in np.split(order, np.flatnonzero(np.diff(at_start[order]) > level_tol) + 1)]
-    half_turn = staggered.reflection_pullback(cubical, (0, 1))
     for kind in ("standing", "travelling"):
         rows = stored[f"{kind}_components"][:, :n_panel_lines]                # [n_requested, n_panel_lines, dof]
         flat = rows.reshape(-1, rows.shape[-1])                               # [n_requested * n_panel_lines, dof]
-        mirrored = np.asarray(half_turn(template.unpack(xp.asarray(flat))).pack())
-        parities = ((flat * mirrored).sum(axis=-1) / (flat * flat).sum(axis=-1)).reshape(rows.shape[:2])   # [n_requested, n_panel_lines]
+        _, parity_values = physical_parities(cubical, template, flat)
+        parities = parity_values.reshape(rows.shape[:2])                      # [n_requested, n_panel_lines]
         lines = template.unpack(xp.asarray(rows))                             # [n_requested, n_panel_lines] MultiChain
         save_figure(
             planar_render.line_character_figure(taken[requested], lines, cubical, parities, multiplicities, n_panel_columns, "separation of the wells, in steps"),
@@ -296,134 +380,183 @@ def line_characters(name: str) -> None:
 
 
 
+def detect_swaps(
+    cubical: Cubical,
+    template: MultiChain,
+    walked: np.ndarray,
+    sector_energies: dict[float, np.ndarray],
+    sector_modes: dict[float, np.ndarray],
+    flux: float,
+) -> np.ndarray:
+    """Finds same-parity avoided crossings (`[n_swaps, 5]`: `(flux, separation, energy, parity, line)`) directly on
+    each physical parity sector's ascending exact modes (`sector_energies[p]` `[n_walked, m]`, `sector_modes[p]`
+    `[n_walked, m, dof]`). At zero field, where reflection across the wells' axis (`mirror_y`) is also exact,
+    opposite-mirror (`σ × π`) crossings are exact allowed crossings and skipped."""
+    xp = planar.ctx.xp
+    mirror_y = staggered.reflection_pullback(cubical, (1,)) if flux == 0.0 else None
+    found = []
+    for parity in (1.0, -1.0):
+        energies = sector_energies[parity]                                    # [n_walked, m]
+        rows = sector_modes[parity].astype(np.float64)                        # [n_walked, m, dof]
+        n_walked, n_lines, dof = rows.shape
+        turned = np.asarray(
+            (planar.mv.sa * template.unpack(xp.asarray(rows.reshape(-1, dof), dtype=sector_modes[parity].dtype))).pack(),
+            dtype=np.float64,
+        ).reshape(rows.shape)
+        if mirror_y is not None:
+            reflected = np.asarray(
+                mirror_y(template.unpack(xp.asarray(rows.reshape(-1, dof), dtype=sector_modes[parity].dtype))).pack(),
+                dtype=np.float64,
+            ).reshape(rows.shape)
+            mirror_values = (rows * reflected).sum(axis=-1) / (rows * rows).sum(axis=-1)   # [n_walked, m]
+        else:
+            mirror_values = None
+
+        def level_span(at: int, line: int) -> np.ndarray:
+            partners = np.flatnonzero(np.abs(energies[at] - energies[at, line]) < level_tol)
+            return np.concatenate([rows[at, partners], turned[at, partners]])
+
+        def held(state: np.ndarray, span: np.ndarray) -> float:
+            coefficients = np.linalg.lstsq(span.T, state, rcond=None)[0]
+            return float(np.linalg.norm(span.T @ coefficients) ** 2)
+
+        for line in range(n_lines - 1):
+            lower, upper = energies[:, line], energies[:, line + 1]
+            gaps = upper - lower
+            swapping = np.zeros(n_walked, dtype=bool)
+            for at in range(swap_reach, n_walked - swap_reach):
+                before, after = at - swap_reach, at + swap_reach
+                meeting = gaps[at] <= gaps[at - 1] and gaps[at] <= gaps[at + 1] and gaps[at] < swap_gap
+                bending = lower[at - 1] - 2 * lower[at] + lower[at + 1] < 0 < upper[at - 1] - 2 * upper[at] + upper[at + 1]
+                if not (meeting and bending):
+                    continue
+                lower_after, upper_after = level_span(after, line), level_span(after, line + 1)
+                if lower_after.shape == upper_after.shape and np.allclose(lower_after, upper_after):
+                    continue                                                  # (one degenerate level, not two lines)
+                if mirror_values is not None:
+                    # At zero field, mirror_y commutes with H: σ (+1) and π (-1) cross cleanly without avoiding.
+                    lo_partners = np.flatnonzero(np.abs(energies[before] - energies[before, line]) < level_tol)
+                    hi_partners = np.flatnonzero(np.abs(energies[before] - energies[before, line + 1]) < level_tol)
+                    if abs(float(mirror_values[before, lo_partners].mean()) - float(mirror_values[before, hi_partners].mean())) > 1.0:
+                        continue
+                lower_state, upper_state = rows[before, line], rows[before, line + 1]
+                lower_state, upper_state = lower_state / np.linalg.norm(lower_state), upper_state / np.linalg.norm(upper_state)
+                swapping[at] = (
+                    held(lower_state, upper_after) > held(lower_state, lower_after)
+                    and held(upper_state, lower_after) > held(upper_state, upper_after)
+                )
+            runs = np.split(np.flatnonzero(swapping), np.flatnonzero(np.diff(np.flatnonzero(swapping)) > 1) + 1)
+            for run in runs:
+                if len(run) == 0:
+                    continue
+                closest = run[np.argmin(gaps[run])]
+                middle = 0.5 * (energies[closest, line] + energies[closest, line + 1])
+                found.append((flux, walked[closest], middle, parity, line))
+    return np.array(found, dtype=np.float64).reshape(-1, 5)
+
+
 def level_grid(name: str, flux: float, walked: np.ndarray) -> None:
-    """Solves, at every separation `walked` in a field of `flux` quanta, the exact modes of the merged well's six
-    lowest shells from scratch, less the highest level found, with no flow carrying any of them, and keeps in
-    `NUMGA_STATES` (`<name>_flux_<flux>.npz`) their energies above the mass in units of `omega` and their sectors of
-    the half turn about the middle of the box, as many at every separation as the fewest found at any: the states of
-    the level chart of every state below a cutoff (`grid_sweep`)."""
+    """Solves, at every separation `walked` in a field of `flux` quanta, the exact single-copy (`planar.rest_parity == +1`)
+    modes of the merged well's six lowest shells from scratch, each physical parity sector (`+1` gerade, `-1` ungerade)
+    projected and solved independently, and keeps in `NUMGA_STATES` (`<name>_flux_<flux>.npz`) their energies above the
+    mass in units of `omega`, their physical parities, and the same-parity avoided crossings detected directly on those
+    modes (`grid_sweep`)."""
+    from scipy.sparse.linalg import eigsh
+
     cubical = Cubical.torus(box_shape)
     centres, covariant, split, step_of = double_well_steps(cubical, flux)
     template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
     xp = planar.ctx.xp
-    half_turn = staggered.reflection_pullback(cubical, (0, 1))
+    bases = sector_bases(cubical, template)
     # One solver of exact modes for every separation, its step compiled once.
     solve = exact_modes.mode_solver(step_of, split, planar.mv.sa, flow_step)
-    energies, sectors = [], []
+    by_parity_energies: dict[float, list[np.ndarray]] = {1.0: [], -1.0: []}
+    by_parity_modes: dict[float, list[np.ndarray]] = {1.0: [], -1.0: []}
     for separation in walked:
         began = time.perf_counter()
         masses = double_well_masses(cubical, centres, separation)
         lowest = min(float(cells.batch().min().to_array()) for cells in masses)
-        found, states = chain_numerical.chain_eigsh(planar.mass_well_hamiltonian(cubical, spacing, masses, covariant), template, n_solved, lowest)
-        whole = np.concatenate(block_flow.degenerate_sets(np.asarray(found.to_array()).ravel(), block_settings.level_tol * omega)[:-1])
-        exact, modes, _ = solve(states.map(lambda chain: chain[whole]), found[whole], (masses, xp.asarray(flow_step)), n_filter, n_rounds)
-        # The sectors: a mode of a degenerate set is any mixture of its partners, so its own parity says nothing; the
-        # half turn on the whole set, each mode beside its quarter turn, read in the set's own basis (its plain Gram's
-        # inverse times its pairings with the turned set), has the values plus and minus one, as many of each as the
-        # set holds of each sector.
-        rows = np.asarray(modes.pack())                                       # [2 K, dof], each mode beside its quarter turn
-        mirrored = np.asarray(half_turn(template.unpack(xp.asarray(rows))).pack())
-        values = np.asarray(exact.to_array()).ravel()                        # [2 K], ascending
-        signs = np.zeros(len(values))
-        for members in block_flow.degenerate_sets(values, block_settings.level_tol * omega):
-            on_set = np.linalg.solve(rows[members] @ rows[members].T, rows[members] @ mirrored[members].T)
-            signs[members] = np.sort(np.sign(np.linalg.eigvals(on_set).real))
-        energies.append((values[::2] - background_mass) / omega)
-        sectors.append(signs[::2])
-        print(f"   {separation:.4f}: {len(values) // 2} modes, {int((signs[::2] > 0).sum())} even, {int((signs[::2] < 0).sum())} odd, in {time.perf_counter() - began:.1f} s", flush=True)
-    kept = min(len(energy) for energy in energies)
+        hamiltonian = chain_numerical._chainmap_to_csc(planar.mass_well_hamiltonian(cubical, spacing, masses, covariant), template).astype(np.float64)
+        for parity, basis in bases.items():
+            v0 = np.random.default_rng(0).standard_normal(basis.shape[1])
+            values, vectors = eigsh(basis.T @ hamiltonian @ basis, k=n_sector_solved, sigma=lowest, which="LM", v0=v0)
+            order = np.argsort(values)
+            values, vectors = values[order], vectors[:, order]
+            whole = np.concatenate(block_flow.degenerate_sets(values, block_settings.level_tol * omega)[:-1])
+            packed = (basis @ vectors[:, whole]).T
+            exact, modes, _ = solve(
+                template.unpack(xp.asarray(packed, dtype=xp.float32)),
+                planar.mv.scalar(xp.asarray(values[whole, None], dtype=xp.float32)),
+                (masses, xp.asarray(flow_step)), n_filter, n_rounds,
+            )
+            by_parity_energies[parity].append((np.asarray(exact.to_array()).ravel()[::2] - background_mass) / omega)
+            by_parity_modes[parity].append(np.asarray(modes.map(lambda chain: chain[::2]).pack()))
+        print(
+            f"   {separation:.4f}: {len(by_parity_energies[1.0][-1])} gerade, {len(by_parity_energies[-1.0][-1])} ungerade, in {time.perf_counter() - began:.1f} s",
+            flush=True,
+        )
+    trimmed_energies = {
+        parity: np.stack([row[:min(len(r) for r in rows)] for row in rows])
+        for parity, rows in by_parity_energies.items()
+    }
+    trimmed_modes = {
+        parity: np.stack([row[:trimmed_energies[parity].shape[1]] for row in rows])
+        for parity, rows in by_parity_modes.items()
+    }
+    swaps = detect_swaps(cubical, template, walked, trimmed_energies, trimmed_modes, flux)
+    print(f"   {flux:g} quanta: {len(swaps)} same-parity avoided crossings", flush=True)
+    # Merge both physical parity sectors in ascending energy order at each separation.
+    merged_energies = np.concatenate([trimmed_energies[1.0], trimmed_energies[-1.0]], axis=1)
+    merged_sectors = np.concatenate([
+        np.ones_like(trimmed_energies[1.0]), -np.ones_like(trimmed_energies[-1.0]),
+    ], axis=1)
+    order = np.argsort(merged_energies, axis=1)
     np.savez(
         Path(os.environ["NUMGA_STATES"]) / f"{name}_flux_{flux:g}.npz",
-        separations=walked, energies=np.stack([energy[:kept] for energy in energies]), sectors=np.stack([sector[:kept] for sector in sectors]),
+        separations=walked,
+        energies=np.take_along_axis(merged_energies, order, axis=1),
+        sectors=np.take_along_axis(merged_sectors, order, axis=1),
+        swaps=swaps,
     )
 
 
 def character_swaps() -> None:
-    """Finds, in each computed field's flow (`blocks <flux>` keeps them in `NUMGA_STATES`), every avoided crossing of the
-    level chart by the identities of the states on its lines, and keeps them in one small file
-    (`fine_structure_double_well_swaps.npz`: each one's field, separation, energy above the mass in units of `omega`,
-    sector and lower line) for the machine that draws the chart (`grid_sweep`). A line is the n-th lowest state of one
-    sector of the half turn at each separation. Two neighbouring lines of one sector cross avoidedly at a place where
-    three things happen together: they meet, their gap at its least there and under `swap_gap`; they bend sharply
-    apart, the lower curving
-    down and the upper up; and they swap identity suddenly and both ways, the state each carries `swap_reach` walked
-    separations before the place lying more in the other's states `swap_reach` after it than in its own. Lines that
-    only run close, or repel gently, keep their own states. Each line's states at a separation are all those of its
-    level there, a level's partners mixed in any way, compared as a span with their quarter turns by their plain
-    product; a ring is placed where a run of such places comes closest."""
+    """Recomputes avoided crossings from the stored block flows (`blocks <flux>` in `NUMGA_STATES`) on the single
+    `planar.rest_parity > 0` copy split by physical parity (`gerade` / `ungerade`), saving
+    `fine_structure_double_well_swaps.npz`."""
     cubical = Cubical.torus(box_shape)
     template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
-    xp = planar.ctx.xp
-    half_turn = staggered.reflection_pullback(cubical, (0, 1))
     found = []
     for flux in swept_fluxes:
         flow = np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_blocks_flux_{flux:g}.npz", allow_pickle=True)
         kept = np.isin(flow["values"], block_separations)
-        walked_separations = flow["values"][kept]                            # [n_walked]
-        rows = flow["modes"][kept].astype(np.float64)                         # [n_walked, k, dof]
+        walked_separations = flow["values"][kept]                             # [n_walked]
+        rows = flow["modes"][kept]                                            # [n_walked, k, dof]
         energies = ((flow["energies"].reshape(len(flow["values"]), -1) - background_mass) / omega)[kept]   # [n_walked, k]
-        n_walked, k, dof = rows.shape
-        turned = np.asarray((planar.mv.sa * template.unpack(xp.asarray(rows.reshape(-1, dof).astype(flow["modes"].dtype)))).pack(), dtype=np.float64).reshape(rows.shape)
-        # The flow keeps each mode within one sector of the half turn: read at the start.
         start = int(np.argmin(np.abs(walked_separations - separations[separation_start])))
-        mirrored = np.asarray(half_turn(template.unpack(xp.asarray(rows[start].astype(flow["modes"].dtype)))).pack(), dtype=np.float64)
-        sectors = np.sign((rows[start] * mirrored).sum(axis=-1))              # [k]
-
-        def level_span(at: int, mode: int) -> np.ndarray:
-            # The states of the level of `mode` at the walked separation `at`, its sector's modes within `level_tol`
-            # of it, with their quarter turns.
-            partners = np.flatnonzero((sectors == sectors[mode]) & (np.abs(energies[at] - energies[at, mode]) < level_tol))
-            return np.concatenate([rows[at, partners], turned[at, partners]])
-
-        def held(state: np.ndarray, span: np.ndarray) -> float:
-            # How much of `state` (of unit size) lies in the span, by the plain product.
-            coefficients = np.linalg.lstsq(span.T, state, rcond=None)[0]
-            return float(np.linalg.norm(span.T @ coefficients) ** 2)
-
-        for sign in (1.0, -1.0):
-            members = np.flatnonzero(sectors == sign)
-            lines = members[np.argsort(energies[:, members], axis=1)]        # [n_walked, m], the mode on each line
-            for line in range(lines.shape[1] - 1):
-                lower = np.take_along_axis(energies, lines[:, line:line + 1], axis=1)[:, 0]   # [n_walked]
-                upper = np.take_along_axis(energies, lines[:, line + 1:line + 2], axis=1)[:, 0]
-                gaps = upper - lower
-                swapping = np.zeros(n_walked, dtype=bool)
-                for at in range(swap_reach, n_walked - swap_reach):
-                    before, after = at - swap_reach, at + swap_reach
-                    meeting = gaps[at] <= gaps[at - 1] and gaps[at] <= gaps[at + 1] and gaps[at] < swap_gap
-                    bending = lower[at - 1] - 2 * lower[at] + lower[at + 1] < 0 < upper[at - 1] - 2 * upper[at] + upper[at + 1]
-                    if not (meeting and bending):
-                        continue
-                    lower_after, upper_after = level_span(after, lines[after, line]), level_span(after, lines[after, line + 1])
-                    if lower_after.shape == upper_after.shape and np.allclose(lower_after, upper_after):
-                        continue                                              # (one level: partners, not two lines)
-                    lower_state, upper_state = rows[before, lines[before, line]], rows[before, lines[before, line + 1]]
-                    lower_state, upper_state = lower_state / np.linalg.norm(lower_state), upper_state / np.linalg.norm(upper_state)
-                    swapping[at] = held(lower_state, upper_after) > held(lower_state, lower_after) and held(upper_state, lower_after) > held(upper_state, upper_after)
-                runs = np.split(np.flatnonzero(swapping), np.flatnonzero(np.diff(np.flatnonzero(swapping)) > 1) + 1)
-                for run in runs:
-                    if len(run) == 0:
-                        continue
-                    closest = run[np.argmin(gaps[run])]
-                    middle = 0.5 * (energies[closest, lines[closest, line]] + energies[closest, lines[closest, line + 1]])
-                    found.append((flux, walked_separations[closest], middle, sign, line))
-        print(f"   {flux:g} quanta: {sum(1 for row in found if row[0] == flux)} avoided crossings", flush=True)
-    np.savez(Path(os.environ["NUMGA_STATES"]) / "fine_structure_double_well_swaps.npz", swaps=np.array(found).reshape(-1, 5))
+        copy_values, parity_values = physical_parities(cubical, template, rows[start])
+        single = copy_values > 0 if (copy_values > 0).any() and (copy_values < 0).any() else np.ones(len(copy_values), dtype=bool)
+        parities = np.sign(parity_values)
+        sector_energies, sector_modes = {}, {}
+        for parity in (1.0, -1.0):
+            members = np.flatnonzero(single & (parities == parity))
+            order = members[np.argsort(energies[:, members], axis=1)]         # [n_walked, m]
+            sector_energies[parity] = np.take_along_axis(energies, order, axis=1)
+            sector_modes[parity] = np.take_along_axis(rows, order[..., None], axis=1)
+        swaps = detect_swaps(cubical, template, walked_separations, sector_energies, sector_modes, flux)
+        found.append(swaps)
+        print(f"   {flux:g} quanta: {len(swaps)} same-parity avoided crossings", flush=True)
+    np.savez(Path(os.environ["NUMGA_STATES"]) / "fine_structure_double_well_swaps.npz", swaps=np.concatenate(found, axis=0) if found else np.zeros((0, 5)))
 
 
 def grid_sweep(name: str, separation_window: tuple[float, float], flux_window: tuple[float, float], margin: float) -> None:
-    """Draws the level chart of every state below a cutoff from the states `level_grid` solved at the `swept_fluxes`
-    within `flux_window` (`NUMGA_STATES`), over the separations within `separation_window`, as the field grows: at every
-    separation and field each line is the n-th lowest state of one sector of the half turn, as `field_sweep` draws
-    them, coloured by the band of the merged well it starts in without a field, a shade of the band's colour for each
-    of its lines in ascending order there. The cutoff is the lowest energy the highest state solved reaches anywhere,
-    so that no state below it is missing; the lines drawn are those at least `margin` (in units of `omega`) below it
-    at every separation and field, whole lines that never come near the states left out, and of those only whole
-    bands, every line of the band kept. Each avoided crossing found by the identities of the states on the lines
-    (`character_swaps`) is ringed, thin and faint. Between two computed fields each frame
-    reads every line off the straight line between them, checked by reading every other computed field off its
-    neighbours against one pixel of the sweep; charted beside, every line's energy against the field at a few
-    separations."""
+    """Draws the level chart of every whole band below a cutoff from the single-copy (`planar.rest_parity == +1`)
+    states `level_grid` solved at `swept_fluxes` within `flux_window` (`NUMGA_STATES`), over `separation_window`, as
+    the field grows: at every separation and field each line is the n-th lowest state of its physical parity (`+1`
+    gerade, `-1` ungerade), so opposite-parity lines cross freely while same-parity lines repel. Each line is coloured
+    by the merged-well shell it starts in without a field (cool blue/green for gerade shells 1 and 3, warm orange/red
+    for ungerade shells 2 and 4), shaded by its order there. Same-parity avoided crossings found directly on those
+    modes (`level_grid`) are ringed thin and faint."""
     from examples.standard_model.fine_structure import planar_render
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
@@ -431,30 +564,34 @@ def grid_sweep(name: str, separation_window: tuple[float, float], flux_window: t
     stored = [np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_grid_flux_{flux:g}.npz") for flux in fluxes]
     inside = (stored[0]["separations"] >= separation_window[0]) & (stored[0]["separations"] <= separation_window[1])
     grid_separations = stored[0]["separations"][inside]                       # [n_walked]
-    kept = min(grid["energies"].shape[1] for grid in stored)
-    energies = np.stack([grid["energies"][inside, :kept] for grid in stored])   # [n_fluxes, n_walked, K]
-    sectors = np.stack([grid["sectors"][inside, :kept] for grid in stored])    # [n_fluxes, n_walked, K]
-    cutoff = float(energies.max(axis=2).min())
-    # Each sector's states in ascending order, a line each, as many as any point has of the sector.
     signs = (1.0, -1.0)
-    counts = [int((sectors == sign).sum(axis=2).max()) for sign in signs]
-    lines = np.concatenate([
-        np.sort(np.where(sectors == sign, energies, np.inf), axis=2)[..., :count] for sign, count in zip(signs, counts)
-    ], axis=2)                                                                # [n_fluxes, n_walked, n_lines]
-    kinds = np.repeat(np.arange(len(signs)), counts)                          # [n_lines], the sector of each line
+    # Each physical parity sector's states in ascending order, truncated to the fewest solved for that sector anywhere.
+    per_sector = []
+    cutoffs = []
+    for sign in signs:
+        count = min(int((grid["sectors"][inside] == sign).sum(axis=1).min()) for grid in stored)
+        sector_e = np.stack([
+            np.sort(np.where(grid["sectors"][inside] == sign, grid["energies"][inside], np.inf), axis=1)[:, :count]
+            for grid in stored
+        ])                                                                    # [n_fluxes, n_walked, count]
+        cutoffs.append(float(sector_e[:, :, -1].min()))
+        per_sector.append(sector_e)
+    cutoff = min(cutoffs)
+    lines = np.concatenate(per_sector, axis=2)                                # [n_fluxes, n_walked, n_lines]
+    kinds = np.repeat(np.arange(len(signs)), [block.shape[2] for block in per_sector])   # [n_lines]
     # Whole lines only: those at least `margin` below the cutoff everywhere.
     whole = (lines <= cutoff - margin).all(axis=(0, 1))                       # [n_lines]
     lines, kinds = lines[..., whole], kinds[whole]
-    # Each line's band: the merged well's shell it starts in without a field, the shell `n` holding the next `4 * n`
-    # states of both sectors in ascending order; and its shade within the band, by its order there.
+    # Each line's band: the merged well's shell it starts in without a field, the shell `n` holding the next `2 * n`
+    # physical states in ascending order (2 gerade, 4 ungerade, 6 gerade, 8 ungerade, ...); keep the complete bands up
+    # to `len(block_shell_sizes)`.
     ranks = np.argsort(np.argsort(lines[0, 0]))                               # [n_lines]
-    ends = np.cumsum(4 * np.arange(1, len(ranks) + 1))
+    ends = np.cumsum(2 * np.arange(1, len(ranks) + 1))
     groups = np.searchsorted(ends, ranks, side="right")                       # [n_lines]
-    # Whole bands only: a band of which a line came near the cutoff is left out entirely.
-    complete = np.bincount(groups)[groups] == 4 * (groups + 1)                # [n_lines]
+    complete = (np.bincount(groups)[groups] == 2 * (groups + 1)) & (groups < len(block_shell_sizes))   # [n_lines]
     lines, kinds, ranks, groups = lines[..., complete], kinds[complete], ranks[complete], groups[complete]
     starts = np.concatenate([[0], ends])[groups]
-    shades = (ranks - starts) / np.maximum(4 * (groups + 1) - 1, 1)           # [n_lines], 0 to 1 within the band
+    shades = (ranks - starts) / np.maximum(2 * (groups + 1) - 1, 1)           # [n_lines], 0 to 1 within the band
     limits = (float(lines.min()), float(lines.max()))
     label = "separation of the wells, in steps"
     # The check: every other field read off the straight line between its neighbours, against what was computed there.
@@ -470,13 +607,41 @@ def grid_sweep(name: str, separation_window: tuple[float, float], flux_window: t
     below = np.clip(np.searchsorted(fluxes, frame_fields, side="right") - 1, 0, len(fluxes) - 2)
     weights = (frame_fields - fluxes[below]) / (fluxes[below + 1] - fluxes[below])   # [n_field_frames]
     frames = (1 - weights)[:, None, None] * lines[below] + weights[:, None, None] * lines[below + 1]   # [n_field_frames, n_walked, n_lines]
-    # The rings: the avoided crossings found by the identities of the states on the lines (`character_swaps`), each on
-    # its own two lines. In every frame a ring sits where its two drawn lines come closest within `bounce_reach` of
-    # where it was found, so that it moves with them; one found at both computed fields a frame lies between is drawn
-    # whole, one found at only one fades in or out across the interval.
-    swaps = np.load(Path(os.environ["NUMGA_STATES"]) / "fine_structure_double_well_swaps.npz")["swaps"]   # [n_swaps, 5]
-    at_field = [swaps[swaps[:, 0] == flux, 1:] for flux in fluxes]           # [n_fluxes] of [n_at_field, 4]
+    # Same-parity avoided crossings from `level_grid` (or fallback file), restricted to the drawn bands and window.
+    if all("swaps" in grid for grid in stored):
+        all_swaps = np.concatenate([grid["swaps"].reshape(-1, 5) for grid in stored], axis=0)
+    else:
+        all_swaps = np.load(Path(os.environ["NUMGA_STATES"]) / "fine_structure_double_well_swaps.npz")["swaps"].reshape(-1, 5)
     sector_lines = {sign: np.flatnonzero(kinds == kind) for kind, sign in enumerate(signs)}
+    at_field = []
+    for flux in fluxes:
+        rows_f = all_swaps[all_swaps[:, 0] == flux, 1:]                       # [n_at_field, 4]: sep, E, parity, line
+        in_window = (rows_f[:, 0] >= separation_window[0]) & (rows_f[:, 0] <= separation_window[1])
+        in_bands = np.array([int(row[3]) + 1 < len(sector_lines[float(row[2])]) for row in rows_f], dtype=bool)
+        at_field.append(rows_f[in_window & in_bands])
+    def bounce_place(frame: np.ndarray, separation: float, sign: float, line: int, fade: float) -> tuple[float, float, float] | None:
+        members = sector_lines[sign]
+        if line + 1 >= len(members):
+            return None
+        lower, upper = members[int(line)], members[int(line) + 1]
+        near = np.flatnonzero(np.abs(grid_separations - separation) <= bounce_reach)
+        gaps = frame[:, upper] - frame[:, lower]                              # [n_walked]
+        middles = 0.5 * (frame[:, upper] + frame[:, lower])
+        closest = int(np.clip(near[np.argmin(gaps[near])], 1, len(gaps) - 2))
+        step = grid_separations[closest + 1] - grid_separations[closest]
+        # Mutual opposite-sign acceleration: large only when both lines genuinely bend away from each other.
+        acc_lower = -(frame[closest - 1, lower] - 2 * frame[closest, lower] + frame[closest + 1, lower]) / step ** 2
+        acc_upper = +(frame[closest - 1, upper] - 2 * frame[closest, upper] + frame[closest + 1, upper]) / step ** 2
+        strength = fade * float(np.clip((min(acc_lower, acc_upper) - bounce_acc_floor) / (bounce_acc_full - bounce_acc_floor), 0.0, 1.0))
+        if strength <= 0.0:
+            return None
+        # Between the walked separations: the least of the parabola through the gap at the closest and its two
+        # neighbours, so that the ring slides with the lines rather than stepping from separation to separation.
+        curvature = gaps[closest - 1] - 2 * gaps[closest] + gaps[closest + 1]
+        shift = float(np.clip(0.5 * (gaps[closest - 1] - gaps[closest + 1]) / curvature, -0.5, 0.5)) if curvature > 0 else 0.0
+        beside = closest + (1 if shift > 0 else -1)
+        return (grid_separations[closest] + shift * step, middles[closest] + abs(shift) * (middles[beside] - middles[closest]), strength)
+
     rings = []
     for frame, field, weight in zip(frames, below, weights):
         places = []
@@ -486,32 +651,25 @@ def grid_sweep(name: str, separation_window: tuple[float, float], flux_window: t
         chosen = [(before[one, 0] + weight * (after[other, 0] - before[one, 0]), before[one, 2], before[one, 3], 1.0) for one, other in zip(*np.nonzero(matched))]
         chosen += [(separation, sign, line, 1 - weight) for separation, _, sign, line in before[~matched.any(axis=1)]]
         chosen += [(separation, sign, line, weight) for separation, _, sign, line in after[~matched.any(axis=0)]]
-        for separation, sign, line, strength in chosen:
-            members = sector_lines[sign]
-            if line + 1 >= len(members):
-                continue
-            lower, upper = members[int(line)], members[int(line) + 1]
-            near = np.flatnonzero(np.abs(grid_separations - separation) <= bounce_reach)
-            gaps = frame[:, upper] - frame[:, lower]                          # [n_walked]
-            middles = 0.5 * (frame[:, upper] + frame[:, lower])
-            closest = int(np.clip(near[np.argmin(gaps[near])], 1, len(gaps) - 2))
-            # Between the walked separations: the least of the parabola through the gap at the closest and its two
-            # neighbours, so that the ring slides with the lines rather than stepping from separation to separation.
-            curvature = gaps[closest - 1] - 2 * gaps[closest] + gaps[closest + 1]
-            shift = float(np.clip(0.5 * (gaps[closest - 1] - gaps[closest + 1]) / curvature, -0.5, 0.5)) if curvature > 0 else 0.0
-            beside = closest + (1 if shift > 0 else -1)
-            step = grid_separations[closest + 1] - grid_separations[closest]
-            places.append((grid_separations[closest] + shift * step, middles[closest] + abs(shift) * (middles[beside] - middles[closest]), strength))
+        for separation, sign, line, fade in chosen:
+            placed = bounce_place(frame, separation, float(sign), int(line), fade)
+            if placed is not None:
+                places.append(placed)
         rings.append(np.array(places).reshape(-1, 3))
     # The rings checked still, at the weakest, a middle and the strongest computed field.
     shown_fields = [0, len(fluxes) // 2, len(fluxes) - 1]
+    still_rings = [
+        np.array([p for sep, _, sign, line in at_field[field]
+                  if (p := bounce_place(lines[field], sep, float(sign), int(line), 1.0)) is not None]).reshape(-1, 3)
+        for field in shown_fields
+    ]
     save_figure(
-        planar_render.ring_figure(grid_separations, [(lines[field], at_field[field][:, :2]) for field in shown_fields], groups, shades, limits, [f"{fluxes[field]:g} quanta" for field in shown_fields]),
+        planar_render.ring_figure(grid_separations, [(lines[field], ring) for field, ring in zip(shown_fields, still_rings)], groups, shades, limits, [f"{fluxes[field]:g} quanta" for field in shown_fields]),
         f"{name}_field_rings",
     )
     # The sweep without rings, and with them.
-    save_animation(planar_render.field_sweep_frames(grid_separations, frames, groups, shades, limits, "separation of the wells", ("merged", "apart"), [np.zeros((0, 3))] * len(frames)), f"{name}_field_sweep", SMOOTH_DURATION_MS)
-    save_animation(planar_render.field_sweep_frames(grid_separations, frames, groups, shades, limits, "separation of the wells", ("merged", "apart"), rings), f"{name}_field_sweep_rings", SMOOTH_DURATION_MS)
+    save_animation(planar_render.field_sweep_frames(grid_separations, frames, groups, shades, limits, "separation of the wells", ("merged", "apart"), [np.zeros((0, 3))] * len(frames), fields=frame_fields), f"{name}_field_sweep", SMOOTH_DURATION_MS)
+    save_animation(planar_render.field_sweep_frames(grid_separations, frames, groups, shades, limits, "separation of the wells", ("merged", "apart"), rings, fields=frame_fields), f"{name}_field_sweep_rings", SMOOTH_DURATION_MS)
 
 
 def field_slice(separation: float) -> None:
@@ -549,20 +707,21 @@ def field_modes(separation: float) -> None:
     cubical = Cubical.torus(box_shape)
     template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
     xp = planar.ctx.xp
-    half_turn = staggered.reflection_pullback(cubical, (0, 1))
     stored = np.load(Path(os.environ["NUMGA_STATES"]) / f"fine_structure_double_well_slice_{separation:g}.npz")
     fluxes = stored["fluxes"]                                                 # [n_fluxes]
     rows, energies = stored["modes"], stored["energies"]                     # [n_fluxes, k, dof], [n_fluxes, k]
     n_fluxes, k, dof = rows.shape
     flat = rows.reshape(-1, dof)                                              # [n_fluxes * k, dof]
     turned = np.asarray((planar.mv.sa * template.unpack(xp.asarray(flat))).pack()).reshape(rows.shape)
-    mirrored = np.asarray(half_turn(template.unpack(xp.asarray(flat))).pack())
-    # The flows keep every mode within one sector of the half turn.
-    sectors = np.sign((flat * mirrored).sum(axis=-1)).reshape(n_fluxes, k)    # [n_fluxes, k]
+    copy_values, parity_values = physical_parities(cubical, template, flat)
+    copy_signs = copy_values.reshape(n_fluxes, k)                             # [n_fluxes, k]
+    sectors = np.sign(parity_values).reshape(n_fluxes, k)                     # [n_fluxes, k], +1 gerade / -1 ungerade
+    # Restrict to the single `planar.rest_parity > 0` copy when a stored slice carries both decoupled copies.
+    single = copy_signs > 0 if (copy_signs > 0).any() and (copy_signs < 0).any() else np.ones((n_fluxes, k), dtype=bool)
     per_sector = n_field_lines // 2
-    # Each line's mode at every field: the n-th lowest of its sector.
+    # Each line's mode at every field: the n-th lowest of its physical parity sector in the single copy.
     lines = np.concatenate([
-        np.argsort(np.where(sectors == sign, energies, np.inf), axis=1)[:, :per_sector] for sign in (1.0, -1.0)
+        np.argsort(np.where(single & (sectors == sign), energies, np.inf), axis=1)[:, :per_sector] for sign in (1.0, -1.0)
     ], axis=1)                                                                # [n_fluxes, n_field_lines]
     tolerance = block_settings.level_tol * omega
     shown = np.zeros((n_fluxes, n_field_lines, dof))
@@ -573,7 +732,7 @@ def field_modes(separation: float) -> None:
             mode = lines[field, line]
             # The line's mode with its quarter turn and its degenerate partners of the same sector, and the state in
             # their span nearest the stronger field's, by the plain product of the components.
-            partners = np.flatnonzero((sectors[field] == sectors[field, mode]) & (np.abs(energies[field] - energies[field, mode]) < tolerance))
+            partners = np.flatnonzero(single[field] & (sectors[field] == sectors[field, mode]) & (np.abs(energies[field] - energies[field, mode]) < tolerance))
             basis = np.concatenate([rows[field, partners], turned[field, partners]])   # [2 m, dof]
             state = np.linalg.solve(basis @ basis.T, basis @ state) @ basis
             state = state / np.linalg.norm(state)
