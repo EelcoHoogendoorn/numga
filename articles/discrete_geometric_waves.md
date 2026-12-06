@@ -1,4 +1,4 @@
-# Staggered geometric wave equations
+# Discrete geometric waves
 
 This document describes a staggered-grid method for stepping first-order wave equations in geometric algebra. Placing each component of a field on the cell of a cubical grid that its basis blade spans gives one explicit time-stepping construction for any grade or combination of grades, in any number of dimensions.
 
@@ -99,6 +99,7 @@ class Step:
 ed = lambda axis, w=1.0: Difference(lambda f: (np.roll(f, -1, axis=axis) - f) * w)
 id = lambda axis, w=1.0: Difference(lambda f: (f - np.roll(f, +1, axis=axis)) * w)
 edx, idx, edy, idy, edz, idz = ed(0), id(0), ed(1), id(1), ed(2), id(2)
+edt = idt = Step(0.25)
 ```
 
 ## Grades, slices and the Yee scheme
@@ -106,9 +107,8 @@ edx, idx, edy, idy, edz, idz = ed(0), id(0), ed(1), id(1), ed(2), id(2)
 Expanding the massive first-order wave equation onto the sixteen basis blades of `x+ y+ z+ t-` lays out the full leapfrog in three dimensions of space. Every sign follows directly from the geometric product of the grid's basis directions with each blade, counting the swaps that bring the factors into order together with the square of any contracted direction; a geometric algebra code generator can emit these signs for any signature, and writing them out directly with `Difference` and `Step` produces a complete runnable step:
 
 ```python
-def step_xyzt(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
+def step_xyzt(phi: np.ndarray, mass: float | np.ndarray) -> None:
     """One explicit leapfrog step of `d(phi) = mass * phi` on all sixteen blades of `x+ y+ z+ t-`."""
-    edt = idt = Step(dt)
     s, xy, xz, yz, x, y, z, xyz, xt, yt, zt, xyzt, t, xyt, xzt, yzt = phi
 
     # spatial cells updated from temporal cells
@@ -246,20 +246,17 @@ The mass of a massive wave is set directly by the circumference of the compact d
 On a two-cell periodic axis `w`, an alternating component has forward difference `-2 * f` and backward difference `+2 * f`, so weighting the `w` differences by `m / 2` yields `edw[f] == -m * f` and `idw[f] == +m * f`. On the alternating sector, the massless even subalgebra of `w+ x+ t-` therefore reproduces the massive full algebra on `x+ t-` after relabelling `wx = -x` and `wt = -t`, even when `m` varies in space, as verified in the [roll-stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) example:
 
 ```python
-def step_xt_mass(phi: np.ndarray, m: np.ndarray, dt: float) -> None:
+def step_xt_mass(phi: np.ndarray, m: np.ndarray) -> None:
     """One explicit leapfrog step of `d(phi) = m * phi` on `(s, x, xt, t)` of `x+ t-`."""
-    edt = idt = Step(dt)
     s, x, xt, t = phi
     edt[s]  = -idx[xt] + m * t
     edt[x]  = +edx[t]  - m * xt
     idt[xt] = -edx[s]  + m * x
     idt[t]  = +idx[x]  - m * s
 
-def step_wxt_even(phi: np.ndarray, m: np.ndarray, dt: float) -> None:
+def step_wxt_even(phi: np.ndarray, m: np.ndarray) -> None:
     """One explicit leapfrog step of `d(phi) = 0` on `(s, wx, xt, wt)` of `w+ x+ t-` with weight `m / 2` along `w`."""
-    edt = idt = Step(dt)
-    edw, idw = ed(0, m / 2), id(0, m / 2)
-    edx, idx = ed(1), id(1)
+    edw, idw = ed(1, m[:, None] / 2), id(1, m[:, None] / 2)
     s, wx, xt, wt = phi
     edt[s]  = -idx[xt] - idw[wt]
     edt[wx] = +edx[wt] - edw[xt]
