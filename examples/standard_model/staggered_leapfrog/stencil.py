@@ -63,11 +63,12 @@ def step_wxt_even(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
     """One explicit leapfrog step of `d(phi) = 0` on `(s, wx, xt, wt)` of `w+ x+ t-` with weight `mass / 2` along `w`."""
     edt = idt = Step(dt)
     edw, idw = ed(0, mass / 2), id(0, mass / 2)
+    edx, idx = ed(1), id(1)
     s, wx, xt, wt = phi
-    edt[s]  = -idy[xt] - idw[wt]
-    edt[wx] = +edy[wt] - edw[xt]
-    idt[xt] = -edy[s]  - idw[wx]
-    idt[wt] = +idy[wx] - edw[s]
+    edt[s]  = -idx[xt] - idw[wt]
+    edt[wx] = +edx[wt] - edw[xt]
+    idt[xt] = -edx[s]  - idw[wx]
+    idt[wt] = +idx[wx] - edw[s]
 
 
 def shifted_energy(step, phi: np.ndarray) -> float:
