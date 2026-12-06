@@ -12,6 +12,7 @@ from numga.extensor import stack
 from numga.render import drawing, simplices
 from numga.topology import Simplicial
 
+from examples.math.e8 import core
 from examples.math.e8.core import Vector
 from examples.util.animation import capture
 from examples.util.panels import offset_panel, overlay
@@ -87,7 +88,7 @@ def planes_animation(
     trail_chains = Simplicial.chains([n_trail + 1] * n_orbits)
     orbit_loops = Simplicial.loops([n_circle_points] * n_orbits)
     seeds = roots[0]                                                          # [n_orbits] Vector+
-    half_angles = np.linspace(0.0, -np.pi, n_circle_points, endpoint=False)   # [n_circle_points]
+    circle_angle = -np.pi / n_circle_points
 
     figure, axes = plt.subplots(1, n_planes, figsize=(4.4, 1.14), facecolor=background)
     for ax in axes:
@@ -103,8 +104,8 @@ def planes_animation(
     ]
     backdrops = []
     for index, camera in enumerate(cameras):
-        circle_rotors = (planes[index] * half_angles).exp()                   # [n_circle_points] Rotor+
-        circles = circle_rotors[None, :] >> seeds[:, None]                    # [n_orbits, n_circle_points] Vector+
+        circle_step = (planes[index] * circle_angle).exp() >> Vector          # [] Vector+ <- Vector+
+        circles = stack(core.orbit(circle_step, seeds, n_circle_points), axis=1)  # [n_orbits, n_circle_points] Vector+
         backdrops.append([
             simplices.strokes(
                 circles.reshape(-1),

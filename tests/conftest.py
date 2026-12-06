@@ -77,7 +77,11 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
     from tools import pool
     if not pool.active():
         return None
-    files = sorted({file for path in targets for file in ([path] if path.is_file() else path.rglob("test_*.py"))})
+    ignored = [(here / path).resolve() for path in (config.getoption("--ignore", None) or ())]
+    files = sorted({
+        file for path in targets for file in ([path] if path.is_file() else path.rglob("test_*.py"))
+        if not any(file == skip or skip in file.parents for skip in ignored)
+    })
     if sweeping:
         return sweep(files)
     # A run of one file learns the memory it needs under the file's name.
@@ -111,10 +115,14 @@ def sweep(files: list[Path]) -> int:
     for nodeid, runs in recorded.items():
         file = nodeid.split("::")[0]
         seconds[file] = seconds.get(file, 0) + sum(runs[-1].get(phase, 0) for phase in ("setup", "call", "teardown"))
-    keys = sorted((str(file.relative_to(checkout)) for file in files), key=lambda key: -seconds.get(key, 0))
+    keys = sorted(
+        (str(file.relative_to(checkout)) for file in files),
+        key=lambda key: (-seconds.get(key, 0), -declared(checkout / key), key),
+    )
+    timeout = 300.0 if os.environ.get("CI") else float("inf")
     jobs = [{"command": [sys.executable, "-m", "pytest", "-q", f"--full-sweep={SWEEP_OCCASION}", key], "cwd": checkout,
              "cores": JOB_CORES, "memory": declared(checkout / key), "what": f"pytest {key} in {checkout.name}",
-             "key": key, "timeout": float("inf")} for key in keys]
+             "key": key, "timeout": timeout} for key in keys]
     counts: dict[str, int] = {}
     failed, reran, results = {}, [], []
     for index, (job, status, output) in enumerate(pool.batch(jobs, f"pytest tests in {checkout.name}"), 1):
