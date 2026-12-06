@@ -19,11 +19,11 @@ ed = lambda axis, w=1.0: Difference(lambda f: (np.roll(f, -1, axis=axis) - f) * 
 id = lambda axis, w=1.0: Difference(lambda f: (f - np.roll(f, +1, axis=axis)) * w)
 
 edx, idx, edy, idy, edz, idz = ed(0), id(0), ed(1), id(1), ed(2), id(2)
+edt = idt = Step(0.25)
 
 
-def step_xyzt(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
+def step_xyzt(phi: np.ndarray, mass: float | np.ndarray) -> None:
     """One explicit leapfrog step of `d(phi) = mass * phi` on all sixteen blades of `x+ y+ z+ t-`."""
-    edt = idt = Step(dt)
     s, xy, xz, yz, x, y, z, xyz, xt, yt, zt, xyzt, t, xyt, xzt, yzt = phi
 
     # spatial cells updated from temporal cells
@@ -49,9 +49,8 @@ def step_xyzt(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
     idt[yzt]  = +idx[xyz]  + edy[z]    - edz[y]     - mass * yz
 
 
-def step_xt_mass(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
+def step_xt_mass(phi: np.ndarray, mass: float | np.ndarray) -> None:
     """One explicit leapfrog step of `d(phi) = mass * phi` on `(s, x, xt, t)` of `x+ t-`."""
-    edt = idt = Step(dt)
     s, x, xt, t = phi
     edt[s]  = -idx[xt] + mass * t
     edt[x]  = +edx[t]  - mass * xt
@@ -59,11 +58,9 @@ def step_xt_mass(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
     idt[t]  = +idx[x]  - mass * s
 
 
-def step_wxt_even(phi: np.ndarray, mass: float | np.ndarray, dt: float) -> None:
+def step_wxt_even(phi: np.ndarray, mass: np.ndarray) -> None:
     """One explicit leapfrog step of `d(phi) = 0` on `(s, wx, xt, wt)` of `w+ x+ t-` with weight `mass / 2` along `w`."""
-    edt = idt = Step(dt)
-    edw, idw = ed(0, mass / 2), id(0, mass / 2)
-    edx, idx = ed(1), id(1)
+    edw, idw = ed(1, mass[:, None] / 2), id(1, mass[:, None] / 2)
     s, wx, xt, wt = phi
     edt[s]  = -idx[xt] - idw[wt]
     edt[wx] = +edx[wt] - edw[xt]
