@@ -6,18 +6,22 @@
 <title>An electron in potential wells</title>
 <style>
   :root { color-scheme: dark; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { width: 100%; }
   body { margin: 0; padding: 16px; background: #0b0b0d; color: #c9c9cf; font: 14px/1.5 system-ui, sans-serif;
          display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  canvas { display: block; touch-action: none; }
+  canvas { display: block; max-width: 100%; height: auto; }
+  #view { cursor: grab; touch-action: none; }
+  #view:active { cursor: grabbing; }
   /* Every line that shows changing numbers is a row of fields of fixed widths, one line high, never wrapping: a number
      keeps its format and its place, and a field's text never moves the fields beside it. */
-  .fields { display: flex; justify-content: center; gap: 1.5ch; width: 640px; height: 1.5em; line-height: 1.5em;
+  .fields { display: flex; justify-content: center; gap: 1ch; width: min(680px, 100%); height: 1.5em; line-height: 1.5em;
             white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
   .fields > span { flex: none; overflow: hidden; white-space: pre; }
   .fields > .number { text-align: right; }
   #state { color: #c9c9cf; }
   #view_row, #pace, #progress_fields, #phase_fields, #levels_rows, #timing { color: #8a8a93; }
-  #progress { width: 640px; height: calc(3em + 22px); }
+  #progress { width: min(640px, 100%); height: calc(3em + 22px); }
   #progress.idle .bar { visibility: hidden; }
   #timing[hidden] { display: none; }
   .bar { height: 6px; margin: 2px 0 3px; background: #2a2a30; }
@@ -25,7 +29,8 @@
   #error_line { color: #f87171; font: 12px/1.4 ui-monospace, monospace; max-width: 640px; white-space: pre-wrap; margin: 0; }
   #error_line:empty { display: none; }
   /* The controls, a static table grouped by purpose. */
-  #help { color: #8a8a93; text-align: center; max-width: 640px; }
+  #help, #note { color: #8a8a93; text-align: center; width: min(640px, 100%); }
+  a { color: #c9c9cf; }
   #help table { border-collapse: collapse; margin: 2px auto 0; }
   #help th { font-size: 12px; font-weight: normal; letter-spacing: 0.06em; text-transform: uppercase; text-align: left;
              color: #8a8a93; padding: 8px 0 2px; }
@@ -33,38 +38,51 @@
   #help td { color: #8a8a93; padding: 1px 0; text-align: left; vertical-align: top; }
   #help td:first-child { color: #c9c9cf; padding-right: 20px; white-space: nowrap; }
   kbd { font: inherit; color: #c9c9cf; background: #1c1c21; border: 1px solid #3a3a42; border-radius: 4px; padding: 0 5px; }
-  #levels_label { color: #8a8a93; text-align: center; width: 640px; height: 1.5em; white-space: nowrap; }
-  #view:active { cursor: grabbing; }
-  #levels { cursor: pointer; }
+  #help kbd { cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #help kbd:active { background: #34343c; border-color: #6b6b78; }
+  #levels_box { width: min(640px, 100%); display: flex; flex-direction: column; align-items: center; }
+  #levels_label { color: #8a8a93; text-align: center; width: min(640px, 100%); height: 1.5em; white-space: nowrap; overflow: hidden; }
+  #levels { cursor: pointer; touch-action: pan-y; }
   #about { margin: 0; max-width: 640px; text-align: center; }
   #status { color: #8a8a93; max-width: 640px; text-align: center; }
   #status:empty { display: none; }
-  #sliders { display: flex; gap: 18px; color: #8a8a93; flex-wrap: wrap; justify-content: center; width: 640px; }
+  #sliders { display: flex; gap: 18px; color: #8a8a93; flex-wrap: wrap; justify-content: center; width: min(640px, 100%); }
   #sliders label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
   #sliders output { display: inline-block; width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 712px) {
+    body { padding: 10px 12px; gap: 6px; }
+    .fields { height: auto; min-height: 1.5em; flex-wrap: wrap; white-space: normal; overflow: visible; gap: 0.2em 1.2ch; font-size: 13px; }
+    .fields > span { width: auto !important; white-space: nowrap; }
+    #progress { height: auto; min-height: calc(3em + 22px); }
+    #levels_label { height: auto; white-space: normal; font-size: 12px; }
+    #sliders { gap: 10px 14px; }
+    #sliders label { width: 100%; justify-content: space-between; }
+    #sliders input[type="range"] { flex: 1; min-width: 120px; height: 28px; }
+    #help td:first-child { padding-right: 12px; }
+  }
 </style>
 </head>
 <body>
 <p id="about">Electron in potential wells · periodic 3D lattice · live time evolution · colours and phase in a frame turning
   with the level's energy</p>
-<div id="view_row" class="fields"><span id="view_mode" style="width: 11ch"></span><span id="view_name" style="width: 50ch"></span>
+<div id="view_row" class="fields"><span id="view_mode" style="width: 10ch"></span><span id="view_name" style="width: 50ch"></span>
   <span id="view_slice" style="width: 8ch"></span></div>
 <canvas id="view"></canvas>
-<div id="state" class="fields"><span id="state_name" style="width: 27ch">Starting WebGPU…</span><span id="state_spin" style="width: 10ch"></span>
-  <span id="state_residual" style="width: 15ch"></span><span id="state_refinement" style="width: 19ch"></span></div>
-<div id="pace" class="fields"><span id="pace_scene" style="width: 31ch"></span><span id="pace_fps" class="number" style="width: 7ch"></span>
+<div id="state" class="fields"><span id="state_name" style="width: 24ch">Starting WebGPU…</span><span id="state_spin" style="width: 10ch"></span>
+  <span id="state_residual" style="width: 15ch"></span><span id="state_refinement" style="width: 18ch"></span></div>
+<div id="pace" class="fields"><span id="pace_scene" style="width: 27ch"></span><span id="pace_fps" class="number" style="width: 7ch"></span>
   <span id="pace_steps" class="number" style="width: 12ch"></span><span id="pace_count" class="number" style="width: 12ch"></span></div>
 <div id="progress" class="idle"><div id="progress_fields" class="fields"><span id="progress_title" style="width: 31ch"></span>
   <span id="progress_share" class="number" style="width: 5ch"></span><span id="progress_left" class="number" style="width: 11ch"></span></div>
   <div class="bar" id="whole_bar"><div></div></div>
   <div id="phase_fields" class="fields"><span id="phase_text" style="width: 50ch"></span></div><div class="bar" id="phase_bar"><div></div></div></div>
 <pre id="error_line"></pre>
-<div id="timing" class="fields" hidden><span id="timing_text" style="width: 80ch"></span></div>
+<div id="timing" class="fields" hidden><span id="timing_text" style="width: 100%; text-align: center"></span></div>
 <div id="levels_box">
   <div id="levels_label">energy levels by symmetry · faint while converging · click to show</div>
   <canvas id="levels"></canvas>
-  <div id="levels_rows" class="fields"><span style="width: 13ch">lowest levels</span><span id="level_0" style="width: 11ch"></span>
-    <span id="level_1" style="width: 11ch"></span><span id="level_2" style="width: 11ch"></span>
+  <div id="levels_rows" class="fields"><span style="width: 12ch">lowest levels</span><span id="level_0" style="width: 10ch"></span>
+    <span id="level_1" style="width: 10ch"></span><span id="level_2" style="width: 10ch"></span>
     <span id="levels_state" style="width: 10ch"></span></div></div>
 <div id="sliders">
   <label><span>well separation</span><input id="separation" type="range" step="any" list="separation_marks"><output id="separation_value"></output></label>
@@ -86,7 +104,7 @@
     <tr><td><kbd>shift</kbd> <kbd>n</kbd> <kbd>p</kbd></td><td>add level above, below</td></tr>
     <tr><td><kbd>r</kbd></td><td>mode refinement toggle</td></tr>
     <tr><td><kbd>m</kbd></td><td>mode refinement step</td></tr>
-    <tr><td><kbd>1</kbd> – <kbd>3</kbd></td><td id="scene_keys"></td></tr></tbody>
+    <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td id="scene_keys"></td></tr></tbody>
   <tbody><tr><th colspan="2">Views</th></tr>
     <tr><td><kbd>f</kbd></td><td>component colours</td></tr>
     <tr><td><kbd>i</kbd></td><td>probability density</td></tr>
@@ -103,6 +121,14 @@
     <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>speed halve, double</td></tr>
     <tr><td><kbd>t</kbd></td><td>timing measurement</td></tr></tbody>
 </table></div>
+<div id="note">
+  <a href="planar_electron_webgpu.html">2D electron viewer</a> ·
+  <a href="https://numga.org/#electron-wells">numga.org</a> ·
+  <a href="https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/standard_model/fine_structure/fine_structure.ipynb">notebook in Colab</a> ·
+  <a href="https://github.com/EelcoHoogendoorn/numga/blob/main/articles/discrete_geometric_waves.md">discrete geometric waves</a> ·
+  <a href="https://github.com/EelcoHoogendoorn/numga/blob/main/articles/phase_and_rotation.md">phase and rotation</a> ·
+  <a href="https://github.com/EelcoHoogendoorn/numga">numga on GitHub</a>
+</div>
 <div id="status"></div>
 <script>
 // Filled in by examples/standard_model/fine_structure/spatial_web.py: the compiled programs and everything they read.
@@ -354,8 +380,10 @@ async function start() {
 
   // --- the canvas and the image the tracer writes ---
   const canvas = document.getElementById("view");
-  const ratio = window.devicePixelRatio || 1;
-  const largest = [Math.round(C.size[0] * ratio), Math.round(C.size[1] * ratio)];
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const cssScale = Math.min(1, Math.max(240, (window.innerWidth || (C.size[0] + 32)) - 24) / C.size[0]);
+  const renderRatio = cssScale < 1 ? Math.min(ratio, 1.25) : ratio;
+  const largest = [Math.round(C.size[0] * cssScale * renderRatio), Math.round(C.size[1] * cssScale * renderRatio)];
   // A page opened with `?fps=30&scale=0.5` draws at most that many frames a second, at most that share of its pixels.
   const asked = new URLSearchParams(location.search);
   const fpsCap = Number(asked.get("fps")) || 0, scaleCap = Number(asked.get("scale")) || 1;
@@ -369,7 +397,6 @@ async function start() {
     canvas.height = rows;
   };
   canvas.style.width = C.size[0] + "px";
-  canvas.style.height = C.size[1] + "px";
   resize();
   const context = canvas.getContext("webgpu");
   const format = navigator.gpu.getPreferredCanvasFormat();
@@ -605,7 +632,6 @@ async function start() {
   levelCanvas.width = C.levels_size[0] * ratio;
   levelCanvas.height = C.levels_size[1] * ratio;
   levelCanvas.style.width = C.levels_size[0] + "px";
-  levelCanvas.style.height = C.levels_size[1] + "px";
   const chart = levelCanvas.getContext("2d");
   // The orbital levels the wells' shells predict, lowest first: the lower of the wells' dips is the double oscillator
   // along their axis plus the oscillator across it, so each level is a level along the axis, solved on `C.n_axial`
@@ -1498,11 +1524,19 @@ async function start() {
     eye[b] = second.map((value, i) => c * value - s * first[i]);
   }
   const pointOf = place => C.axes[0].map((_, coefficient) => place.reduce((total, value, axis) => total + value * C.axes[axis][coefficient], 0));
-  let dragging = null;
-  canvas.addEventListener("pointerdown", event => { dragging = [event.clientX, event.clientY]; canvas.setPointerCapture(event.pointerId); });
-  canvas.addEventListener("pointerup", () => { dragging = null; });
+  let dragging = null, dragId = null;
+  canvas.addEventListener("pointerdown", event => {
+    if (dragId !== null) return;
+    dragId = event.pointerId;
+    dragging = [event.clientX, event.clientY];
+    canvas.setPointerCapture(event.pointerId);
+  });
+  const stopDrag = event => { if (dragId === event.pointerId) { dragging = null; dragId = null; } };
+  canvas.addEventListener("pointerup", stopDrag);
+  canvas.addEventListener("pointercancel", stopDrag);
+  canvas.addEventListener("lostpointercapture", stopDrag);
   canvas.addEventListener("pointermove", event => {
-    if (!dragging) return;
+    if (!dragging || dragId !== event.pointerId) return;
     dragged[0] += event.clientX - dragging[0];
     dragged[1] += event.clientY - dragging[1];
     dragging = [event.clientX, event.clientY];
@@ -1511,8 +1545,9 @@ async function start() {
   levelCanvas.addEventListener("click", event => {
     const rect = levelCanvas.getBoundingClientRect(), places = diagramPlaces();
     const x = (event.clientX - rect.left) * levelCanvas.width / rect.width, y = (event.clientY - rect.top) * levelCanvas.height / rect.height;
+    const tolerance = 14 * levelCanvas.height / Math.max(rect.height, 1);
     const name = places.names[Math.floor((x - places.left) / places.column)];
-    const nearest = levels.filter(level => level.name === name && Math.abs(places.y(level.energy) - y) < 12 * ratio)
+    const nearest = levels.filter(level => level.name === name && Math.abs(places.y(level.energy) - y) < tolerance)
                           .sort((a, b) => Math.abs(places.y(a.energy) - y) - Math.abs(places.y(b.energy) - y))[0];
     if (nearest) claimed(() => showLevel(nearest, false, 0));
   });
@@ -1545,12 +1580,8 @@ async function start() {
     for (const tracer of Object.values(tracers)) tracer.set("cutting", cut.on ? 1 : 0);
     showView();
   }
-  window.addEventListener("keydown", event => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (event.key === " " || event.key.startsWith("Arrow")) event.preventDefault();
-    if (event.repeat && !"wasdqezc".includes(key)) return;
-    if (event.key === " ") running = !running;
+  function handleKey(key, shiftKey, fromTap = false) {
+    if (key === " ") running = !running;
     else if (key === "[") pace = Math.max(pace / 2, 1 / 16);
     else if (key === "]") pace = Math.min(pace * 2, 1);
     else if (key === "v") { surface = !surface; showView(); }
@@ -1577,8 +1608,28 @@ async function start() {
     else if (key >= "1" && key <= String(C.scenes.length)) loadScene(Number(key) - 1);
     else if (key === "n" || key === "p") {
       const level = levelBeside(shownLevels[shownLevels.length - 1], key === "n" ? 1 : -1);
-      if (level) claimed(() => showLevel(level, event.shiftKey, 0));
+      if (level) claimed(() => showLevel(level, shiftKey, 0));
+    } else if (fromTap) {
+      held.add(key);
+      setTimeout(() => held.delete(key), 180);
     } else held.add(key);
+  }
+  window.addEventListener("keydown", event => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (event.key === " " || event.key.startsWith("Arrow")) event.preventDefault();
+    if (event.repeat && !"wasdqezc".includes(key)) return;
+    handleKey(key, event.shiftKey);
+  });
+  // Tapping any key badge in the controls table triggers its action on touch devices.
+  const badgeKeys = { space: " ", "←": "arrowleft", "→": "arrowright", "↑": "arrowup", "↓": "arrowdown" };
+  document.getElementById("help").addEventListener("click", event => {
+    const badge = event.target && event.target.closest && event.target.closest("kbd");
+    if (!badge) return;
+    const label = badge.textContent.trim().toLowerCase();
+    if (label === "shift") return;
+    const shiftKey = Array.from(badge.parentElement.querySelectorAll("kbd")).some(item => item.textContent.trim().toLowerCase() === "shift");
+    handleKey(badgeKeys[label] || label, shiftKey, true);
   });
   window.addEventListener("keyup", event => held.delete(event.key.toLowerCase()));
   window.addEventListener("blur", () => held.clear());
@@ -1619,6 +1670,7 @@ async function start() {
   let allowance = 0, stepsDone = 0, readoutTurn = 0;
   function frame() {
     if (failed) return;
+    if (document.hidden) { requestAnimationFrame(frame); return; }
     if (fpsCap && performance.now() - drawnAt < 1000 / fpsCap - 1) { requestAnimationFrame(frame); return; }
     drawnAt = performance.now();
     const now = performance.now(), seconds = Math.min((now - last) / 1000, 0.1);
@@ -1696,7 +1748,8 @@ async function start() {
     const submittedAt = performance.now();
     device.queue.onSubmittedWorkDone().then(() => {
       frameCost += 0.1 * (Math.max(performance.now() - submittedAt, 0.5) - frameCost);
-      chunkBudget = Math.min(Math.max(0.75 * displayInterval - frameCost, C.solve_ms), 12);
+      const floor = frameCost > 16 ? 1.5 : C.solve_ms;
+      chunkBudget = Math.min(Math.max(0.75 * displayInterval - frameCost, floor), 12);
     });
     displayInterval = Math.min(displayInterval + 0.01, 1000 * seconds);
     // The time from one frame to the next, and the steps a second; the level diagram's bars drawn while they move.
