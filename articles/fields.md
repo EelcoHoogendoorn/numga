@@ -1,10 +1,10 @@
 # Fields and field maps
 
-An array of [extensors](multiple_lenses.md) can always be summed over an axis. This document develops what follows when that summation is recorded in the type, separating axes of independent copies from axes over which elements interact and building linear and multilinear operators between collections of elements.
+This document examines fields and field maps in geometric algebra with [extensors](multiple_lenses.md), extending algebraic operations from single elements to coupled collections. Recording in the type which axes index independent copies and which couple elements lets linear and multilinear operators act directly across a collection.
 
-Because summing over an axis relies only on addition, no single multiplication is tied to the operator. Every product of geometric algebra acts across the same entries, each entry can itself be a linear or multilinear extensor, combinatorial topologies promote into geometric operators, and the metric-free [adjugate](adjugate.md) extends directly across the whole collection.
+Summing across an axis leaves the choice of multiplication open, so every product of geometric algebra acts over the same entries and each entry can itself be a linear or multilinear map. Combinatorial topologies then promote into geometric operators of any grade or arity, and the metric-free [adjugate](adjugate.md) extends across coupled operators.
 
-## Additive entries without a default product
+## Summing arrays of multivectors
 
 Summing contributions from an array of input elements into an array of output elements requires only addition. For each pair of an output index and an input index, an entry carries an element of the algebra; a bilinear product pairs that entry with the matching input element, and all contributions sharing an output index are summed:
 
@@ -21,7 +21,7 @@ turn_map = turns.field(0, 1)                        # Antivector-[n] <- Antivect
 positions = turn_map(points.field())                # Antivector-[n]
 ```
 
-Because summation relies only on addition, the array of entries carries no default multiplication. A geometric algebra provides several distinct bilinear products, including the geometric, outer, regressive and inner products, all of which distribute over addition. The same array of multivector entries therefore acts on an array of input elements through whichever product an equation writes. An array of planes can wedge planes into lines, pair regressively with points into scalars, or multiply rotors without building a separate operator for each product. Unary algebraic operations such as reversion, grade involution, dualization and grade selection likewise act on every entry independently of how the axes are summed.
+Summing over an axis uses addition alone and leaves the choice of product open. In geometric algebra, several bilinear products distribute over addition, including the geometric, outer, regressive and inner products, so the same array of multivectors can combine with an input array through whichever product an equation calls for. An array of planes, for example, can wedge planes into lines, pair regressively with points into scalars, or multiply rotors without building a separate operator for each product. Unary algebraic operations such as reversion, grade involution, dualization and grade selection likewise act on every entry independently of how the axes are summed.
 
 In matrix notation, real and complex matrices fuse that summation over an axis with a single fixed multiplication, with a complex entry $a + i b$ expanding into a $2 \times 2$ real block $\begin{bmatrix} a & -b \cr b & a \end{bmatrix}$ under complex multiplication alone; they sit inside this construction as the special case where the entries carry only one product.
 
@@ -35,7 +35,7 @@ In untyped array libraries, both roles sit on plain array axes, with broadcastin
 
 ## Extensor cells and arbitrary arity
 
-With multivector cells decoupled from a default product, each operation picks the product at the point of use. Placing [extensors](multiple_lenses.md) inside the cells takes the next step, binding a chosen product or a more general linear or multilinear action directly into each cell so the coupled operator acts by ordinary function application.
+With multivectors in the cells, each expression chooses which product to apply at the point of use. Placing [extensors](multiple_lenses.md) inside the cells takes the next step, binding a chosen product or a more general linear or multilinear action directly into each cell so the coupled operator acts by ordinary function application.
 
 Binding a product into a multivector-celled operator by naming the input space turns each cell into a linear map, and the same structure equally holds local linear maps that cannot be written as single-sided multiplication by a multivector. Turning an element by a rigid motion uses a two-sided sandwich `motor >> x`. Maps such as an elastic stiffness, a rigid-body inertia or a conductivity act linearly between grades and orientations, and a projection or a [duality map](complementarity.md) maps one space onto another without reducing to multiplication from one side. Allowing each cell of a field map to hold a partially bound extensor means every coupling between an input site and an output site can carry any linear map of the algebra.
 
@@ -65,7 +65,7 @@ differences = d * potential                  # Scalar+[edges]
 edges = d * positions                        # Antivector-[edges]
 ```
 
-Multiplying a scalar incidence map by a geometric field defined on the output or input elements promotes the scalar map into a multivector-celled operator. Weighting triangle-vertex incidences by each triangle's simplex gradients builds a vector-celled gradient operator over faces and vertices, inheriting the exact couplings of the scalar incidence map while remaining decoupled from any default product, ready to act through any product of the algebra.
+Multiplying a scalar incidence map by a geometric field defined on the output or input elements promotes the scalar map into a multivector-celled operator. Weighting triangle-vertex incidences by each triangle's simplex gradients builds a vector-celled gradient operator over faces and vertices, inheriting the exact couplings of the scalar incidence map and acting through any product of the algebra.
 
 Multiplying by a space or composing with local maps promotes those couplings further into linear and multilinear extensor maps. Multiplying the vector-celled gradient operator by the scalar space yields the linear gradient map `(Vector+ <- Scalar+)[faces <- vertices]`, and weighting the same face-vertex incidences by `Point * (gradients & Point)` promotes them into a bilinear advection operator taking two velocity fields to an acceleration field. Geometry and physics enter by multiplying or composing typed elements onto pure scalar topology maps, keeping topology and algebra cleanly factored across every grade and arity.
 
