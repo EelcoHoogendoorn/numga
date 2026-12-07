@@ -236,17 +236,20 @@ class Wells:
         point = lambda place: np.asarray(place) @ np.asarray(C["axes"])
         self.setting.set("first", point([-half, 0, 0]))
         self.setting.set("second", point([half, 0, 0]))
-        self.setting.set("flux_turn", 0.0)
+        self.setting.set("quarter_flux", 0.0)
+        self.acting.set("quarter_flux", 0.0)
         self.tracer.set("first_well", point(np.asarray(C["middle"]) - [half, 0, 0]))
         self.tracer.set("second_well", point(np.asarray(C["middle"]) + [half, 0, 0]))
         self.tracer.set("n_wells", 2)
         self.passed(lambda compute: (dispatch(compute, self.setting, "set_cells", self.set_group, self.K),
                                      dispatch(compute, self.linking, "link", self.link_group, self.K)))
         # The lowest two levels the wells' shells predict, where the searches for σg and σu start: the levels along the
-        # axis, of the potential there and its kinetic energy, each with the oscillator's ground across the axis.
-        places = np.linspace(-0.5, 0.5, n_axial) * C["box_shape"][0] * C["spacing"]   # [n_axial]
+        # axis, of the periodic potential there and its kinetic energy, each with the oscillator's ground across the axis.
+        length = C["box_shape"][0] * C["spacing"]
+        places = np.linspace(-0.5, 0.5, n_axial) * length                     # [n_axial]
         mass, omega = scenarios.mass, scenarios.omega
-        potential = np.minimum(0.5 * mass * omega ** 2 * np.minimum((places + half) ** 2, (places - half) ** 2), scenarios.voltage_cap * mass)
+        wrapped = lambda offset: offset - np.round(offset / length) * length
+        potential = np.minimum(0.5 * mass * omega ** 2 * np.minimum(wrapped(places + half) ** 2, wrapped(places - half) ** 2), scenarios.voltage_cap * mass)
         h = places[1] - places[0]
         kinetic = (2 * np.eye(n_axial) - np.eye(n_axial, k=1) - np.eye(n_axial, k=-1)) / (2 * mass * h * h)
         self.predicted = mass + np.linalg.eigvalsh(kinetic + np.diag(potential))[:2] + omega

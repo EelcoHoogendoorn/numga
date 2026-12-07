@@ -4,18 +4,19 @@ periodic cubical torus, in or out of a magnetic field: the two-dimensional compa
 The page steps the electron live with the leapfrog of `planar.leapfrog_step`, written out cell by cell in the `numga`
 WGSL dialect. Each of the four kinds of cell, the vertices, the edges along `x` and along `y` and the faces, takes the
 coboundary from its facets and the coboundary run back from the cells it is a facet of, every value carried across
-half a link by a rotor in `sa` (`planar.half_link_coboundary`), and the electron's rest mass, the same everywhere,
-with the sign of its grade (`planar.mass_well_hamiltonian`). The wells are dips of the electric potential, which
-turns each cell in place: it enters on the time links, half a step's turn `(mv.sa * (-0.5 * step * potential)).exp()`
-on either side of each half's update, as `exact_modes.time_link_stepped` steps it. Which facets a cell reads, with
-which sign, and which of them lies a step on is read off `Cubical.d` and `Cubical.coboundary_edges` of a torus, so the
-page's step is the one `numga` takes. The field is held in sixteen-bit floats, two components to a word, and every
-step's arithmetic is done in thirty-two.
+half a link by a rotor in `sa` (`planar.uniform_field_coboundary`), and the electron's rest mass, the same everywhere,
+with the sign of its grade (`planar.mass_well_hamiltonian`). The wells are periodic harmonic dips of the electric
+potential, which turns each cell in place: it enters on the time links, half a step's turn
+`(mv.sa * (-0.5 * step * potential)).exp()` on either side of each half's update, as `exact_modes.time_link_stepped`
+steps it. Which facets a cell reads, with which sign, and which of them lies a step on is read off `Cubical.d` and
+`Cubical.coboundary_edges` of a torus, so the page's step is the one `numga` takes. The field is held in sixteen-bit
+floats, two components to a word, and every step's arithmetic is done in thirty-two.
 
-The scene has two exact symmetries: the half turn about the middle of the box, which takes one well onto the other in
-any field, and without a field the mirror between the wells. Each is the pullback of a reflection of the torus through
-its middle vertex (`staggered.reflection_pullback`), and the step commutes with both, so its modes fall into sectors
-of their characters, named as a diatomic molecule's orbitals are. Behind the picture a block of states, enough for
+The scene has two exact symmetries: the magnetic half turn about the middle of the box (`planar.uniform_half_turn`),
+which takes one well onto the other in any quantized uniform field, and without a field the mirror between the wells.
+Each is the pullback of a reflection of the torus through its middle vertex (`staggered.reflection_pullback`), with the
+seam gauge rotor on the half-turn boundary, and the step commutes with both, so its modes fall into sectors of their
+characters, named as a diatomic molecule's orbitals are. Behind the picture a block of states, enough for
 the wells' lowest levels with all four copies of each, is solved round after round and never begun again while the
 sliders move: each round filters every state by a short rollout at its own energy, kept within the bound window,
 projects it onto its sector, and turns the block into the Ritz states of the energy, as `examples.util.exact_modes`
@@ -62,18 +63,17 @@ space = NumpyContext(planar.space).multivector
 page_path = Path(__file__).parent / "planar_electron_webgpu.html"
 template_path = Path(__file__).parent / "planar_web_template.html"
 
-# The box and its cells, and the field's taper: those of the planar double well.
+# The box and its cells: those of the planar double well.
 box_size, spacing = wells.box_size, wells.spacing
 box_shape = wells.box_shape
-taper_edge, taper_width = wells.taper_edge, wells.taper_width
 # The wells as the fine-structure sweep against v/c of `geometric_calculus` lays its well (`wells.harmonic_scales` and
 # `wells.vc_well`, kind 'voltage', of `discrete/numpy/examples`): a harmonic dip of the electric potential,
 # `0.5 * mass * omega ** 2 * r ** 2`, capped at `voltage_cap` times the mass, short of the Klein regime; two wells the
-# lower of two such dips. Its orbitals keep their size at every v/c: `mass * omega` is fixed at `mass_omega`, so that
-# the top of the lowest `shells` shells reaches `fill` of the box's width with its classical diameter, and
-# `omega / mass == (v/c) ** 2`, so that the ground state's speed sets the relativistic effects, spin and orbit among
-# them, and nothing else. The ground state's size, the oscillator length, is `ell`, and the wells' separation is
-# counted in it. The leapfrog's step is at most `most_courant` cells and at most `stability` over the mass.
+# lower of two such dips wrapped periodically on the torus. Its orbitals keep their size at every v/c: `mass * omega`
+# is fixed at `mass_omega`, so that the top of the lowest `shells` shells reaches `fill` of the box's width with its
+# classical diameter, and `omega / mass == (v/c) ** 2`, so that the ground state's speed sets the relativistic effects,
+# spin and orbit among them, and nothing else. The ground state's size, the oscillator length, is `ell`, and the wells'
+# separation is counted in it. The leapfrog's step is at most `most_courant` cells and at most `stability` over the mass.
 n_dim, shells, fill, voltage_cap = 2, 4, 0.6, 1.8
 mass_omega = (2 * (shells - 1) + n_dim) / (fill / 2 * box_size[1]) ** 2
 ell = float(1 / np.sqrt(mass_omega))
@@ -82,10 +82,11 @@ most_courant, stability = wells.most_courant, wells.stability
 velocity = 0.4
 mass, omega = float(np.sqrt(mass_omega) / velocity), float(np.sqrt(mass_omega) * velocity)
 step = min(most_courant * spacing, stability / mass)
-# The field is its cyclotron frequency over the level spacing, `omega_c / omega == B / mass_omega`, which is
-# `field_quanta` flux quanta through the box whatever the speed, laid in the tapered symmetric gauge of
-# `wells.field_rotors`.
-field_quanta = float(mass_omega * np.prod(box_size) / (2 * np.pi))
+# The uniform magnetic flux through the box's face, quantized in whole flux quanta on the periodic torus in the
+# half-step periodic symmetric gauge (`planar.uniform_field_coboundary`): up to `max_flux_quanta` quanta (cyclotron
+# frequency about a quarter of the level spacing), which splits the levels by their spin without crowding the orbital
+# into the lattice's cells.
+max_flux_quanta = int(round(0.25 * mass_omega * np.prod(box_size) / (2 * np.pi)))
 # The separations, in `ell`, at which the bonding and antibonding levels of the two wells' lowest shell lie apart by
 # three quarters, a half and a quarter of one well's spacing from `1s` to `1p` at the scenes' speed, read off the exact
 # modes of the leapfrog in these wells by `planar_web_frames sweep`.
@@ -94,15 +95,14 @@ three_quarters_separation, halfway_separation, quarter_separation = 0.98, 1.83, 
 # as far from the other either way around, where the lower of the two dips is the torus's own; the speed from
 # where the beat of the lowest two levels, at the scenes' separation, takes about ten seconds at the page's pace, the
 # step shrinking as the mass grows, to where the top of the lowest four shells, four level spacings above the mass,
-# reaches the mass; and the field up to a quarter of the level spacing, about seven flux quanta through the box, which
-# splits the levels by their spin without crowding the orbital into the lattice's cells.
-separation_range, velocity_range, field_range = (0.0, float(box_size[0] / 2 / ell)), (0.2, 0.5), (0.0, 0.25)
+# reaches the mass; and the quantized magnetic flux from none up to `max_flux_quanta` flux quanta.
+separation_range, velocity_range, field_range = (0.0, float(box_size[0] / 2 / ell)), (0.2, 0.5), (0, max_flux_quanta)
 # The scenes the page starts from, each with every symmetry broken that the diagram reads: two wells of one depth
-# clearly apart, the separation of the wells along `x` in `ell`, at the speed, in a field of a third of the most,
-# which parts every level by its spin.
+# clearly apart, the separation of the wells along `x` in `ell`, at the speed, in a uniform field of 3 flux quanta,
+# which parts every level cleanly by its spin.
 scene_separations = np.array([halfway_separation, quarter_separation, three_quarters_separation])   # [n_scenes]
 scene_velocities = np.full(len(scene_separations), velocity)                  # [n_scenes]
-scene_fields = np.full(len(scene_separations), field_range[1] / 3)            # [n_scenes]
+scene_fields = np.full(len(scene_separations), 3, dtype=int)                  # [n_scenes]
 scene_names = tuple(f"wells {separation:.1f} ℓ apart in a field" for separation in scene_separations)
 # The random states a block is seeded with: noise on every component, gathered about each well within a Gaussian as wide
 # as the top shell's classical reach, and the seed of the noise.
@@ -252,11 +252,12 @@ def step_source(cubical: Cubical) -> str:
         """The lines that name the cells beside a cell of `kind` and sum the Dirac operator there of the values
         `read` gives for them."""
         lines = []
-        # From each facet, carried to the cell's middle by a half link: forward from the far facet, back from the near.
+        # From each facet, carried to the cell's middle by a half link: outgoing from this cell to its far facet,
+        # and the reverse of the near facet's outgoing half link into this cell.
         covariant = []
         for number, (facet, offset, sign, far, axis) in enumerate(entries[kind]):
             lines.append(f"    let facet_{number} = {facet}u * n_sites + {beside(offset)};")
-            turn = f"turns[{n_dim}u * here + {axis}u]" + ("" if far else ".reverse()")
+            turn = f"turns[{n_dim}u * here + {axis}u]" if far else f"turns[{n_dim}u * facet_{number} + {axis}u].reverse()"
             covariant.append(f"{sign} * {turn} * {read(f'facet_{number}')}")
         # From each cell this one is a facet of, the entry run back: its rotor reversed.
         codifferential = []
@@ -266,7 +267,7 @@ def step_source(cubical: Cubical) -> str:
                     continue
                 number = len(codifferential)
                 lines.append(f"    let coface_{number} = {coface}u * n_sites + {beside(-offset)};")
-                turn = f"turns[{n_dim}u * coface_{number} + {axis}u]" + (".reverse()" if far else "")
+                turn = f"turns[{n_dim}u * coface_{number} + {axis}u].reverse()" if far else f"turns[{n_dim}u * here + {axis}u]"
                 codifferential.append(f"{sign} * {turn} * {read(f'coface_{number}')}")
         derivative = " - ".join(filter(None, ["(" + " + ".join(covariant) + ")" if covariant else "",
                                               "(" + " + ".join(codifferential) + ")" if codifferential else ""]))
@@ -578,8 +579,9 @@ fn rotate(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups)
 
 # The reflections of the torus through its middle vertex, along the axes `axes` (one where an axis is reflected): each
 # cell reads the cell its corners reflect onto, whose anchor is the image of its far corner along those axes, with a
-# sign for each reflected axis it spans, as `staggered.reflection_pullback` reads it. Along both axes it is the half
-# turn about the middle, along `x` alone the mirror between the wells.
+# sign for each reflected axis it spans, as `staggered.reflection_pullback` reads it. Along both axes it is the
+# magnetic half turn about the middle (`planar.uniform_half_turn`), carrying the seam gauge rotor on `h_x == 0` and
+# `h_y == 0`; along `x` alone the mirror between the wells.
 reflecting = """
 fn image_of(cell: u32, axes: vec2<u32>) -> u32 {
     let kind = cell / n_sites;
@@ -595,8 +597,26 @@ fn sign_of(cell: u32, axes: vec2<u32>) -> f32 {
     return select(1.0, -1.0, (span.x * axes.x + span.y * axes.y) % 2u == 1u);
 }
 
+fn half_turn_phase(cell: u32) -> f32 {
+    let span = spans[cell / n_sites];
+    let site = cell % n_sites;
+    let anchor = vec2<u32>(site / extent.y, site % extent.y);
+    let doubled = extent * 2u;
+    let half_at = anchor * 2u + span;
+    let n = vec2<f32>(doubled);
+    let h = vec2<f32>(half_at);
+    let flip_y = f32((doubled.y - half_at.y) % doubled.y);
+    let on_y_seam = select(0.0, -0.5 * quarter_flux * n.y * (h.x - 0.5 * n.x), half_at.y == 0u);
+    let on_x_seam = select(0.0, -0.5 * quarter_flux * n.x * (flip_y - 0.5 * n.y), half_at.x == 0u);
+    return on_y_seam + on_x_seam;
+}
+
 fn reflected(base: u32, cell: u32, axes: vec2<u32>) -> Electron {
-    return sign_of(cell, axes) * unpacked(source[base + image_of(cell, axes)]);
+    let pulled = sign_of(cell, axes) * unpacked(source[base + image_of(cell, axes)]);
+    if (all(axes == vec2<u32>(1u, 1u)) && quarter_flux != 0.0) {
+        return (half_turn_phase(cell) * mv.sa).exp() * pulled;
+    }
+    return pulled;
 }
 """
 
@@ -604,6 +624,7 @@ projecting_source = """
 var<uniform> extent: vec2<u32>;
 var<uniform> n_sites: u32;
 var<uniform> n_threads: u32;
+var<uniform> quarter_flux: f32;
 var<storage, read> source: array<vec2<u32>>;
 var<storage, read_write> onward: array<vec2<u32>>;
 var<storage, read> characters: array<vec4<f32>>;
@@ -656,6 +677,7 @@ var<uniform> extent: vec2<u32>;
 var<uniform> n_sites: u32;
 var<uniform> n_chunks: u32;
 var<uniform> chunk: u32;
+var<uniform> quarter_flux: f32;
 var<storage, read> source: array<vec2<u32>>;
 var<storage, read_write> sums: array<vec4<f32>>;
 """ + packing + reflecting + """
@@ -750,33 +772,26 @@ var<uniform> cap: f32;
 var<uniform> first: Point;
 var<uniform> second: Point;
 var<uniform> reach: f32;
-var<uniform> flux_turn: f32;
-var<uniform> taper_edge: f32;
-var<uniform> taper_width: f32;
+var<uniform> quarter_flux: f32;
 var<uniform> oscillator: f32;
 var<storage, read_write> potentials: array<f32>;
 var<storage, read_write> halves: array<vec2<f32>>;
 var<storage, read_write> envelope: array<f32>;
 var<storage, read_write> ground: array<f32>;
 
-// The angle in `sa` along the edge along `axis` from the vertex `anchor`: the potential of a field across the plane in
-// the symmetric gauge about the middle, read at the edge's midpoint, tapered to nothing near the sides, as
-// `planar.tapered_field_angles` lays it.
-fn edge_angle(anchor: vec2<u32>, axis: u32) -> f32 {
-    let n = vec2<f32>(extent);
-    var along = vec2<f32>(0.0, 0.0);
-    along[axis] = 1.0;
-    let midpoint = vec2<f32>(anchor) + 0.5 * along - 0.5 * n;
-    let ramp = clamp((taper_edge * n - abs(midpoint)) / (taper_width * n), vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 1.0));
-    let window = pow(sin(1.5707963 * ramp.x), 2.0) * pow(sin(1.5707963 * ramp.y), 2.0);
-    return flux_turn * (-0.5 * midpoint.y * along.x + 0.5 * midpoint.x * along.y) * window;
+// The shortest displacement on the torus from a well to a cell, each axis wrapped onto half the box either way.
+fn periodic_offset(displacement: Point, periods: vec2<f32>) -> Point {
+    let along = planes & displacement;
+    let wrapped = along - round(along / periods) * periods;
+    return (directions * wrapped).sum();
 }
 
-// At every cell: the electric potential at its middle, the lower of the wells' harmonic dips, `0.5 * stiffness * r**2`
-// about each well's centre, capped at `cap`; how much of a random state gathers there, a Gaussian of width `reach`
-// about each well; the envelope of the wells' harmonic ground level there, a Gaussian of the oscillator's width about
-// each well, the two alike; and half the mean angle of its edges along each axis it spans, the half link that carries a
-// facet's value to its middle.
+// At every cell: the electric potential at its middle, the lower of the wells' periodic harmonic dips,
+// `0.5 * stiffness * r**2` about each well's centre, capped at `cap`; how much of a random state gathers there, a
+// periodic Gaussian of width `reach` about each well; the envelope of the wells' harmonic ground level there, a
+// periodic Gaussian of the oscillator's width about each well; and the outgoing half-step angles in `sa` on the
+// doubled half-step torus, carrying exact uniform flux `quarter_flux` through every quarter-plaquette in the periodic
+// symmetric gauge (`planar.uniform_field_coboundary`).
 @compute @workgroup_size(64)
 fn set_cells(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {
     let cell = id.x + id.y * groups.x * 64u;
@@ -784,30 +799,24 @@ fn set_cells(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgrou
     let span = spans[cell / n_sites];
     let site = cell % n_sites;
     let anchor = vec2<u32>(site / extent.y, site % extent.y);
+    let periods = vec2<f32>(extent) * spacing;
     let steps = vec2<f32>(anchor) + 0.5 * vec2<f32>(span) - vec2<f32>(extent / 2u);
     let middle = (directions * steps).sum() * spacing;
-    let from_first = (middle - first).antinorm();
-    let from_second = (middle - second).antinorm();
+    let from_first = periodic_offset(middle - first, periods).antinorm();
+    let from_second = periodic_offset(middle - second, periods).antinorm();
     let nearest = min(from_first, from_second);
     potentials[cell] = min(0.5 * stiffness * nearest * nearest, cap);
     envelope[cell] = exp(-0.5 * from_first * from_first / (reach * reach)) + exp(-0.5 * from_second * from_second / (reach * reach));
     ground[cell] = exp(-0.5 * from_first * from_first / (oscillator * oscillator))
                  + exp(-0.5 * from_second * from_second / (oscillator * oscillator));
-    var half = vec2<f32>(0.0, 0.0);
-    for (var axis = 0u; axis < 2u; axis++) {
-        if (span[axis] == 0u) { continue; }
-        var total = 0.0;
-        var count = 0.0;
-        for (var corner = 0u; corner < 4u; corner++) {
-            let offset = vec2<u32>(corner & 1u, (corner >> 1u) & 1u);
-            if (offset[axis] == 0u && all(offset <= span)) {
-                total += edge_angle((anchor + offset) % extent, axis);
-                count += 1.0;
-            }
-        }
-        half[axis] = 0.5 * total / count;
-    }
-    halves[cell] = half;
+    let doubled = extent * 2u;
+    let half_at = anchor * 2u + span;
+    let n = vec2<f32>(doubled);
+    let h = vec2<f32>(half_at);
+    let seam_x = select(1.0, 1.0 + n.x, half_at.x == doubled.x - 1u);
+    let seam_y = select(1.0, 1.0 + n.y, half_at.y == doubled.y - 1u);
+    halves[cell] = vec2<f32>(-0.5 * quarter_flux * (h.y - 0.5 * n.y) * seam_x,
+                              0.5 * quarter_flux * (h.x - 0.5 * n.x) * seam_y);
 }
 """
 
@@ -1204,8 +1213,8 @@ def electron_program(source: str, constants: dict) -> Compiled:
 
 
 def space_program(source: str, constants: dict) -> Compiled:
-    """A program over the plane of space, its places of type `Point`."""
-    program = compile(source, planar.space, dict(Point=Point), constants)
+    """A program over the plane of space, its places of type `Point` and its lines `Plane`."""
+    program = compile(source, planar.space, dict(Point=Point, Plane=planar.space.gatype.vector()), constants)
     return Compiled(program, Layout(program, planar.space.gatype.scalar()))
 
 
@@ -1224,7 +1233,7 @@ def sources(cubical: Cubical) -> dict[str, tuple[str, Any, dict]]:
         mirroring=(kinds + spin_constants(cubical) + mirroring_source, electron_program, dict(metric=planar.electron_metric)),
         blending=(blending_source, electron_program, {}),
         seeding=(kinds + seed_source, electron_program, dict(at_rest=at_rest, at_rest_odd=at_rest_odd)),
-        setting=(kinds + setting_source, space_program, dict(directions=directions)),
+        setting=(kinds + setting_source, space_program, dict(planes=planes, directions=directions)),
         colouring=(colouring_source, electron_program, {}),
         reading=(kinds + spin_constants(cubical) + reading_source, electron_program,
                  dict(metric=planar.electron_metric, at_rest=at_rest, at_rest_odd=at_rest_odd, ramp=density_ramp,
@@ -1252,14 +1261,13 @@ def contents() -> dict:
         pairing=cells | dict(n_sites=np.uint32(n_sites), n_states=np.uint32(1), n_chunks=np.uint32(-(-n_cells // chunk)),
                              chunk=np.uint32(chunk), offset=np.uint32(0)),
         combining=cells | dict(n_states=np.uint32(1)),
-        projecting=electron | threads,
-        mirroring=electron | dict(n_chunks=np.uint32(-(-n_cells // chunk)), chunk=np.uint32(chunk)),
+        projecting=electron | threads | dict(quarter_flux=np.float32(0.0)),
+        mirroring=electron | dict(n_chunks=np.uint32(-(-n_cells // chunk)), chunk=np.uint32(chunk), quarter_flux=np.float32(0.0)),
         seeding=dict(n_sites=np.uint32(n_sites)) | cells | threads | dict(seed=np.uint32(noise_seed)),
         setting=electron | dict(spacing=np.float32(spacing), stiffness=np.float32(mass * omega ** 2),
                                 cap=np.float32(voltage_cap * mass), first=space.vector([0.0, 0.0]).dual(),
                                 second=space.vector([0.0, 0.0]).dual(), reach=np.float32(reach),
-                                flux_turn=np.float32(0.0), taper_edge=np.float32(taper_edge), taper_width=np.float32(taper_width),
-                                oscillator=np.float32(ell)),
+                                quarter_flux=np.float32(0.0), oscillator=np.float32(ell)),
         blending=cells | dict(keep=np.float32(1.0), take=np.float32(0.0)),
         colouring=dict(n_sites=np.uint32(n_sites), n_states=np.uint32(1), n_candidates=np.uint32(1), n_phases=np.uint32(n_phases),
                        quarter=np.uint32(n_sites), hue_floor=np.float32(hue_floor), amplitude_weight=np.float32(amplitude_weight)),
@@ -1284,9 +1292,9 @@ def contents() -> dict:
         chunk=chunk, noise_seed=noise_seed, step=step, spacing=spacing, mass_omega=mass_omega, voltage_cap=voltage_cap,
         mode_residual=mode_residual, n_phases=n_phases, n_bins=n_bins, most_candidates=most_candidates, difference_step=difference_step,
         most_steps=most_steps, visible_turn=2 * np.pi / (most_steps * turn_seconds), fade_seconds=fade_seconds,
-        cell_pixels=cell_pixels, levels_size=list(levels_size), ell=ell, field_quanta=field_quanta, halfway=float(halfway_separation),
+        cell_pixels=cell_pixels, levels_size=list(levels_size), ell=ell, halfway=float(halfway_separation),
         most_courant=most_courant, stability=stability,
-        scenes=[dict(name=name, separation=float(separation), velocity=float(speed), field=float(field))
+        scenes=[dict(name=name, separation=float(separation), velocity=float(speed), field=int(field))
                 for name, separation, speed, field in zip(scene_names, scene_separations, scene_velocities, scene_fields)],
         ranges=dict(separation=separation_range, velocity=velocity_range, field=field_range),
     )

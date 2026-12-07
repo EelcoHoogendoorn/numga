@@ -190,11 +190,12 @@ def step_source(cubical: Cubical) -> str:
         """The lines that name the cells beside a cell of `kind` and sum the Dirac operator there of the values
         `read` gives for them."""
         lines = []
-        # From each facet, carried to the cell's middle by a half link: forward from the far facet, back from the near.
+        # From each facet, carried to the cell's middle by a half link: outgoing from this cell to its far facet,
+        # and the reverse of the near facet's outgoing half link into this cell.
         covariant = []
         for number, (facet, offset, sign, far, axis) in enumerate(entries[kind]):
             lines.append(f"    let facet_{number} = {facet}u * n_sites + {beside(offset)};")
-            turn = f"turns[3u * here + {axis}u]" + ("" if far else ".reverse()")
+            turn = f"turns[3u * here + {axis}u]" if far else f"turns[3u * facet_{number} + {axis}u].reverse()"
             covariant.append(f"{sign} * {turn} * {read(f'facet_{number}')}")
         # From each cell this one is a facet of, the entry run back: its rotor reversed.
         codifferential = []
@@ -204,7 +205,7 @@ def step_source(cubical: Cubical) -> str:
                     continue
                 number = len(codifferential)
                 lines.append(f"    let coface_{number} = {coface}u * n_sites + {beside(-offset)};")
-                turn = f"turns[3u * coface_{number} + {axis}u]" + (".reverse()" if far else "")
+                turn = f"turns[3u * coface_{number} + {axis}u].reverse()" if far else f"turns[3u * here + {axis}u]"
                 codifferential.append(f"{sign} * {turn} * {read(f'coface_{number}')}")
         derivative = " - ".join(filter(None, ["(" + " + ".join(covariant) + ")" if covariant else "",
                                               "(" + " + ".join(codifferential) + ")" if codifferential else ""]))
@@ -665,9 +666,7 @@ var<uniform> cap: f32;
 var<uniform> first: Point;
 var<uniform> second: Point;
 var<uniform> reach: f32;
-var<uniform> flux_turn: f32;
-var<uniform> taper_edge: f32;
-var<uniform> taper_width: f32;
+var<uniform> quarter_flux: f32;
 var<uniform> oscillator: f32;
 var<storage, read_write> potential: array<f32>;
 var<storage, read_write> halves: array<vec4<f32>>;
@@ -678,54 +677,45 @@ fn coordinates(site: u32) -> vec3<u32> {
     return vec3<u32>(site / (extent.y * extent.z), (site / extent.z) % extent.y, site % extent.z);
 }
 
-// The angle in `sa` along the edge along `axis` from the vertex `anchor`: the potential of a field along `x`, the
-// wells' axis, in the symmetric gauge about the middle, read at the edge's midpoint, tapered to nothing near the sides
-// across the field.
-fn edge_angle(anchor: vec3<u32>, axis: u32) -> f32 {
-    let n = vec3<f32>(extent);
-    var along = vec3<f32>(0.0, 0.0, 0.0);
-    along[axis] = 1.0;
-    let midpoint = vec3<f32>(anchor) + 0.5 * along - 0.5 * n;
-    let ramp = clamp((taper_edge * n.yz - abs(midpoint.yz)) / (taper_width * n.yz), vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 1.0));
-    let window = pow(sin(1.5707963 * ramp.x), 2.0) * pow(sin(1.5707963 * ramp.y), 2.0);
-    return flux_turn * (-0.5 * midpoint.z * along.y + 0.5 * midpoint.y * along.z) * window;
+// The shortest displacement on the torus from a well to a cell, each axis wrapped onto half the box either way.
+fn periodic_offset(displacement: Point, periods: vec3<f32>) -> Point {
+    let along = planes & displacement;
+    let wrapped = along - round(along / periods) * periods;
+    return (directions * wrapped).sum();
 }
 
-// At every cell: the electron's potential energy at its middle, the lower of the wells' harmonic dips,
-// `0.5 * stiffness * r ** 2`, capped at `cap`; how much of a random state gathers there, a Gaussian as wide as `reach`
-// about each well; the envelope of the wells' harmonic ground level there, a Gaussian of the oscillator's width about
-// each well; and half the mean angle of its edges along each axis it spans, the half link that carries a facet's value
-// to its middle.
+// At every cell: the electron's potential energy at its middle, the lower of the wells' periodic harmonic dips,
+// `0.5 * stiffness * r ** 2`, capped at `cap`; how much of a random state gathers there, a periodic Gaussian as wide
+// as `reach` about each well; the envelope of the wells' harmonic ground level there, a periodic Gaussian of the
+// oscillator's width about each well; and the outgoing half-step angles in `sa` on the doubled half-step torus across
+// `yz`, carrying exact uniform flux `quarter_flux` through every quarter-plaquette in `yz` in the periodic symmetric
+// gauge (`planar.uniform_field_coboundary`).
 @compute @workgroup_size(64)
 fn set_cells(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {
     let cell = id.x + id.y * groups.x * 64u;
     if (cell >= 8u * n_sites) { return; }
     let span = spans[cell / n_sites];
     let anchor = coordinates(cell % n_sites);
+    let periods = vec3<f32>(extent) * spacing;
     let steps = vec3<f32>(anchor) + 0.5 * vec3<f32>(span) - vec3<f32>(extent / 2u);
     let middle = (directions * steps).sum() * spacing;
-    let from_first = (middle - first).antinorm();
-    let from_second = (middle - second).antinorm();
+    let from_first = periodic_offset(middle - first, periods).antinorm();
+    let from_second = periodic_offset(middle - second, periods).antinorm();
     let nearest = min(from_first, from_second);
     potential[cell] = min(0.5 * stiffness * nearest * nearest, cap);
     envelope[cell] = exp(-0.5 * from_first * from_first / (reach * reach)) + exp(-0.5 * from_second * from_second / (reach * reach));
     ground[cell] = exp(-0.5 * from_first * from_first / (oscillator * oscillator))
                  + exp(-0.5 * from_second * from_second / (oscillator * oscillator));
-    var half = vec4<f32>(0.0, 0.0, 0.0, 0.0);
-    for (var axis = 0u; axis < 3u; axis++) {
-        if (span[axis] == 0u) { continue; }
-        var total = 0.0;
-        var count = 0.0;
-        for (var corner = 0u; corner < 8u; corner++) {
-            let offset = vec3<u32>(corner & 1u, (corner >> 1u) & 1u, (corner >> 2u) & 1u);
-            if (offset[axis] == 0u && all(offset <= span)) {
-                total += edge_angle((anchor + offset) % extent, axis);
-                count += 1.0;
-            }
-        }
-        half[axis] = 0.5 * total / count;
-    }
-    halves[cell] = half;
+    let doubled = extent.yz * 2u;
+    let half_at = anchor.yz * 2u + span.yz;
+    let n = vec2<f32>(doubled);
+    let h = vec2<f32>(half_at);
+    let seam_y = select(1.0, 1.0 + n.x, half_at.x == doubled.x - 1u);
+    let seam_z = select(1.0, 1.0 + n.y, half_at.y == doubled.y - 1u);
+    halves[cell] = vec4<f32>(0.0,
+                             -0.5 * quarter_flux * (h.y - 0.5 * n.y) * seam_y,
+                              0.5 * quarter_flux * (h.x - 0.5 * n.x) * seam_z,
+                              0.0);
 }
 """
 
@@ -1246,11 +1236,9 @@ def moved(cubical: Cubical, turn: np.ndarray) -> list[tuple[int, float, list[str
     return entries
 
 
-def acting_source(cubical: Cubical) -> str:
-    """The symmetries of the wells as passes over a block of states, each writing its image of every state: the
-    mirror across the midplane between the wells and the quarter turn about their axis, as pullbacks of the cochains
-    that commute with the leapfrog; and the spin about the axis, `-0.5 * sa` times the plane `yz` carrying each kind's
-    value."""
+def acting_helpers(cubical: Cubical) -> str:
+    """The helper functions for the symmetries of the wells: `mirrored_at`, `quartered_at` and `spun_at`, from the
+    cochain pullbacks (`moved`) and the spin table (`spin_table`)."""
     mirror = np.diag([-1, 1, 1])
     quarter = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]])
     maps = dict(mirrored=moved(cubical, mirror), quartered=moved(cubical, quarter))
@@ -1263,16 +1251,6 @@ def acting_source(cubical: Cubical) -> str:
         lines.append(f"    return {sign} * unpacked(source[base + {read}u * n_sites + held(vec3<i32>({', '.join(anchor)}))]);")
         lines.append("}")
         functions.append("\n".join(lines))
-        functions.append(f"""@compute @workgroup_size(64)
-fn {name}(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {{
-    let index = id.x + id.y * groups.x * 64u;
-    if (index >= n_threads) {{ return; }}
-    let base = (index / (8u * n_sites)) * 8u * n_sites;
-    let cell = index % (8u * n_sites);
-    let site = cell % n_sites;
-    let at = vec3<i32>(i32(site / (extent.y * extent.z)), i32((site / extent.z) % extent.y), i32(site % extent.z));
-    onward[index] = packed({name}_at(base, cell / n_sites, at));
-}}""")
     # The spin about the axis: the plane `yz` carries each kind's value to the kind its blade becomes; each cell reads
     # the kind carried onto its own.
     targets, signs = spin_table(cubical)
@@ -1284,30 +1262,76 @@ fn {name}(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups)
     lines.append(f"    return {-0.5 * signs[source_kind, 0]} * (mv.sa * unpacked(source[base + {source_kind}u * n_sites + site]));")
     lines.append("}")
     functions.append("\n".join(lines))
-    functions.append("""@compute @workgroup_size(64)
+    return spans_constant(cubical) + acting_header + packing + "\n\n".join(functions) + "\n"
+
+
+mirrored_entry = """
+@compute @workgroup_size(64)
+fn mirrored(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {
+    let index = id.x + id.y * groups.x * 64u;
+    if (index >= n_threads) { return; }
+    let base = (index / (8u * n_sites)) * 8u * n_sites;
+    let cell = index % (8u * n_sites);
+    let site = cell % n_sites;
+    let at = vec3<i32>(i32(site / (extent.y * extent.z)), i32((site / extent.z) % extent.y), i32(site % extent.z));
+    onward[index] = packed(mirrored_at(base, cell / n_sites, at));
+}
+"""
+
+quartered_entry = """
+@compute @workgroup_size(64)
+fn quartered(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {
+    let index = id.x + id.y * groups.x * 64u;
+    if (index >= n_threads) { return; }
+    let base = (index / (8u * n_sites)) * 8u * n_sites;
+    let cell = index % (8u * n_sites);
+    let kind = cell / n_sites;
+    let site = cell % n_sites;
+    let at = vec3<i32>(i32(site / (extent.y * extent.z)), i32((site / extent.z) % extent.y), i32(site % extent.z));
+    var value = quartered_at(base, kind, at);
+    let chi = quarter_turn_phase(kind, at);
+    if (chi != 0.0) { value = (chi * mv.sa).exp() * value; }
+    onward[index] = packed(value);
+}
+"""
+
+spun_entry = """
+@compute @workgroup_size(64)
 fn spun(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {
     let index = id.x + id.y * groups.x * 64u;
     if (index >= n_threads) { return; }
     let base = (index / (8u * n_sites)) * 8u * n_sites;
     let cell = index % (8u * n_sites);
     onward[index] = packed(spun_at(base, cell / n_sites, cell % n_sites));
-}""")
-    # The state's part on the vertices and the faces across the axis, the two kinds of cell on which the symmetries'
-    # eigenvalues are the orbital's own: the copies of a level whose large part lies there carry its orbital name.
-    functions.append("""@compute @workgroup_size(64)
+}
+"""
+
+# The state's part on the vertices and the faces across the axis, the two kinds of cell on which the symmetries'
+# eigenvalues are the orbital's own: the copies of a level whose large part lies there carry its orbital name.
+named_part_entry = """
+@compute @workgroup_size(64)
 fn named_part(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) groups: vec3<u32>) {
     let index = id.x + id.y * groups.x * 64u;
     if (index >= n_threads) { return; }
     let kind = (index % (8u * n_sites)) / n_sites;
     onward[index] = select(vec2<u32>(0u, 0u), source[index], kind == 0u || kind == 6u);
-}""")
-    return acting_header + packing + "\n\n".join(functions) + "\n"
+}
+"""
+
+
+def acting_source(cubical: Cubical) -> str:
+    """The symmetries of the wells as passes over a block of states, each writing its image of every state: the
+    mirror across the midplane between the wells and the magnetic quarter turn about their axis
+    (`planar.uniform_quarter_turn`), as pullbacks of the cochains that commute with the leapfrog; and the spin about
+    the axis, `-0.5 * sa` times the plane `yz` carrying each kind's value."""
+    return acting_helpers(cubical) + mirrored_entry + quartered_entry + spun_entry + named_part_entry
 
 
 acting_header = """
 var<uniform> extent: vec3<u32>;
 var<uniform> n_sites: u32;
 var<uniform> n_threads: u32;
+var<uniform> quarter_flux: f32;
 var<storage, read> source: array<vec2<u32>>;
 var<storage, read_write> onward: array<vec2<u32>>;
 
@@ -1316,6 +1340,17 @@ fn held(at: vec3<i32>) -> u32 {
     let n = vec3<i32>(extent);
     let within = ((at % n) + n) % n;
     return u32((within.x * n.y + within.y) * n.z + within.z);
+}
+
+// The gauge phase on the `z`-seam that makes the quarter turn about `x` commute with the periodic symmetric gauge in
+// `yz`: zero everywhere off `2 * at.z + span.z == 0`.
+fn quarter_turn_phase(kind: u32, at: vec3<i32>) -> f32 {
+    let span = spans[kind];
+    let half_z = u32(at.z) * 2u + span.z;
+    if (half_z != 0u || quarter_flux == 0.0) { return 0.0; }
+    let n_y = f32(extent.y * 2u);
+    let h_y = f32(u32(at.y) * 2u + span.y);
+    return -0.5 * quarter_flux * n_y * (h_y - 0.5 * n_y);
 }
 """
 
@@ -1334,10 +1369,10 @@ def spin_table(cubical: Cubical) -> tuple[np.ndarray, np.ndarray]:
         for kind, blade in enumerate(blades):
             image = plane * blade
             for other, other_blade in enumerate(blades):
-                overlap = float(np.asarray((image * other_blade.reverse()).select[0].kernel).ravel()[0])
+                overlap = float(np.asarray(image.scalar_product(other_blade.reverse()).to_array()).ravel()[0])
                 if abs(overlap) > 0.5:
                     targets[kind, which] = other
-                    signs[kind, which] = overlap / float(np.asarray((other_blade * other_blade.reverse()).select[0].kernel).ravel()[0])
+                    signs[kind, which] = overlap / float(np.asarray(other_blade.scalar_product(other_blade.reverse()).to_array()).ravel()[0])
     return targets, signs
 
 
@@ -1441,18 +1476,17 @@ def contents(rotation: np.ndarray, spacing: float) -> dict:
             keeping=described(electron_program(keeping_source, {}), threads),
             pairing=described(electron_program(pairing_source, dict(metric=spatial.electron_metric)),
                               cells | dict(n_states=np.uint32(1), n_starts=np.uint32(1), n_chunks=np.uint32(-(-8 * n_sites // 1024)), chunk=np.uint32(1024))),
-            acting=described(electron_program(acting_source(cubical), {}), electron | threads),
+            acting=described(electron_program(acting_source(cubical), {}), electron | threads | dict(quarter_flux=np.float32(0.0))),
             combining=described(electron_program(combine_source, {}), cells | dict(n_states=np.uint32(1))),
             blending=described(electron_program(blending_source, {}), threads | dict(keep=np.float32(1.0), take=np.float32(0.0))),
             seeding=described(electron_program(seed_source, dict(at_rest=at_rest, at_rest_odd=at_rest_odd)),
                               electron | cells | threads | dict(seed=np.uint32(scenarios.noise_seed))),
-            setting=described(space_program(spans_constant(cubical) + setting_source, dict(directions=volumes.planes.dual())),
+            setting=described(space_program(spans_constant(cubical) + setting_source,
+                                            dict(planes=volumes.planes, directions=volumes.planes.dual())),
                               electron | dict(spacing=np.float32(spacing), stiffness=np.float32(scenarios.mass * scenarios.omega ** 2),
                                               cap=np.float32(scenarios.voltage_cap * scenarios.mass), first=volumes.mv.vector([0.0, 0.0, 0.0]).dual(),
                                               second=volumes.mv.vector([0.0, 0.0, 0.0]).dual(), reach=np.float32(scenarios.reach),
-                                              flux_turn=np.float32(0.0),
-                                              taper_edge=np.float32(scenarios.taper_edge), taper_width=np.float32(scenarios.taper_width),
-                                              oscillator=np.float32(scenarios.ell))),
+                                              quarter_flux=np.float32(0.0), oscillator=np.float32(scenarios.ell))),
             reading=described(electron_program(spans_constant(cubical) + spin_constants(cubical) + reading_source,
                                                dict(metric=spatial.electron_metric, at_rest=at_rest, at_rest_odd=at_rest_odd, ramp=density_ramp,
                                                     turning_one=turning_inks[0], turning_other=turning_inks[1], still_grey=np.float32(still_grey))),
@@ -1477,7 +1511,7 @@ def contents(rotation: np.ndarray, spacing: float) -> dict:
         eye=coordinates(view.eye), facing=[coordinates(direction) for direction in (view.toward, view.across, view.up)],
         n_sites=n_sites, texels=texels.tolist(), n_block=n_slots, round_turns=round_turns, wide_turns=wide_turns, near_residual=near_residual, chunk=1024, noise_seed=scenarios.noise_seed,
         step=step, spacing=spacing, mass_omega=scenarios.mass_omega, voltage_cap=scenarios.voltage_cap, ell=scenarios.ell,
-        field_quanta=scenarios.field_quanta, most_courant=scenarios.most_courant, stability=scenarios.stability, top=top,
+        most_courant=scenarios.most_courant, stability=scenarios.stability, top=top,
         halfway=float(scenarios.halfway_separation), solve_ms=solve_ms, hold_rounds=hold_rounds,
         kept_share=scenarios.kept_share, n_phases=scenarios.n_phases, n_parts=n_parts, n_counts=n_counts, exposure_percentile=exposure_percentile, most_steps=most_steps,
         visible_turn=2 * np.pi / (most_steps * turn_seconds),
@@ -1485,7 +1519,7 @@ def contents(rotation: np.ndarray, spacing: float) -> dict:
         n_axial=n_axial, n_axial_levels=n_axial_levels,
         surface_level=surface_level, half_height=float(np.tan(half_angle)),
         reach=float(reach), size=list(view_size), levels_size=list(levels_size),
-        scenes=[dict(name=name, separation=float(separation), velocity=float(speed), field=float(field))
+        scenes=[dict(name=name, separation=float(separation), velocity=float(speed), field=int(field))
                 for name, separation, speed, field in zip(scenarios.scene_names, scenarios.scene_separations,
                                                          scenarios.scene_velocities, scenarios.scene_fields)],
         ranges=dict(separation=scenarios.separation_range, velocity=scenarios.velocity_range, field=scenarios.field_range),

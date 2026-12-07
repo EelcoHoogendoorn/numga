@@ -32,7 +32,7 @@ folder = "staggered_electron/planar_page"
 def scene_wells(scene: int) -> tuple[float, float]:
     """The page's scene numbered `scene` at its speed, the page's own: the separation of its wells, and its field in
     flux quanta."""
-    return float(web.scene_separations[scene] * web.ell), float(web.scene_fields[scene] * web.field_quanta)
+    return float(web.scene_separations[scene] * web.ell), float(web.scene_fields[scene])
 
 
 def numga_scene(scene: int) -> tuple:
@@ -41,10 +41,10 @@ def numga_scene(scene: int) -> tuple:
 
 
 def numga_wells(separation: float, flux: float) -> tuple:
-    """`numga`'s wells `separation` apart in a field of `flux` quanta, at the page's scenes' speed:
-    the torus, the electric potential of its wells at the middles of the cells, the lower of their harmonic dips capped
-    at `web.voltage_cap` times the mass, and its Hamiltonian without the potential, which the leapfrog puts on the time
-    links."""
+    """`numga`'s wells `separation` apart in a uniform field of `flux` quanta, at the page's scenes' speed:
+    the torus, the electric potential of its wells at the middles of the cells, the lower of their periodic harmonic
+    dips capped at `web.voltage_cap` times the mass, and its Hamiltonian without the potential, which the leapfrog puts
+    on the time links."""
     from numga import where
     from numga.chains import MultiChain
     from numga.topology import Cubical
@@ -58,43 +58,46 @@ def numga_wells(separation: float, flux: float) -> tuple:
     cap = web.voltage_cap * web.mass
 
     def dip(centre: planar.SpacePoint) -> planar.SpaceScalar:
-        # The lower of the wells' harmonic dips at the cells' middles `centre`, capped.
-        nearest = (centre - centres[0]).antinorm().squared()
+        # The lower of the wells' periodic harmonic dips at the cells' middles `centre`, capped.
+        nearest = planar.periodic_displacements(centre - centres[0], box).antinorm().squared()
         for other in range(1, len(centres)):
-            reach = (centre - centres[other]).antinorm().squared()
+            reach = planar.periodic_displacements(centre - centres[other], box).antinorm().squared()
             nearest = where(reach < nearest, reach, nearest)
         voltage = 0.5 * web.mass * web.omega ** 2 * nearest
         return where(voltage < cap, voltage, 0 * voltage + cap)
 
     well = MultiChain(*(planar.ctx.include_from_algebra(dip(centre)) for centre in planar.cell_centres(cubical, positions, box)))
-    angles = planar.tapered_field_angles(cubical, positions, web.spacing, box, np.array([flux]), web.taper_edge, web.taper_width)[0]
     masses = MultiChain(*(planar.mv.scalar(np.full((count, 1), web.mass)).field() for count in cubical.n_elements))
-    hamiltonian = planar.mass_well_hamiltonian(cubical, web.spacing, masses, planar.half_link_coboundary(cubical, angles))
+    hamiltonian = planar.mass_well_hamiltonian(cubical, web.spacing, masses, planar.uniform_field_coboundary(cubical, (0, 1), flux))
     return cubical, well, hamiltonian
 
 
 # --- checks -------------------------------------------------------------------------
 def levels() -> None:
     """The energies of `numga`'s Hamiltonian with the potential, `hamiltonian + well`, nearest the lowest shell of the
-    page's field scene, each with its characters under the half turn and the mirror and its spin (`planar.spins`), and
-    of the exact modes of its leapfrog made from the lowest shell's, for the page's level diagram to be read against."""
+    page's field scene, each with its characters under the magnetic half turn and the mirror and its spin
+    (`planar.spins`), and of the exact modes of its leapfrog made from the lowest shell's, for the page's level
+    diagram to be read against."""
     import jax
     from examples.standard_model.compactified_mass import numerical as chain_numerical
     from examples.util import exact_modes, staggered
     from numga.chains import ChainMap, MultiChain
 
     mv = planar.mv
-    cubical, well, hamiltonian = numga_scene(len(web.scene_names) - 1)
+    scene = len(web.scene_names) - 1
+    _, flux = scene_wells(scene)
+    cubical, well, hamiltonian = numga_scene(scene)
     middle = (np.array(cubical.shape) // 2) * web.spacing
     box = planar.smv.vector(np.array(cubical.shape) * web.spacing).dual()
     positions = planar.smv.vector(cubical.coordinates * web.spacing - middle).dual().field()
     star = planar.hodge_star(cubical, positions, web.spacing, box)
     template = MultiChain.zeros(planar.ctx, cubical.n_elements, planar.Electron)
+    symmetries = (planar.uniform_half_turn(cubical, (0, 1), flux), staggered.reflection_pullback(cubical, (0,)))
 
     def characters(states: MultiChain) -> str:
         rows = np.asarray(states.pack(), dtype=np.float64)                   # [n_states, dof]
-        images = [np.asarray(staggered.reflection_pullback(cubical, axes)(states).pack(), dtype=np.float64) for axes in ((0, 1), (0,))]
-        return str([tuple(np.round((rows * image).sum(axis=1) / (rows * rows).sum(axis=1), 2)) for image in images][0:2])
+        images = [np.asarray(operator(states).pack(), dtype=np.float64) for operator in symmetries]
+        return str([tuple(np.round((rows * image).sum(axis=1) / (rows * rows).sum(axis=1), 2)) for image in images])
 
     # Nearest the ground shell, three quarters of the spacing above the mass, away from the antiparticles on the capped
     # plateau below the mass.
@@ -113,8 +116,9 @@ def levels() -> None:
 
 
 def check() -> None:
-    """The page's step against `numga`'s leapfrog, and its half turn and mirror against `staggered.reflection_pullback`,
-    from a state held in sixteen bits, in two wells in a field."""
+    """The page's step against `numga`'s leapfrog, and its magnetic half turn and mirror against
+    `planar.uniform_half_turn` and `staggered.reflection_pullback`, from a state held in sixteen bits, in two wells
+    in a uniform quantized field."""
     from examples.util import exact_modes, staggered
     from numga.chains import ChainMap, MultiChain
     from numga.wgsl import Shader
@@ -125,14 +129,15 @@ def check() -> None:
     n_cells = 4 * cubical.n_vertices
     separation, flux = scene_wells(scene)
     half = 0.5 * separation
+    quarter_flux = np.float32(2 * np.pi * flux / (4 * np.prod(web.box_shape)))
     kinds = web.kind_constants(cubical)
-    setting = Shader(kinds + web.setting_source, planar.space, dict(Point=web.Point), dict(directions=web.directions))
+    setting = Shader(kinds + web.setting_source, planar.space, dict(Point=web.Point, Plane=planar.space.gatype.vector()),
+                     dict(planes=web.planes, directions=web.directions))
     laid = setting((n_cells,), extent=np.array(web.box_shape, dtype=np.uint32), n_sites=np.uint32(cubical.n_vertices),
                    spacing=np.float32(web.spacing), stiffness=np.float32(web.mass * web.omega ** 2),
                    cap=np.float32(web.voltage_cap * web.mass), first=web.space.vector([-half, 0.0]).dual(),
                    second=web.space.vector([half, 0.0]).dual(), reach=np.float32(web.reach),
-                   flux_turn=np.float32(2 * np.pi * flux / np.prod(web.box_shape)), taper_edge=np.float32(web.taper_edge),
-                   taper_width=np.float32(web.taper_width), oscillator=np.float32(web.ell))
+                   quarter_flux=quarter_flux, oscillator=np.float32(web.ell))
     # numga's wells of the electric potential at the middles of the cells, its field and its leapfrog.
     numga_potentials = np.concatenate([np.asarray(chain.batch().to_array()).ravel() for _, chain in well.items()])
     print(f"the page's potentials against numga's: largest difference {np.abs(laid['potentials'].ravel() - numga_potentials).max():.1e}", flush=True)
@@ -159,20 +164,22 @@ def check() -> None:
     difference = np.abs(page_values - numga_state).max() / np.abs(numga_state).max()
     print(f"the page's step against numga's: largest difference {difference:.1e} of the largest component", flush=True)
     assert difference < 2e-3
-    # The half turn and the mirror, each read alone by its row of characters.
+    # The magnetic half turn and the mirror, each read alone by its row of characters.
     projecting = Shader(kinds + web.spin_constants(cubical) + web.projecting_source + web.project_entry, planar.ga, types, constants)
-    for axes, row in (((0, 1), [0, 1, 0, 0]), ((0,), [0, 0, 1, 0])):
+    half_turn = planar.uniform_half_turn(cubical, (0, 1), flux)
+    for label, operator, row in (("magnetic half turn", half_turn, [0, 1, 0, 0]),
+                                 ("mirror", staggered.reflection_pullback(cubical, (0,)), [0, 0, 1, 0])):
         image = projecting((n_cells,), extent=np.array(web.box_shape, dtype=np.uint32), n_sites=np.uint32(cubical.n_vertices),
-                           n_threads=np.uint32(n_cells), source=held.view(np.uint32).reshape(n_cells, 2),
+                           n_threads=np.uint32(n_cells), quarter_flux=quarter_flux,
+                           source=held.view(np.uint32).reshape(n_cells, 2),
                            characters=np.array([row], dtype=np.float32))["onward"]
-        reflected = np.asarray(staggered.reflection_pullback(cubical, axes)(state).pack())
+        reflected = np.asarray(operator(state).pack())
         image_values = np.ascontiguousarray(image).view(np.float16).astype(np.float64).ravel()
-        print(f"the page's reflection along {axes} against numga's: largest difference {np.abs(image_values - reflected).max():.1e}", flush=True)
+        print(f"the page's {label} against numga's: largest difference {np.abs(image_values - reflected).max():.1e}", flush=True)
         assert np.abs(image_values - reflected).max() < 1e-2
-    # The half turn commutes with the step in the field.
-    half_turn = staggered.reflection_pullback(cubical, (0, 1))
+    # The magnetic half turn commutes with the step in the uniform quantized field.
     commuted = np.abs(np.asarray(numga_step(half_turn(state)).pack()) - np.asarray(half_turn(numga_step(state)).pack())).max()
-    print(f"the half turn against the step in the field: largest difference {commuted:.1e}", flush=True)
+    print(f"the magnetic half turn against the step in the field: largest difference {commuted:.1e}", flush=True)
     assert commuted < 1e-4 * np.abs(numga_state).max()
 
 

@@ -19,7 +19,7 @@ import numpy as np
 
 from examples.standard_model.compactified_mass import numerical
 from examples.util import exact_modes, staggered
-from numga import Algebra, where
+from numga import Algebra, concatenate, where
 from numga.backend.jax import JaxContext
 from numga.chains import ChainMap, MultiChain
 from numga.sparse import Sparse, SparseExtensor
@@ -192,6 +192,99 @@ def half_link_coboundary(cubical: Cubical, angles: np.ndarray) -> ChainMap:
         turns = ((half * mv.sa).exp() * Electron).batch()                     # [n_entries] Electron+ <- Electron+
         blocks.append(SparseExtensor(turns * incidence.cells, incidence.rows, incidence.columns, incidence.shape))
     return ChainMap.from_shift(blocks, shift=1)
+
+
+def uniform_field_coboundary(cubical: Cubical, plane: tuple[int, int], flux_quanta: float) -> ChainMap:
+    """The coboundary (`ChainMap`) of an electron held in the frame of each cell's middle, carrying uniform magnetic
+    flux `flux_quanta` through the torus face spanned by the two axes `plane` in the periodic symmetric gauge on the
+    doubled half-step torus. Each cell sits at half-step coordinates `2 * anchor + span`, and every quarter-plaquette
+    in `plane` encloses exact flux `2 * pi * flux_quanta / (4 * shape[a] * shape[b])` with the periodic seam jump on
+    the last half-step row and column; a far facet is carried by the cell's own outgoing half link and a near facet by
+    the reverse of the facet's outgoing half link."""
+    first, second = plane
+    shape = np.asarray(cubical.shape)
+    n_first, n_second = 2 * int(shape[first]), 2 * int(shape[second])
+    quarter_flux = 2 * np.pi * flux_quanta / (n_first * n_second)
+    n_sites = cubical.n_vertices
+    spans = [staggered.cell_kinds(cubical, grade)[np.arange(count) // n_sites] for grade, count in enumerate(cubical.n_elements)]   # [N[k], n_dim]
+    # Outgoing half-step angle along each axis from every cell's middle on the doubled torus.
+    outgoing = []
+    for grade, count in enumerate(cubical.n_elements):
+        half_at = 2 * cubical.coordinates[cubical.anchors[grade]] + spans[grade]   # [N[grade], n_dim]
+        angles = np.zeros((count, cubical.n_dim), dtype=np.float64)           # [N[grade], n_dim]
+        seam_first = np.where(half_at[:, first] == n_first - 1, 1.0 + n_first, 1.0)
+        seam_second = np.where(half_at[:, second] == n_second - 1, 1.0 + n_second, 1.0)
+        angles[:, first] = -0.5 * quarter_flux * (half_at[:, second] - 0.5 * n_second) * seam_first
+        angles[:, second] = 0.5 * quarter_flux * (half_at[:, first] - 0.5 * n_first) * seam_second
+        outgoing.append(angles)
+    blocks = []
+    for grade, (incidence, shifted) in enumerate(zip(cubical.d, cubical.coboundary_edges)):
+        # The axis crossed from facet to cell: spanned by the cell and not by the facet.
+        crossed = np.argmax(spans[grade + 1][incidence.rows].astype(bool) & ~spans[grade][incidence.columns].astype(bool), axis=-1)   # [n_entries]
+        half = np.where(shifted >= 0, outgoing[grade + 1][incidence.rows, crossed], -outgoing[grade][incidence.columns, crossed])   # [n_entries]
+        turns = ((half * mv.sa).exp() * Electron).batch()                     # [n_entries] Electron+ <- Electron+
+        blocks.append(SparseExtensor(turns * incidence.cells, incidence.rows, incidence.columns, incidence.shape))
+    return ChainMap.from_shift(blocks, shift=1)
+
+
+def uniform_half_turn(cubical: Cubical, plane: tuple[int, int], flux_quanta: float) -> ChainMap:
+    """The magnetic half turn (`ChainMap`) in `plane` about the middle vertex of `cubical` for
+    `uniform_field_coboundary`: the cochain reflection pullback across both axes of `plane`, multiplied on the two
+    half-step seam lines `h_first == 0` and `h_second == 0` by the gauge rotor in `sa` that aligns the pulled-back
+    half links with the gauge. Squares to the identity and commutes with the Hamiltonian and leapfrog for every
+    integer `flux_quanta`."""
+    first, second = plane
+    shape = np.asarray(cubical.shape)
+    n_first, n_second = 2 * int(shape[first]), 2 * int(shape[second])
+    quarter_flux = 2 * np.pi * flux_quanta / (n_first * n_second)
+    n_sites = cubical.n_vertices
+    phases = []
+    for grade, count in enumerate(cubical.n_elements):
+        spans = staggered.cell_kinds(cubical, grade)[np.arange(count) // n_sites]   # [N[grade], n_dim]
+        half_at = 2 * cubical.coordinates[cubical.anchors[grade]] + spans     # [N[grade], n_dim]
+        h_first, h_second = half_at[:, first], half_at[:, second]
+        on_second_seam = np.where(h_second == 0, -0.5 * quarter_flux * n_second * (h_first - 0.5 * n_first), 0.0)
+        on_first_seam = np.where(h_first == 0, -0.5 * quarter_flux * n_first * (((n_second - h_second) % n_second) - 0.5 * n_second), 0.0)
+        phases.append(((on_second_seam + on_first_seam) * mv.sa).exp().field() * Electron)
+    return ChainMap.diagonal(tuple(phases)) * staggered.reflection_pullback(cubical, plane)
+
+
+def uniform_quarter_turn(cubical: Cubical, plane: tuple[int, int], flux_quanta: float) -> ChainMap:
+    """The magnetic quarter turn (`ChainMap`) in the equal-sided `plane` `(first, second)` about the middle vertex of
+    `cubical` (`(first, second) -> (-second, first)`) for `uniform_field_coboundary`: the oriented cochain pullback
+    multiplied on the seam `h_second == 0` by the gauge rotor in `sa` that aligns the pulled-back half links with the
+    gauge. Satisfies `quarter_turn^4 == 1` and commutes with the Hamiltonian and leapfrog for every integer
+    `flux_quanta`."""
+    first, second = plane
+    shape = np.asarray(cubical.shape)
+    middle = shape // 2
+    n_side = 2 * int(shape[first])
+    quarter_flux = 2 * np.pi * flux_quanta / (n_side * n_side)
+    turn = np.eye(cubical.n_dim, dtype=int)                                   # [n_dim, n_dim]
+    turn[first, first], turn[first, second] = 0, -1
+    turn[second, first], turn[second, second] = 1, 0
+    n_sites = cubical.n_vertices
+    blocks = {}
+    for grade, count in enumerate(cubical.n_elements):
+        kinds = staggered.cell_kinds(cubical, grade)
+        rows, columns, cells = [], [], []
+        for within, spans in enumerate(kinds):
+            image_spans = np.abs(turn) @ spans
+            image_within = next(index for index, other in enumerate(kinds) if np.all(other == image_spans))
+            # The turned anchor, shifted back one step along every axis onto which a spanned axis maps negatively.
+            shift = np.minimum(turn * spans[None, :], 0).sum(axis=1)
+            constant = middle - turn @ middle + shift
+            image_coords = (constant[None, :] + cubical.coordinates @ turn.T) % shape[None, :]   # [V, n_dim]
+            image_sites = np.ravel_multi_index(image_coords.T, cubical.shape)   # [V]
+            spanned = np.flatnonzero(spans)
+            sign = float(np.round(np.linalg.det(turn[:, spanned][np.flatnonzero(image_spans)]))) if len(spanned) else 1.0
+            half_at = 2 * cubical.coordinates + spans[None, :]                # [V, n_dim]
+            phase = np.where(half_at[:, second] == 0, -0.5 * quarter_flux * n_side * (half_at[:, first] - 0.5 * n_side), 0.0)
+            rows.append(within * n_sites + np.arange(n_sites))
+            columns.append(image_within * n_sites + image_sites)
+            cells.append(((phase * mv.sa).exp() * (sign * Electron)).batch())
+        blocks[(grade, grade)] = SparseExtensor(concatenate(cells, axis=0), np.concatenate(rows), np.concatenate(columns), (count, count))
+    return ChainMap(blocks, n_grades=cubical.n_dim + 1)
 
 
 def mass_well_hamiltonian(

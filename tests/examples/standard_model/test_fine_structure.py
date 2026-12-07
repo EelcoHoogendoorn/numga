@@ -97,3 +97,55 @@ def test_planar_double_well_parity_sectors_decouple():
     norm = float(np.linalg.norm(np.asarray(stepped.pack())))
     assert float(np.linalg.norm(np.asarray((squared - stepped).pack()))) / norm < 1e-6
     assert float(np.linalg.norm(np.asarray(comm.pack()))) / norm < 1e-6
+
+
+def test_uniform_field_half_and_quarter_turn_symmetries():
+    """On a periodic cubical torus carrying integer magnetic flux quanta in the half-step periodic symmetric
+    gauge (`planar.uniform_field_coboundary`), the magnetic half turn (`planar.uniform_half_turn`) squares to
+    the identity and commutes with the 2D Hamiltonian, and in 3D the magnetic quarter turn
+    (`planar.uniform_quarter_turn`) has order four and commutes with the periodic-well leapfrog step alongside
+    reflection across the midplane."""
+    from examples.standard_model.fine_structure import planar, spatial
+    from examples.util import staggered
+    from numga import where
+    from numga.chains import MultiChain
+    from numga.topology import Cubical
+
+    rng = np.random.default_rng(1)
+    cubical_2d = Cubical.torus((6, 4))
+    masses_2d = MultiChain(*(planar.mv.scalar(np.ones((count, 1))).field() for count in cubical_2d.n_elements))
+    template_2d = MultiChain.zeros(planar.ctx, cubical_2d.n_elements, planar.Electron)
+    probe_2d = template_2d.unpack(planar.ctx.xp.asarray(rng.standard_normal(template_2d.pack().shape), dtype=planar.ctx.xp.float32))
+    for flux in (1, 2):
+        hamiltonian = planar.mass_well_hamiltonian(cubical_2d, 2.0, masses_2d, planar.uniform_field_coboundary(cubical_2d, (0, 1), float(flux)))
+        half_turn = planar.uniform_half_turn(cubical_2d, (0, 1), float(flux))
+        assert np.abs(np.asarray((half_turn(half_turn(probe_2d)) - probe_2d).pack())).max() < 1e-5
+        assert np.abs(np.asarray((hamiltonian(half_turn(probe_2d)) - half_turn(hamiltonian(probe_2d))).pack())).max() < 1e-5
+
+    cubical_3d = Cubical.torus((4, 4, 4))
+    spacing = 2.0
+    box = spatial.smv.vector(np.array(cubical_3d.shape) * spacing).dual()
+    middles = spatial.cell_middles(cubical_3d, spacing)
+    centres = spatial.smv.vector([[-2.0, 0.0, 0.0], [2.0, 0.0, 0.0]]).dual()
+    potential = MultiChain(*(
+        planar.ctx.include_from_algebra(
+            0.05 * where(
+                spatial.periodic_displacements(middle - centres[1], box).antinorm().squared()
+                < spatial.periodic_displacements(middle - centres[0], box).antinorm().squared(),
+                spatial.periodic_displacements(middle - centres[1], box).antinorm().squared(),
+                spatial.periodic_displacements(middle - centres[0], box).antinorm().squared(),
+            )
+        )
+        for middle in middles
+    ))
+    template_3d = MultiChain.zeros(planar.ctx, cubical_3d.n_elements, spatial.Electron)
+    probe_3d = template_3d.unpack(planar.ctx.xp.asarray(rng.standard_normal(template_3d.pack().shape), dtype=planar.ctx.xp.float32))
+    mirror_x = staggered.reflection_pullback(cubical_3d, (0,))
+    for flux in (1, 2):
+        _, step_of = spatial.leapfrog(cubical_3d, spacing, planar.uniform_field_coboundary(cubical_3d, (1, 2), float(flux)), 1.0)
+        quarter = planar.uniform_quarter_turn(cubical_3d, (1, 2), float(flux))
+        turned = quarter(quarter(quarter(quarter(probe_3d))))
+        assert np.abs(np.asarray((turned - probe_3d).pack())).max() < 1e-5
+        for operator in (quarter, mirror_x):
+            comm = step_of(operator(probe_3d), (potential, 0.2)) - operator(step_of(probe_3d, (potential, 0.2)))
+            assert np.abs(np.asarray(comm.pack())).max() < 1e-5

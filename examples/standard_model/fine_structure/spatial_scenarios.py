@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from examples.standard_model.fine_structure import planar_web, spatial
+from examples.standard_model.fine_structure import planar, planar_web, spatial
 from numga import concatenate, where
 from numga.chains import MultiChain
 from numga.topology import Cubical
@@ -51,13 +51,12 @@ most_courant, stability = 0.3, 0.5
 velocity = 0.4
 mass, omega = float(np.sqrt(mass_omega) / velocity), float(np.sqrt(mass_omega) * velocity)
 step = min(most_courant * spacing, stability / mass)
-# The field lies along `x`, the wells' axis, so that the turns about the axis and the mirror between the wells hold in
-# it and name its levels as they do without it, each level parted by its spin about the axis. It is its cyclotron
-# frequency over the level spacing, `omega_c / omega == B / mass_omega`, which is `field_quanta` flux quanta through the
-# box's end across it whatever the speed, tapered to nothing between `taper_edge - taper_width` and `taper_edge` of each
-# side from the middle.
-field_quanta = float(mass_omega * box_size[1] * box_size[2] / (2 * np.pi))
-taper_edge, taper_width = 0.45, 0.1
+# The field lies along `x`, the wells' axis, so that the magnetic quarter turns about the axis and the mirror between
+# the wells hold in it and name its levels as they do without it, each level parted by its spin about the axis. On the
+# periodic torus the uniform flux through the box's end across `y` and `z` is quantized in whole flux quanta in the
+# half-step periodic symmetric gauge (`planar.uniform_field_coboundary`), up to `max_flux_quanta` quanta (cyclotron
+# frequency about a quarter of the level spacing).
+max_flux_quanta = int(round(0.25 * mass_omega * box_size[1] * box_size[2] / (2 * np.pi)))
 # The separations, in `ell`, at which the bonding and antibonding levels of the wells' lowest shell lie apart by three
 # quarters, a half and a quarter of one well's spacing. For now they are the planar page's, read off its lattice at the
 # same speed (`planar_web_frames sweep`): the motion along the wells' axis separates from the motion across it, in
@@ -66,14 +65,14 @@ three_quarters_separation = planar_web.three_quarters_separation
 halfway_separation, quarter_separation = planar_web.halfway_separation, planar_web.quarter_separation
 # The sliders' ranges, as the planar page's: the separation up to half the box's long side, the wells as far apart as
 # the torus allows; the speed from where the slowest beat takes about ten seconds to where the top of the lowest four
-# shells reaches the mass; and the field up to a quarter of the level spacing.
-separation_range, velocity_range, field_range = (0.0, float(box_size[0] / 2 / ell)), (0.2, 0.5), (0.0, 0.25)
+# shells reaches the mass; and the quantized magnetic flux from none up to `max_flux_quanta` flux quanta.
+separation_range, velocity_range, field_range = (0.0, float(box_size[0] / 2 / ell)), (0.2, 0.5), (0, max_flux_quanta)
 # The scenes the page starts from, each with every symmetry broken that the diagram reads: two wells of one depth
-# clearly apart, the separation of the wells along `x` in `ell`, at the speed, in a field of a third of the most, which
-# parts every level by its spin.
+# clearly apart, the separation of the wells along `x` in `ell`, at the speed, in a uniform field of 2 flux quanta,
+# which parts every level cleanly by its spin.
 scene_separations = np.array([halfway_separation, quarter_separation, three_quarters_separation])   # [n_scenes]
 scene_velocities = np.full(len(scene_separations), velocity)                  # [n_scenes]
-scene_fields = np.full(len(scene_separations), field_range[1] / 3)            # [n_scenes]
+scene_fields = np.full(len(scene_separations), 2, dtype=int)                  # [n_scenes]
 scene_names = tuple(f"wells {separation:.1f} ℓ apart in a field" for separation in scene_separations)
 scene_slugs = tuple(f"wells_{separation:.1f}_field".replace(".", "_") for separation in scene_separations)
 # The random state the spectrum is read from: noise on every component, gathered about each well within a Gaussian as
@@ -109,48 +108,37 @@ def scene_maps(cubical: Cubical, scene: int) -> tuple:
     """The middles of the cells, the wells' places (`[2] SpacePoint-`), the potential on the cells, the leapfrog's
     split and its step for the scene numbered `scene`."""
     middles = spatial.cell_middles(cubical, spacing)
+    box = spatial.smv.vector(np.array(cubical.shape) * spacing).dual()
     half = 0.5 * scene_separations[scene] * ell
     centres = spatial.smv.vector([[-half, 0.0, 0.0], [half, 0.0, 0.0]]).dual()   # [2] SpacePoint-
     cap = voltage_cap * mass
 
     def dip(middle: spatial.SpacePoint) -> spatial.Scalar:
-        # The lower of the wells' harmonic dips at the cells' middles `middle`, capped.
-        first, second = (middle - centres[0]).antinorm().squared(), (middle - centres[1]).antinorm().squared()
+        # The lower of the wells' periodic harmonic dips at the cells' middles `middle`, capped.
+        first = spatial.periodic_displacements(middle - centres[0], box).antinorm().squared()
+        second = spatial.periodic_displacements(middle - centres[1], box).antinorm().squared()
         nearest = where(second < first, second, first)
         voltage = 0.5 * mass * omega ** 2 * nearest
         return where(voltage < cap, voltage, 0 * voltage + cap)
 
     potential = MultiChain(*(spatial.planar.ctx.include_from_algebra(dip(middle)) for middle in middles))
-    angles = axial_field_angles(cubical, scene_fields[scene] * field_quanta)
-    split, step_of = spatial.leapfrog(cubical, spacing, angles, mass)
+    covariant = planar.uniform_field_coboundary(cubical, (1, 2), float(scene_fields[scene]))
+    split, step_of = spatial.leapfrog(cubical, spacing, covariant, mass)
     return middles, centres, potential, split, step_of
 
 
 def random_states(cubical: Cubical, middles: tuple, centres: spatial.SpacePoint, n_states: int, seed: int) -> MultiChain:
     """`n_states` random states (`[n_states] MultiChain`): noise on every component of every cell, gathered about each
-    well within a Gaussian as wide as `reach`."""
+    well within a periodic Gaussian as wide as `reach`."""
     template = MultiChain.zeros(spatial.planar.ctx, cubical.n_elements, spatial.Electron)
     noise = np.random.default_rng(seed).standard_normal((n_states,) + template.pack().shape).astype(np.float32)
     states = template.unpack(spatial.planar.ctx.xp.asarray(noise))
-    envelope = spatial.gathered(middles, centres, np.ones(2), reach)
+    box = spatial.smv.vector(np.array(cubical.shape) * spacing).dual()
+    envelope = spatial.gathered(middles, centres, np.ones(2), reach, box)
     return MultiChain(*(gather * chain for (_, gather), (_, chain) in zip(envelope.items(), states.items())))
 
 
 # --- plumbing -------------------------------------------------------------------------
-def axial_field_angles(cubical: Cubical, flux: float) -> np.ndarray:
-    """The angles in `sa` of the edges (`[E]`) of a magnetic field along `x`, the wells' axis, that carries `flux`
-    quanta through the box's end across `y` and `z`, in the symmetric gauge about the middle: the potential turns about
-    the axis in the plane `yz`, read at each edge's own midpoint, the same at every place along `x`, and falls to
-    nothing between `taper_edge - taper_width` and `taper_edge` of each side across the field from the middle, as the
-    page lays it."""
-    shape = np.asarray(cubical.shape)
-    tails = cubical.coordinates[cubical.elements[1][:, 0]].astype(float)      # [E, 3]
-    along = (cubical.coordinates[cubical.elements[1][:, 1]] - cubical.coordinates[cubical.elements[1][:, 0]]) % shape   # [E, 3]
-    midpoints = tails + 0.5 * along - shape / 2                               # [E, 3]
-    ramp = np.clip((taper_edge * shape[1:] - np.abs(midpoints[:, 1:])) / (taper_width * shape[1:]), 0.0, 1.0)
-    window = (np.sin(0.5 * np.pi * ramp) ** 2).prod(axis=-1)                  # [E]
-    turning = (-0.5 * midpoints[:, 2] * along[:, 1] + 0.5 * midpoints[:, 1] * along[:, 2]) * window   # [E]
-    return 2 * np.pi * flux / shape[1:].prod() * turning
 
 
 def spectrum_peaks(real: spatial.Scalar, imaginary: spatial.Scalar) -> np.ndarray:
@@ -211,19 +199,21 @@ def main() -> None:
     n_cells = 8 * cubical.n_vertices
 
     # checks
-    # The page's WGSL step is the step `numga` takes, from a state held in sixteen bits: the potential and the half
-    # links the page lays on the cells, and one step of its two half steps on the time links, in two wells in a field.
-    # Checked first, so that a page whose step is not numga's stops the run at once.
+    # The page's WGSL step and symmetries are those `numga` takes, from a state held in sixteen bits: the periodic
+    # potential and the uniform half links the page lays on the cells, one step of its two half steps on the time
+    # links, and the magnetic quarter turn and mirror in two wells in a quantized field. Checked first, so that a page
+    # whose step is not numga's stops the run at once.
     scene = int(np.flatnonzero(scene_fields > 0)[0])
+    flux = float(scene_fields[scene])
+    quarter_flux = np.float32(2 * np.pi * flux / (4 * box_shape[1] * box_shape[2]))
     middles, centres, potential, split, step_of = scene_maps(cubical, scene)
     half = 0.5 * scene_separations[scene] * ell
     setting = Shader(web.spans_constant(cubical) + web.setting_source, web.volumes.ga, dict(Point=web.volumes.Point, Plane=web.volumes.Plane),
-                     dict(directions=web.volumes.planes.dual()))
+                     dict(planes=web.volumes.planes, directions=web.volumes.planes.dual()))
     laid = setting((n_cells,), extent=np.array(box_shape, dtype=np.uint32), n_sites=np.uint32(cubical.n_vertices),
                    spacing=np.float32(spacing), stiffness=np.float32(mass * omega ** 2), cap=np.float32(voltage_cap * mass),
                    first=web.volumes.mv.vector([-half, 0.0, 0.0]).dual(), second=web.volumes.mv.vector([half, 0.0, 0.0]).dual(),
-                   reach=np.float32(reach), flux_turn=np.float32(2 * np.pi * scene_fields[scene] * field_quanta / (box_shape[1] * box_shape[2])),
-                   taper_edge=np.float32(taper_edge), taper_width=np.float32(taper_width), oscillator=np.float32(ell))
+                   reach=np.float32(reach), quarter_flux=quarter_flux, oscillator=np.float32(ell))
     numga_potential = np.concatenate([np.asarray(chain.batch().to_array()).ravel() for _, chain in potential.items()])
     assert np.abs(laid["potential"].ravel() - numga_potential).max() < 1e-5
     constants = dict(one=mv.scalar())
@@ -246,6 +236,24 @@ def main() -> None:
     difference = np.abs(page_values - numga_state).max() / np.abs(numga_state).max()
     print(f"the page's step against numga's: largest difference {difference:.1e} of the largest component", flush=True)
     assert difference < 2e-3
+    # The magnetic quarter turn about `x` and the mirror across `x = 0` match numga and commute with the step.
+    acting_base = web.acting_helpers(cubical)
+    quarter_turn = planar.uniform_quarter_turn(cubical, (1, 2), flux)
+    mirror_x = staggered.reflection_pullback(cubical, (0,))
+    for label, entry, operator in (("quartered", web.quartered_entry, quarter_turn), ("mirrored", web.mirrored_entry, mirror_x)):
+        image = Shader(acting_base + entry, spatial.planar.ga, types, constants)(
+            (n_cells,), extent=np.array(box_shape, dtype=np.uint32), n_sites=np.uint32(cubical.n_vertices),
+            n_threads=np.uint32(n_cells), quarter_flux=quarter_flux, source=held.view(np.uint32).reshape(n_cells, 2),
+        )["onward"]
+        expected = np.asarray(operator(rounded).pack())
+        image_values = np.ascontiguousarray(image).view(np.float16).astype(np.float64).ravel()
+        diff = np.abs(image_values - expected).max()
+        print(f"the page's {label} against numga's: largest difference {diff:.1e}", flush=True)
+        assert diff < 1e-2
+        comm = np.abs(np.asarray(step_of(operator(rounded), (potential, step)).pack())
+                      - np.asarray(operator(step_of(rounded, (potential, step))).pack())).max()
+        print(f"   {label} against the step: largest difference {comm:.1e}", flush=True)
+        assert comm < 1e-4 * np.abs(numga_state).max()
     if sys.argv[1:] == ["check"]:
         return
 
