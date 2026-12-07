@@ -4,8 +4,8 @@ as a reader sees them.
 
 Running `python -m examples.standard_model.fine_structure.spatial_web_browser` on a machine with Google Chrome, the
 `playwright` package and a Vulkan driver opens the page and records it in stages: as it loads its first scene; as
-the separation of the wells is clicked to nothing and on to the most the torus allows, and back; as the field's
-cyclotron frequency is clicked to its most and back to nothing; and as v/c is clicked to its least, its most and
+the separation of the wells is clicked to nothing and on to the most the torus allows, and back; as the magnetic flux
+is clicked to its most and back to nothing; and as v/c is clicked to its least, its most and
 back, the page's setup gliding to each aim. It writes the whole run as one clip of the lines under the picture and
 the level diagram,
 `plots/staggered_electron/flythrough/browser_run`, and a still of the page with its picture at the end of each stage,

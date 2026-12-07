@@ -5,7 +5,7 @@ and read back as a reader sees them.
 Running `python -m examples.standard_model.fine_structure.planar_web_browser` on a machine with Google Chrome, the
 `playwright` package and a Vulkan driver opens the page and records it in stages: as it loads its first scene; as
 the separation of the wells is clicked to nothing and on to the most the torus allows, the two lowest levels then
-shown one after the other, and back; as the field's cyclotron frequency is clicked to its most, the two lowest levels,
+shown one after the other, and back; as the magnetic flux is clicked to its most, the two lowest levels,
 the two spins of the lowest, then shown one after the other, and back to nothing; and as the ground state's v/c is
 clicked to its least, its most and back, the page's setup gliding to each aim. It writes the whole run as one clip of
 the rows of text under the picture and the level diagram, `plots/staggered_electron/planar_page/browser_run`, a still of

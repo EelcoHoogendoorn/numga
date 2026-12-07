@@ -142,7 +142,7 @@ await wait(8000);
 await settled("R off");
 press("r");
 // Each slider set far along its range, the setup gliding there.
-for (const [name, values] of [["separation", ["0", "9", "1.8"]], ["velocity", ["0.22", "0.48", "0.4"]], ["field", ["0.25", "0"]]]) {
+for (const [name, values] of [["separation", ["0", "9", "1.8"]], ["velocity", ["0.22", "0.48", "0.4"]], ["field", ["4", "0"]]]) {
   for (const value of values) {
     const slider = element(name);
     slider.value = value;

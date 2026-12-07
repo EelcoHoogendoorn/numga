@@ -80,7 +80,7 @@
   <label><span>well separation</span><input id="separation" type="range" step="any" list="separation_marks"><output id="separation_value"></output></label>
   <datalist id="separation_marks"></datalist>
   <label><span>v/c</span><input id="velocity" type="range" step="0.01"><output id="velocity_value"></output></label>
-  <label><span>magnetic field ω<sub>c</sub>/ω</span><input id="field" type="range" step="0.01"><output id="field_value"></output></label>
+  <label><span>magnetic flux</span><input id="field" type="range" step="1"><output id="field_value"></output></label>
 </div>
 <div id="help"><table id="controls">
   <tbody><tr><th colspan="2">Energy levels</th></tr>
@@ -93,7 +93,7 @@
     <tr><td>click, shift-click</td><td>level diagram: show level, add level</td></tr>
     <tr><td><kbd>g</kbd></td><td>approximate ground state</td></tr>
     <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td id="scene_keys"></td></tr>
-    <tr><td>sliders</td><td>well separation in ground-state sizes ℓ, ground state's v/c, cyclotron frequency over level spacing</td></tr></tbody>
+    <tr><td>sliders</td><td>well separation in ground-state sizes ℓ, ground state's v/c, quantized magnetic flux in flux quanta Φ₀</td></tr></tbody>
   <tbody><tr><th colspan="2">Views</th></tr>
     <tr><td><kbd>f</kbd></td><td>component colours</td></tr>
     <tr><td><kbd>i</kbd></td><td>probability density</td></tr>
@@ -434,8 +434,8 @@ async function start() {
 
   // --- the scene: wells, field, and what follows from them ---
   // The scene the sliders aim at, in their natural measures: the separation of the two wells, alike, in the ground
-  // state's size `C.ell`, the ground state's speed over the speed of light, and the field's cyclotron frequency over the
-  // level spacing.
+  // state's size `C.ell`, the ground state's speed over the speed of light, and the quantized magnetic flux through
+  // the box in flux quanta.
   const scene = { separation: 0, velocity: C.scenes[0].velocity, field: 0, name: "" };
   // The setup applied, which follows the sliders' aims through two smoothings in turn, each by `glideSeconds`: a click
   // far along a slider glides there in about half a second, its rate of change rising and falling smoothly, and a drag
@@ -478,7 +478,10 @@ async function start() {
     setting.set("second", pointOf([half, 0]));
     setting.set("stiffness", mass * omega ** 2);
     setting.set("cap", C.voltage_cap * mass);
-    setting.set("flux_turn", 2 * Math.PI * applied.field * C.field_quanta / (C.box_shape[0] * C.box_shape[1]));
+    const quarterFlux = 2 * Math.PI * applied.field / (4 * C.box_shape[0] * C.box_shape[1]);
+    setting.set("quarter_flux", quarterFlux);
+    projecting.set("quarter_flux", quarterFlux);
+    mirroring.set("quarter_flux", quarterFlux);
     harmonicEnergy = mass + omega;
   }
   // The setup applied at once, the sliders' aims, and its cells laid: at a scene's key and at the start.
@@ -510,7 +513,10 @@ async function start() {
   function predictedLevels() {
     const length = C.box_shape[0] * C.spacing, half = 0.5 * applied.separation * C.ell, wells = [-half, half];
     const places = Array.from({ length: C.n_axial }, (_, index) => (index / (C.n_axial - 1) - 0.5) * length);
-    const potential = places.map(place => Math.min(0.5 * mass * omega ** 2 * Math.min(...wells.map(well => (place - well) ** 2)), C.voltage_cap * mass));
+    const potential = places.map(place => Math.min(0.5 * mass * omega ** 2 * Math.min(...wells.map(well => {
+      const offset = place - well, wrapped = offset - Math.round(offset / length) * length;
+      return wrapped * wrapped;
+    })), C.voltage_cap * mass));
     const h = places[1] - places[0], off = 1 / (2 * mass * h * h);
     const diagonal = potential.map(value => 1 / (mass * h * h) + value);
     const below = energy => {
@@ -1288,7 +1294,7 @@ async function start() {
   }
   // Each slider's value as it reads beside it, and the separation the scenes' bonding and antibonding levels lie apart by
   // half one well's spacing marked on its track.
-  const readValue = { separation: value => `${value.toFixed(1)} ℓ`, velocity: value => value.toFixed(2), field: value => value.toFixed(2) };
+  const readValue = { separation: value => `${value.toFixed(1)} ℓ`, velocity: value => value.toFixed(2), field: value => `${Math.round(value)} Φ₀` };
   document.getElementById("separation_marks").innerHTML = `<option value="${C.halfway}"></option>`;
   function showSliders() {
     for (const [name, { input, output }] of Object.entries(sliders)) {

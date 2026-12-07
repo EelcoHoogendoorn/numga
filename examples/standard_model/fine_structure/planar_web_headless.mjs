@@ -132,7 +132,7 @@ slide("separation", 4);
 await settled("separation slider");
 for (const value of [0.3, 0.22, 0.65]) slide("velocity", value);
 await settled("speed slider");
-for (const value of [0.08, 0.16, 0.25]) slide("field", value);
+for (const value of [2, 4, 7]) slide("field", value);
 await settled("field slider");
 slide("field", 0);
 await settled("field off");
