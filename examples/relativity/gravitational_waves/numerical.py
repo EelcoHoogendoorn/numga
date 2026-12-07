@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 import numpy as np
 from numga import Algebra, NumpyContext, stack
+from numga.extensor import Extensor
 from numga.sparse import SparseExtensor
 from numga.topology import Simplicial
 
@@ -35,6 +36,25 @@ def picking(topology: Simplicial, vertices: Point) -> Callable[[Point], np.ndarr
 
     def located(points: Point) -> np.ndarray:
         coordinates = (coordinate_planes & points.batch()[..., None]).to_array()   # [..., 4]
+        return tree.query(np.pad(coordinates, [(0, 0)] * (coordinates.ndim - 1) + [(0, 1)]))[1]
+
+    return located
+
+
+def sphere_picking(gradients: Extensor) -> Callable[[Extensor], np.ndarray]:
+    """A k-d tree locator built from tetrahedral simplex `gradients` `[4] SpherePlane+[T]` maps each sphere point
+    `[...] SpherePoint-` in the same algebra to the index `[...]` of the tetrahedron holding it."""
+    from scipy.spatial import cKDTree
+
+    mv_local = gradients.context.multivector
+    coordinate_planes = stack((mv_local.x, mv_local.y, mv_local.z, mv_local.w))    # [4] SpherePlane+
+    radial = gradients.sum(axis=0).batch()                                         # [T] SpherePlane+
+    planes = np.asarray((radial[:, None] & coordinate_planes.dual()[None]).to_array(), dtype=np.float64)   # [T, 4]
+    sizes = (planes ** 2).sum(axis=-1)                                             # [T]
+    tree = cKDTree(np.concatenate([planes, np.sqrt(np.maximum(sizes.max() - sizes, 0.0))[:, None]], axis=-1))
+
+    def located(points: Extensor) -> np.ndarray:
+        coordinates = np.asarray((coordinate_planes & points.batch()[..., None]).to_array(), dtype=np.float64)   # [..., 4]
         return tree.query(np.pad(coordinates, [(0, 0)] * (coordinates.ndim - 1) + [(0, 1)]))[1]
 
     return located

@@ -8,17 +8,19 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 
+import jax
 import numpy as np
 
 from examples.relativity.gravitational_waves import coframe, core, numerical, scenarios
 from numga import stack
+from numga.topology import Simplicial
 
 mv = coframe.mv
 
 # Continuum lowest quadrupole frequency `sqrt(8)` on the unit three-sphere.
 quadrupole_frequency = float(np.sqrt(8.0))
 quadrupole_period = 2 * np.pi / quadrupole_frequency
-eighth = (mv.xy * (-np.pi / 8)).exp()                                           # [] SpaceRotor+
+eighth = (mv.xy * (-np.pi / 8)).exp()                                           # [] Motor+
 travelling_lags = np.array([0.0, np.pi / 2])                                    # [2]
 standing_lags = np.zeros(1)                                                     # [1]
 
@@ -34,9 +36,12 @@ n_quadrupole_colours = 128
 # Direct coframe-vs-Regge standing quadrupole comparison and interior crystal view parameters.
 standing_swing = 0.12
 n_comparison_periods = 3
-n_steps_per_period = 40
+n_inside_steps_per_period = 32
+n_inside_substeps = 2
+n_yoshida_passes = 6
 n_settling_swings = 8
 n_inside_frames = 75
+crystal_step = 0.01
 
 # Contracting vs expanding Einstein-dust closed-universe cosmology detuning around `Lambda = 1, dust = 2`.
 cosmology_swing = 0.09
@@ -117,8 +122,8 @@ def modulated_quadrupole_run(
 def standing_comparison_run(
     geometry: coframe.SphereGeometry,
     advance: Callable,
-) -> tuple[np.ndarray, list[coframe.CoframeState], coframe.Scalar, core.Scalar, coframe.Scalar, coframe.Scalar, core.Scalar]:
-    """Steps a finite-amplitude standing quadrupole in both nonlinear coframe gravity and linearized Regge calculus
+) -> tuple[np.ndarray, coframe.Scalar, core.Scalar, coframe.Scalar, coframe.Scalar, core.Scalar]:
+    """Finite-amplitude standing quadrupole evolution in nonlinear coframe gravity beside linearized Regge calculus
     on the same 600-cell over `n_comparison_periods` periods."""
     stretched = stack((mv.x,))                                                  # [1] SpacePlane+
     squeezed = stack((mv.y,))                                                   # [1] SpacePlane+
@@ -128,13 +133,14 @@ def standing_comparison_run(
     dust = numerical.scalar_value(coframe.lapse_balance(
         geometry, initial, coframe.stable_cosmological, coframe.stable_wall, coframe.unit_sphere_ricci,
     ))
-    n_steps = n_comparison_periods * n_steps_per_period
-    step_dt = quadrupole_period / n_steps_per_period
+    n_steps = n_comparison_periods * n_inside_steps_per_period
+    level_step = quadrupole_period / n_inside_steps_per_period
+    step_dt = level_step / n_inside_substeps
     states = list(coframe.evolve(
         advance, initial, step_dt, n_steps + 1,
         coframe.stable_cosmological, dust, coframe.stable_wall, coframe.unit_sphere_ricci,
     ))
-    times = np.arange(n_steps + 1) * step_dt                                    # [n_steps + 1]
+    times = np.arange(n_steps + 1) * level_step                                 # [n_steps + 1]
 
     # Proper quadrupole stretch `(l_x - l_y) / 2`, mean lapse shift, and proper scale-factor shift across `states`.
     x_step = mv.x.dual().cast(coframe.SpacetimeStep)                            # [] SpacetimeStep-
@@ -160,7 +166,7 @@ def standing_comparison_run(
     pattern = onto_waves(scenarios.squash(cell_topology, cell_vertices, stack((core.mv.x,)), stack((core.mv.y,)))[0])
     regge_sq = (pattern & stiffness(pattern)).sites.sum() / (pattern & masses(pattern)).sites.sum()   # [] Scalar+
     zero_rates = core.mv.scalar(np.zeros((cell_topology.n_elements[1], 1))).field()
-    leapfrog = core.waves_stepped(stiffness, masses, onto_waves, standing_swing * pattern, zero_rates, step_dt)
+    leapfrog = core.waves_stepped(stiffness, masses, onto_waves, standing_swing * pattern, zero_rates, level_step)
     regge_levels = [changes for _, (changes, _) in zip(range(n_steps + 1), leapfrog)]
     space = core.Space(cell_topology, cell_vertices)
     gradients = core.simplex_gradients(cell_topology, cell_vertices)
@@ -173,7 +179,79 @@ def standing_comparison_run(
         hy = (strain_v(ry) & ry).batch().mean(axis=0)                           # [] Scalar+
         regge_list.append(0.25 * (hx - hy))
     regge_stretch = stack(regge_list)                                           # [n_steps + 1] Scalar+
-    return times, states, coframe_stretch, regge_stretch, lapse_shift, scale_shift, regge_sq
+    return times, coframe_stretch, regge_stretch, lapse_shift, scale_shift, regge_sq
+
+
+def inside_run(
+    geometry: coframe.SphereGeometry,
+    advance: Callable,
+) -> tuple[
+    list[coframe.CoframeState],
+    float,
+    coframe.CoframeWaves,
+    Simplicial,
+    np.ndarray,
+    np.ndarray,
+    float,
+    Iterator[tuple[coframe.SpherePoint, coframe.Scalar]],
+]:
+    """Radiation-balanced nonlinear standing quadrupole states, settled period, coframe wave table, and
+    coframe-native resonant-crystal trajectory on the 600-cell."""
+    lam, wall, ricci = coframe.stable_cosmological, coframe.stable_wall, coframe.unit_sphere_ricci
+    unit_initial = coframe.quadrupole_state(
+        geometry, stack((mv.x,)), stack((mv.y,)), standing_lags, standing_swing, quadrupole_frequency,
+    )
+    energy_density = -coframe.lapse_balance(geometry, unit_initial, lam, wall, ricci)
+    initial = coframe.rescaled_state(unit_initial, coframe.equilibrium_scale(energy_density))
+    dust = numerical.scalar_value(coframe.lapse_balance(geometry, initial, lam, wall, ricci))
+
+    level_step = quadrupole_period / n_inside_steps_per_period
+    step_dt = level_step / n_inside_substeps
+    span = (n_settling_swings + 2) * quadrupole_period + np.pi
+    n_levels = int(np.ceil(span / level_step)) + 2
+    states = list(coframe.evolve(advance, initial, step_dt, n_levels, lam, dust, wall, ricci))
+    waves = coframe.CoframeWaves(geometry, states, 0.0, level_step)
+
+    # Locate the last two upward zero-crossings of quadrupole proper stretch to frame one exact settled period.
+    x_step, y_step = coframe.space_steps[0], coframe.space_steps[1]             # [] SpaceStep-, [] SpaceStep-
+    stretch_series = 0.5 * (
+        waves.spatial_coframes(x_step).antinorm() - waves.spatial_coframes(y_step).antinorm()
+    ).mean(axis=1)                                                              # [n_levels] Scalar+
+    up_indices = np.flatnonzero((stretch_series[:-1] <= 0.0) & (stretch_series[1:] > 0.0))
+
+    def crossing_time(index: int) -> float:
+        low = numerical.scalar_value(stretch_series[index])
+        high = numerical.scalar_value(stretch_series[index + 1])
+        return index * level_step + level_step * (-low) / (high - low)
+
+    loop_start = crossing_time(int(up_indices[-2]))
+    loop_end = crossing_time(int(up_indices[-1]))
+    nonlinear_period = loop_end - loop_start
+    nonlinear_frequency = 2 * np.pi / nonlinear_period
+
+    eye_times = loop_start + np.arange(n_inside_frames) * nonlinear_period / n_inside_frames
+    min_lapse = numerical.scalar_value(waves.lapses.min())
+    lookback = np.pi / min_lapse + level_step
+    kept_step = nonlinear_period / n_inside_steps_per_period
+    n_lookback_steps = int(np.ceil(lookback / kept_step))
+    kept_times = loop_start + np.arange(-n_lookback_steps, n_inside_steps_per_period + 2) * kept_step
+
+    bonds, atoms_s3 = scenarios.crystals(scenarios.crystal_places())
+    atoms = coframe.ctx.include_from_algebra(atoms_s3.batch()).field()          # SpherePoint-[V_atoms]
+    V_atoms, E_bonds, F_bonds, T_crystals = bonds.n_elements
+    rest = coframe.round_steps(bonds, atoms).antinorm()                         # Scalar+[E_bonds]
+    stiffnesses = nonlinear_frequency ** 2 / 2 * scenarios.tunings              # [3]
+    dampings = scenarios.critical_share * np.sqrt(2 * stiffnesses)              # [3]
+    n_bonds_each = E_bonds // len(scenarios.tunings)
+    stiffness = mv.scalar(np.repeat(stiffnesses, n_bonds_each)[:, None]).field()   # Scalar+[E_bonds]
+    damping = mv.scalar(np.repeat(dampings, n_bonds_each)[:, None]).field()        # Scalar+[E_bonds]
+    at_rest = (coframe.space_steps[0] * mv.scalar(np.zeros((V_atoms, 1)))).field() # SpaceStep-[V_atoms]
+    pick = numerical.sphere_picking(geometry.gradients)
+    crystal_states = coframe.massive(
+        geometry, waves, bonds, rest, stiffness, damping, atoms, at_rest, pick(atoms.batch()),
+        0.0, crystal_step, kept_times,
+    )
+    return states, dust, waves, bonds, eye_times, kept_times, nonlinear_period, crystal_states
 
 
 def cosmology_runs(
@@ -281,9 +359,9 @@ def main() -> None:
     sphere_topology, sphere_points_s3 = scenarios.base_sphere()
     tetrahedra, places, directions = fibre_samples(pick, sphere_points_s3, turn_s3)
 
-    # Compile two shared midpoint steppers (`stride = 1` and `stride = n_substeps_per_frame`) reused across all scenes.
-    step_one = coframe.midpoint_stepper(geometry, 1, n_midpoint_passes)
+    # Compile shared midpoint and fourth-order Yoshida steppers reused across all scenes.
     step_frame = coframe.midpoint_stepper(geometry, n_substeps_per_frame, n_midpoint_passes)
+    step_yoshida = coframe.yoshida_stepper(geometry, n_inside_substeps, n_yoshida_passes)
 
     # 1. Hopf-modulated travelling nonlinear quadrupole: fibre stretch beside nonlinear clock-rate shift.
     dust_q, quad_states = modulated_quadrupole_run(geometry, circling, step_frame, n_quadrupole_frames)
@@ -304,47 +382,37 @@ def main() -> None:
         colors=n_quadrupole_colours,
     )
 
-    # 2. Standing quadrupole comparison against linearized Regge + interior 600-cell resonant-crystal view.
-    times, _, cf_stretch, regge_stretch, lapse_shift, scale_shift, regge_sq = standing_comparison_run(
-        geometry, step_one,
+    # 2. Standing quadrupole comparison against linearized Regge + coframe-native interior crystal view.
+    times, cf_stretch, regge_stretch, lapse_shift, scale_shift, regge_sq = standing_comparison_run(
+        geometry, step_yoshida,
     )
     save_figure(
         coframe_render.comparison_figure(times, cf_stretch, regge_stretch, lapse_shift, scale_shift),
         "gravitational_waves_coframe_comparison",
     )
 
-    # Interior GPU ray-traced view driven by the nonlinear standing quadrupole wave (mirror of `waves.ipynb`).
-    level_step = quadrupole_period / n_steps_per_period
-    inside_first = -(n_settling_swings + 1) * quadrupole_period - np.pi
-    n_inside_levels = int(np.ceil((quadrupole_period - inside_first) / level_step)) + 2
-    inside_initial = coframe.quadrupole_state(
-        geometry, stack((mv.x,)), stack((mv.y,)),
-        np.array([-quadrupole_frequency * inside_first]), standing_swing, quadrupole_frequency,
+    inside_states, dust_in, waves_in, bonds, eye_times, kept_times, nl_period, c_states = inside_run(
+        geometry, step_yoshida,
     )
-    dust_in = numerical.scalar_value(coframe.lapse_balance(
-        geometry, inside_initial, coframe.stable_cosmological, coframe.stable_wall, coframe.unit_sphere_ricci,
-    ))
-    inside_states = list(coframe.evolve(
-        step_one, inside_initial, level_step, n_inside_levels,
-        coframe.stable_cosmological, dust_in, coframe.stable_wall, coframe.unit_sphere_ricci,
-    ))
-    waves_table = coframe_render.coframe_waves_table(
-        cell_topology, cell_vertices_s3, inside_states, inside_first, level_step,
-    )
-    eye_times = np.arange(n_inside_frames) * quadrupole_period / n_inside_frames
-    kept_times = np.arange(eye_times[0] - np.pi, eye_times[-1] + level_step, level_step)
-    bonds, atoms = scenarios.crystals(scenarios.crystal_places())
-    c_states = scenarios.crystal_states(pick, waves_table, quadrupole_frequency, bonds, atoms, kept_times)
+    recorded_crystals = []
+
+    def tracked_crystals() -> Iterator[tuple[coframe.SpherePoint, coframe.Scalar]]:
+        for pair in c_states:
+            recorded_crystals.append(pair)
+            yield pair
+
+    eye_cf = coframe.ctx.include_from_algebra(scenarios.eye)                    # [] Motor+
+    rails = scenarios.guardrails(cell_vertices_s3, scenarios.n_guardrail_sides)
     save_animation(
-        render.waves_view(
-            core.wave_walk_source, render.wave_values(cell_topology, waves_table), cell_topology,
-            cell_vertices_s3, scenarios.eye, eye_times,
-            scenarios.guardrails(cell_vertices_s3, scenarios.n_guardrail_sides),
-            bonds, kept_times, c_states, render.wave_ghost_share,
+        coframe_render.coframe_waves_view(
+            geometry, waves_in, eye_cf, eye_times, rails, bonds, kept_times,
+            tracked_crystals(), render.wave_ghost_share,
         ),
         "gravitational_waves_coframe_inside",
         quadrupole_duration_ms,
     )
+    for pair in c_states:
+        recorded_crystals.append(pair)
 
     # 3. Dynamic Einstein-dust closed-universe cosmology: contracting (`Lambda < 1`) vs expanding (`Lambda > 1`).
     save_animation(
@@ -373,15 +441,29 @@ def main() -> None:
     stable_eq_rate = state_max_norm(coframe.rates(
         geometry, round_st, coframe.stable_cosmological, 0.0, coframe.stable_wall, coframe.unit_sphere_ricci,
     ))
-    quad_h = stack([
-        coframe.hamiltonian(
-            geometry, st, coframe.stable_cosmological, dust_q, coframe.stable_wall, coframe.unit_sphere_ricci,
+    diag_h = jax.jit(
+        lambda state, dust: coframe.hamiltonian(
+            geometry, state, coframe.stable_cosmological, dust, coframe.stable_wall, coframe.unit_sphere_ricci,
         )
-        for st in recorded_quad
-    ])
+    )
+    quad_h = stack([diag_h(st, dust_q) for st in recorded_quad])
     quad_drift = (quad_h - quad_h[0]).abs().max()
     quad_wave_energy = abs(dust_q) * geometry.tet_volumes.sum(axis=0)
     quad_lapse_amp = stack([(st.lapse.batch() - 1).abs().max() for st in recorded_quad]).max()
+    inside_h = stack([diag_h(st, dust_in) for st in inside_states])
+    inside_h_drift = (inside_h - inside_h[0]).abs().max()
+    inside_lapse_min = waves_in.lapses.min()
+    inside_lapse_max = waves_in.lapses.max()
+    loop_mask = (kept_times >= eye_times[0]) & (kept_times <= eye_times[0] + nl_period)
+    loop_strains = stack([
+        strains.batch() for (_, strains), in_loop in zip(recorded_crystals, loop_mask) if in_loop
+    ])                                                                          # [..., E_bonds] Scalar+
+    crystal_peaks = loop_strains.abs().max(axis=0).reshape(3, -1).max(axis=1)   # [3] Scalar+
+    crystal_rms = loop_strains.squared().mean(axis=0).square_root().reshape(3, -1).mean(axis=1)   # [3] Scalar+
+    start_idx = int(np.argmin(np.abs(kept_times - eye_times[0])))
+    end_idx = int(np.argmin(np.abs(kept_times - (eye_times[0] + nl_period))))
+    seam_strain = (recorded_crystals[start_idx][1] - recorded_crystals[end_idx][1]).abs().batch().max()   # [] Scalar+
+    seam_pos = (recorded_crystals[start_idx][0] - recorded_crystals[end_idx][0]).antinorm().batch().max() # [] Scalar+
     relative_drift = hamiltonian_drift / wave_energy
 
     ricci_arr = ricci.to_array()
@@ -394,6 +476,13 @@ def main() -> None:
     print(f"Modulated quadrupole max |lapse - 1|: {float(quad_lapse_amp.to_array()):.4e}")
     print(f"Standing quadrupole max |lapse - 1|: {float(lapse_shift.abs().max().to_array()):.4e}, "
           f"max |scale - 1|: {float(scale_shift.abs().max().to_array()):.4e}")
+    print(f"Inside run ({len(inside_states)} levels, T_nl={nl_period:.5f}): "
+          f"lapse=[{float(inside_lapse_min.to_array()):.5f}, {float(inside_lapse_max.to_array()):.5f}], "
+          f"max |dH|={float(inside_h_drift.to_array()):.3e}")
+    print(f"Settled crystals (soft, tuned, stiff): peak={np.round(crystal_peaks.to_array(), 4)}, "
+          f"rms={np.round(crystal_rms.to_array(), 4)}")
+    print(f"Loop seam (t_0 vs t_0 + T_nl): crystal pos={float(seam_pos.to_array()):.4e}, "
+          f"crystal strain={float(seam_strain.to_array()):.4e}")
     print("Fixed-point midpoint convergence (k, reversibility, dH, dH/E_wave):")
     for k, rev, dh, rdh in zip(
         pass_counts, reversibility.to_array(), hamiltonian_drift.to_array(), relative_drift.to_array(),
@@ -408,6 +497,9 @@ def main() -> None:
     assert relative_drift[-1] < 1e-3
     assert (hamiltonian_drift[-1] - hamiltonian_drift[-2]).abs() < 1e-8
     assert quad_lapse_amp > 1e-3
+    assert inside_h_drift < 1e-4
+    assert (inside_lapse_min > 0.95) and (inside_lapse_max < 1.05)
+    assert (crystal_peaks[1] > crystal_peaks[0]) and (crystal_peaks[1] > crystal_peaks[2])
 
 
 if __name__ == "__main__":

@@ -9,11 +9,11 @@ from collections.abc import Callable, Iterable, Iterator
 import matplotlib.pyplot as plt
 import numpy as np
 
-from examples.relativity.gravitational_waves import coframe, core, render
+from examples.relativity.gravitational_waves import coframe, core, numerical, render
 from examples.util import charts
 from numga import stack
 from numga.render import meshes, simplices, solids
-from numga.topology import Simplicial
+from numga.topology import Simplicial, lookup_simplices
 
 # Pixel gap separating side-by-side locked views, and wider framing for expanding/contracting cosmology spheres.
 panel_gap = 8
@@ -146,64 +146,507 @@ def cosmology_views(
         yield side_by_side(left, right)
 
 
-def coframe_waves_table(
-    cell_topology: Simplicial,
-    cell_vertices: core.Point,
-    states: list[coframe.CoframeState],
-    first_time: float,
-    level_step: float,
-) -> core.Waves:
-    """Converts a sequence of nonlinear `CoframeState` snapshots into a `core.Waves`-compatible history table for the
-    shared interior 600-cell GPU ray tracer and resonant-crystal driver."""
-    V, E, F, T = cell_topology.n_elements
-    gradients = core.simplex_gradients(cell_topology, cell_vertices)            # [4] Plane+[T]
-    tet_frames = core.frame(cell_topology.incidence[3, 0].mean(axis=0) * cell_vertices)   # Motor+[T]
-    corner_planes = (tet_frames.inverse() >> gradients).cast(core.Through)      # [4] Plane+[T]
-    s3_planes = stack((core.mv.x, core.mv.y, core.mv.z))                        # [3] Plane+
-    basis_map = s3_planes[:, None] * (s3_planes[None, :] & core.Step)           # [3, 3] Plane+ <- Point-
-    st_steps = coframe.space_steps.cast(coframe.SpacetimeStep)                  # [3] SpacetimeStep-
-    st_planes = coframe.space_planes.cast(coframe.SpacetimePlane)               # [3] SpacetimePlane+
+# --- coframe-native interior 600-cell GPU ray tracer in `x+ y+ z+ w+ t-` ----------------------------------------------
+coframe_lamp_placement = (coframe.mv.yw * 0.4 - coframe.mv.xw * 0.3).exp()      # [] Motor+
+coframe_inside_types = dict(
+    SpherePoint=coframe.SpherePoint,
+    SpherePlane=coframe.SpherePlane,
+    SpaceStep=coframe.SpaceStep,
+    SpacePlane=coframe.SpacePlane,
+    SpaceBivector=coframe.SpaceBivector,
+    SphereRate=coframe.SphereRate,
+    Motor=coframe.Motor,
+    Moving=coframe.Moving,
+    Polar=coframe.Polar,
+    SpaceMap=coframe.SpaceMap,
+    SpinConnection=coframe.SpinConnection,
+)
 
-    level_strains = []
-    level_rates = []
-    level_turns = []
-    for state in states:
-        cf_v = coframe.coframe_map(state.coframe_steps.batch(), state.lapse.batch())
-        metric_v = cf_v.adjugate()(cf_v.dual_inverse())
-        strain_v = metric_v - coframe.SpacetimeStep.dual_inverse()              # [V] SpacetimePlane+ <- SpacetimeStep-
-        # Read the 3x3 spatial strain and symmetric metric rate in the left-isoclinic frame.
-        strain_arr = np.asarray(
-            (strain_v[:, None, None](st_steps[None, None, :]) & st_steps[None, :, None]).to_array()
-        ).reshape(V, 3, 3)                                                      # [V, 3, 3]
-        # Symmetric metric velocity `dot(g)` from the canonical momentum endomorphism.
-        cf_adj = cf_v.adjugate()
-        sh_mom = coframe.shifted_momentum(
-            cf_adj, state.coframe_momentum.batch(), state.lapse.batch(), state.lapse_momentum.batch(),
+coframe_visual_source = '''
+struct TetVisual {
+    places: array<SpherePoint, 4>,
+    beads: array<vec4<f32>, 4>,
+    struts: array<vec4<f32>, 6>,
+}
+
+const tet_edges = array<vec2<u32>, 6>(''' + render.tet_edges + ''');
+'''
+
+coframe_ball_source = '''
+struct Ball {
+    centre: SpherePoint,
+    reach: f32,
+}
+'''
+
+coframe_inside_source = coframe_visual_source + coframe_ball_source + '''
+var<uniform> start_place: SpherePoint;
+var<uniform> start_tet: u32;
+var<uniform> right: SpaceStep;
+var<uniform> up: SpaceStep;
+var<uniform> forward: SpaceStep;
+var<uniform> eye_time: f32;
+var<uniform> max_legs: u32;
+var<uniform> light: SpherePoint;
+var<uniform> n_particles: u32;
+var<uniform> particle_ink: vec3<f32>;
+var<uniform> particle_radius_squared: f32;
+var<uniform> n_bonds: u32;
+var<uniform> bond_radius_squared: f32;
+var<uniform> n_crystals: u32;
+
+struct BondSeen {
+    tail: SpherePoint,
+    head: SpherePoint,
+    ink: vec3<f32>,
+}
+
+var<storage, read> visuals: array<TetVisual>;
+var<storage, read> balls: array<Ball>;
+
+alias Sample = vec3<f32>;
+
+fn tangent(place: SpherePoint, toward: SpherePoint) -> SpherePoint {
+    return unit_point(toward - place * place.dot(toward));
+}
+
+fn ball_share(leg: Leg, centre: SpherePoint, radius_squared: f32) -> f32 {
+    let cosine_squared = 1.0 - radius_squared;
+    let start = centre.dot(leg.chart);
+    let along = centre.dot(leg.segment);
+    let a = along * along - cosine_squared * leg.segment.dot(leg.segment);
+    let b = start * along - cosine_squared * leg.chart.dot(leg.segment);
+    let c = start * start - cosine_squared * leg.chart.dot(leg.chart);
+    if (c >= 0.0 && start > 0.0) {
+        return 0.0;
+    }
+    let disc = b * b - a * c;
+    if (disc < 0.0) {
+        return 2.0;
+    }
+    let share = (sqrt(disc) - b) / a;
+    return select(2.0, share, share >= 0.0 && start + along * share > 0.0);
+}
+
+fn ball_nearest(leg: Leg, centre: SpherePoint) -> f32 {
+    let reading = leg.plane & centre;
+    let offset = leg.chart - centre / reading;
+    let along = clamp(-offset.dot(leg.segment) / leg.segment.dot(leg.segment), 0.0, 1.0);
+    return select(0.0, along, reading > 0.0);
+}
+
+fn nearest_cosine(leg: Leg, centre: SpherePoint) -> f32 {
+    let start = centre.dot(leg.chart);
+    let along = centre.dot(leg.segment);
+    let share = clamp((along * leg.chart.dot(leg.chart) - start * leg.chart.dot(leg.segment))
+                      / (start * leg.segment.dot(leg.segment) - along * leg.chart.dot(leg.segment)), 0.0, 1.0);
+    return centre.dot(unit_point(leg.chart + leg.segment * share));
+}
+
+fn bond_nearest(leg: Leg, bond: BondSeen) -> f32 {
+    let tail_reading = leg.plane & bond.tail;
+    let head_reading = leg.plane & bond.head;
+    let tail = bond.tail / tail_reading;
+    let bond_span = bond.head / head_reading - tail;
+    let offset = leg.chart - tail;
+    let a = leg.segment.dot(leg.segment);
+    let b = leg.segment.dot(bond_span);
+    let c = bond_span.dot(bond_span);
+    let d = leg.segment.dot(offset);
+    let e = bond_span.dot(offset);
+    let s = clamp((a * e - b * d) / max(a * c - b * b, 1e-20), 0.0, 1.0);
+    return select(0.0, clamp((b * s - d) / a, 0.0, 1.0), tail_reading > 0.0 && head_reading > 0.0);
+}
+
+fn bond_share(leg: Leg, bond: BondSeen, reach: f32) -> f32 {
+    let tail_reading = leg.plane & bond.tail;
+    let head_reading = leg.plane & bond.head;
+    if (tail_reading <= 0.0 || head_reading <= 0.0) {
+        return 2.0;
+    }
+    let tail = bond.tail / tail_reading;
+    let bond_span = bond.head / head_reading - tail;
+    let offset = leg.chart - tail;
+    let a = leg.segment.dot(leg.segment);
+    let b = leg.segment.dot(bond_span);
+    let c = bond_span.dot(bond_span);
+    let d = leg.segment.dot(offset);
+    let e = bond_span.dot(offset);
+    let s = clamp((a * e - b * d) / max(a * c - b * b, 1e-20), 0.0, 1.0);
+    let u_b = clamp((b * s - d) / a, 0.0, reach);
+    let gap = offset + leg.segment * u_b - bond_span * s;
+    return select(2.0, u_b, gap.dot(gap) < bond_radius_squared && u_b < reach);
+}
+
+fn faded(lit: Sample, distance: f32) -> Sample {
+    return mix(background, lit, max(1.0 - distance / 3.14159, 0.0));
+}
+
+fn sample(pixel: vec2<f32>) -> Sample {
+    let sight = sightline(pixel);
+    var heading = unit_step(forward * sight.z + right * sight.x + up * sight.y);
+    var place = start_place;
+    var tet = start_tet;
+    var entry = 4u;
+    var travelled = 0.0;
+    var elapsed_time = 0.0;
+    for (var k = 0u; k < max_legs; k++) {
+        let leg_time = eye_time - elapsed_time;
+        let leg = next_leg(place, heading, tet, entry, leg_time);
+        var nearest = 1.0;
+        var hit_strut = 6u;
+        var strut_normal = leg.chart;
+        for (var edge = 0u; edge < 6u; edge++) {
+            let ends = tet_edges[edge];
+            let tail = visuals[tet].places[ends.x];
+            let edge_span = visuals[tet].places[ends.y] - tail;
+            let offset = leg.chart - tail;
+            let radial_offset = offset - edge_span * (offset.dot(edge_span) / edge_span.dot(edge_span));
+            let radial_segment = leg.segment - edge_span * (leg.segment.dot(edge_span) / edge_span.dot(edge_span));
+            let a = radial_segment.dot(radial_segment);
+            let b = radial_offset.dot(radial_segment);
+            let c = radial_offset.dot(radial_offset) - visuals[tet].struts[edge].w;
+            let disc = b * b - a * c;
+            if (c > 0.0 && disc >= 0.0 && a > 0.0) {
+                let share = (-b - sqrt(disc)) / a;
+                if (share >= 0.0 && share < nearest) {
+                    nearest = share;
+                    hit_strut = edge;
+                    strut_normal = radial_offset + radial_segment * share;
+                }
+            }
+        }
+        var hit_bead = 4u;
+        var bead_normal = leg.chart;
+        for (var corner = 0u; corner < 4u; corner++) {
+            let offset = leg.chart - visuals[tet].places[corner];
+            let a = leg.segment.dot(leg.segment);
+            let b = offset.dot(leg.segment);
+            let c = offset.dot(offset) - visuals[tet].beads[corner].w;
+            let disc = b * b - a * c;
+            if (c > 0.0 && disc >= 0.0 && a > 0.0) {
+                let share = (-b - sqrt(disc)) / a;
+                if (share >= 0.0 && share < nearest) {
+                    nearest = share;
+                    hit_strut = 6u;
+                    hit_bead = corner;
+                    bead_normal = offset + leg.segment * share;
+                }
+            }
+        }
+        let widening = sqrt(max(particle_radius_squared, bond_radius_squared)) * leg.plane.norm();
+        var hit_particle = n_particles;
+        var particle_time = leg_time;
+        var hit_bond = n_bonds;
+        var bond_time = leg_time;
+        for (var crystal = 0u; crystal < n_crystals; crystal++) {
+            if (nearest_cosine(leg, balls[crystal].centre) < cos(balls[crystal].reach + widening)) {
+                continue;
+            }
+            for (var i = crystal * n_particles / n_crystals; i < (crystal + 1u) * n_particles / n_crystals; i++) {
+                let near_time = leg_time - ball_nearest(leg, atom_at(i, leg_time)) * leg.dt;
+                let first = ball_share(leg, atom_at(i, near_time), particle_radius_squared);
+                let seen_time = select(near_time, leg_time - first * leg.dt, first <= 1.0);
+                let share = select(first, ball_share(leg, atom_at(i, seen_time), particle_radius_squared),
+                                   first <= 1.0);
+                if (share < nearest) {
+                    nearest = share;
+                    hit_particle = i;
+                    particle_time = seen_time;
+                    hit_bond = n_bonds;
+                }
+            }
+            for (var i = crystal * n_bonds / n_crystals; i < (crystal + 1u) * n_bonds / n_crystals; i++) {
+                let near_time = leg_time - bond_nearest(leg, bond_at(i, leg_time)) * leg.dt;
+                let first = bond_share(leg, bond_at(i, near_time), nearest);
+                let seen_time = select(near_time, leg_time - first * leg.dt, first <= 1.0);
+                let share = select(first, bond_share(leg, bond_at(i, seen_time), nearest), first <= 1.0);
+                if (share < nearest) {
+                    nearest = share;
+                    hit_bond = i;
+                    bond_time = seen_time;
+                }
+            }
+        }
+        let hit = unit_point(leg.chart + leg.segment * nearest);
+        let distance = travelled + nearest * leg.length;
+        let to_light = tangent(hit, light);
+        if (hit_bond < n_bonds) {
+            return faded(bond_at(hit_bond, bond_time).ink * (0.55 + 0.45 * max(tangent(hit, leg.segment).dot(to_light), 0.0)),
+                         distance);
+        }
+        if (hit_particle < n_particles) {
+            let normal = tangent(hit, hit - unit_point(atom_at(hit_particle, particle_time)));
+            let to_eye = -tangent(hit, leg.segment);
+            let lit = particle_ink * (0.30 + 0.50 * max(normal.dot(to_light), 0.0)
+                      + 0.25 * max(normal.dot(to_eye), 0.0));
+            return faded(lit, distance);
+        }
+        if (hit_bead < 4u) {
+            let to_eye = -tangent(hit, leg.segment);
+            let normal = tangent(hit, bead_normal);
+            let halfway = tangent(hit, to_eye + to_light);
+            let glint = pow(max(normal.dot(halfway), 0.0), 36.0);
+            let lit = visuals[tet].beads[hit_bead].xyz * (0.22 + 0.56 * max(normal.dot(to_light), 0.0)
+                      + 0.28 * max(normal.dot(to_eye), 0.0)) + vec3<f32>(0.95, 0.97, 1.0) * (0.36 * glint);
+            return faded(lit, distance);
+        }
+        if (hit_strut < 6u) {
+            let to_eye = -tangent(hit, leg.segment);
+            let normal = tangent(hit, strut_normal);
+            let facing = normal * select(-1.0, 1.0, normal.dot(to_eye) >= 0.0);
+            let halfway = tangent(hit, to_eye + to_light);
+            let glint = pow(max(facing.dot(halfway), 0.0), 36.0);
+            let lit = visuals[tet].struts[hit_strut].xyz * (0.22 + 0.56 * max(facing.dot(to_light), 0.0)
+                      + 0.28 * max(facing.dot(to_eye), 0.0)) + vec3<f32>(0.95, 0.97, 1.0) * (0.36 * glint);
+            return faded(lit, distance);
+        }
+        heading = leg.heading;
+        place = unit_point(leg.chart + leg.segment);
+        tet = leg.tet;
+        entry = leg.entry;
+        travelled = travelled + leg.length;
+        elapsed_time = elapsed_time + leg.dt;
+        if (travelled > 3.14159) {
+            break;
+        }
+    }
+    return background;
+}
+'''
+
+coframe_crystals_kept_source = '''
+struct Bond {
+    tail: u32,
+    head: u32,
+}
+
+var<storage, read> bonds: array<Bond>;
+var<storage, read> history: array<SpherePoint>;
+var<storage, read> inks: array<vec4<f32>>;
+var<uniform> kept_start: f32;
+var<uniform> kept_step: f32;
+var<uniform> n_kept: u32;
+
+struct Moments {
+    early: u32,
+    late: u32,
+    share: f32,
+}
+
+fn moments(time: f32) -> Moments {
+    let level = clamp((time - kept_start) / kept_step, 0.0, f32(n_kept - 1u));
+    let early = u32(floor(level));
+    return Moments(early, min(early + 1u, n_kept - 1u), level - floor(level));
+}
+
+fn atom_at(i: u32, time: f32) -> SpherePoint {
+    let kept = moments(time);
+    return unit_point(
+        history[kept.early * n_particles + i] * (1.0 - kept.share)
+        + history[kept.late * n_particles + i] * kept.share
+    );
+}
+
+fn bond_at(i: u32, time: f32) -> BondSeen {
+    let kept = moments(time);
+    let bond = bonds[i];
+    let ink = mix(inks[kept.early * n_bonds + i], inks[kept.late * n_bonds + i], kept.share);
+    return BondSeen(atom_at(bond.tail, time), atom_at(bond.head, time), ink.xyz);
+}
+'''
+
+
+def coframe_mean_chord(topology: Simplicial, vertices: coframe.SpherePoint) -> float:
+    """Mean chord length across all edges of `topology` in `x+ y+ z+ w+ t-` sets strut and bead radii."""
+    chords = topology.d[0] * vertices                                           # SpherePoint-[E]
+    return float(np.asarray(chords.antinorm().to_array()).mean())
+
+
+def coframe_edge_styles(
+    topology: Simplicial,
+    vertices: coframe.SpherePoint,
+    struts: np.ndarray,
+    strut_inks: np.ndarray,
+    ghosts: float,
+) -> np.ndarray:
+    """Highlighted `struts` receive `strut_inks` and rail radius while remaining edges receive `ghosts` radius in `[E, 4]`."""
+    mean_edge = coframe_mean_chord(topology, vertices)
+    edges = topology.elements[1]                                                # [E, 2]
+    styles = np.tile(np.append(render.ghost_ink, (ghosts * mean_edge) ** 2), (len(edges), 1)).astype(np.float32)
+    styles[lookup_simplices(edges, np.sort(struts, axis=-1))] = np.concatenate(
+        [strut_inks, np.full((len(struts), 1), (render.rail_share * mean_edge) ** 2)], axis=-1
+    )
+    return styles
+
+
+def coframe_bead_styles(
+    topology: Simplicial,
+    vertices: coframe.SpherePoint,
+    beads: np.ndarray,
+    bead_inks: np.ndarray,
+) -> np.ndarray:
+    """Selected `beads` receive `bead_inks` and scaled bead radius while unmarked vertices have zero radius in `[V, 4]`."""
+    V, E, F, T = topology.n_elements
+    mean_edge = coframe_mean_chord(topology, vertices)
+    styles = np.zeros((V, 4), dtype=np.float32)
+    radii_squared = np.full((len(beads), 1), (render.bead_scale * render.rail_share * mean_edge) ** 2)
+    styles[beads] = np.concatenate([bead_inks, radii_squared], axis=-1)
+    return styles
+
+
+def coframe_tet_table(topology: Simplicial, gradients: coframe.SpherePlane) -> dict:
+    """Corner indices, facet neighbours, entry facets, and simplex gradients `[4] SpherePlane+[T]` pack into `Tet` buffers."""
+    neighbours, entries = topology.neighbours
+    return dict(
+        corners=topology.incidence_indices[3, 0],
+        neighbours=neighbours,
+        entries=entries,
+        gradients=stack(tuple(gradients.batch()), axis=-1),
+    )
+
+
+def coframe_visual_table(
+    topology: Simplicial,
+    vertices: coframe.SpherePoint,
+    styles: np.ndarray,
+    beads: np.ndarray,
+) -> dict:
+    """Corner positions, vertex bead styles `[V, 4]`, and edge strut styles `[E, 4]` pack into `TetVisual` buffers."""
+    corners = topology.incidence[3, 0] * vertices                               # [4] SpherePoint-[T]
+    return dict(
+        places=stack(tuple(corners.batch()), axis=-1),
+        beads=beads[topology.incidence_indices[3, 0]],
+        struts=styles[topology.incidence_indices[3, 1]],
+    )
+
+
+def coframe_crystal_balls(bonds: Simplicial, kept: coframe.SpherePoint) -> dict:
+    """Bounding-ball centres and angular reaches enclose every stored moment of each tetrahedral crystal in `bonds`."""
+    corners = bonds.incidence[3, 0][:, None] * kept                             # [4, ...] SpherePoint-[T]
+    centres = corners.sum(axis=0).sum(axis=0)                                   # SpherePoint-[T]
+    centres = centres / centres.antinorm()                                      # SpherePoint-[T]
+    arcs = centres.dot(corners).arccos()                                        # [4, ...] Scalar+[T]
+    return dict(centre=centres.batch(), reach=np.asarray(arcs.batch().to_array()).max(axis=(0, 1)))
+
+
+def coframe_crystal_frames(
+    bonds: Simplicial,
+    kept_times: np.ndarray,
+    states: Iterable[tuple[coframe.SpherePoint, coframe.Scalar]],
+    eye_times: np.ndarray,
+) -> Iterator[dict]:
+    """Streams coframe crystal `states` on demand up to each `eye_time`, packing retarded atom history and bond inks."""
+    V, E, F, T = bonds.n_elements
+    tails, heads = bonds.elements[1].T
+    states = iter(states)
+    places, bond_inks = [], []
+    for eye_time in eye_times:
+        while len(places) < len(kept_times) and (not places or kept_times[len(places) - 1] < eye_time):
+            positions, strains = next(states)
+            pos_b = positions.batch()                                           # [V] SpherePoint-
+            places.append(pos_b / pos_b.antinorm())
+            bond_inks.append(render.inks(strains, render.strain_reach))
+        n_kept = len(places)
+        kept = stack(places)                                                    # [n_kept, V] SpherePoint-
+        yield dict(
+            bonds=dict(tail=tails, head=heads),
+            history=kept.reshape(-1),
+            inks=np.concatenate(bond_inks).reshape(-1, 4).astype(np.float32),
+            kept_start=float(kept_times[0]),
+            kept_step=float(kept_times[1] - kept_times[0]),
+            n_kept=n_kept,
+            n_particles=V,
+            n_bonds=E,
+            n_crystals=T,
+            balls=coframe_crystal_balls(bonds, kept.field()),
         )
-        vol_v = cf_v.det() / state.lapse.batch()
-        tr_p = sh_mom.trace()
-        rate_map = (2 * state.lapse.batch() / vol_v) * (sh_mom - coframe.dewitt_trace_coeff * tr_p * coframe.space_identity)
-        rate_arr = np.asarray(
-            (rate_map[:, None, None](st_planes[None, None, :]) & st_steps[None, :, None]).to_array()
-        ).reshape(V, 3, 3)                                                      # [V, 3, 3]
-        strain_s3 = (basis_map[None] * strain_arr).sum(axis=(-2, -1))           # [V] Plane+ <- Point-
-        rate_s3 = (basis_map[None] * rate_arr).sum(axis=(-2, -1))               # [V] Plane+ <- Point-
-        corner_strains = cell_topology.incidence[3, 0] * strain_s3.field()      # [4] (Plane+ <- Point-)[T]
-        turn_s3 = (corner_planes ^ corner_strains).sum(axis=0).batch() / 2      # [T] Rate+ <- Point-
-        level_strains.append(strain_s3)
-        level_rates.append(rate_s3)
-        level_turns.append(turn_s3)
 
-    waves = object.__new__(core.Waves)
-    waves.topology = cell_topology
-    waves.first_time = first_time
-    waves.level_step = level_step
-    waves.gradients = gradients
-    waves.strains = stack(level_strains)                                        # [..., V] Plane+ <- Point-
-    waves.strain_rates = stack(level_rates)                                     # [..., V] Plane+ <- Point-
-    waves.turns = stack(level_turns)                                            # [..., T] Rate+ <- Point-
-    waves.traces = core.translating(waves.strains).trace()                      # [..., V] Scalar+
-    return waves
+
+def coframe_wave_values(waves: coframe.CoframeWaves) -> dict:
+    """Stored coframe wave tables, simplex gradients, and step constants assemble the coframe walk bindings."""
+    V, E, F, T = waves.topology.n_elements
+    return dict(
+        gradients=waves.gradients,
+        inverse_coframes=waves.inverse_coframes,
+        squeezes=waves.squeezes,
+        lapses=waves.lapses,
+        shifts=waves.shifts,
+        spin_connections=waves.spin_connections,
+        lapse_accelerations=waves.lapse_accelerations,
+        n_vertices=V,
+        n_tets=T,
+        n_levels=waves.n_levels,
+        first_time=waves.first_time,
+        level_step=waves.level_step,
+        origin=coframe.origin,
+        polar=coframe.polar,
+        moving=coframe.moving.cast(coframe.Moving),
+        step=coframe.coframe_wave_step,
+        n_rolls=coframe.coframe_n_rolls,
+    )
+
+
+def coframe_waves_view(
+    geometry: coframe.SphereGeometry,
+    waves: coframe.CoframeWaves,
+    eye: coframe.Motor,
+    eye_times: np.ndarray,
+    rails: np.ndarray,
+    bonds: Simplicial,
+    kept_times: np.ndarray,
+    states: Iterable[tuple[coframe.SpherePoint, coframe.Scalar]],
+    ghosts: float = render.wave_ghost_share,
+) -> Iterator[np.ndarray]:
+    """Yields supersampled interior 600-cell RGB frames ray-traced natively in `x+ y+ z+ w+ t-` from `eye` across
+    `eye_times` showing retarded coframe-evolved crystal `states` and guardrail `rails`."""
+    from numga.wgsl import Shader, supersampled
+
+    topology = geometry.topology
+    vertices = geometry.vertices
+    shader = Shader(
+        supersampled() + coframe.coframe_walk_source + coframe_inside_source
+        + render.rest_sight_source + coframe_crystals_kept_source,
+        coframe.ga,
+        coframe_inside_types,
+        dict(background=render.inside_background),
+    )
+    lamp = coframe_lamp_placement >> coframe.origin                             # [] SpherePoint-
+    pick = numerical.sphere_picking(geometry.gradients)
+    half_height = float(np.tan(render.fov_radians / 2) * render.inside_shape[0] / render.inside_shape[1])
+    walk_values = coframe_wave_values(waves)
+    walk_bindings = {name: value for name, value in walk_values.items() if name != "gradients"}
+    styles = coframe_edge_styles(topology, vertices, *render.polygon_struts(rails), ghosts)
+    beads = coframe_bead_styles(topology, vertices, *render.polygon_beads(rails))
+    bindings = walk_bindings | dict(
+        tets=coframe_tet_table(topology, walk_values["gradients"]),
+        visuals=coframe_visual_table(topology, vertices, styles, beads),
+        half_height=half_height,
+        max_legs=render.max_legs,
+        particle_ink=render.particle_ink,
+        particle_radius_squared=render.particle_radius ** 2,
+        bond_radius_squared=render.bond_radius ** 2,
+    )
+    place = eye >> coframe.origin                                               # [] SpherePoint-
+    place = place / place.antinorm()                                            # [] SpherePoint-
+    view = (coframe.frame(place).inverse() * eye) >> coframe.space_steps        # [3] SpaceStep-
+    start_tet = int(pick(place[None])[0])
+    light = eye >> lamp                                                         # [] SpherePoint-
+    light = light / light.antinorm()                                            # [] SpherePoint-
+    for eye_time, crystal in zip(eye_times, coframe_crystal_frames(bonds, kept_times, states, eye_times)):
+        image = shader(
+            render.inside_shape,
+            eye_time=float(eye_time),
+            start_place=place,
+            start_tet=start_tet,
+            right=view[0],
+            up=view[1],
+            forward=view[2],
+            light=light,
+            **crystal,
+            **bindings,
+        )["image"]
+        yield np.round(np.clip(image, 0.0, 1.0) * 255).astype(np.uint8)
 
 
 @charts.style()
