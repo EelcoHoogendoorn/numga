@@ -42,7 +42,7 @@ Because the product is geometric, the derivative holds both parts. For an extrin
 
 ## The pullback of a material
 
-The Laplacian of a potential is its gradient, weighed by a material, gathered back into the vertices. The material maps each simplex's gradient to the flux on that simplex, and the gathering is the [adjugate](complementarity.md#claims) of the gradient, reading the gradient backwards across the [regressive pairing](regressive_product.md) ([eigen fluids](https://numga.org/#eigen-fluids), [superconductor](https://numga.org/#superconductor)):
+The Laplacian of a potential is its gradient, weighed by a material, gathered back into the vertices. The material maps each simplex's gradient to the flux on that simplex, and the gathering is the [adjugate](complementarity.md#claims) of the gradient, its map reversal across the [regressive pairing](regressive_product.md) ([eigen fluids](https://numga.org/#eigen-fluids), [superconductor](https://numga.org/#superconductor)):
 
 ```python
 laplacian = gradient.adjugate()(material(gradient))    # (Antiscalar- <- Scalar+)[vertices <- vertices]
@@ -84,7 +84,7 @@ Advection in a fluid is one such map. At each corner of a simplex, `gradients & 
 advection = Point * (gradients & Point)    # [corners] (Antivector- <- (Antivector-, Antivector-))[faces]
 ```
 
-An operator read backwards across the regressive pairing is its adjugate, and a coupling and its adjugate are one map. The piezoelectric coupling that turns a voltage into forces on a body, read backwards, turns the body's motion into charge in a [piezoelectric bimorph](../examples/electromagnetism/piezoelectric/piezoelectric.ipynb) example. In an [electrokinetics](../examples/fluids/electrokinetics/electrokinetics.ipynb) example, one coupling turns a pressure drop into a current and an electric field into a flow, so streaming current and electro-osmosis are reciprocal by construction. Bilinear forms of two arguments assemble in the same way, as when kinetic energy and enstrophy of a dynamo's flows are solved against each other as an eigenproblem in a [dynamo](../examples/electromagnetism/dynamo/dynamo.ipynb) example.
+The map reversal of an operator across the regressive pairing is its adjugate, and a coupling and its adjugate are one map. The piezoelectric coupling that turns a voltage into forces on a body, under map reversal, turns the body's motion into charge in a [piezoelectric bimorph](../examples/electromagnetism/piezoelectric/piezoelectric.ipynb) example. In an [electrokinetics](../examples/fluids/electrokinetics/electrokinetics.ipynb) example, one coupling turns a pressure drop into a current and an electric field into a flow, so streaming current and electro-osmosis are reciprocal by construction. Bilinear forms of two arguments assemble in the same way, as when kinetic energy and enstrophy of a dynamo's flows are solved against each other as an eigenproblem in a [dynamo](../examples/electromagnetism/dynamo/dynamo.ipynb) example.
 
 <p align="center"><a href="../docs/extensors.md#25-piezoelectric-bimorph"><img src="../plots/piezoelectric.gif" alt="A clamped two-layer piezoelectric strip bent up and down at its free tip, strained near its root while a voltage builds along its floating electrode" width="525" /></a></p>
 
@@ -190,7 +190,7 @@ The simplex gradient satisfies a small set of core identities, collected below f
 | `area * derivative == -(simplex.d[1] * readings)` | the geometric-product derivative on a face |
 | `(gradients * positions).sites.sum() == 2 * mv.scalar().dual()` | the geometric derivative of position is twice the intrinsic unit volume, with no curl |
 | `simplex.d[1] * simplex.d[0] == 0` | the curl of a gradient vanishes, and on volumes the divergence of a curl |
-| `divergence = gradient.adjugate()` | the divergence is the gradient read backwards, gathering simplex fluxes into the vertices |
+| `divergence = gradient.adjugate()` | the divergence is the map reversal of the gradient, gathering simplex fluxes into the vertices |
 | `laplacian = gradient.adjugate()(medium(gradient))` | a material pulled back through the gradient; with the area material, the cotangent Laplacian |
 | `(potential & laplacian(potential)).sites.sum() == (gradient(potential) & medium(gradient(potential))).sites.sum()` | Green's identity: the Laplacian's energy equals the material's energy of the gradient |
 | `(topology.d[0].adjugate() * fluxes).sites.sum() == 0` | what leaves one vertex along an edge enters the other, conserving total flow |
