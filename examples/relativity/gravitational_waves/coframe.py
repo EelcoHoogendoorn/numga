@@ -25,8 +25,10 @@ from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
 import jax
+import jax.numpy as jnp
 import numpy as np
 
+from examples.util import integrators
 from numga import Algebra, stack, where
 from numga.backend.jax import JaxContext, derivative
 from numga.topology import Simplicial
@@ -47,11 +49,16 @@ SpacetimeStep = SpacetimePlane.derive.dual                                      
 SpacePlane = Plane.derive.within(Algebra("x+y+z+"))                             # Vector+
 SpaceStep = SpacePlane.derive.dual                                              # Antivector-
 SphereRate = ga.gatype.bivector().derive.within(Algebra("x+y+z+w+"))            # Bivector+
+SpaceBivector = ga.gatype.bivector().derive.within(Algebra("x+y+z+"))           # Bivector+
 SpacetimeBivector = ga.gatype.bivector().derive.within(Algebra("x+y+z+t-"))     # Bivector+
 Motor = ga.gatype.rotor().derive.within(Algebra("x+y+z+w+"))                    # Rotor+
-SpaceRotor = ga.gatype.rotor().derive.within(Algebra("x+y+z+"))                 # Rotor+
 
 Translating = ga.gatype((SpaceStep, SpacePlane))
+Polar = ga.gatype((SpacePlane, SpaceStep))
+Moving = ga.gatype((SphereRate.derive.touching(Algebra("w+")), SpaceStep))
+SpaceMap = ga.gatype((SpaceStep, SpaceStep))
+SpaceDerivative = ga.gatype((SpaceBivector, SpacePlane))
+SpinConnection = ga.gatype((SpaceBivector, SpaceStep))
 Coframe = ga.gatype((SpacetimeStep, SpacetimeStep))
 Metric = ga.gatype((SpacetimePlane, SpacetimeStep))
 InverseMetric = ga.gatype((SpacetimeStep, SpacetimePlane))
@@ -76,11 +83,12 @@ dewitt_trace_coeff = 0.5
 # Left-isoclinic frame rolling maps on the unit three-sphere and their Maurer–Cartan background curl.
 translating = origin.commutator(equator ^ SpacePlane).cast(Translating)         # [] SpaceStep- <- SpacePlane+
 polar = translating.inverse()                                                   # [] SpacePlane+ <- SpaceStep-
-moving = equator ^ polar(SpaceStep)                                             # [] Bivector+ <- SpaceStep-
-turning = moving * pseudoscalar                                                 # [] Bivector+ <- SpaceStep-
+moving = equator ^ polar(SpaceStep)                                             # [] SphereRate+ <- SpaceStep-
+turning = moving * pseudoscalar                                                 # [] SphereRate+ <- SpaceStep-
 space_projection = (space_planes * (SpacetimePlane & space_steps)).sum(axis=0)  # [] SpacePlane+ <- SpacetimePlane+
 # Exterior derivative of the round unit three-sphere's left-isoclinic background coframe (`[e_a, e_b] = 2 eps_abc e_c`).
 background_curl = -2 * turning(translating(space_projection))                   # [] SpacetimeBivector+ <- SpacetimePlane+
+space_background_curl = (-2 * turning(translating(SpacePlane))).cast(SpaceDerivative)   # [] SpaceBivector+ <- SpacePlane+
 
 # Exact Ricci curvature of the unit three-sphere stabilizing the harmonic shift equation against conformal drift.
 unit_sphere_ricci = 2.0
@@ -144,6 +152,14 @@ def sphere_geometry(topology: Simplicial, vertices: SpherePoint) -> SphereGeomet
     return SphereGeometry(topology, vertices, gradients, frame_gradients, tet_volumes, vertex_volumes)
 
 
+def spatial_coframe_map(coframe_steps: SpaceStep) -> SpaceMap:
+    """Symmetric spatial coframe `SpaceStep- <- SpaceStep-` mapping left-isoclinic coordinate steps to local
+    orthonormal steps."""
+    planes = space_planes[(slice(None),) + (None,) * (coframe_steps.ndim - 1)]   # [3, ...] SpacePlane+
+    raw = (coframe_steps * (planes & SpaceStep)).sum(axis=0)                     # [...] SpaceStep- <- SpaceStep-
+    return 0.5 * (raw + translating(raw.adjugate()(polar)))
+
+
 def coframe_map(coframe_steps: SpaceStep, lapse: Scalar) -> Coframe:
     """Symmetric Lorentzian slice coframe `SpacetimeStep- <- SpacetimeStep-` combining spatial `coframe_steps`
     (leading axis `3`) with clock rate `lapse` along `time_step`."""
@@ -189,7 +205,7 @@ def curvature_density(
     field = d_coframe(coframe.inverse().adjugate())                             # [...] SpacetimeBivector+ <- SpacetimePlane+
     lowered_field = field(metric(SpacetimeStep))                                # [...] SpacetimeBivector+ <- SpacetimeStep-
     connection = 0.5 * (lowered_field + (SpacetimePlane ^ (lowered_field & SpacetimeStep)).trace(1, 2))
-    connection_step = inverse_metric(connection & SpacetimeStep)                # [...] SpacetimeStep- <- SpacetimeStep-, SpacetimeStep-
+    connection_step = inverse_metric(connection & SpacetimeStep)                # [...] SpacetimeStep- <- (SpacetimeStep-, SpacetimeStep-)
     connection_trace = connection_step.trace(0, 1)                              # [...] Scalar+ <- SpacetimeStep-
     raised_connection = connection_step(SpacetimeStep, inverse_metric(SpacetimePlane))
     return -0.5 * spacetime_volume * (
@@ -353,6 +369,31 @@ def carry_typed(state: CoframeState) -> CoframeState:
     )
 
 
+def midpoint_pass(
+    geometry: SphereGeometry,
+    state: CoframeState,
+    time_step: float,
+    n_passes: int,
+    cosmological_constant: float,
+    dust_density: float,
+    wall_density: float,
+    shift_stiffness: float,
+) -> CoframeState:
+    """One local fixed-point implicit symplectic midpoint step of size `time_step` with `n_passes` iterations."""
+    half_step = 0.5 * time_step
+
+    def fixed_point(midpoint: CoframeState, _) -> tuple[CoframeState, None]:
+        rate = rates(
+            geometry, midpoint, cosmological_constant, dust_density, wall_density, shift_stiffness,
+        )
+        updated = CoframeState(*(s + half_step * r for s, r in zip(state, rate)))
+        return carry_typed(updated), None
+
+    midpoint, _ = jax.lax.scan(fixed_point, carry_typed(state), None, length=n_passes)
+    next_state = CoframeState(*(2 * m - s for m, s in zip(midpoint, state)))
+    return carry_typed(next_state)
+
+
 def midpoint_stepper(
     geometry: SphereGeometry,
     stride: int,
@@ -370,19 +411,45 @@ def midpoint_stepper(
         wall_density: float,
         shift_stiffness: float,
     ) -> CoframeState:
-        half_step = 0.5 * time_step
+        def one_step(current: CoframeState, _) -> tuple[CoframeState, None]:
+            return (
+                midpoint_pass(
+                    geometry, current, time_step, n_passes,
+                    cosmological_constant, dust_density, wall_density, shift_stiffness,
+                ),
+                None,
+            )
+
+        return jax.lax.scan(one_step, carry_typed(state), None, length=stride)[0]
+
+    return advance
+
+
+def yoshida_stepper(
+    geometry: SphereGeometry,
+    stride: int,
+    n_passes: int,
+) -> Callable[[CoframeState, float, float, float, float, float], CoframeState]:
+    """Compiled fourth-order Yoshida composition of the local symplectic midpoint step, cancelling the second-order
+    chord-midpoint constraint bias across long multi-period evolutions."""
+
+    @jax.jit
+    def advance(
+        state: CoframeState,
+        time_step: float,
+        cosmological_constant: float,
+        dust_density: float,
+        wall_density: float,
+        shift_stiffness: float,
+    ) -> CoframeState:
+        def stage(current: CoframeState, stage_step: float) -> CoframeState:
+            return midpoint_pass(
+                geometry, current, stage_step, n_passes,
+                cosmological_constant, dust_density, wall_density, shift_stiffness,
+            )
 
         def one_step(current: CoframeState, _) -> tuple[CoframeState, None]:
-            def fixed_point(midpoint: CoframeState, _) -> tuple[CoframeState, None]:
-                rate = rates(
-                    geometry, midpoint, cosmological_constant, dust_density, wall_density, shift_stiffness,
-                )
-                updated = CoframeState(*(s + half_step * r for s, r in zip(current, rate)))
-                return carry_typed(updated), None
-
-            midpoint, _ = jax.lax.scan(fixed_point, current, None, length=n_passes)
-            next_state = CoframeState(*(2 * m - s for m, s in zip(midpoint, current)))
-            return carry_typed(next_state), None
+            return integrators.yoshida_step(current, stage, time_step), None
 
         return jax.lax.scan(one_step, carry_typed(state), None, length=stride)[0]
 
@@ -450,8 +517,8 @@ def quadrupole_state(
     cosh_m1_over_s2 = where(strain_norm > 1e-10, (cosh_s - 1) / safe_s.squared(), 0.5 * unit_scalar)
     spatial_coframe = SpaceStep + sinh_over_s * initial_strain + cosh_m1_over_s2 * initial_strain(initial_strain)
     coframe_steps = (spatial_coframe(space_steps)[:, None] * ones[None]).field()   # [3] SpaceStep-[V]
-    # For a traceless rate at unit volume, canonical momentum satisfies `pi = rate` on the spatial coframe.
-    rate_planes = polar(initial_rate(space_steps))                              # [3] SpacePlane+
+    # Applying `spatial_coframe.inverse()` keeps `momentum_map(coframe_adj)` symmetric and traceless (`d_lapse == 0`).
+    rate_planes = polar(initial_rate(spatial_coframe.inverse()(space_steps)))   # [3] SpacePlane+
     coframe_momentum = (rate_planes[:, None] * ones[None]).field()              # [3] SpacePlane+[V]
     return CoframeState(
         coframe_steps,
@@ -496,7 +563,7 @@ def modulated_quadrupole_state(
     cosh_m1_over_s2 = where(strain_norm > 1e-10, (cosh_s - 1) / safe_s.squared(), 0.5 * unit_scalar)
     spatial_coframe = SpaceStep + sinh_over_s * strain_v + cosh_m1_over_s2 * strain_v(strain_v)
     coframe_steps = spatial_coframe[None](space_steps[:, None]).field()         # [3] SpaceStep-[V]
-    coframe_momentum = polar(rate_v[None](space_steps[:, None])).field()        # [3] SpacePlane+[V]
+    coframe_momentum = polar(rate_v[None](spatial_coframe.inverse()[None](space_steps[:, None]))).field()   # [3] SpacePlane+[V]
     return CoframeState(
         coframe_steps,
         coframe_momentum,
@@ -556,3 +623,373 @@ def fibre_observables(
     dir_st = directions.cast(SpacetimeStep)                                     # [...] SpacetimeStep-
     proper_stretch = (metric(dir_st) & dir_st).square_root() / (dir_st.dual_inverse() & dir_st).square_root() - 1
     return proper_stretch, site_lapse - 1
+
+
+def equilibrium_scale(wave_energy_density: Scalar) -> Scalar:
+    """Static closed-universe scale factor `[] Scalar+` balancing the radiation pressure of `wave_energy_density`
+    against the stable domain-wall background (`6 a^3 (a - 1) + E_0 (2 - a) == 0`)."""
+    scale = 1 - wave_energy_density / 6                                         # [] Scalar+
+    for _ in range(3):
+        residual = 6 * scale ** 3 * (scale - 1) + wave_energy_density * (2 - scale)
+        slope = 24 * scale ** 3 - 18 * scale ** 2 - wave_energy_density
+        scale = scale - residual / slope
+    return scale
+
+
+def rescaled_state(state: CoframeState, scale: Scalar) -> CoframeState:
+    """Uniform spatial rescaling of `state` by `scale` preserving `momentum_map(coframe_adj)` identically."""
+    return state._replace(
+        coframe_steps=scale * state.coframe_steps,
+        coframe_momentum=scale.inverse() * state.coframe_momentum,
+    )
+
+
+def round_steps(graph: Simplicial, places: SpherePoint) -> SpaceStep:
+    """Pulling each edge's head back into its tail's left-isoclinic frame gives the edge's tangent step `SpaceStep-[E]`."""
+    tails, heads = graph.incidence[1, 0] * places                               # SpherePoint-[E], SpherePoint-[E]
+    return (frame(tails).inverse() >> heads).cast(SpaceStep)
+
+
+class CoframeLocal(NamedTuple):
+    """Exact nonlinear coframe geometric fields interpolated at space-time sites."""
+
+    spatial_coframe: SpaceMap                                                   # [...] SpaceStep- <- SpaceStep-
+    inverse_coframe: SpaceMap                                                   # [...] SpaceStep- <- SpaceStep-
+    squeeze: SpaceMap                                                           # [...] SpaceStep- <- SpaceStep-
+    lapse: Scalar                                                               # [...] Scalar+
+    shift: SpaceStep                                                            # [...] SpaceStep-
+    spin_connection: SpinConnection                                             # [...] SpaceBivector+ <- SpaceStep-
+    lapse_acceleration: SpaceStep                                               # [...] SpaceStep-
+
+
+def frame_fields(geometry: SphereGeometry, state: CoframeState) -> CoframeLocal:
+    """Vertex spatial coframes, inverse coframes, extrinsic-curvature squeezes, lapses, and shifts together with
+    tetrahedral orthonormal Levi-Civita spin connections and clock-rate accelerations from `state`."""
+    corners = geometry.topology.incidence[3, 0]                                 # [4] Scalar+[T <- V]
+    lapse_v = state.lapse.clip(1e-6, 1e6)                                       # Scalar+[V]
+    lapse_vb = lapse_v.batch()                                                  # [V] Scalar+
+    coframe_v = coframe_map(state.coframe_steps.batch(), lapse_vb)              # [V] SpacetimeStep- <- SpacetimeStep-
+    space_v = spatial_coframe_map(state.coframe_steps.batch())                  # [V] SpaceStep- <- SpaceStep-
+    inv_space_v = space_v.inverse()                                             # [V] SpaceStep- <- SpaceStep-
+    sh_mom_v = shifted_momentum(
+        coframe_v.adjugate(), state.coframe_momentum.batch(), lapse_vb, state.lapse_momentum.batch(),
+    )                                                                           # [V] SpacetimePlane+ <- SpacetimePlane+
+    vol_v = (coframe_v.det() / lapse_vb).clip(1e-6, 1e6)                        # [V] Scalar+
+    extrinsic_plane = vol_v.inverse() * (sh_mom_v - dewitt_trace_coeff * sh_mom_v.trace() * space_identity)
+    squeeze_sym = translating(space_projection(extrinsic_plane(polar(SpaceStep).cast(SpacetimePlane))))
+    # Antisymmetric Fermi frame rotation of the symmetric spatial coframe along the Eulerian normal.
+    fermi = 0.25 * (space_v(squeeze_sym(inv_space_v)) - inv_space_v(squeeze_sym(space_v)))
+    squeeze_v = squeeze_sym + fermi                                             # [V] SpaceStep- <- SpaceStep-
+
+    # Exact tetrahedral orthonormal spatial Levi-Civita spin connection and gravitational clock-rate acceleration.
+    corner_steps = (corners[None, :] * state.coframe_steps[:, None]).batch()    # [3, 4, T] SpaceStep-
+    corner_spaces = spatial_coframe_map(corner_steps)                           # [4, T] SpaceStep- <- SpaceStep-
+    tet_space = corner_spaces.mean(axis=0)                                      # [T] SpaceStep- <- SpaceStep-
+    tet_inv = tet_space.inverse()                                               # [T] SpaceStep- <- SpaceStep-
+    tet_inv_adj = tet_inv.adjugate()                                            # [T] SpacePlane+ <- SpacePlane+
+    d_space = (geometry.frame_gradients ^ corner_spaces.adjugate()).sum(axis=0) + space_background_curl(
+        tet_space.adjugate()
+    )                                                                           # [T] SpaceBivector+ <- SpacePlane+
+    anholonomy = 0.5 * (
+        space_planes[:, None] ^ tet_inv_adj[None](d_space[None] & tet_inv[None](space_steps[:, None]))
+    ).sum(axis=0)                                                               # [T] SpaceBivector+ <- SpacePlane+
+    anholonomy_step = anholonomy(polar)                                         # [T] SpaceBivector+ <- SpaceStep-
+    spin_conn = 0.5 * (anholonomy_step + (SpacePlane ^ (anholonomy_step & SpaceStep)).trace(1, 2))
+
+    corner_lapse = (corners * lapse_v).batch()                                  # [4, T] Scalar+
+    tet_lapse = corner_lapse.mean(axis=0)                                       # [T] Scalar+
+    grad_lapse = (geometry.frame_gradients * corner_lapse).sum(axis=0)          # [T] SpacePlane+
+    lapse_accel = translating(tet_inv_adj(grad_lapse / tet_lapse))              # [T] SpaceStep-
+    return CoframeLocal(space_v, inv_space_v, squeeze_v, lapse_vb, state.shift.batch(), spin_conn, lapse_accel)
+
+
+class CoframeWaves:
+    """Stored nonlinear coframe history interpolating vertex coframes, inverse coframes, extrinsic-curvature squeezes,
+    lapses, and shifts together with tetrahedral spin connections and clock-rate accelerations across space and time."""
+
+    def __init__(
+        self,
+        geometry: SphereGeometry,
+        states: list[CoframeState],
+        first_time: float,
+        level_step: float,
+    ) -> None:
+        self.topology = geometry.topology
+        self.gradients = geometry.gradients                                     # [4] SpherePlane+[T]
+        self.tet_gradients = stack(tuple(geometry.gradients.batch()), axis=-1)  # [T, 4] SpherePlane+
+        self.tet_corners = jnp.asarray(geometry.topology.incidence_indices[3, 0], dtype=jnp.int32)   # [T, 4]
+        self.first_time = float(first_time)
+        self.level_step = float(level_step)
+        self.n_levels = len(states)
+
+        extract = jax.jit(lambda state: frame_fields(geometry, state))
+        levels = [extract(carry_typed(state)) for state in states]
+        self.spatial_coframes = stack([level.spatial_coframe for level in levels])       # [n_levels, V] SpaceStep- <- SpaceStep-
+        self.inverse_coframes = stack([level.inverse_coframe for level in levels])       # [n_levels, V] SpaceStep- <- SpaceStep-
+        self.squeezes = stack([level.squeeze for level in levels])                       # [n_levels, V] SpaceStep- <- SpaceStep-
+        self.lapses = stack([level.lapse for level in levels])                           # [n_levels, V] Scalar+
+        self.shifts = stack([level.shift for level in levels])                           # [n_levels, V] SpaceStep-
+        self.spin_connections = stack([level.spin_connection for level in levels])       # [n_levels, T] SpaceBivector+ <- SpaceStep-
+        self.lapse_accelerations = stack([level.lapse_acceleration for level in levels]) # [n_levels, T] SpaceStep-
+
+    def at(self, tetrahedra: jnp.ndarray, places: SpherePoint, time: float) -> CoframeLocal:
+        """Simplex-gradient corner weights and linear time weights interpolate all coframe fields at `places`
+        `[...] SpherePoint-` inside `tetrahedra` `[...]`."""
+        place_gradients = self.tet_gradients[tetrahedra]                        # [..., 4] SpherePlane+
+        weights = (place_gradients & places[..., None]) / (place_gradients.sum(axis=-1) & places)[..., None]
+        level = jnp.clip((time - self.first_time) / self.level_step, 0.0, float(self.n_levels - 2))
+        early = jnp.floor(level).astype(jnp.int32)
+        share = level - early
+        corner_ids = self.tet_corners[tetrahedra]                               # [..., 4]
+
+        def blended_vertex(values):
+            return (weights * (values[early][corner_ids] * (1.0 - share) + values[early + 1][corner_ids] * share)).sum(
+                axis=-1
+            )
+
+        def blended_tet(values):
+            return values[early][tetrahedra] * (1.0 - share) + values[early + 1][tetrahedra] * share
+
+        return CoframeLocal(
+            blended_vertex(self.spatial_coframes),
+            blended_vertex(self.inverse_coframes),
+            blended_vertex(self.squeezes),
+            blended_vertex(self.lapses),
+            blended_vertex(self.shifts),
+            blended_tet(self.spin_connections),
+            blended_tet(self.lapse_accelerations),
+        )
+
+
+def massive(
+    geometry: SphereGeometry,
+    waves: CoframeWaves,
+    bonds: Simplicial,
+    rest: Scalar,
+    stiffness: Scalar,
+    damping: Scalar,
+    starts: SpherePoint,
+    velocities: SpaceStep,
+    start_tets: np.ndarray,
+    start: float,
+    step: float,
+    times: np.ndarray,
+) -> Iterator[tuple[SpherePoint, Scalar]]:
+    """Yields atom positions `SpherePoint-[V_atoms]` and exact nonlinear bond proper strains `Scalar+[E_bonds]` at
+    `times` as spring-bound unit-mass atoms step through `waves` by reparametrization-invariant proper-time
+    symplectic Euler."""
+    tails = bonds.incidence[1, 0][0]                                            # Scalar+[E_bonds <- V_atoms]
+    neighbours = jnp.asarray(geometry.topology.neighbours[0], dtype=jnp.int32)  # [T, 4]
+    tet_gradients = waves.tet_gradients                                         # [T, 4] SpherePlane+
+    rest_b = rest.batch()                                                       # [E_bonds] Scalar+
+    stiffness_b = stiffness.batch()                                             # [E_bonds] Scalar+
+    damping_b = damping.batch()                                                 # [E_bonds] Scalar+
+
+    def locate(positions: SpherePoint, tets: jnp.ndarray) -> jnp.ndarray:
+        for _ in range(2):
+            weights = tet_gradients[tets] & positions[:, None]                  # [V_atoms, 4] Scalar+
+            min_corner = weights.argmin(axis=-1)
+            outside = (weights < 0.0).any(axis=-1)
+            tets = jnp.where(outside, neighbours[tets, min_corner], tets)
+        return tets
+
+    @jax.jit
+    def advance(carry, n_substeps):
+        def one_step(_, state):
+            positions, vels, lengths, tets, current_time = state
+            tets = locate(positions, tets)
+            local = waves.at(tets, positions, current_time)
+            places = positions.field()                                          # SpherePoint-[V_atoms]
+            proper = (tails * local.spatial_coframe.field())(round_steps(bonds, places))   # SpaceStep-[E_bonds]
+            previous_lengths, next_lengths = lengths, proper.antinorm().batch() # [E_bonds] Scalar+, [E_bonds] Scalar+
+            # Springs and dashpots act along exact proper separations over each bond's local proper time `lapse * step`.
+            bond_proper_dt = (tails * local.lapse.field()).batch() * step       # [E_bonds] Scalar+
+            pulls = (
+                stiffness_b * (next_lengths - rest_b)
+                + damping_b * (next_lengths - previous_lengths) / bond_proper_dt
+            ) / next_lengths                                                    # [E_bonds] Scalar+
+            forces = -(bonds.d[0].adjugate() * (pulls.field() * proper)).batch()   # [V_atoms] SpaceStep-
+            proper_dt = local.lapse * step                                      # [V_atoms] Scalar+
+            carried = vels - vels.commutator(local.spin_connection(vels)).cast(SpaceStep) * proper_dt
+            next_vels = carried - (local.squeeze(carried) + local.lapse_acceleration) * proper_dt + forces * proper_dt
+            rolling = local.lapse * local.inverse_coframe(next_vels) - local.shift   # [V_atoms] SpaceStep-
+            rolls = frame(positions) * (moving(rolling) * (-step / 2)).exp()    # [V_atoms] Motor+
+            moved = rolls >> origin                                             # [V_atoms] SpherePoint-
+            next_positions = moved / moved.antinorm()                           # [V_atoms] SpherePoint-
+            return (
+                next_positions.retyped(SpherePoint),
+                next_vels.retyped(SpaceStep),
+                next_lengths.retyped(Scalar),
+                tets,
+                current_time + step,
+            )
+
+        return jax.lax.fori_loop(0, n_substeps, one_step, carry)
+
+    positions = starts.batch().retyped(SpherePoint)                             # [V_atoms] SpherePoint-
+    vels = velocities.batch().retyped(SpaceStep)                                # [V_atoms] SpaceStep-
+    tets = jnp.asarray(start_tets, dtype=jnp.int32)                             # [V_atoms]
+    initial_local = waves.at(tets, positions, start)
+    initial_proper = (tails * initial_local.spatial_coframe.field())(round_steps(bonds, positions.field()))
+    lengths = initial_proper.antinorm().batch().retyped(Scalar)                 # [E_bonds] Scalar+
+    carry = (positions, vels, lengths, tets, jnp.asarray(start, dtype=jnp.float64))
+    time = float(start)
+    for target in times:
+        n_substeps = max(int(np.floor((float(target) - time) / step + 0.5)), 0)
+        if n_substeps > 0:
+            carry = advance(carry, n_substeps)
+            time += n_substeps * step
+        yield carry[0].field(), (carry[2] / rest_b - 1).field()
+
+
+# Coframe-native backward null-geodesic ray legs across tetrahedral charts in `x+ y+ z+ w+ t-` WGSL.
+coframe_wave_step = 0.16
+coframe_n_rolls = 8
+
+coframe_walk_source = '''
+struct Tet {
+    corners: vec4<u32>,
+    neighbours: vec4<u32>,
+    entries: vec4<u32>,
+    gradients: array<SpherePlane, 4>,
+}
+
+var<storage, read> tets: array<Tet>;
+var<storage, read> inverse_coframes: array<SpaceMap>;
+var<storage, read> squeezes: array<SpaceMap>;
+var<storage, read> lapses: array<f32>;
+var<storage, read> shifts: array<SpaceStep>;
+var<storage, read> spin_connections: array<SpinConnection>;
+var<storage, read> lapse_accelerations: array<SpaceStep>;
+var<uniform> n_vertices: u32;
+var<uniform> n_tets: u32;
+var<uniform> n_levels: u32;
+var<uniform> first_time: f32;
+var<uniform> level_step: f32;
+var<uniform> origin: SpherePoint;
+var<uniform> polar: Polar;
+var<uniform> moving: Moving;
+var<uniform> step: f32;
+var<uniform> n_rolls: u32;
+
+struct Leg {
+    plane: SpherePlane,
+    chart: SpherePoint,
+    segment: SpherePoint,
+    length: f32,
+    dt: f32,
+    heading: SpaceStep,
+    tet: u32,
+    entry: u32,
+}
+
+struct Local {
+    inverse_coframe: SpaceMap,
+    squeeze: SpaceMap,
+    lapse: f32,
+    shift: SpaceStep,
+    spin_connection: SpinConnection,
+    lapse_acceleration: SpaceStep,
+}
+
+fn unit_point(place: SpherePoint) -> SpherePoint {
+    return place / place.antinorm();
+}
+
+fn unit_step(direction: SpaceStep) -> SpaceStep {
+    return direction / direction.antinorm();
+}
+
+fn frame(place: SpherePoint) -> Motor {
+    return ((1.0 + mv.xyzw) * (place / origin) + (1.0 - mv.xyzw)) * 0.5;
+}
+
+fn local_waves(tet: u32, place: SpherePoint, time: f32) -> Local {
+    let level = clamp((time - first_time) / level_step, 0.0, f32(n_levels - 2u));
+    let early = u32(floor(level));
+    let share = level - floor(level);
+    let now = early * n_vertices;
+    let later = now + n_vertices;
+    let unit = tets[tet].gradients[0] + tets[tet].gradients[1] + tets[tet].gradients[2] + tets[tet].gradients[3];
+    let norm = unit & place;
+    var waves: Local;
+    for (var corner = 0u; corner < 4u; corner++) {
+        let vertex = tets[tet].corners[corner];
+        let weight = (tets[tet].gradients[corner] & place) / norm;
+        let early_weight = weight * (1.0 - share);
+        let late_weight = weight * share;
+        waves.inverse_coframe = waves.inverse_coframe + inverse_coframes[now + vertex] * early_weight
+                                + inverse_coframes[later + vertex] * late_weight;
+        waves.squeeze = waves.squeeze + squeezes[now + vertex] * early_weight
+                        + squeezes[later + vertex] * late_weight;
+        waves.lapse = waves.lapse + lapses[now + vertex] * early_weight + lapses[later + vertex] * late_weight;
+        waves.shift = waves.shift + shifts[now + vertex] * early_weight + shifts[later + vertex] * late_weight;
+    }
+    waves.spin_connection = spin_connections[early * n_tets + tet] * (1.0 - share)
+                            + spin_connections[(early + 1u) * n_tets + tet] * share;
+    waves.lapse_acceleration = lapse_accelerations[early * n_tets + tet] * (1.0 - share)
+                               + lapse_accelerations[(early + 1u) * n_tets + tet] * share;
+    return waves;
+}
+
+fn coordinate_step(heading: SpaceStep, waves: Local) -> SpaceStep {
+    return waves.inverse_coframe(heading) + waves.shift * (1.0 / waves.lapse);
+}
+
+fn heading_change(heading: SpaceStep, waves: Local) -> SpaceStep {
+    let raw = -heading.commutator(waves.spin_connection(heading)).cast(SpaceStep)
+              + waves.squeeze(heading) - waves.lapse_acceleration;
+    return raw - heading * (polar(heading) & raw);
+}
+
+fn next_leg(place: SpherePoint, heading: SpaceStep, tet: u32, entry: u32, time: f32) -> Leg {
+    let unit = tets[tet].gradients[0] + tets[tet].gradients[1] + tets[tet].gradients[2] + tets[tet].gradients[3];
+    let chart = place / (unit & place);
+    let start_waves = local_waves(tet, place, time);
+    let start_coord = coordinate_step(heading, start_waves);
+    let step_end = (frame(place) * (moving(start_coord) * (-0.5 * step)).exp()) >> origin;
+    let step_segment = step_end / (unit & step_end) - chart;
+    var share = 1.0;
+    var exit = 4u;
+    for (var corner = 0u; corner < 4u; corner++) {
+        let change = tets[tet].gradients[corner] & step_segment;
+        if (corner != entry && change < 0.0) {
+            let run_out = max(-(tets[tet].gradients[corner] & chart) / change, 0.0);
+            if (run_out < share) {
+                share = run_out;
+                exit = corner;
+            }
+        }
+    }
+    let arc = acos(clamp(place.dot(unit_point(chart + step_segment * share)), -1.0, 1.0));
+    let proper_length = arc / max(start_coord.antinorm(), 1e-6);
+    let n_leg_rolls = max(u32(ceil(f32(n_rolls) * share)), 1u);
+    let roll = proper_length / f32(n_leg_rolls);
+    var leg_end = place;
+    var end_heading = heading;
+    var roll_time = time;
+    var leg_dt = 0.0;
+    for (var k = 0u; k < n_leg_rolls; k++) {
+        let roll_waves = local_waves(tet, leg_end, roll_time);
+        let half_dt = 0.5 * roll / roll_waves.lapse;
+        let half_heading = unit_step(end_heading + heading_change(end_heading, roll_waves) * (0.5 * roll));
+        let half_place = unit_point(
+            (frame(leg_end) * (moving(coordinate_step(end_heading, roll_waves)) * (-0.25 * roll)).exp()) >> origin
+        );
+        let half_waves = local_waves(tet, half_place, roll_time - half_dt);
+        let step_dt = roll / half_waves.lapse;
+        leg_end = unit_point(
+            (frame(leg_end) * (moving(coordinate_step(half_heading, half_waves)) * (-0.5 * roll)).exp()) >> origin
+        );
+        end_heading = unit_step(end_heading + heading_change(half_heading, half_waves) * roll);
+        roll_time = roll_time - step_dt;
+        leg_dt = leg_dt + step_dt;
+    }
+    var this_leg = Leg(unit, chart, leg_end / (unit & leg_end) - chart, proper_length, leg_dt, end_heading, tet, 4u);
+    if (exit < 4u) {
+        this_leg.tet = tets[tet].neighbours[exit];
+        this_leg.entry = tets[tet].entries[exit];
+    }
+    return this_leg;
+}
+'''
