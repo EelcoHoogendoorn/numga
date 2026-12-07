@@ -430,10 +430,10 @@ def yoshida_stepper(
     stride: int,
     n_passes: int,
 ) -> Callable[[CoframeState, float, float, float, float, float], CoframeState]:
-    """Compiled fourth-order Yoshida composition of the local symplectic midpoint step, cancelling the second-order
-    chord-midpoint constraint bias across long multi-period evolutions."""
+    """Fourth-order Yoshida composition of the compiled local symplectic midpoint step, cancelling the second-order
+    chord-midpoint constraint bias across long multi-period evolutions without tripling the compiled graph."""
+    single = midpoint_stepper(geometry, 1, n_passes)
 
-    @jax.jit
     def advance(
         state: CoframeState,
         time_step: float,
@@ -443,15 +443,15 @@ def yoshida_stepper(
         shift_stiffness: float,
     ) -> CoframeState:
         def stage(current: CoframeState, stage_step: float) -> CoframeState:
-            return midpoint_pass(
-                geometry, current, stage_step, n_passes,
+            return single(
+                current, stage_step,
                 cosmological_constant, dust_density, wall_density, shift_stiffness,
             )
 
-        def one_step(current: CoframeState, _) -> tuple[CoframeState, None]:
-            return integrators.yoshida_step(current, stage, time_step), None
-
-        return jax.lax.scan(one_step, carry_typed(state), None, length=stride)[0]
+        current = carry_typed(state)
+        for _ in range(stride):
+            current = integrators.yoshida_step(current, stage, time_step)
+        return current
 
     return advance
 

@@ -597,6 +597,7 @@ def coframe_waves_view(
     kept_times: np.ndarray,
     states: Iterable[tuple[coframe.SpherePoint, coframe.Scalar]],
     ghosts: float = render.wave_ghost_share,
+    shape: tuple[int, int] = render.inside_shape,
 ) -> Iterator[np.ndarray]:
     """Yields supersampled interior 600-cell RGB frames ray-traced natively in `x+ y+ z+ w+ t-` from `eye` across
     `eye_times` showing retarded coframe-evolved crystal `states` and guardrail `rails`."""
@@ -613,7 +614,7 @@ def coframe_waves_view(
     )
     lamp = coframe_lamp_placement >> coframe.origin                             # [] SpherePoint-
     pick = numerical.sphere_picking(geometry.gradients)
-    half_height = float(np.tan(render.fov_radians / 2) * render.inside_shape[0] / render.inside_shape[1])
+    half_height = float(np.tan(render.fov_radians / 2) * shape[0] / shape[1])
     walk_values = coframe_wave_values(waves)
     walk_bindings = {name: value for name, value in walk_values.items() if name != "gradients"}
     styles = coframe_edge_styles(topology, vertices, *render.polygon_struts(rails), ghosts)
@@ -635,7 +636,7 @@ def coframe_waves_view(
     light = light / light.antinorm()                                            # [] SpherePoint-
     for eye_time, crystal in zip(eye_times, coframe_crystal_frames(bonds, kept_times, states, eye_times)):
         image = shader(
-            render.inside_shape,
+            shape,
             eye_time=float(eye_time),
             start_place=place,
             start_tet=start_tet,
