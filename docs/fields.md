@@ -71,7 +71,7 @@ Broadcasting and diagonal promotion rules on dense field maps:
 | `(turn >> Vector)(stiffness)` | composes a site-free map with every output block |
 | `turn >> stiffness(turn << Vector)` | transforms input and output blocks at every site |
 
-Linear algebra and transpose dispatch over dense field maps and coupled bilinear forms (`Scalar <- (X[n], X[n])`):
+Linear algebra and transpose dispatch over dense field maps and coupled bilinear forms (`Scalar <- (X[n], X[n])`; see [Geometric linear algebra](../articles/geometric_linear_algebra.md) for the conceptual model):
 
 | Method | Behaviour |
 | --- | --- |

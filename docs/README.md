@@ -1,6 +1,6 @@
 # Documentation
 
-This directory holds the tutorials, user guides and reference pages for numga. For the conceptual motivation behind orientation, the regressive product, complementarity, discrete differential geometric algebra and coupled thermodynamics, see the [articles](../articles/README.md); for runnable models across geometry and physics, see the [examples](../examples/README.md).
+This directory holds the tutorials, user guides and reference pages for numga. For the conceptual motivation behind orientation, the regressive product, complementarity, the adjugate, fields, geometric linear algebra, discrete differential geometric algebra and coupled thermodynamics, see the [articles](../articles/README.md); for runnable models across geometry and physics, see the [examples](../examples/README.md).
 
 ## Overview and tutorials
 
