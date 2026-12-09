@@ -194,7 +194,9 @@ Quaternion implementations differ in standard-versus-flipped multiplication orde
 * [Why orientation](orientation.md): why geometric constructions and positive physical energies require intrinsic and extrinsic orientation.
 * [The regressive product](regressive_product.md): how the regressive product pairs orientations, joins points, contracts fields and builds linear maps and their adjugates.
 * [Complementarity](complementarity.md): how complementary pairings and physical representations extend across geometry, mechanics, estimation and physics.
+* [Geometric linear algebra](geometric_linear_algebra.md): typed solving, least squares, spectral decompositions, singular values and traces on maps and coupled fields.
 * [Extensors, linear algebra, tensors and forms](frameworks.md): how linear algebra, tensors, exterior algebra and specialized calculi sit inside geometric algebra and extensors.
+* [Tensors and extensors](tensors_and_extensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between tensors and single-output extensors.
 
 ## References
 

@@ -122,13 +122,14 @@ An array of extensors can always be summed over an axis. Recording which axes ca
 
 A field map is sparse when each site interacts with only a small subset of sites, leaving the remaining entries zero. On a discrete topology, for instance, every edge has only two endpoints, so every other pair of sites carries zero. Storing only the nonzero cells with their output and input site indices is an implementation optimization that leaves every product, map application and adjugate identical to a dense array of cells.
 
-Solving a linear system `stiffness(x) == load` or finding eigenfields of a coupled operator passes the entries to standard numerical linear algebra routines that expect a flat matrix of real numbers. Because every site has a fixed number of blade coefficients, a field of `n` sites with `k` blades per site reshapes into a vector of length `n * k`, and a coupled map packs into a block matrix of size `(n_out * k_out)` by `(n_in * k_in)`, stored either dense or sparse. The solver operates on that matrix of numbers, and the solution vector reshapes back into a field carrying its original site axis, grade and orientation.
+Solving a linear system `stiffness(x) == load` or finding eigenfields of a coupled operator passes the entries to standard numerical linear algebra routines that expect a flat matrix of real numbers. Because every site has a fixed number of blade coefficients, a field of `n` sites with `k` blades per site reshapes into a vector of length `n * k`, and a coupled map packs into a block matrix of size `(n_out * k_out)` by `(n_in * k_in)`, stored either dense or sparse. The solver operates on that matrix of numbers, and the solution vector reshapes back into a field carrying its original site axis, grade and orientation ([Geometric linear algebra](geometric_linear_algebra.md)).
 
 ## Companion documents
 
 - [Extensors through multiple lenses](multiple_lenses.md): single-site extensors as partial applications, geometric maps and multilinear operators.
 - [Complementarity](complementarity.md): the metric-free regressive pairing and duality maps that extend here across sites.
 - [The adjugate](adjugate.md): metric-free map reversal across the regressive pairing, its algebraic properties and its comparison with other map reversals.
+- [Geometric linear algebra](geometric_linear_algebra.md): typed solving, least squares, spectral decompositions, singular values and traces across single-site maps and coupled fields.
 - [Discrete differential geometric algebra](ddga.md): simplex gradients, material pullbacks and higher-grade, higher-arity operators assembled as field maps on a topology.
 - [Geometry and quantities](thermodynamics.md): coupled thermodynamic storage and transport built from material maps pulled back through field adjugates.
 - [Fields and field maps](../docs/fields.md): the library reference for dense and sparse field storage, constructors and solver dispatch.
