@@ -42,7 +42,7 @@ Many basic conventions in geometric algebra have several viable definitions when
 
 This work treats the language of mathematical physics as an active design problem shaped across domains and kept inseparable from executable code. The specific constructs developed here are one concrete realization along these directions; even if particular technical choices or implementations are later improved or replaced, that aim stays the same.
 
-To test whether these choices hold together on their own, the documents and examples in this collection are written in this language throughout, allowing inherited conventions to give way where they conflict with cross-domain consistency. Established formulations from other fields, such as linear algebra, tensor calculus, exterior forms and classical mechanics, appear in brief closing parallels or in dedicated comparisons of [frameworks](frameworks.md), [tensors and extensors](tensors_and_extensors.md) and [common practice](common_practice.md), connecting the results back to other dialects without mixing incompatible conventions inside the main text. Whether they hold up is left to the [examples](../examples/README.md), the [simulations](https://numga.org/) and the technical documents that test them.
+To test whether these choices hold together on their own, the documents and examples in this collection are written in this language throughout, allowing inherited conventions to give way where they conflict with cross-domain consistency. Established formulations from other fields, such as linear algebra, tensor calculus, exterior forms and classical mechanics, appear in brief closing parallels or in dedicated comparisons of [frameworks](frameworks.md), [extensors and tensors](extensors_and_tensors.md) and [common practice](common_practice.md), connecting the results back to other dialects without mixing incompatible conventions inside the main text. Whether they hold up is left to the [examples](../examples/README.md), the [simulations](https://numga.org/) and the technical documents that test them.
 
 ## Companion documents
 
@@ -51,7 +51,7 @@ To test whether these choices hold together on their own, the documents and exam
 - [Complementarity](complementarity.md): one metric-free regressive pairing across dimensions, mirrors, linear maps and physical domains.
 - [Geometric linear algebra](geometric_linear_algebra.md): typed linear-algebra operations across grades, orientations, explicit metrics and coupled site axes.
 - [Extensors, linear algebra, tensors and forms](frameworks.md): how familiar frameworks sit inside geometric algebra and extensors.
-- [Tensors and extensors](tensors_and_extensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between tensors and single-output extensors.
+- [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
 - [Extensors and common practice](common_practice.md): side-by-side comparisons on applied problems in estimation, robotics, graphics, mechanics and electromagnetism.
 - [Discrete differential geometric algebra](ddga.md): discrete calculus and physics on discrete topologies.
 - [Video gallery](https://numga.org/) and [runnable example notebooks](../examples/README.md): simulations paired directly with the code that computes them.

@@ -118,7 +118,7 @@ Keeping the adjugate distinct from the metric inner-product adjoint, the Hermiti
 - [Fields and field maps](fields.md): coupled arrays of extensors where the global adjugate swaps site indices and takes each cell's adjugate.
 - [Geometric linear algebra](geometric_linear_algebra.md): typed solving, least squares, spectral decompositions, singular values and traces across grades, orientations and coupled fields.
 - [Extensors, linear algebra, tensors and forms](frameworks.md): how matrices, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
-- [Tensors and extensors](tensors_and_extensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between tensors and single-output extensors.
+- [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
 - [Extensors and common practice](common_practice.md): applied comparisons including surface normals, singular area transport and vibration modes.
 
 ## Appendix: usage in `numga` examples

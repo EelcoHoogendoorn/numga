@@ -1,6 +1,6 @@
-# Tensors and extensors
+# Extensors and tensors
 
-This document compares tensors with [extensors](multiple_lenses.md), the multilinear maps between subspaces of an oriented geometric algebra, over finite-dimensional real spaces. In finite dimensions a mathematical isomorphism connects the two, yet in practice they diverge sharply across both software and pedagogy.
+This document compares [extensors](multiple_lenses.md), the multilinear maps between subspaces of an oriented geometric algebra, with tensors over finite-dimensional real spaces. In finite dimensions a mathematical isomorphism connects the two, yet in practice they diverge sharply across both software and pedagogy.
 
 Numerical tensor code exposes coordinate arrays, index strings and hand-written conventions across geometry and physics, whereas an extensor library keeps models coordinate-free from end to end. In teaching, tensors remain split among competing definitions that separate how they are computed from how they are explained, while extensors reuse geometric algebra directly without introducing a second formalism. Neither divide is accidental; both follow from what each formalism takes as its foundation. Tensor algebra begins from vectors without geometric multiplication, keeping coordinate conventions and index bookkeeping in the working language. Geometric algebra supplies the geometric products directly, and extensors extend that algebra to multilinear maps.
 
@@ -52,7 +52,7 @@ pair = (Plane & p) * (Plane & q)                       # [] Scalar+ <- (Vector+,
 dyad = p * (Plane & q)                                 # [] Antivector- <- Vector+
 ```
 
-Both lines recover the exact outer-product coefficients of `p` and `q` ([Rewriting between tensors and extensors](#rewriting-between-tensors-and-extensors)). Supplying `dyad` with a plane measures that plane's signed incidence against `q` and scales `p` by the result, returning a point that further geometric products act on directly. Supplying `pair` with two planes measures both incidences and ends in a scalar. Both carry the same coefficients and differ only in whether one factor remains on the output for the next geometric operation. Keeping strictly one output space loses no finite-dimensional reach, because [finite-dimensional duality](#the-single-output-and-multi-output-isomorphism) moves extra outputs into complementary inputs, just as differential geometry defines mixed tensors functionally as single-output scalar maps.
+Both lines recover the exact outer-product coefficients of `p` and `q` ([Rewriting between extensors and tensors](#rewriting-between-extensors-and-tensors)). Supplying `dyad` with a plane measures that plane's signed incidence against `q` and scales `p` by the result, returning a point that further geometric products act on directly. Supplying `pair` with two planes measures both incidences and ends in a scalar. Both carry the same coefficients and differ only in whether one factor remains on the output for the next geometric operation. Keeping strictly one output space loses no finite-dimensional reach, because [finite-dimensional duality](#the-single-output-and-multi-output-isomorphism) moves extra outputs into complementary inputs, just as differential geometry defines mixed tensors functionally as single-output scalar maps.
 
 Seen from the array side, an index plays two distinct roles. It selects which contraction joins two multi-index objects, and it tracks which axis belongs to which argument of a map. Named products of the algebra absorb the first role, while typed argument spaces and single-output maps absorb the second.
 
@@ -280,7 +280,7 @@ A geometric algebra contains this structure for every grade, built once from its
 
 A tensor on a finite-dimensional real vector space is a multilinear map whose arguments are vectors and linear functions of vectors. An extensor is a multilinear map between subspaces of a geometric algebra, built from the algebra's products ([Extensors through multiple lenses](multiple_lenses.md)). A geometric algebra has no separate tensor product among its products and no dual space beside it, yet in finite dimensions every tensor can be rewritten as an extensor and every extensor as a tensor.
 
-### Rewriting between tensors and extensors
+### Rewriting between extensors and tensors
 
 Every finite-dimensional tensor can be written explicitly as an extensor. In an oriented geometric algebra each subspace has a complementary subspace inside the algebra, and [the regressive product](regressive_product.md) pairs the two into a scalar without a metric. Pairing a fixed element with its complementary argument space (`Plane & p` for a point `p`, or `plane & Point` for a plane) produces a scalar-valued linear readout inside the algebra. On scalar-valued extensors, ordinary multiplication imposes no extra algebraic relations, is associative across any number of factors, and computes the unconstrained outer product of coefficients. Whereas `p * q` on two points evaluates the geometric product, multiplying their scalar readouts constructs the exact tensor product of `p` and `q`, and leaving the first factor unpaired writes the same object as a linear map:
 
