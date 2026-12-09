@@ -6,7 +6,7 @@ This document is the reference for building, calling and solving extensors in nu
 * **Arity 1**: unary linear maps (`Output <- Input`).
 * **Arity n**: multilinear maps and forms (`Output <- (Input1, ..., Inputn)`).
 
-Every algebraic operation acts on an extensor's output type and keeps its inputs, so maps are built with the same products as multivectors. Capitalized names such as `Point` and `Potential` are types acting as identity maps on their spaces, while lowercase names are concrete values. [Conventions](conventions.md) states the defining identities, and [Orientation in numga](orientation.md) covers `+` and `-` orientation propagation.
+Every algebraic operation acts on an extensor's output type and keeps its inputs, so maps are built with the same products as multivectors. Capitalized names such as `Point` and `Potential` are types acting as identity maps on their spaces, while lowercase names are concrete values. [Conventions](conventions.md) states the defining identities, [Orientation in numga](orientation.md) covers `+` and `-` orientation propagation, and [Geometric linear algebra](../articles/geometric_linear_algebra.md) develops the conceptual model behind typed linear-algebra operations on extensors.
 
 ```python
 # Sending each point along its ray from the light to the ground plane builds a projection map.
@@ -167,11 +167,13 @@ When sites are coupled rather than independent (such as surface vertices or chai
 
 ### Unary maps
 
-* **`.solve(rhs)`**: solves `T(x) == rhs` for `x`, the inverse of composing into `T`'s input (`T.solve(T(x)) == x`). Any inputs on `rhs` are preserved on the solution (`T.solve(T(Y)) == Y`):
+The sections below give the method signatures, type guards and coordinate conventions for linear algebra on extensors in numga; for the conceptual motivation across geometry, metrics and coupled systems, see [Geometric linear algebra](../articles/geometric_linear_algebra.md).
+
+* **`.solve(rhs)`**: solves `T(x) == rhs` for `x`, the inverse of composing into `T`'s input (`T.solve(T(x)) == x`). `rhs` must match `T`'s output orientation and lie inside `T`'s output subspace (an orientation mismatch raises `GATypeError`), and any inputs on `rhs` are preserved on the solution (`T.solve(T(Y)) == Y`):
   ```python
   step = stiffness.solve(forque)                             # [] Twist+
   ```
-* **`.lstsq(rhs, rcond=1e-15)`**: minimum-coefficient-norm least-squares solve for singular, overdetermined or underdetermined maps. On a multilinear construction it unbinds every input not matched by `rhs` at once and returns the unknown map on them:
+* **`.lstsq(rhs, rcond=1e-15)`**: minimum-coefficient-norm least-squares solve in blade coordinates, independent of the Clifford metric. On a unary map it checks output orientation and preserves any inputs on `rhs`; on a batched multivector `basis` it fits scalar weights along the trailing batch axis so `(c * basis).sum(axis=-1)` matches `rhs`; on a multilinear construction (`arity > 1`) it matches `rhs`'s inputs to a unique ordered subsequence of `T`'s inputs without projection and solves linearly over the tensor product of the remaining inputs:
   ```python
   # Recovers Point- <- Plane+ from a construction of type Antibivector- <- (Point-, Plane+, Bivector+).
   moment = Point.regressive(Plane.dual().commutator(Bivector)).lstsq(inertia)  # [] Point- <- Plane+
@@ -194,7 +196,7 @@ When sites are coupled rather than independent (such as surface vertices or chai
   ```python
   areas = deformation.outermorphism(Patch)                   # [frames] Patch- <- Patch-
   ```
-* **`.det()`**: determinant of an endomorphism (`Space <- Space`).
+* **`.det()`**: basis-independent determinant of an endomorphism (`Space <- Space`), aligning the output blade layout and signs to the input subspace first and refusing cross-space maps.
 * **`.trace()` / `.trace(first, second)`**: pairs two axes through the regressive product (extrinsic factor first) and drops both. Axis `0` is the output and axes `1..n` are the inputs in order; axis indices may be omitted when exactly two non-scalar axes exist. On `Space <- Space` this equals the matrix trace:
   ```python
   trace = f.trace()                                          # [] Scalar+
@@ -209,23 +211,23 @@ When sites are coupled rather than independent (such as surface vertices or chai
   curl = (Vector ^ f(Vector)).contract(1, 2)                 # [] Bivector+
   ricci = ((Vector ^ Vector) | R(Vector ^ Vector)).contract(1, 3)  # [] Scalar+ <- (Vector+, Vector+)
   ```
-* **`.svd()` / `.svdvals()`**: singular value decomposition `(left_vectors, singular_values, right_vectors)` in descending singular-value order, where `left_vectors` are output-space extensors and `right_vectors` are input-space extensors (`V`, not `Vh`), or singular values `[..., k] Scalar+` alone:
+* **`.svd()` / `.svdvals()`**: reduced singular value decomposition `(left_vectors, singular_values, right_vectors)` in blade coordinates in descending singular-value order, where `left_vectors` are output-space extensors and `right_vectors` are input-space extensors (`V`, not `Vh`, satisfying `A(v_i) == s_i * u_i`), or singular values `[..., k] Scalar+` alone:
   ```python
   residuals = wave.svdvals()[..., -1]                        # [speeds] Scalar+
   _, _, potentials = wave.svd()                              # [speeds, 4] Vector+
   mode = potentials[..., -1]                                 # [speeds] Vector+
   ```
-* **`.eig()` / `.eigvals()`** and **`.eigh()` / `.eigvalsh()`**: general or symmetric spectrum of an endomorphism (`Space <- Space`). `.eig()` and `.eigvals()` return complex `[..., n] Scalar+` eigenvalues and `[..., n] Space` eigenvectors:
+* **`.eig()` / `.eigvals()`** and **`.eigh()` / `.eigvalsh()`**: general or coefficient-Hermitian spectrum of an endomorphism (`Space <- Space`), aligning output blade layout and signs to the input subspace (`T.cast(T.axes[1])`) and refusing cross-space maps such as duality maps (`Forque- <- Twist+`). Modes sit on the trailing batch axis `[..., n]`; `.eig()` and `.eigvals()` return complex `[..., n] Scalar+` eigenvalues and `[..., n] Space` right eigenvectors:
   ```python
   eigenvalues = (rotor >> Vector).eigvals()                  # [3] Scalar+
   ```
-* **`.cholesky()`**: lower-triangular Cholesky factor of a positive-definite endomorphism or square form.
+* **`.cholesky()`**: lower-triangular Cholesky factor of a coefficient-Hermitian positive-definite endomorphism or square form.
 
 ### Bilinear and quadratic forms
 
-A form `Scalar+ <- (Space, Space)` has two inputs, so its spectrum, determinant and contraction are defined relative to a metric form on `Space` (defaulting to `Space.dot(Space)` when omitted).
+A form `Scalar+ <- (Space, Space)` has two inputs, so its spectrum, determinant and contraction are defined relative to a partner metric form on `Space`. Omitting the partner supplies `Space`'s canonical metric `Space.scalar_product(Space.reverse())` (which equals `Space.dot(Space)` on extrinsic spaces and measures projective weight or rotor norm on intrinsic and motor spaces). Exact symbolic partners are classified once and cached as identity, positive-definite, positive-semidefinite, indefinite or singular to govern solver dispatch and guards.
 
-* **`.eigh()` / `.eigvalsh()`**: symmetric eigensolve against `Space`'s own metric. A positive-definite metric gives one mode per blade; a semidefinite one (such as motors in `PGA3D`, whose metric measures only the rotor blades) gives one finite mode per measured blade with the remaining components chosen to make the form stationary; an indefinite axis metric raises `TypeError`:
+* **`.eigh()` / `.eigvalsh()`**: symmetric eigensolve against `Space`'s canonical metric. A positive-definite metric gives one mode per blade; a positive-semidefinite exact partner (such as motors in `PGA3D`, whose canonical metric measures only the Euclidean rotor blades) eliminates the zero-weight null blades automatically by a Schur complement that makes the form stationary along the unmeasured subspace, returning one finite mode per measured blade; indefinite and singular partners raise `GATypeError`:
   ```python
   values, rotors = alignment.eigh()                          # [4] Scalar+, [4] Rotor+
   values, motors = misfit.eigh()                             # [4] Scalar+, [4] Motor+
