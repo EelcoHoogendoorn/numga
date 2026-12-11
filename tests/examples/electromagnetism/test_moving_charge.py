@@ -20,14 +20,14 @@ def test_maxwell_by_incidence_with_the_metric_in_the_vacuum():
     field_gradients = core.field_gradient(
         np.array(scenarios.charge_strength), scenarios.core_radius, boost, origin, events
     )                                                                            # [n_rows, n_columns] Bivector+ <- Antivector-
-    homogeneous_residual = (core.Vector ^ field_gradients(core.Antivector)).trace(1, 2)  # [n_rows, n_columns] Antivector+
+    homogeneous_residual = (core.Vector ^ field_gradients(core.Antivector)).trace()  # [n_rows, n_columns] Antivector+
     assert ((spacetime_axes ^ homogeneous_residual[..., None]).dual().abs() < 1e-11).all()
 
     # Lorenz gauge: the exterior derivative of the dualized potential gradient vanishes.
     potential_gradients = core.potential_gradient(
         np.array(scenarios.charge_strength), scenarios.core_radius, boost, origin, events
     )                                                                            # [n_rows, n_columns] Vector+ <- Antivector-
-    lorenz_residual = (core.Vector ^ potential_gradients(core.Antivector).dual()).trace(1, 2)  # [n_rows, n_columns] Antiscalar-
+    lorenz_residual = (core.Vector ^ potential_gradients(core.Antivector).dual()).trace()  # [n_rows, n_columns] Antiscalar-
     assert (lorenz_residual.dual().abs() < 1e-11).all()
 
     # Inhomogeneous Maxwell equation: the four-current equals the Plummer rest density convected along the boosted time step.
@@ -68,7 +68,7 @@ def test_the_circling_charge_is_seen_along_light_rays():
     potentials = core.orbit_potential_gradient(
         scenarios.orbit_charge, scenarios.orbit_radius, orbit_speed, events
     )                                                                            # [n_grid, n_grid] Vector+ <- Antivector-
-    lorenz_residual = (core.Vector ^ potentials(core.Antivector).dual()).trace(1, 2)  # [n_grid, n_grid] Antiscalar-
+    lorenz_residual = (core.Vector ^ potentials(core.Antivector).dual()).trace()  # [n_grid, n_grid] Antiscalar-
     assert (lorenz_residual.dual().abs() < 1e-11).all()
 
     # Slow and far away, the radial electric field matches Coulomb's inverse-square law.

@@ -34,7 +34,7 @@ def main() -> None:
     # Every generator's three actions obey the product rule; fourteen of them are derivations.
     product_rule = (output(core.multiply) - core.multiply(left, core.Octonion)
                     - core.multiply(core.Octonion, right))                       # [28] Octonion+ <- (Octonion+, Octonion+)
-    product_rule_defect = product_rule.symmetric_conjugate_product().contract(1, 3).contract(1, 2)
+    product_rule_defect = product_rule.symmetric_conjugate_product().contract(..., core.Octonion, ..., core.Octonion).contract()
     assert (product_rule_defect.abs() < 1e-8).all()
     assert len(generators) == 28 and common_mask.sum() == 14
 

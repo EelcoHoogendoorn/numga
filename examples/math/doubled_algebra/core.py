@@ -40,5 +40,5 @@ exchange = creators[0] * creators[1] + removers[1] * removers[0]  # [] Even+
 def map_multivector(state_map: StateMap) -> Full:
     """Trace pairing against all sixteen represented blades recovers the multivector (`[] Full+`) whose left action equals `state_map`."""
     pairing = Full.scalar_product(Full)                     # [] Scalar+ <- (Full+, Full+)
-    trace_rhs = representations(Full, state_map).trace(0, 2) / n_state_components  # [] Full+
+    trace_rhs = representations(Full, state_map).trace() / n_state_components    # [] Full+
     return pairing.solve(trace_rhs)

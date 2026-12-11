@@ -197,19 +197,19 @@ The sections below give the method signatures, type guards and coordinate conven
   areas = deformation.outermorphism(Patch)                   # [frames] Patch- <- Patch-
   ```
 * **`.det()`**: basis-independent determinant of an endomorphism (`Space <- Space`), aligning the output blade layout and signs to the input subspace first and refusing cross-space maps.
-* **`.trace()` / `.trace(first, second)`**: pairs two axes through the regressive product (extrinsic factor first) and drops both. Axis `0` is the output and axes `1..n` are the inputs in order; axis indices may be omitted when exactly two non-scalar axes exist. On `Space <- Space` this equals the matrix trace:
+* **`.trace()` / `.trace(*slots)`**: pairs two axes through the regressive product (extrinsic factor first) and drops both. Calling `.trace()` with no arguments binds the unique type- and orientation-matched pair (or the sole valid pair when none preserves orientation) and raises `TypeError` when zero or multiple pairs qualify. When several pairings are valid, pass one argument per input: `...` marks an input to pair away and each remaining input takes its matching `GAType` (one `...` pairs the non-scalar output against that input; two `...` pair those two inputs against each other). On `Space <- Space` this equals the matrix trace:
   ```python
   trace = f.trace()                                          # [] Scalar+
   # Equivalent trace after pairing output with Antivector- into a form.
   from_form = (f & Antivector).trace()                       # [] Scalar+
-  ricci = Vector.commutator(R(Vector ^ Vector)).trace(0, 2)  # [] Scalar+ <- (Vector+, Vector+)
+  ricci = Vector.commutator(R(Vector ^ Vector)).trace(Vector, ..., Vector)  # [] Scalar+ <- (Vector+, Vector+)
   incidence_trace = (Plane & g(Point)).trace()               # [] Scalar+
   ```
-* **`.contract()` / `.contract(first, second)`**: pairs two axes through the inner product, requiring an invertible metric on the paired input space. On `Space <- Space` the metric and its inverse cancel, matching `.trace()`; contracting products of `Vector` with a vector map gives its divergence and curl:
+* **`.contract()` / `.contract(*slots)`**: pairs two axes through the inner product, requiring an invertible metric on the paired input space, using the same zero-argument inference and positional `GAType` / `...` arguments as `.trace()`. On `Space <- Space` the metric and its inverse cancel, matching `.trace()`; contracting products of `Vector` with a vector map gives its divergence and curl:
   ```python
   divergence = (Vector | f(Vector)).contract()               # [] Scalar+
-  curl = (Vector ^ f(Vector)).contract(1, 2)                 # [] Bivector+
-  ricci = ((Vector ^ Vector) | R(Vector ^ Vector)).contract(1, 3)  # [] Scalar+ <- (Vector+, Vector+)
+  curl = (Vector ^ f(Vector)).contract()                     # [] Bivector+
+  ricci = ((Vector ^ Vector) | R(Vector ^ Vector)).contract(..., Vector, ..., Vector)  # [] Scalar+ <- (Vector+, Vector+)
   ```
 * **`.svd()` / `.svdvals()`**: reduced singular value decomposition `(left_vectors, singular_values, right_vectors)` in blade coordinates in descending singular-value order, where `left_vectors` are output-space extensors and `right_vectors` are input-space extensors (`V`, not `Vh`, satisfying `A(v_i) == s_i * u_i`), or singular values `[..., k] Scalar+` alone:
   ```python
@@ -256,7 +256,7 @@ A form `Scalar+ <- (Space, Space)` has two inputs, so its spectrum, determinant 
 
 ### Multilinear maps
 
-Multilinear maps (`Output <- (In1, ..., Inn)`) allow any output type, bind leading inputs on partial calls, restrict input domains when passed subtypes, pair chosen axes under `.trace(i, j)` and `.contract(i, j)`, and broadcast batch dimensions:
+Multilinear maps (`Output <- (In1, ..., Inn)`) allow any output type, bind leading inputs on partial calls, restrict input domains when passed subtypes, pair chosen axes under `.trace(...)` and `.contract(...)`, and broadcast batch dimensions:
 
 ```python
 tidal = Vector.commutator(R(Vector ^ Vector))                # [] Vector+ <- (Vector+, Vector+, Vector+)

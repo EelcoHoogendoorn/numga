@@ -59,7 +59,7 @@ def pair_extension(one_electron: Hopping) -> Hamiltonian:
     """An orbital map extends to two-electron pairs as a derivation acting on each wedge factor in turn.
     Joining `Pair & Complement` removes one occupied orbital, wedging `one_electron` inserts its image
     with the fermionic exchange sign, and the trace contracts the removed orbital with `Complement`."""
-    return (one_electron ^ (Pair & Complement)).trace(1, 3)     # [] Bivector+ <- Bivector+
+    return (one_electron ^ (Pair & Complement)).trace(..., Pair, ...)  # [] Bivector+ <- Bivector+
 
 
 # Unit-strength hopping moves an electron to the opposite site with its spin preserved, then extends to pairs.

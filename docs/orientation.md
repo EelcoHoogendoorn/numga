@@ -133,9 +133,9 @@ Each axis of a map carries its own orientation, printed output first (`intrinsic
 | --- | --- |
 | `f.inverse()`, `f.adjoint()` | axes swapped, each keeping its orientation |
 | `f.adjugate()` | axes swapped and complemented, each orientation flipped |
-| `f.trace()`, `f.contract()` on a unary map | matching input and output blade support required; scalar orientation is the product of their signs |
-| `f.trace(i, j)` pairing two inputs | complementary spaces required; output orientation multiplied by the regressive pairing's orientation |
-| `f.contract(i, j)` pairing two inputs | one space with an invertible metric required; output orientation multiplied by the metric pairing's orientation |
+| `f.trace()`, `f.contract()` pairing output with an input | matching input and output blade support required; scalar orientation is the product of their signs |
+| `f.trace(..., ...)` pairing two inputs | complementary spaces required; output orientation multiplied by the regressive pairing's orientation |
+| `f.contract(..., ...)` pairing two inputs | one space with an invertible metric required; output orientation multiplied by the metric pairing's orientation |
 | `f.outermorphism(Type)` | `Type` matches products of the map's inputs; products of its outputs determine the result |
 
 Both `adjugate` and two-input `trace` read their pairings extrinsic first ([Conventions](conventions.md#maps)), so `f.adjugate().adjugate() == f` and positive forms pull back to positive forms in every dimension.

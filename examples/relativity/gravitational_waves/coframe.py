@@ -204,13 +204,13 @@ def curvature_density(
     """Two-term quadratic Levi-Civita connection curvature energy density `-0.5 * spacetime_volume * R`."""
     field = d_coframe(coframe.inverse().adjugate())                             # [...] SpacetimeBivector+ <- SpacetimePlane+
     lowered_field = field(metric(SpacetimeStep))                                # [...] SpacetimeBivector+ <- SpacetimeStep-
-    connection = 0.5 * (lowered_field + (SpacetimePlane ^ (lowered_field & SpacetimeStep)).trace(1, 2))
+    connection = 0.5 * (lowered_field + (SpacetimePlane ^ (lowered_field & SpacetimeStep)).trace(..., ..., SpacetimeStep))
     connection_step = inverse_metric(connection & SpacetimeStep)                # [...] SpacetimeStep- <- (SpacetimeStep-, SpacetimeStep-)
-    connection_trace = connection_step.trace(0, 1)                              # [...] Scalar+ <- SpacetimeStep-
+    connection_trace = connection_step.trace(..., SpacetimeStep)                # [...] Scalar+ <- SpacetimeStep-
     raised_connection = connection_step(SpacetimeStep, inverse_metric(SpacetimePlane))
     return -0.5 * spacetime_volume * (
         (connection_trace(inverse_metric) * connection_trace).trace()
-        + connection_step(SpacetimeStep, raised_connection).trace(0, 2).trace(1, 2)
+        + connection_step(SpacetimeStep, raised_connection).trace(SpacetimeStep, ..., SpacetimePlane).trace()
     )
 
 
@@ -694,7 +694,7 @@ def frame_fields(geometry: SphereGeometry, state: CoframeState) -> CoframeLocal:
         space_planes[:, None] ^ tet_inv_adj[None](d_space[None] & tet_inv[None](space_steps[:, None]))
     ).sum(axis=0)                                                               # [T] SpaceBivector+ <- SpacePlane+
     anholonomy_step = anholonomy(polar)                                         # [T] SpaceBivector+ <- SpaceStep-
-    spin_conn = 0.5 * (anholonomy_step + (SpacePlane ^ (anholonomy_step & SpaceStep)).trace(1, 2))
+    spin_conn = 0.5 * (anholonomy_step + (SpacePlane ^ (anholonomy_step & SpaceStep)).trace(..., ..., SpaceStep))
 
     corner_lapse = (corners * lapse_v).batch()                                  # [4, T] Scalar+
     tet_lapse = corner_lapse.mean(axis=0)                                       # [T] Scalar+

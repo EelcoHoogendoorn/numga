@@ -202,7 +202,7 @@ def main() -> None:
 
     unit_info = plane.body_covariance(1.0, 1.0).inverse()                       # [] Forque- <- Twist+
     _, final_damped_uncertainty = recorded[-1]
-    assert bool(final_damped_uncertainty[-1](unit_info).trace(0, 1) < 0.01 * reckoned_uncertainty[-1](unit_info).trace(0, 1))
+    assert bool(final_damped_uncertainty[-1](unit_info).trace() < 0.01 * reckoned_uncertainty[-1](unit_info).trace())
 
 
 def pinned() -> None:

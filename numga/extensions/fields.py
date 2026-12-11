@@ -223,8 +223,10 @@ def det_field_map(operator: Extensor) -> Extensor:
 
 
 @Extensor.trace.register(lambda t: t.over_sites.is_endomorphism, fields=True)
-def trace_field_map(operator: Extensor) -> Extensor:
+def trace_field_map(operator: Extensor, *slots) -> Extensor:
     """Tracing a coupled field endomorphism sums the traces of its diagonal site blocks."""
+    if slots and slots != (...,):
+        raise TypeError(f"trace on a unary field endomorphism takes no arguments or `...`; got {slots!r}")
     return _scalars(operator, operator.context.xp.trace(_flattened(operator, 0, 1)[0], axis1=-2, axis2=-1))
 
 

@@ -184,13 +184,13 @@ def curvature_density(
     # Spatial exterior difference of the coframe one-forms determines `field` and Levi-Civita `connection`.
     field = (grad_op ^ coframe.adjugate().field()).batch()(coframe.inverse().adjugate())        # [V] Bivector+ <- Vector+
     lowered_field = field(metric(Antivector))                                                   # [V] Bivector+ <- Antivector-
-    connection = 0.5 * (lowered_field + (Vector ^ (lowered_field & Antivector)).trace(1, 2))    # [V] Bivector+ <- Antivector-
+    connection = 0.5 * (lowered_field + (Vector ^ (lowered_field & Antivector)).trace(..., ..., Antivector))  # [V] Bivector+ <- Antivector-
     connection_step = inverse_metric(connection & Antivector)                                   # [V] Antivector- <- (Antivector-, Antivector-)
-    connection_trace = connection_step.trace(0, 1)                                              # [V] Scalar+ <- Antivector-
+    connection_trace = connection_step.trace(..., Antivector)                                   # [V] Scalar+ <- Antivector-
     raised_connection = connection_step(Antivector, inverse_metric(Vector))                     # [V] Antivector- <- (Antivector-, Vector+)
     return -0.5 * spacetime_volume * (
         (connection_trace(inverse_metric) * connection_trace).trace()
-        + connection_step(Antivector, raised_connection).trace(0, 2).trace(1, 2)
+        + connection_step(Antivector, raised_connection).trace(Antivector, ..., Vector).trace()
     )
 
 

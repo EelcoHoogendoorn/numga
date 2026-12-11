@@ -63,7 +63,7 @@ def field_components(position: Antivector, spin: Spin, mass: float) -> tuple[Sca
     profile = mass * radius**3 / denominator                                                # [...] Scalar+
     profile_gradient = profile * (3 * radius_gradient / radius
         - (4 * radius**3 * radius_gradient - 2 * height.dual()) / denominator)              # [...] Vector+
-    # Exterior curl of the null plane, `-(Vector ^ null_gradient(Antivector).dual()).trace(1, 2)`.
+    # Exterior curl of the null plane, `-(Vector ^ null_gradient(Antivector).dual()).trace()`.
     null_curl = ((radius_gradient ^ lever.dual()) - 2 * turning) / (radius_squared + spin_squared)  # [...] Bivector+
     return radius, profile, time - direction, profile_gradient, -direction_gradient, null_curl
 

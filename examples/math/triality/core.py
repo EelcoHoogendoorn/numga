@@ -50,9 +50,9 @@ def multiplication_components() -> tuple[OffsetMap, OffsetMap]:
 
     # Minus the trace of a composition is the positive pairing of two skew maps.
     projection_form = (
-        -multiplications[:, None](Vector, multiplications[None, :]).trace(0, 3)
+        -multiplications[:, None](Vector, multiplications[None, :]).trace()
     ).field(1, 2)                                                           # [] (Scalar+ <- (Vector+, Vector+))[2 <- 2]
-    overlap = (-turn(Generator, multiplications).trace(0, 3)).field(2)      # [] (Scalar+ <- (Generator+, Vector+))[2]
+    overlap = (-turn(Generator, multiplications).trace()).field(2)          # [] (Scalar+ <- (Generator+, Vector+))[2]
     left_component, right_component = projection_form.solve(overlap).batch()  # [] Vector+ <- Generator+, Vector+ <- Generator+
     return left_component, right_component
 

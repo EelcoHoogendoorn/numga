@@ -112,11 +112,11 @@ turns = (ends[..., 0] * ends[..., 1]).normalized().log()                     # T
 velocity = stream - radius_squared * (inverse * stream * inverse) - swirl * inverse / (2 * np.pi)   # [...] Point-
 change = -(inverse * Point * inverse)                                                               # [...] Point- <- Point-
 gradient = -radius_squared * (change * stream * inverse + inverse * stream * change) - swirl * change / (2 * np.pi)
-derivatives = (Point * gradient(Point)).contract(1, 2)                                              # [rings, angles] Even+
+derivatives = (Point * gradient(Point)).contract()                                                  # [rings, angles] Even+
 potential_gradient = velocity.dot(Point)(jacobian.inverse())                                        # [...] Scalar+ <- Point-
 ```
 
-* The geometric derivative `(Point * gradient(Point)).contract(1, 2)` holds divergence and vorticity in one even multivector, and ideal flow makes it vanish.
+* The geometric derivative `(Point * gradient(Point)).contract()` holds divergence and vorticity in one even multivector, and ideal flow makes it vanish.
 * Summed around a loop, `velocity * step` gives circulation and flux in one even multivector.
 
 ---
@@ -450,13 +450,13 @@ charge = charge - substep_dt * (outflow_map * potential)                        
 ```python
 order = strength * (directors * (directors.dual_inverse() & Point) - Point / 2)  # (Point- <- Point-)[vertices]
 tangent = order.commutator(Turn) - order(Point.commutator(Turn))               # (Point- <- (Point-, Turn+))[vertices]
-slope = -molecular(tangent).batch().trace(0, 1).field()                         # (Scalar+ <- Turn+)[vertices]
+slope = -molecular(tangent).batch().trace().field()                             # (Scalar+ <- Turn+)[vertices]
 turned = rotor >> order(rotor << Point)                                       # (Point- <- Point-)[vertices]
 ```
 
 * The dyad `directors * (directors.dual_inverse() & Point)` is unchanged when a molecular axis reverses; head–tail symmetry is built into the alignment map.
 * `rotor >> order(rotor << Point)` preserves the alignment's eigenvalues, so orientational relaxation preserves the degree of order without renormalization.
-* The rotational energy slope, `-molecular(tangent).batch().trace(0, 1).field()`, differentiates the alignment map directly, without extracting or differentiating its principal directions.
+* The rotational energy slope, `-molecular(tangent).batch().trace().field()`, differentiates the alignment map directly, without extracting or differentiating its principal directions.
 
 ---
 
@@ -570,11 +570,11 @@ rings = ring + strain_shown * overhead[:, None](ring).dual()                 # [
 ```python
 at_rest = weight * mv.t * (separations | Antivector)                  # [...] Vector+ <- Antivector-
 gradients = charges.boost >> at_rest(charges.boost << Antivector)     # [...] Vector+ <- Antivector-
-field = (Vector ^ gradients(Antivector)).trace(1, 2)                  # [...] Bivector+
+field = (Vector ^ gradients(Antivector)).trace()                      # [...] Bivector+
 ```
 
 * A moving charge is its gradient at rest, moved by its boost: `boost >> at_rest(boost << Antivector)`.
-* Contracting the potential's gradient with incidence alone, `(Vector ^ gradients(Antivector)).trace(1, 2)`, yields the electromagnetic field without the metric.
+* Contracting the potential's gradient with incidence alone, `(Vector ^ gradients(Antivector)).trace()`, yields the electromagnetic field without the metric.
 
 ---
 
@@ -607,7 +607,7 @@ sphere = Plane.dual()                                                           
 shape = stretch(sphere(stretch.adjugate()))                                                      # [...] Point- <- Plane+
 flow_rate = gradient(shape) - shape(gradient.adjugate())                                         # [...] Point- <- Plane+
 turning_rate = Point.commutator(Bivector)(shape) + shape(Plane.commutator(Bivector))             # [...] Point- <- (Plane+, Bivector+)
-spin = (Point & turning_rate(Plane)).trace(1, 2).solve((Point & flow_rate(Plane)).trace(1, 2))   # [...] Bivector+
+spin = (Point & turning_rate(Plane)).trace().solve((Point & flow_rate(Plane)).trace())           # [...] Bivector+
 ```
 
 * A body is its shape, a map from planes to points, `stretch(sphere(stretch.adjugate()))`.

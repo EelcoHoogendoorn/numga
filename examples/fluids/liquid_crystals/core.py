@@ -113,7 +113,7 @@ def turn_slope(order: Order, molecular: Order) -> Slope:
     # Both the direction carried by the map and the direction it reads turn with the molecules.
     tangent = order.commutator(Turn) - order(Point.commutator(Turn))
     # The trace pairs the molecular field with the map's change; the molecular field is minus the slope.
-    return -molecular(tangent).batch().trace(0, 1).field()
+    return -molecular(tangent).batch().trace().field()
 
 
 def windings(topology: Simplicial, order: Order, reference: Point) -> Turn:
@@ -202,7 +202,7 @@ def rate(topology: Simplicial, areas: Scalar, gradients: Plane, dual_areas: Scal
     advection = (local_order * (gradients & face_velocity[..., None])).sum(axis=-1)
     velocity_gradient = (local_velocity * (gradients & Point)).sum(axis=-1)
     # Half the curl is the plane and rate of the fluid's rotation.
-    rotation_rate = Point.reverse().commutator(velocity_gradient(Point)).batch().contract(1, 2).field() / 2
+    rotation_rate = Point.reverse().commutator(velocity_gradient(Point)).batch().contract().field() / 2
     face_order = local_order.mean(axis=-1)
     corotation = face_order.commutator(rotation_rate) - face_order(Point.commutator(rotation_rate))
     transport = (corners.adjugate() * (areas * (corotation - advection) / 3)[..., None]).sum(axis=-1) / dual_areas

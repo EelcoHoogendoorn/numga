@@ -8,12 +8,12 @@ in the field. Boosting that rest-frame map pulls each step into the rest frame a
 resulting change back to the lab, `boost >> rest_gradient(boost << Antivector)`.
 
 Contracting each basis vector with a gradient's response along the dual step,
-`(Vector ^ gradients(Antivector)).trace(1, 2)`, takes the exterior derivative by incidence alone.
+`(Vector ^ gradients(Antivector)).trace()`, takes the exterior derivative by incidence alone.
 Applied to the potential it yields the field (`Bivector+`), applied to the field it vanishes, and
 applied to the vacuum excitation `vacuum(field)` (`Antibivector-`) it yields the four-current
 (`Antivector-`), whose pairing `t & current` with the lab's time slice is the charge density. The
 metric enters only through the vacuum duality map and through the rest-frame distances of the source,
-while the Lorenz gauge makes the omitted divergence part of `(Vector * gradients(Antivector)).trace(1, 2)`
+while the Lorenz gauge makes the omitted divergence part of `(Vector * gradients(Antivector)).trace()`
 identically zero.
 
 For a point charge on a circular orbit, each event receives light emitted at an earlier retarded time
@@ -99,13 +99,13 @@ def field_gradient(
 
 def field(gradients: PotentialGradient) -> Bivector:
     """Wedge-contracting each basis vector with `gradients` gives the electromagnetic field (`[...] Bivector+`)."""
-    return (Vector ^ gradients(Antivector)).trace(1, 2)                      # [...] Bivector+
+    return (Vector ^ gradients(Antivector)).trace()                          # [...] Bivector+
 
 
 def four_current(gradients: FieldGradient) -> Antivector:
     """Wedge-contracting each basis vector with the vacuum excitation change gives the source four-current
     (`[...] Antivector-`)."""
-    return (Vector ^ vacuum(gradients(Antivector))).trace(1, 2)              # [...] Antivector-
+    return (Vector ^ vacuum(gradients(Antivector))).trace(..., ...)          # [...] Antivector-
 
 
 def worldline(orbit_radius: float, orbit_speed: float, times: Scalar) -> tuple[Antivector, Antivector, Antivector]:

@@ -8,7 +8,7 @@ def readout(representations: Extensor, state_map: Extensor, Space: GAType) -> Ex
     pairing = Space.scalar_product(Space)                                # [] Scalar+ <- (Space+, Space+)
     n_state_components = len(representations.output_subspace)
     # Composing with the representations and tracing over the state isolates the scalar product with the sought element.
-    return pairing.solve(representations(Space, state_map).trace(0, 2) / n_state_components)  # [] Space+
+    return pairing.solve(representations(Space, state_map).trace(Space, ...) / n_state_components)  # [] Space+
 
 
 def state_layout(algebra: Algebra) -> tuple[GAType, tuple[int, ...]]:

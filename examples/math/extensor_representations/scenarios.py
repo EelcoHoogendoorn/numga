@@ -35,7 +35,7 @@ def main() -> None:
         # Trace pairing recovers the identity on every positive-dimensional algebra, including both split blocks.
         if ga.dimension > 0:
             pairing = Full.scalar_product(Full)                          # [] Scalar+ <- (Full+, Full+)
-            trace_pairing = representations(Full, representations).trace(0, 3)  # [] Scalar+ <- (Full+, Full+)
+            trace_pairing = representations(Full, representations).trace(Full, Full, ...)  # [] Scalar+ <- (Full+, Full+)
             round_trip_error = pairing.solve(trace_pairing / n_state_components) - Full  # [] Full+ <- Full+
             blade_sample = mv.blade(ga.pseudoscalar_mask)                # [] Full+
             readout_error = readout(representations, representations(blade_sample), Full) - blade_sample  # [] Full+

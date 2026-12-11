@@ -48,4 +48,4 @@ def energy_flow(crystal: Stiffness, heading: Plane, polarization: Direction, den
     wave_modulus = crystal(wave_heading, polarization, wave_heading) & polarization   # [..., 3] Scalar+
     # Traction paired with polarization gives power through each face; tracing against `Direction` recovers the energy flux direction.
     power = crystal(Plane, polarization, wave_heading) & polarization   # [..., 3] Scalar+ <- Plane+
-    return (Direction * power).trace(1, 2) / (wave_modulus * density).square_root()   # [..., 3] Direction-
+    return (Direction * power).trace(..., ...) / (wave_modulus * density).square_root()   # [..., 3] Direction-

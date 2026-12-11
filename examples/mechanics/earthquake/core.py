@@ -2,7 +2,7 @@
 
 Space uses north, east and down axes. A fault orientation is modelled as one rotor composed from three turns by the rake within the fault plane, the dip about the strike, and the strike from north. That rotor carries the level ground onto the fault plane and carries the prime vertical onto the auxiliary plane across the slip, while the metric turns the two planes into the fault normal and slip direction.
 
-A fault slip acts on the surrounding rock as a moment map from directions to reading planes (`Plane+ <- Point-`), formed as `auxiliaries * (faults & Point) + faults * (auxiliaries & Point)`. A single couple `auxiliaries * (faults & Point)` would set the ground turning with curl `(Plane ^ moment(Point)).trace(1, 2)` equal to `faults ^ auxiliaries`, whereas adding the mirrored couple cancels that net torque and makes the moment symmetric between the fault plane and the auxiliary plane.
+A fault slip acts on the surrounding rock as a moment map from directions to reading planes (`Plane+ <- Point-`), formed as `auxiliaries * (faults & Point) + faults * (auxiliaries & Point)`. A single couple `auxiliaries * (faults & Point)` would set the ground turning with curl `(Plane ^ moment(Point)).trace()` equal to `faults ^ auxiliaries`, whereas adding the mirrored couple cancels that net torque and makes the moment symmetric between the fault plane and the auxiliary plane.
 
 Along a direction, the first motion of the P wave equals the quadratic form `moment(direction) & direction`, positive for an outward push and negative for an inward pull. Plotting the shaded push regions over an equal-area projection of the lower hemisphere produces the seismological beachball, whose nodal lines trace the fault and auxiliary planes and whose metric eigenvectors give the pressure, null and tension axes.
 """
@@ -49,7 +49,7 @@ def double_couple(faults: Plane, auxiliaries: Plane, moments: float) -> Moment:
 def curl(moment: Moment) -> Bivector:
     """Wedging each output plane of `moment` with its dual input plane traces out the net rotational couple (`[...] Bivector+`), which vanishes for any symmetric moment."""
     # Tracing wedges the output plane against the input plane without invoking the metric.
-    return (Plane ^ moment(Point)).trace(1, 2)                                # [...] Bivector+
+    return (Plane ^ moment(Point)).trace()                                    # [...] Bivector+
 
 
 def radiation(moment: Moment, directions: Point) -> tuple[Scalar, Point]:

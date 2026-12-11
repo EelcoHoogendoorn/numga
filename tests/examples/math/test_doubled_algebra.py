@@ -100,7 +100,7 @@ def test_split_algebra_recovers_arbitrary_maps_across_dimensions(n_dims: int):
     rng = np.random.default_rng(0)
     arbitrary = context.extensor(ga.gatype((State, State)), rng.normal(size=(n_state_components, n_state_components)))
     pairing = Full.scalar_product(Full)
-    encoding = pairing.solve(representations(Full, arbitrary).trace(0, 2) / n_state_components)
+    encoding = pairing.solve(representations(Full, arbitrary).trace() / n_state_components)
 
     assert (representations(encoding) - arbitrary).svdvals().max() < 1e-12
 

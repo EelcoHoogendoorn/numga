@@ -27,7 +27,7 @@ def test_cubical_gradients_and_cartan_identity_across_dimensions() -> None:
         _, _, metric, _ = core.spacetime_metric(coframe, lapse)
         field = (lattice.grad_forward ^ coframe.adjugate().field()).batch()(coframe.inverse().adjugate())
         lowered_field = field(metric(core.Antivector))
-        connection = 0.5 * (lowered_field + (core.Vector ^ (lowered_field & core.Antivector)).trace(1, 2))
+        connection = 0.5 * (lowered_field + (core.Vector ^ (lowered_field & core.Antivector)).trace(..., ..., core.Antivector))
         u, v = core.basis_directions[0], core.time_direction
         lhs = (connection(u) & v) - (connection(v) & u)
         rhs = -metric(field.adjugate()(u & v))

@@ -42,31 +42,6 @@ class AxisRoles(_Queries):
         output = () if gatype.output_subspace.same_support(gatype.algebra.subspace.scalar()) else (0,)
         return output + tuple(range(1, len(gatype.input_subspaces) + 1))
 
-    @property
-    def pair(self) -> tuple[int, int]:
-        """When exactly two axes carry indices, they form the unique default contraction pair."""
-        if len(self.indexed) != 2:
-            raise TypeError(f"name the two axes to pair; {self._gatype} has {len(self.indexed)} axes that carry an index")
-        return self.indexed
-
-    @lru_cache(maxsize=None)
-    def paired(self, first_axis: int, second_axis: int) -> tuple[int, int]:
-        """Two indexed axes sort in ascending order for regressive or trace pairing, rejecting
-        scalar outputs."""
-        first_axis, second_axis = sorted((first_axis, second_axis))
-        if first_axis not in self.indexed:
-            raise TypeError(f"axis {first_axis} carries no index in {self._gatype}: a scalar output pairs with nothing")
-        return first_axis, second_axis
-
-    @lru_cache(maxsize=None)
-    def contracted(self, first_axis: int, second_axis: int) -> tuple[int, int]:
-        """Metric inner-product contraction requires two input axes to share the same blade support."""
-        first_axis, second_axis = self.paired(first_axis, second_axis)
-        inputs = self._gatype.input_subspaces
-        if first_axis and not inputs[second_axis - 1].same_support(inputs[first_axis - 1]):
-            raise TypeError(f"contract pairs inputs of one space; got {inputs[first_axis - 1]} and {inputs[second_axis - 1]}")
-        return first_axis, second_axis
-
     @lru_cache(maxsize=None)
     def narrowing(self, input_index: int, operand: GAType) -> Extensor | None:
         """Passing a narrower `GAType` as a map argument restricts that input domain via its identity
