@@ -691,7 +691,7 @@ _LOCATIONS = 16
 _ELEMENTWISE = {"abs", "sqrt", "exp", "exp2", "log", "log2", "sin", "cos", "tan", "asin", "acos", "atan",
                 "atan2", "sinh", "cosh", "tanh", "pow", "min", "max", "clamp", "mix", "smoothstep", "step",
                 "floor", "ceil", "fract", "round", "trunc", "sign", "normalize", "select", "inverseSqrt",
-                "fma", "saturate", "degrees", "radians",
+                "fma", "saturate", "degrees", "radians", "quantizeToF16",
                 "fwidth", "dpdx", "dpdy", "fwidthFine", "dpdxFine", "dpdyFine", "fwidthCoarse", "dpdxCoarse", "dpdyCoarse"}
 _REDUCING = {"length", "distance", "dot", "determinant"}
 # Geometric WGSL builtins excluded from the dialect report their `numga` equivalents in diagnostics.

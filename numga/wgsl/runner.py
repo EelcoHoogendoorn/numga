@@ -3,7 +3,9 @@
 fragment entry points for rasterization passes. Calling a `Shader` with a grid shape and named
 Python inputs binds uniform values, storage arrays, `Resident` GPU buffers, and 2D float textures in
 declaration order, clears unprovided `read_write` storage buffers to zero, runs each `@compute` entry
-point in sequence, and reads back every unprovided storage output.
+point in sequence, and reads back every unprovided storage output. A texture that lives on the GPU, of
+two or three dimensions, sampled or written as a storage texture, binds as it is when passed by name,
+and so does a sampler passed by name in place of the shader's own.
 
 `Layout` maps between `numga` `Extensor` batches, Python dicts of struct columns, NumPy arrays, and
 WGSL storage-buffer byte layouts. Non-scalar nullary and unary `GAType` elements are packed as
@@ -257,7 +259,12 @@ class Shader:
         stages = wgpu.ShaderStage.COMPUTE | wgpu.ShaderStage.FRAGMENT | (0 if writable else wgpu.ShaderStage.VERTEX)
         entry = {"binding": binding.index, "visibility": stages}
         if binding.kind == "texture":
-            return entry | {"texture": {"sample_type": "float", "view_dimension": "2d"}}
+            # `texture_2d<f32>` and `texture_3d<f32>` are sampled; `texture_storage_3d<rgba16float, write>` is written.
+            name, arguments = template(binding.type)
+            if name.startswith("texture_storage"):
+                written = {"access": "write-only", "format": arguments[0], "view_dimension": name[-2:]}
+                return entry | {"visibility": wgpu.ShaderStage.COMPUTE | wgpu.ShaderStage.FRAGMENT, "storage_texture": written}
+            return entry | {"texture": {"sample_type": "float", "view_dimension": name[-2:]}}
         if binding.kind == "sampler":
             return entry | {"sampler": {"type": "filtering"}}
         return entry | {"buffer": {"type": "storage" if writable else "read-only-storage"}}
@@ -333,10 +340,12 @@ class Shader:
                 outputs[binding.name] = (buffer, element, size)
                 resource = {"buffer": buffer, "offset": 0, "size": count * size}
             elif binding.kind == "texture":
-                resource = self.texture(key, binding, values[binding.name]).create_view()
+                given = values[binding.name]
+                resource = (given if isinstance(given, wgpu.GPUTexture) else self.texture(key, binding, given)).create_view()
                 unused.discard(binding.name)
             else:
-                resource = self.sampler
+                resource = values.get(binding.name, self.sampler)
+                unused.discard(binding.name)
             entries.append({"binding": binding.index, "resource": resource})
         if unused:
             raise KeyError(f"the shader declares no {sorted(unused)}")

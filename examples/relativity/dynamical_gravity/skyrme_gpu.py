@@ -11,7 +11,7 @@ physical space. Harmonic clock-rate and shift momenta pair through the Lorentzia
 
 from __future__ import annotations
 
-from functools import cache
+from functools import cache, cached_property
 import time
 from typing import Any, NamedTuple
 
@@ -221,11 +221,12 @@ struct CoframeGeom {
     g_inv: Sym3,
 }
 
+// The periodic wrap of a site index goes by the floor of the quotient: what `%` makes of a negative integer is the
+// driver's to choose.
 fn site_idx(ix: i32, iy: i32, iz: i32, n: i32) -> u32 {
-    let wx = ((ix % n) + n) % n;
-    let wy = ((iy % n) + n) % n;
-    let wz = ((iz % n) + n) % n;
-    return u32((wx * n + wy) * n + wz);
+    let site = vec3<i32>(ix, iy, iz);
+    let w = site - n * vec3<i32>(floor(vec3<f32>(site) / f32(n)));
+    return u32((w.x * n + w.y) * n + w.z);
 }
 
 fn sym_coframe_cols(s0: Direction, s1: Direction, s2: Direction) -> array<Direction, 3> {
@@ -1693,10 +1694,10 @@ fn src_idx(ix: i32, iy: i32, iz: i32) -> u32 {
     let nx = i32(in_dims.x);
     let ny = i32(in_dims.y);
     let nz = i32(in_dims.z);
-    let wx = ((ix % nx) + nx) % nx;
-    let wy = ((iy % ny) + ny) % ny;
-    let wz = ((iz % nz) + nz) % nz;
-    return u32((wx * ny + wy) * nz + wz);
+    let site = vec3<i32>(ix, iy, iz);
+    let n = vec3<i32>(nx, ny, nz);
+    let w = site - n * vec3<i32>(floor(vec3<f32>(site) / vec3<f32>(n)));
+    return u32((w.x * ny + w.y) * nz + w.z);
 }
 
 @compute @workgroup_size(32, 2, 1)
@@ -1743,11 +1744,112 @@ fn upsample_axis(@builtin(global_invocation_id) gid: vec3<u32>) {
 """
 
 
-# --- Pure-GA WGSL Curved-Space Null-Geodesic `pion_glass` Ray Tracer (5 bindings!) -----
-TRACE_SKYRME_WGSL = """
-var<storage, read> readings: array<vec4<f32>>;
+# --- The tracer's volumes as 3D textures of half floats (`rgba16float`), which a sampler reads between their sites ---
+# A half float keeps eleven bits of a number, too few for a metric whose slopes bend the light, so every number is
+# written as two: its `head`, the half float nearest it, and its `tail`, what the head leaves of it. A sampler's
+# reading between sites is linear in the texels, so the head's and the tail's readings add up to the reading of the
+# number itself, kept to twenty-two bits. A site `(ix, iy, iz)` is the texel `(iz, iy, ix)`: a volume's last axis
+# runs along a texture's first.
+
+# A `[nx, ny, nz]` volume of `vec4` sites into its head and tail textures (4 bindings).
+SPLIT_VOLUME_WGSL = """
+var<uniform> dims: vec3<u32>;
+var<storage, read> src: array<vec4<f32>>;
+var head: texture_storage_3d<rgba16float, write>;
+var tail: texture_storage_3d<rgba16float, write>;
+
+@compute @workgroup_size(32, 2, 1)
+fn split_volume(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.z >= dims.x || gid.y >= dims.y || gid.x >= dims.z) { return; }
+    let value = src[(gid.z * dims.y + gid.y) * dims.z + gid.x];
+    let nearest = quantizeToF16(value);
+    textureStore(head, vec3<i32>(gid), nearest);
+    textureStore(tail, vec3<i32>(gid), value - nearest);
+}
+"""
+
+# A symmetric map of space, its diagonal entries `diag` and its entries `xy`, `xz`, `yz` in `off`, into three texels:
+# the six heads, then the six tails.
+STORE_OPTICS_WGSL = """
+var packed_a: texture_storage_3d<rgba16float, write>;
+var packed_b: texture_storage_3d<rgba16float, write>;
+var packed_c: texture_storage_3d<rgba16float, write>;
+
+fn store_optics(texel: vec3<i32>, diag: vec3<f32>, off: vec3<f32>) {
+    let head_diag = quantizeToF16(diag);
+    let head_off = quantizeToF16(off);
+    let tail_diag = diag - head_diag;
+    let tail_off = off - head_off;
+    textureStore(packed_a, texel, vec4<f32>(head_diag, head_off.x));
+    textureStore(packed_b, texel, vec4<f32>(head_off.yz, tail_diag.xy));
+    textureStore(packed_c, texel, vec4<f32>(tail_diag.z, tail_off));
+}
+"""
+
+# The inverse optical metric of `opt_diag` and `opt_off` into its three textures, and the pion field's rate beside
+# them, the fourth number of `opt_off`, into one of its own (7 bindings).
+OPTICS_VOLUME_WGSL = """
+var<uniform> grid_n: u32;
 var<storage, read> opt_diag: array<vec4<f32>>;
 var<storage, read> opt_off: array<vec4<f32>>;
+var pion_rate: texture_storage_3d<rgba16float, write>;
+""" + STORE_OPTICS_WGSL + """
+@compute @workgroup_size(32, 2, 1)
+fn optics_volume(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= grid_n || gid.y >= grid_n || gid.z >= grid_n) { return; }
+    let site = (gid.z * grid_n + gid.y) * grid_n + gid.x;
+    store_optics(vec3<i32>(gid), opt_diag[site].xyz, opt_off[site].xyz);
+    textureStore(pion_rate, vec3<i32>(gid), vec4<f32>(opt_off[site].w, 0.0, 0.0, 0.0));
+}
+"""
+
+# The slope of the inverse optical metric along one axis into three textures: its rise from each site to the next
+# site `along` the axis, over the spacing, which belongs midway between the two (7 bindings).
+OPTICS_SLOPE_WGSL = """
+var<uniform> grid_n: u32;
+var<uniform> inv_h: f32;
+var<uniform> along: vec3<i32>;
+var<storage, read> opt_diag: array<vec4<f32>>;
+var<storage, read> opt_off: array<vec4<f32>>;
+""" + STORE_OPTICS_WGSL + """
+fn site_of(site: vec3<i32>) -> u32 {
+    let n = i32(grid_n);
+    let w = site - n * vec3<i32>(floor(vec3<f32>(site) / f32(n)));
+    return u32((w.x * n + w.y) * n + w.z);
+}
+
+@compute @workgroup_size(32, 2, 1)
+fn optics_slope(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= grid_n || gid.y >= grid_n || gid.z >= grid_n) { return; }
+    let site = vec3<i32>(i32(gid.z), i32(gid.y), i32(gid.x));
+    let here = site_of(site);
+    let next = site_of(site + along);
+    store_optics(
+        vec3<i32>(gid), (opt_diag[next].xyz - opt_diag[here].xyz) * inv_h, (opt_off[next].xyz - opt_off[here].xyz) * inv_h);
+}
+"""
+
+
+# --- Pure-GA WGSL Curved-Space Null-Geodesic `pion_glass` Ray Tracer (17 bindings) -----
+# It reads the volumes from their head and tail textures, through a sampler that repeats them past the box: the
+# readings, the inverse optical metric, the metric's slope along each axis, and the pion field's rate.
+TRACE_SKYRME_WGSL = """
+var readings_head: texture_3d<f32>;
+var readings_tail: texture_3d<f32>;
+var optics_a: texture_3d<f32>;
+var optics_b: texture_3d<f32>;
+var optics_c: texture_3d<f32>;
+var slope_x_a: texture_3d<f32>;
+var slope_x_b: texture_3d<f32>;
+var slope_x_c: texture_3d<f32>;
+var slope_y_a: texture_3d<f32>;
+var slope_y_b: texture_3d<f32>;
+var slope_y_c: texture_3d<f32>;
+var slope_z_a: texture_3d<f32>;
+var slope_z_b: texture_3d<f32>;
+var slope_z_c: texture_3d<f32>;
+var pion_rate: texture_3d<f32>;
+var periodic: sampler;
 
 var<uniform> sites: vec3<u32>;
 var<uniform> sites_hi: vec3<u32>;
@@ -1781,79 +1883,27 @@ struct Light {
     passing: f32,
 }
 
-fn held(site: vec3<i32>, dims: vec3<u32>) -> u32 {
-    let n = vec3<i32>(dims);
-    let w = ((site % n) + n) % n;
-    return u32((w.x * n.y + w.y) * n.z + w.z);
-}
-
 fn near(depth: f32) -> f32 {
     let far = clamp(depth / reach, 0.0, 1.0);
     return 1.0 - far * far;
 }
 
-fn steps_to(place: Direction, dims: vec3<u32>) -> vec3<f32> {
-    return (planes & place) / periods * vec3<f32>(dims) - vec3<f32>(0.5);
+// A place as a volume's texture coordinates: the box is one period along each axis, a site's middle a texel's, and
+// the volume's last axis the texture's first.
+fn volume_place(place: Direction) -> vec3<f32> {
+    return ((planes & place) / periods).zyx;
 }
 
-// Trilinear interpolation on the 2x periodic Catmull–Rom upsampled `readings` buffer (`sites_hi`).
+// The readings between the sites of their volume of `sites_hi`, whose site `2 * i` is the middle of the cell `i` of
+// the `sites` when it is the Catmull–Rom doubling of them: half a fine site off the coarse volume's texels.
 fn trilin_readings(place: Direction) -> vec4<f32> {
-    // Original cell center `(i + 0.5) * h` sits at upsampled index `2 * i` (shifted by `0.5 * h`).
-    let steps = ((planes & place) / periods * vec3<f32>(sites) - vec3<f32>(0.5)) * (vec3<f32>(sites_hi) / vec3<f32>(sites));
-    let low = floor(steps);
-    let site = vec3<i32>(low);
-    let s = steps - low;
-    let n0 = mix(
-        mix(readings[held(site, sites_hi)], readings[held(site + vec3<i32>(1, 0, 0), sites_hi)], s.x),
-        mix(readings[held(site + vec3<i32>(0, 1, 0), sites_hi)], readings[held(site + vec3<i32>(1, 1, 0), sites_hi)], s.x),
-        s.y,
-    );
-    let n1 = mix(
-        mix(readings[held(site + vec3<i32>(0, 0, 1), sites_hi)], readings[held(site + vec3<i32>(1, 0, 1), sites_hi)], s.x),
-        mix(readings[held(site + vec3<i32>(0, 1, 1), sites_hi)], readings[held(site + vec3<i32>(1, 1, 1), sites_hi)], s.x),
-        s.y,
-    );
-    return mix(n0, n1, s.z);
+    let at = volume_place(place) + (0.5 / vec3<f32>(sites_hi) - 0.5 / vec3<f32>(sites)).zyx;
+    return textureSampleLevel(readings_head, periodic, at, 0.0) + textureSampleLevel(readings_tail, periodic, at, 0.0);
 }
 
-fn read_opt_diag(place: Direction) -> vec3<f32> {
-    let steps = steps_to(place, sites);
-    let low = floor(steps);
-    let site = vec3<i32>(low);
-    let s = steps - low;
-    let n0 = mix(
-        mix(opt_diag[held(site, sites)].xyz, opt_diag[held(site + vec3<i32>(1, 0, 0), sites)].xyz, s.x),
-        mix(opt_diag[held(site + vec3<i32>(0, 1, 0), sites)].xyz, opt_diag[held(site + vec3<i32>(1, 1, 0), sites)].xyz, s.x),
-        s.y,
-    );
-    let n1 = mix(
-        mix(opt_diag[held(site + vec3<i32>(0, 0, 1), sites)].xyz, opt_diag[held(site + vec3<i32>(1, 0, 1), sites)].xyz, s.x),
-        mix(opt_diag[held(site + vec3<i32>(0, 1, 1), sites)].xyz, opt_diag[held(site + vec3<i32>(1, 1, 1), sites)].xyz, s.x),
-        s.y,
-    );
-    return mix(n0, n1, s.z);
-}
-
-fn read_opt_off4(place: Direction) -> vec4<f32> {
-    let steps = steps_to(place, sites);
-    let low = floor(steps);
-    let site = vec3<i32>(low);
-    let s = steps - low;
-    let n0 = mix(
-        mix(opt_off[held(site, sites)], opt_off[held(site + vec3<i32>(1, 0, 0), sites)], s.x),
-        mix(opt_off[held(site + vec3<i32>(0, 1, 0), sites)], opt_off[held(site + vec3<i32>(1, 1, 0), sites)], s.x),
-        s.y,
-    );
-    let n1 = mix(
-        mix(opt_off[held(site + vec3<i32>(0, 0, 1), sites)], opt_off[held(site + vec3<i32>(1, 0, 1), sites)], s.x),
-        mix(opt_off[held(site + vec3<i32>(0, 1, 1), sites)], opt_off[held(site + vec3<i32>(1, 1, 1), sites)], s.x),
-        s.y,
-    );
-    return mix(n0, n1, s.z);
-}
-
-fn read_opt_off(place: Direction) -> vec3<f32> {
-    return read_opt_off4(place).xyz;
+// The pion field's rate at a place, between the sites of its volume.
+fn pion_rate_at(place: Direction) -> f32 {
+    return textureSampleLevel(pion_rate, periodic, volume_place(place), 0.0).x;
 }
 
 fn sphere_blend(place: Direction) -> vec2<f32> {
@@ -1863,49 +1913,98 @@ fn sphere_blend(place: Direction) -> vec2<f32> {
     return vec2<f32>(r, w_in);
 }
 
-fn opt_vel(place: Direction, cov: Plane) -> Direction {
+// A symmetric map of space by its diagonal entries and its entries `xy`, `xz`, `yz`: the inverse optical metric, which
+// takes the plane of light's momentum to the direction it moves in, and the metric's slope along an axis.
+struct Optics {
+    diag: vec3<f32>,
+    off: vec3<f32>,
+}
+
+// Such a map between the sites of its three textures, at a volume's texture coordinates: its heads and its tails.
+fn stored_optics(packed_a: texture_3d<f32>, packed_b: texture_3d<f32>, packed_c: texture_3d<f32>, at: vec3<f32>) -> Optics {
+    let a = textureSampleLevel(packed_a, periodic, at, 0.0);
+    let b = textureSampleLevel(packed_b, periodic, at, 0.0);
+    let c = textureSampleLevel(packed_c, periodic, at, 0.0);
+    return Optics(a.xyz + vec3<f32>(b.zw, c.x), vec3<f32>(a.w, b.xy) + c.yzw);
+}
+
+// The exterior's metric is `exp(-4 m / r)` of the flat one; this is that factor's share at a distance from the box's
+// middle and a weight of the stored volumes there, as `sphere_blend` gives the two.
+fn exterior_share(rw: vec2<f32>) -> f32 {
+    return (1.0 - rw.y) * exp(-4.0 * m_tot / max(rw.x, 0.5 * r_blend.x));
+}
+
+// The inverse optical metric at a place: the stored volumes' inside the blend sphere, the exterior's outside it,
+// mixed by the sphere's weight between its two radii.
+fn optics_at(place: Direction) -> Optics {
     let rw = sphere_blend(place);
-    let c = cov & directions;
-    let m_ext = exp(-4.0 * m_tot / max(rw.x, 0.5 * r_blend.x));
     if (rw.y <= 1e-5) {
-        return (directions * (c * m_ext)).sum();
+        return Optics(vec3<f32>(exterior_share(vec2<f32>(rw.x, 0.0))), vec3<f32>(0.0));
     }
-    let d = read_opt_diag(place);
-    let o = read_opt_off(place);
-    let v_in = vec3<f32>(
+    let stored = stored_optics(optics_a, optics_b, optics_c, volume_place(place));
+    return Optics(stored.diag * rw.y + vec3<f32>(exterior_share(rw)), stored.off * rw.y);
+}
+
+fn opt_vel(optics: Optics, cov: Plane) -> Direction {
+    let c = cov & directions;
+    let d = optics.diag;
+    let o = optics.off;
+    let v = vec3<f32>(
         d.x * c.x + o.x * c.y + o.y * c.z,
         o.x * c.x + d.y * c.y + o.z * c.z,
         o.y * c.x + o.z * c.y + d.z * c.z,
     );
-    let v = mix(c * m_ext, v_in, rw.y);
     return (directions * v).sum();
 }
 
-fn opt_ham2(place: Direction, cov: Plane) -> f32 {
-    return cov & opt_vel(place, cov);
+fn opt_ham2(optics: Optics, cov: Plane) -> f32 {
+    return cov & opt_vel(optics, cov);
 }
 
+// The force on light of momentum `cov` at a place: minus the difference of its Hamiltonian
+// `opt_ham2(optics_at(place), cov)` between the places `eps` ahead and behind along each axis, over four `eps`,
+// with `eps` half the volumes' spacing.
 fn opt_force(place: Direction, cov: Plane, eps: f32) -> Plane {
-    // Exact analytic Schwarzschild exterior force outside `r_blend.y + eps` (zero 3D buffer fetches).
+    // Exact analytic Schwarzschild exterior force outside `r_blend.y + eps` (no volume read).
     let offset = (planes & place) - 0.5 * periods;
     let r2 = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z + 1e-8;
     let r = sqrt(r2);
+    let c2_norm = cov & cov.dual();
     if (r > r_blend.y + eps) {
         let m_ext = exp(-4.0 * m_tot / r);
-        let c2_norm = cov & cov.dual();
         let fac = -2.0 * m_tot * m_ext * c2_norm / (r * r2);
         return (planes * (offset * fac)).sum();
     }
+    // The stored metric's difference between those two places is its slope midway, read where the slope's texels
+    // sit, half a site back along its axis, times the spacing between them.
+    let at = volume_place(place);
+    let half_site = 0.5 / vec3<f32>(sites);
+    let rises = vec3<f32>(
+        opt_ham2(stored_optics(slope_x_a, slope_x_b, slope_x_c, at - vec3<f32>(0.0, 0.0, half_site.x)), cov),
+        opt_ham2(stored_optics(slope_y_a, slope_y_b, slope_y_c, at - vec3<f32>(0.0, half_site.y, 0.0)), cov),
+        opt_ham2(stored_optics(slope_z_a, slope_z_b, slope_z_c, at - vec3<f32>(half_site.z, 0.0, 0.0)), cov),
+    ) * (2.0 * eps);
     let inv2e = 0.25 / eps;
-    let ex = dx * eps;
-    let ey = dy * eps;
-    let ez = dz * eps;
-    let f = vec3<f32>(
-        -(opt_ham2(place + ex, cov) - opt_ham2(place - ex, cov)) * inv2e,
-        -(opt_ham2(place + ey, cov) - opt_ham2(place - ey, cov)) * inv2e,
-        -(opt_ham2(place + ez, cov) - opt_ham2(place - ez, cov)) * inv2e,
+    if (r < r_blend.x - eps) {
+        return (planes * (rises * (-inv2e))).sum();
+    }
+    // Across the blend sphere's shell the stored metric's weight and the exterior's share differ between the two
+    // places as well: the stored metric there is taken as its mean `stored` with half its rise to either side.
+    let stored = opt_ham2(stored_optics(optics_a, optics_b, optics_c, at), cov);
+    let ahead_x = sphere_blend(place + dx * eps);
+    let behind_x = sphere_blend(place - dx * eps);
+    let ahead_y = sphere_blend(place + dy * eps);
+    let behind_y = sphere_blend(place - dy * eps);
+    let ahead_z = sphere_blend(place + dz * eps);
+    let behind_z = sphere_blend(place - dz * eps);
+    let weights = vec3<f32>(ahead_x.y + behind_x.y, ahead_y.y + behind_y.y, ahead_z.y + behind_z.y) * 0.5;
+    let weight_rises = vec3<f32>(ahead_x.y - behind_x.y, ahead_y.y - behind_y.y, ahead_z.y - behind_z.y);
+    let exterior_rises = vec3<f32>(
+        exterior_share(ahead_x) - exterior_share(behind_x),
+        exterior_share(ahead_y) - exterior_share(behind_y),
+        exterior_share(ahead_z) - exterior_share(behind_z),
     );
-    return (planes * f).sum();
+    return (planes * ((weights * rises + weight_rises * stored + exterior_rises * c2_norm) * (-inv2e))).sum();
 }
 
 fn relief_slope(place: Direction, eps: f32) -> Plane {
@@ -1979,7 +2078,9 @@ fn sample(pixel: vec2<f32>) -> Sample {
     var place = eye;
     var last_dir = dir0;
     let cov0 = dir0.dual_inverse();
-    var cov = cov0 / sqrt(max(opt_ham2(place, cov0), 1e-5));
+    // The metric where the light is, read once a step: it ends the step that arrives and begins the one that leaves.
+    var optics = optics_at(place);
+    var cov = cov0 / sqrt(max(opt_ham2(optics, cov0), 1e-5));
 
     let ds = reach / f32(n_steps);
     let grad_eps = 0.5 * slope_step;
@@ -1990,7 +2091,7 @@ fn sample(pixel: vec2<f32>) -> Sample {
 
     for (var step = 0u; step < n_steps; step++) {
         let k_half = cov + f0 * (0.5 * ds);
-        let v_mid = opt_vel(place, k_half);
+        let v_mid = opt_vel(optics, k_half);
         let v_len = sqrt(max(abs(v_mid.dual_inverse() & v_mid), 1e-10));
         let ray_dir = v_mid / v_len;
         last_dir = ray_dir;
@@ -1998,7 +2099,8 @@ fn sample(pixel: vec2<f32>) -> Sample {
         let next_place = place + step_pt;
         let f1 = opt_force(next_place, k_half, grad_eps);
         let k_raw = k_half + f1 * (0.5 * ds);
-        let inv_h2 = 1.0 / max(opt_ham2(next_place, k_raw), 1e-5);
+        optics = optics_at(next_place);
+        let inv_h2 = 1.0 / max(opt_ham2(optics, k_raw), 1e-5);
         cov = k_raw * sqrt(inv_h2);
         // Reuse quadratic-homogeneous force evaluation across steps (`opt_force(x, s * k) == s^2 * opt_force(x, k)`).
         f0 = f1 * inv_h2;
@@ -2027,7 +2129,7 @@ fn sample(pixel: vec2<f32>) -> Sample {
                 let surf_z = max((to_ray - to_lamp) / mirrored, 0.0);
 
                 let tint = pion_colour(rd.yzw);
-                let rim_f = pow(1.0 - surf_y, 2.2);
+                let rim_f = pow(max(1.0 - surf_y, 0.0), 2.2);
                 let lit = tint * (0.40 + 0.56 * surf_x + 0.42 * rim_f) + spec_white * (0.44 * pow(surf_z, 24.0));
                 let inside_shell = smoothstep(0.0, 0.36, excess);
                 let inner = tint * (0.48 * smoothstep(0.45, 1.45, excess))
@@ -2044,7 +2146,7 @@ fn sample(pixel: vec2<f32>) -> Sample {
                 let sin2_f = pv_rate.symmetric_reverse_product();
                 let out_of_core = 1.0 - smoothstep(0.10 * level, 0.85 * level, height);
                 if (sin2_f > 0.006 && out_of_core > 1e-3) {
-                    let pi_mag = read_opt_off4(mid_place).w;
+                    let pi_mag = pion_rate_at(mid_place);
                     let wave_em = pion_glow * rw.y * out_of_core * smoothstep(0.008, 0.22, sin2_f) * smoothstep(0.0020, 0.020, pi_mag);
                     if (wave_em > 1e-4) {
                         let p_tint = mix(pion_colour(rd.yzw), spec_white, 0.14);
@@ -2083,6 +2185,9 @@ def _shaders() -> dict[str, Shader]:
         sync_inner_rim=Shader(SYNC_INNER_RIM_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
         reduce_stats=Shader(REDUCE_STATS_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
         upsample_axis=Shader(UPSAMPLE_AXIS_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
+        split_volume=Shader(SPLIT_VOLUME_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
+        optics_volume=Shader(OPTICS_VOLUME_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
+        optics_slope=Shader(OPTICS_SLOPE_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
         trace_ss2=Shader(sampled(2) + TRACE_SKYRME_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
         trace_ss1=Shader(sampled(1) + TRACE_SKYRME_WGSL, ga, WGSL_TYPES, WGSL_CONSTS),
     )
@@ -2151,6 +2256,29 @@ class EinsteinSkyrmeGPU:
         self.buckets = alloc(64 * 3 * 16)
         self.active = 0                                                         # 0 -> state_a, 1 -> state_b
         self._key = (id(self),)
+
+    @cached_property
+    def trace_textures(self) -> dict[str, Any]:
+        """The 3D textures of half floats the tracer samples, made when a frame is first traced, by the names it
+        binds them under: the three of the inverse optical metric `optics_a`, `optics_b`, `optics_c`, the three of
+        its slope along each axis, and `pion_rate`, at the engine's sites; under `readings` and `readings_hi` the
+        head and tail textures of the readings at those sites and at twice as many a side; and the `periodic`
+        sampler that reads all of them between their sites and repeats them past the box."""
+        import wgpu
+
+        def volume(n_side: int) -> Any:
+            return self.dev.create_texture(
+                size=(n_side, n_side, n_side), dimension="3d", format="rgba16float",
+                usage=wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.STORAGE_BINDING)
+
+        n = self.n_grid
+        packed = {f"{name}_{part}": volume(n) for name in ("optics", "slope_x", "slope_y", "slope_z") for part in "abc"}
+        return packed | dict(
+            pion_rate=volume(n), readings=(volume(n), volume(n)), readings_hi=(volume(2 * n), volume(2 * n)),
+            periodic=self.dev.create_sampler(
+                mag_filter="linear", min_filter="linear",
+                address_mode_u="repeat", address_mode_v="repeat", address_mode_w="repeat"),
+        )
 
     @property
     def current_state(self) -> Resident:
@@ -2584,9 +2712,55 @@ class EinsteinSkyrmeGPU:
 
     def upload_render_volumes(self, readings: np.ndarray, opt_diag: np.ndarray, opt_off: np.ndarray) -> None:
         """Restores cached `[n, n, n, 4]` render volumes (`readings`, `opt_diag`, `opt_off`) onto the GPU for fast re-raytracing."""
-        self.dev.queue.write_buffer(self.readings.buffer, 0, np.ascontiguousarray(readings, dtype=np.float32).tobytes())
-        self.dev.queue.write_buffer(self.opt_diag.buffer, 0, np.ascontiguousarray(opt_diag, dtype=np.float32).tobytes())
-        self.dev.queue.write_buffer(self.opt_off.buffer, 0, np.ascontiguousarray(opt_off, dtype=np.float32).tobytes())
+        for resident, volume in ((self.readings, readings), (self.opt_diag, opt_diag), (self.opt_off, opt_off)):
+            self.dev.queue.write_buffer(resident.buffer, 0, np.ascontiguousarray(volume, dtype=np.float32))
+
+    def trace_volumes(self, upsample_2x: bool) -> dict[str, Any]:
+        """Writes the GPU-resident `readings`, `opt_diag`, and `opt_off` into the textures the tracer samples, the
+        `readings` doubled along each axis by the periodic Catmull–Rom upsampler when `upsample_2x`, the inverse
+        optical metric with its slope along each axis, and returns what the tracer binds of them by name: the
+        textures, their sampler, and the site counts `sites` and `sites_hi` of the metric and of the readings."""
+        n = self.n_grid
+        textures = dict(self.trace_textures)
+        readings, readings_hi = textures.pop("readings"), textures.pop("readings_hi")
+        enc = self.dev.create_command_encoder()
+        if upsample_2x:
+            sh_up = self.sh["upsample_axis"]
+            sh_up.encode(
+                enc, (n, n, n), ("up_x",),
+                dict(in_dims=np.array([n, n, n], dtype=np.uint32), axis=np.uint32(0), src=self.readings, dst=self.up_tmp0),
+            )
+            sh_up.encode(
+                enc, (2 * n, n, n), ("up_y",),
+                dict(in_dims=np.array([2 * n, n, n], dtype=np.uint32), axis=np.uint32(1), src=self.up_tmp0, dst=self.up_tmp1),
+            )
+            sh_up.encode(
+                enc, (2 * n, 2 * n, n), ("up_z",),
+                dict(in_dims=np.array([2 * n, 2 * n, n], dtype=np.uint32), axis=np.uint32(2), src=self.up_tmp1, dst=self.readings_hi),
+            )
+            rd_buf, (rd_head, rd_tail), n_hi = self.readings_hi, readings_hi, 2 * n
+        else:
+            rd_buf, (rd_head, rd_tail), n_hi = self.readings, readings, n
+        self.sh["split_volume"].encode(
+            enc, (n_hi, n_hi, n_hi), ("split_r",),
+            dict(dims=np.array([n_hi, n_hi, n_hi], dtype=np.uint32), src=rd_buf, head=rd_head, tail=rd_tail),
+        )
+        metric = dict(grid_n=np.uint32(n), opt_diag=self.opt_diag, opt_off=self.opt_off)
+        self.sh["optics_volume"].encode(
+            enc, (n, n, n), ("optics",),
+            metric | dict(pion_rate=textures["pion_rate"]) | {f"packed_{part}": textures[f"optics_{part}"] for part in "abc"},
+        )
+        for place, axis in enumerate("xyz"):
+            self.sh["optics_slope"].encode(
+                enc, (n, n, n), ("slope_" + axis,),
+                metric | dict(inv_h=np.float32(self.inv_h), along=np.eye(3, dtype=np.int32)[place])
+                | {f"packed_{part}": textures[f"slope_{axis}_{part}"] for part in "abc"},
+            )
+        self.dev.queue.submit([enc.finish()])
+        return textures | dict(
+            readings_head=rd_head, readings_tail=rd_tail,
+            sites=np.array([n, n, n], dtype=np.uint32), sites_hi=np.array([n_hi, n_hi, n_hi], dtype=np.uint32),
+        )
 
     def render_frame(
         self,
@@ -2605,40 +2779,13 @@ class EinsteinSkyrmeGPU:
         upsample_2x: bool = True,
     ) -> np.ndarray:
         """Traces one curved-space null-geodesic `pion_glass` frame directly from GPU-resident buffers."""
-        n = self.n_grid
-        if upsample_2x:
-            enc = self.dev.create_command_encoder()
-            sh_up = self.sh["upsample_axis"]
-            sh_up.encode(
-                enc, (n, n, n), ("up_x",),
-                dict(in_dims=np.array([n, n, n], dtype=np.uint32), axis=np.uint32(0), src=self.readings, dst=self.up_tmp0),
-            )
-            sh_up.encode(
-                enc, (2 * n, n, n), ("up_y",),
-                dict(in_dims=np.array([2 * n, n, n], dtype=np.uint32), axis=np.uint32(1), src=self.up_tmp0, dst=self.up_tmp1),
-            )
-            sh_up.encode(
-                enc, (2 * n, 2 * n, n), ("up_z",),
-                dict(in_dims=np.array([2 * n, 2 * n, n], dtype=np.uint32), axis=np.uint32(2), src=self.up_tmp1, dst=self.readings_hi),
-            )
-            self.dev.queue.submit([enc.finish()])
-            rd_buf = self.readings_hi
-            n_hi = 2 * n
-        else:
-            rd_buf = self.readings
-            n_hi = n
-
         half_h = float(np.tan(view.half_angle))
         half_l = 0.5 * self.length
         n_steps = int(np.ceil(1.55 * view.reach / self.h))
         tracer = self.sh["trace_ss2"] if supersample >= 2 else self.sh["trace_ss1"]
         image = tracer(
             view.shape,
-            readings=rd_buf,
-            opt_diag=self.opt_diag,
-            opt_off=self.opt_off,
-            sites=np.array([n, n, n], dtype=np.uint32),
-            sites_hi=np.array([n_hi, n_hi, n_hi], dtype=np.uint32),
+            **self.trace_volumes(upsample_2x),
             periods=np.full(3, self.length, dtype=np.float32),
             eye=view.eye,
             toward=view.toward,
@@ -2719,10 +2866,13 @@ def _integrate_skyrmion_ode(s0: float, c2: float, c4: float, m_pi: float, r_max:
 def solve_skyrmion_profile(c2: float, c4: float, m_pi: float, r_max: float = 48.0) -> SkyrmionProfile:
     """Solves the 3+1D radial Bizoń–Chmaj Einstein–Skyrme equilibrium (`f(0) = pi -> f(inf) = 0`) by shooting."""
     scale_guess = float(np.sqrt(c2 / max(c4, 1e-8)))
+    # Gentle central slopes turn back before the winding is undone and steeper ones overshoot it; steeper still, the
+    # winding turns back again. The bracket walks up from a gentle slope to the first that overshoots, so that the
+    # bisection closes on the profile between those two.
     lo = 0.15 * scale_guess
-    hi = 8.0 * scale_guess
+    hi = 1.15 * lo
     while not _integrate_skyrmion_ode(hi, c2, c4, m_pi, r_max)[0] and hi < 80.0 * scale_guess:
-        hi *= 1.5
+        lo, hi = hi, 1.15 * hi
     for _ in range(52):
         mid = 0.5 * (lo + hi)
         if _integrate_skyrmion_ode(mid, c2, c4, m_pi, r_max)[0]:
