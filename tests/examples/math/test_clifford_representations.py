@@ -34,7 +34,7 @@ def test_smallest_faithful_real_representation(n_positive: int, n_negative: int,
 
     if ga.dimension > 0:
         pairing = Full.scalar_product(Full)
-        trace_pairing = representations(Full, representations).trace(0, 3)
+        trace_pairing = representations(Full, representations).trace(Full, Full, ...)
         round_trip_error = pairing.solve(trace_pairing / n_state_components) - Full
         assert not round_trip_error.kernel.output_nonzero_indices()
     else:
@@ -69,7 +69,7 @@ def test_trace_recovers_every_blade_and_projects_arbitrary_maps(n_positive: int,
     projected_multivector = readout(representations, arbitrary_map, Full)
     projected_map = representations(projected_multivector)
     remainder = arbitrary_map - projected_map
-    orthogonality = representations(Full, remainder).trace(0, 2)
+    orthogonality = representations(Full, remainder).trace(Full, ...)
     assert not orthogonality.kernel.output_nonzero_indices()
 
     reprojected_multivector = readout(representations, projected_map, Full)

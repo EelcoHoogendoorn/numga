@@ -109,9 +109,9 @@ The involute in the sandwich `n >> x` reflects the sign of moving a vector acros
 T.adjoint()(b).scalar_product(a) == b.scalar_product(T(a))
 ```
 
-**Trace.** For inputs `x` and `y` from complementary spaces, `T.trace(1, 2)` is the trace of the map `M` defined by `T(x, y) == M(x) & y`, or `T(x, y) == y & M(x)` when only `y` is extrinsic, so a form traces to the same value with its inputs in either order. Paired between the output and an input of the same space, it is the trace of the map.
+**Trace.** For inputs `x` and `y` from complementary spaces, `T.trace(..., ...)` (or `T.trace()` when the pair is unique) is the trace of the map `M` defined by `T(x, y) == M(x) & y`, or `T(x, y) == y & M(x)` when only `y` is extrinsic, so a form traces to the same value with its inputs in either order. Paired between the output and an input of the same space (`T.trace(...)` or `T.trace()`), it is the trace of the map.
 
-**Contraction.** For inputs `x` and `y` from one space, `T.contract(1, 2)` is the trace of the map `M` defined by `T(x, y) == M(x).scalar_product(y.reverse())`, the metric that `.norm()` follows, which equals `M(x).dot(y)` on an extrinsic space. Paired between the output and an input of the same space, it is the trace of the map.
+**Contraction.** For inputs `x` and `y` from one space, `T.contract(..., ...)` (or `T.contract()` when the pair is unique) is the trace of the map `M` defined by `T(x, y) == M(x).scalar_product(y.reverse())`, the metric that `.norm()` follows, which equals `M(x).dot(y)` on an extrinsic space. Paired between the output and an input of the same space (`T.contract(...)` or `T.contract()`), it is the trace of the map.
 
 **Outermorphism.** `T.outermorphism(Grade)` extends a map between vectors and antivectors to `Grade` by
 

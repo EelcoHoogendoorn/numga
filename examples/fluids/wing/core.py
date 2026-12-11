@@ -81,13 +81,13 @@ def wing_flow(centre: Point, trailing_edge: Point, swirl: Bivector, stream: Poin
     jacobian = Point - ((critical * positions.inverse()) >> Point)           # [...] Point- <- Point-
     # Because the potential keeps its value at each image point, a step there pulls back through `jacobian.inverse()`.
     potential_gradient = (velocity | Point)(jacobian.inverse())              # [...] Scalar+ <- Point-
-    wing_velocity = (Point * potential_gradient(Point)).contract(1, 2)       # [...] Point-
+    wing_velocity = (Point * potential_gradient(Point)).contract(..., ...)   # [...] Point-
     return joukowski_image(critical, positions), wing_velocity, potential_gradient, flux
 
 
 def geometric_derivative(gradient: VelocityGradient) -> Even:
     """The velocity's geometric derivative: scalar divergence plus bivector vorticity."""
-    return (Point * gradient(Point)).contract(1, 2)                          # [...] Even+
+    return (Point * gradient(Point)).contract()                              # [...] Even+
 
 
 def kutta_lift(swirl: Bivector, stream: Point, density: float) -> Force:

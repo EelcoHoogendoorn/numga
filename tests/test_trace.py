@@ -106,15 +106,63 @@ def test_contracting_the_output_is_the_inner_product_lift(signature):
     np.testing.assert_allclose((vector | f).contract().kernel, f.contract().kernel, atol=1e-12)
 
 
-def test_axes_are_named_unless_only_two_carry_an_index():
-    """A scalar output carries no index: a form's two inputs need no numbers, while the product of
-    a linear map with Vector has an output and two inputs requiring an explicit pair."""
+def test_unique_pair_infers_without_slots_and_positional_slots_disambiguate():
+    """Omitting arguments binds the unique valid contraction pair across any arity, while ambiguous
+    multilinear maps name kept inputs with their `GAType` and paired slots with `...`."""
     ga = Algebra("x+y+z+")
     mv = NumpyContext(ga).multivector
-    vector = ga.gatype.vector()
+    vector, bivector, antivector = ga.gatype.vector(), ga.gatype.bivector(), ga.gatype.antivector()
     f = random_map(mv, mv.vector(np.eye(3)), vector, np.random.default_rng(5))
-    np.testing.assert_allclose((vector | f).contract().kernel, (vector | f).contract(1, 2).kernel, atol=1e-12)
+
+    # A bilinear form and a mixed-output product each carry one valid pair, so no slots are needed.
+    np.testing.assert_allclose((vector | f).contract().kernel, (vector | f).contract(..., ...).kernel, atol=1e-12)
+    np.testing.assert_allclose(f.trace().kernel, f.trace(...).kernel, atol=1e-12)
+    np.testing.assert_allclose((vector * f).contract().kernel, (vector * f).contract(..., ...).kernel, atol=1e-12)
+
+    # Orientation distinguishes Bivector+ from Point- (antivector) in 3D, leaving one natural incidence pair.
+    plane_to_point = f(antivector.dual())                                      # Vector+ <- Antivector-
+    curl = (vector ^ plane_to_point)                                           # Bivector+ <- (Vector+, Antivector-)
+    np.testing.assert_allclose(curl.trace().kernel, curl.trace(..., ...).kernel, atol=1e-12)
+
+    # Ambiguous maps refuse 0-arg calls and select output-input (one `...`) or input-input (two `...`).
+    ambiguous_contract = vector * (mv.x | f)                                   # Vector+ <- (Vector+, Vector+)
     with pytest.raises(TypeError):
-        (vector * f).contract()
+        ambiguous_contract.contract()
+    # Pairing output against slot 1 traces the outer vector factor (dim = 3), leaving slot 2 open.
+    np.testing.assert_allclose(
+        ambiguous_contract.contract(..., vector)(mv.y).kernel, (3 * (mv.x | f(mv.y))).kernel, atol=1e-12
+    )
+    # Pairing output against slot 2 feeds the outer vector straight into f, leaving slot 1 open.
+    np.testing.assert_allclose(
+        ambiguous_contract.contract(vector, ...)(mv.y).kernel, (mv.x | f(mv.y)).kernel, atol=1e-12
+    )
+    # Contracting both inputs sums e_k * (x | f(e_k)) across an orthonormal basis.
+    basis = mv.vector(np.eye(3))
+    np.testing.assert_allclose(
+        ambiguous_contract.contract(..., ...).kernel,
+        (basis * (mv.x | f(basis))).sum(axis=0).kernel,
+        atol=1e-12,
+    )
+
+    # Killing form: one `...` pairs the output against slot 3 while keeping slots 1 and 2 open.
+    ad = bivector.commutator(bivector.commutator(bivector))                    # Bivector+ <- (Bivector+, Bivector+, Bivector+)
     with pytest.raises(TypeError):
-        (vector | f).contract(0, 1)
+        ad.trace()
+    killing = ad.trace(bivector, bivector, ...)
+    assert not (killing - 2 * (bivector | bivector)).kernel.output_nonzero_indices()
+
+    # Scalar output rejects one `...`; wrong types, wrong orientations, wrong counts, and ints are refused.
+    with pytest.raises(TypeError):
+        (vector | f).contract(vector, ...)
+    with pytest.raises(TypeError):
+        (vector | f).contract(1, 2)
+    with pytest.raises(TypeError):
+        ad.trace(vector, bivector, ...)
+    with pytest.raises(TypeError):
+        ad.trace(antivector, bivector, ...)
+    with pytest.raises(TypeError):
+        ad.trace(bivector, ...)
+    with pytest.raises(TypeError):
+        ad.trace(..., ..., ...)
+    with pytest.raises(TypeError):
+        ad.trace(bivector, bivector, bivector)

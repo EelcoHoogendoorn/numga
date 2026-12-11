@@ -10,7 +10,7 @@ group uses the zero offset alone. Both the velocity and the velocity gradient `P
 over the vortices and their copies in closed form.
 
 Multiplying the gradient by `Point` and contracting forms the geometric derivative of the flow,
-`(Point * gradient(Point)).contract(1, 2)`, whose scalar part is the divergence (zero here) and
+`(Point * gradient(Point)).contract()`, whose scalar part is the divergence (zero here) and
 whose bivector part is the vorticity. Half the negated trace of the squared gradient,
 `-0.5 * gradient(gradient).trace()`, requires no metric and weighs swirl against strain, staying
 positive where turning outpaces stretching. Each vortex drifts with the induced velocity at its own
@@ -59,7 +59,7 @@ def gradient(centres: Point, circulations: Circulation, core_radius: float, copi
 
 def derivative(gradients: Gradient) -> Even:
     """The geometric derivative of the flow, combining divergence and vorticity."""
-    return (Point * gradients(Point)).contract(1, 2)                        # [...] Even+
+    return (Point * gradients(Point)).contract()                            # [...] Even+
 
 
 def swirl(gradients: Gradient) -> Scalar:

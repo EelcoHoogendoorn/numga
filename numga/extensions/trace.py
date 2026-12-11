@@ -1,28 +1,35 @@
 """Trace and contraction reduce a multilinear extensor across two axes, leaving an extensor over its
-remaining arguments. Axes are numbered with the output as axis `0` and the inputs as axes `1` through
-`arity`. Every non-scalar output and every input counts as an indexed axis, so both a unary map
-`V <- V` and a bilinear form `Scalar <- (V, V)` carry exactly two indexed axes; when an extensor has
-only two indexed axes, `first` and `second` may be omitted.
+remaining arguments. Every non-scalar output and every input is eligible for pairing; calling
+`.trace()` or `.contract()` with no arguments binds the unique type-valid pair (preferring
+orientation-preserving pairs when an extensor carries more than two indexed axes) and raises
+`TypeError` when zero or multiple pairs qualify.
+
+When an extensor carries more than one valid pair, pass one positional argument per input: `...`
+marks an input to pair away and a `GAType` matching that input keeps the slot open. Passing one
+`...` pairs the non-scalar output against that input (`killing = ad.trace(Bivector, Bivector, ...)`),
+while passing two `...` pairs those two inputs against each other (`(one_electron ^ (State &
+Complement)).trace(..., State, ...)`).
 
 `trace` pairs through the metric-free regressive product `&`. Two inputs on complementary spaces pair
 via `&` with the extrinsic factor placed first (`e_l & e^k`, or `e^k & e_l` when only the second is
 extrinsic), making the trace of a bilinear form over oppositely oriented complementary spaces
 independent of input order even in even dimensions where swapping `&` factors changes sign. Pairing
 the output against an input on the same space yields the standard basis-independent matrix trace,
-matching `(f & Antivector).trace(1, 2) == f.trace()`.
+matching `(f & Antivector).trace() == f.trace()`.
 
 `contract` pairs through the space's canonical inner product. Two inputs on the same space pair via
 `Space.scalar_product(Space.reverse())` (`V | V` on vectors), summing `operator(e_k, e^k)` over basis
 blades and their metric reciprocals and refusing spaces that contain null blades. Pairing the output
 against an input on the same space cancels the metric against its inverse and again yields the matrix
-trace for any metric, matching `(Vector | f).contract(1, 2) == f.contract()` whenever `Vector`'s
-metric is invertible. Trace and contraction are developed in `docs/conventions.md` and
+trace for any metric, matching `(Vector | f).contract() == f.contract()` whenever `Vector`'s metric
+is invertible. Trace and contraction are developed in `docs/conventions.md` and
 `docs/tutorial/extensors/12-trace-and-contraction.md`.
 """
 
 from __future__ import annotations
 
 from functools import lru_cache
+from types import EllipsisType
 
 import numpy as np
 
@@ -31,51 +38,130 @@ from numga.extensions._linalg import _reading
 from numga.gatype import GAType, Orientation
 from numga.operator.kernel import SymbolicKernel
 
+Slot = GAType | EllipsisType
+
 
 @Extensor.trace.register(lambda t: True)
-def trace_unnamed(operator: Extensor) -> Extensor:
-    """Omitting axis indices pairs the extensor's sole two indexed axes through the regressive
-    product."""
-    return trace(operator, *operator.gatype.axis_roles.pair)
-
-
-@Extensor.trace.overload(3).register(lambda t: True)
-def trace(operator: Extensor, first: int, second: int) -> Extensor:
-    """Tracing axes `first` and `second` sums `operator` across dual complementary basis pairs via `&`
-    (with the extrinsic factor first) when both axes are inputs, or computes the basis-independent
-    matrix trace when pairing the output against a matching input (`(Plane & f(Point)).trace(1, 2) ==
-    f.trace()` in `PGA`)."""
-    first, second = operator.gatype.axis_roles.paired(first, second)
+def trace(operator: Extensor, *slots: Slot) -> Extensor:
+    """Tracing pairs two axes via `&` (with the extrinsic factor first) when both are complementary
+    inputs, or computes the basis-independent matrix trace when pairing the output against a matching
+    input. Omit `slots` when the extensor has a unique valid pair; otherwise pass one slot per input
+    with `...` for the paired slot(s) and each kept input's `GAType`."""
+    gatype = operator.gatype
+    first, second = _resolve_slots(gatype, slots, "trace") if slots else _default_pair(gatype, metric=False)
     if first == 0:
         return _trace_output(operator, second - 1)
-    axes = operator.gatype.derive
+    axes = gatype.derive
     reciprocal = _incidence_reciprocal(axes.axis(first), axes.axis(second))
     # Summing through `&` multiplies the output orientation by the regressive pairing orientation.
-    pairing = (operator.gatype.orientations[first] * operator.gatype.orientations[second]).flipped
+    pairing = (gatype.orientations[first] * gatype.orientations[second]).flipped
     return _paired(operator, first - 1, second - 1, reciprocal, pairing)
 
 
 @Extensor.contract.register(lambda t: True)
-def contract_unnamed(operator: Extensor) -> Extensor:
-    """Omitting axis indices pairs the extensor's sole two indexed axes through the inner product."""
-    return contract(operator, *operator.gatype.axis_roles.pair)
-
-
-@Extensor.contract.overload(3).register(lambda t: True)
-def contract(operator: Extensor, first: int, second: int) -> Extensor:
-    """Contracting axes `first` and `second` sums `operator(e_k, e^k)` over basis blades and their
-    metric reciprocals under `Space.scalar_product(Space.reverse())` when both axes are inputs on a
-    non-null space, or computes the matrix trace when pairing the output against an input; for example,
-    `(Vector * f(Vector)).contract(1, 2)` yields the vector derivative (trace plus curl bivector) of
-    `f`."""
-    first, second = operator.gatype.axis_roles.contracted(first, second)
+def contract(operator: Extensor, *slots: Slot) -> Extensor:
+    """Contracting sums `operator(e_k, e^k)` over basis blades and their metric reciprocals under
+    `Space.scalar_product(Space.reverse())` when pairing two inputs on a non-null space, or computes
+    the matrix trace when pairing the output against a matching input. Omit `slots` when the extensor
+    has a unique valid pair; otherwise pass one slot per input with `...` for the contracted slot(s)
+    and each kept input's `GAType`."""
+    gatype = operator.gatype
+    first, second = _resolve_slots(gatype, slots, "contract") if slots else _default_pair(gatype, metric=True)
     if first == 0:
         return _trace_output(operator, second - 1)
-    axes = operator.gatype.derive
+    inputs = gatype.input_subspaces
+    if not inputs[second - 1].same_support(inputs[first - 1]):
+        raise TypeError(f"contract pairs inputs of one space; got {inputs[first - 1]} and {inputs[second - 1]}")
+    axes = gatype.derive
     reciprocal = _metric_reciprocal(axes.axis(first), axes.axis(second))
     # Summing through `|` multiplies the output orientation by the inner-product orientation.
-    pairing = operator.gatype.orientations[first] * operator.gatype.orientations[second]
+    pairing = gatype.orientations[first] * gatype.orientations[second]
     return _paired(operator, first - 1, second - 1, reciprocal, pairing)
+
+
+def _resolve_slots(gatype: GAType, slots: tuple[Slot, ...], name: str) -> tuple[int, int]:
+    arity = gatype.arity
+    if len(slots) != arity:
+        raise TypeError(
+            f"{name} takes either no arguments or one slot per input ({arity} for {gatype.signature}); got {len(slots)}"
+        )
+    marked: list[int] = []
+    for index, slot in enumerate(slots):
+        if slot is ...:
+            marked.append(index)
+        elif isinstance(slot, GAType):
+            expected = gatype.derive.axis(index + 1)
+            if (
+                slot.arity != 0
+                or slot.algebra is not gatype.algebra
+                or not slot.output_subspace.same_support(expected.output_subspace)
+                or slot.orientation is not expected.orientation
+            ):
+                raise TypeError(f"{name} input slot {index + 1} is {expected.signature}; got {slot.signature}")
+        else:
+            raise TypeError(
+                f"{name} slots mark paired inputs with `...` and kept inputs with their GAType; "
+                f"got {type(slot).__name__} in slot {index + 1}"
+            )
+    if len(marked) == 1:
+        if 0 not in gatype.axis_roles.indexed:
+            raise TypeError(
+                f"{name} with one `...` pairs the output against that input, "
+                f"but {gatype.signature} has a scalar output; mark two inputs with `...`"
+            )
+        return 0, marked[0] + 1
+    if len(marked) == 2:
+        return marked[0] + 1, marked[1] + 1
+    raise TypeError(
+        f"{name} requires one `...` (pairing output with an input) or two `...` (pairing two inputs); "
+        f"got {len(marked)}"
+    )
+
+
+@lru_cache(maxsize=None)
+def _default_pair(gatype: GAType, *, metric: bool) -> tuple[int, int]:
+    name = "contract" if metric else "trace"
+    indexed = gatype.axis_roles.indexed
+    natural: list[tuple[int, int]] = []
+    valid: list[tuple[int, int]] = []
+    for position, first in enumerate(indexed):
+        first_space = gatype.subspaces[first]
+        for second in indexed[position + 1:]:
+            second_space = gatype.subspaces[second]
+            if first == 0:
+                if not second_space.same_support(first_space):
+                    continue
+                preserves_orientation = gatype.orientations[0] is gatype.orientations[second]
+            elif metric:
+                if not second_space.same_support(first_space) or len(first_space.degenerate()):
+                    continue
+                preserves_orientation = gatype.orientations[first] is gatype.orientations[second]
+            else:
+                if not first_space.complement().same_support(second_space):
+                    continue
+                preserves_orientation = gatype.orientations[first] is not gatype.orientations[second]
+            pair = (first, second)
+            valid.append(pair)
+            if preserves_orientation:
+                natural.append(pair)
+    if len(natural) == 1:
+        return natural[0]
+    if len(natural) > 1:
+        raise TypeError(
+            f"{name} is ambiguous on {gatype.signature} ({len(natural)} matching pairs); "
+            f"pass `...` for the paired input(s) and each kept input's GAType"
+        )
+    if len(valid) == 1:
+        return valid[0]
+    if len(valid) > 1:
+        raise TypeError(
+            f"{name} is ambiguous on {gatype.signature} ({len(valid)} matching pairs); "
+            f"pass `...` for the paired input(s) and each kept input's GAType"
+        )
+    if len(indexed) == 2:
+        # Delegate to the single pair so the caller sees the specific domain refusal.
+        return indexed[0], indexed[1]
+    raise TypeError(f"{name} found no pairable axes in {gatype.signature}")
 
 
 def _paired(operator: Extensor, first_input: int, second_input: int, reciprocal: Extensor, pairing: Orientation) -> Extensor:

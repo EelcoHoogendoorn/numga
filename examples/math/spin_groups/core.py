@@ -52,7 +52,7 @@ minus = (1 - euclidean_pseudoscalar) / 2                                        
 def invariant_form(Bivector: GAType) -> Extensor:
     """The trace of the double commutator on `Bivector` defines the Lie algebra's invariant bilinear
     form (`[] Scalar+ <- (Bivector+, Bivector+)`)."""
-    return Bivector.commutator(Bivector.commutator(Bivector)).trace(0, 3)       # [] Scalar+ <- (Bivector+, Bivector+)
+    return Bivector.commutator(Bivector.commutator(Bivector)).trace(Bivector, Bivector, ...)  # [] Scalar+ <- (Bivector+, Bivector+)
 
 
 def isoclinic_factors(generator: Extensor) -> tuple[Extensor, Extensor]:

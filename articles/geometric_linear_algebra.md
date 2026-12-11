@@ -26,10 +26,10 @@ In matrix notation, determinants and eigenvalues accept any $n \times n$ array, 
 
 Reducing a map or bilinear pairing to a scalar separates into a metric-free trace and a metric contraction once orientations and metrics remain explicit.
 
-The metric-free trace pairs an endomorphism's output directly against its matching input, or pairs two complementary inputs through [the regressive product](regressive_product.md), to form a basis-independent scalar. Explicit argument numbers enter only when a contraction links two arguments of the same map ([Extensors and tensors](extensors_and_tensors.md#tensor-products-on-top-of-geometric-algebra)). Because no metric enters, this trace works identically in Euclidean space, spacetime and degenerate projective space. In a [spin groups](../examples/math/spin_groups/spin_groups.ipynb) example, tracing the output bivector of a double commutator against its third input builds the Lie algebra's invariant Killing form without a metric:
+The metric-free trace pairs an endomorphism's output directly against its matching input, or pairs two complementary inputs through [the regressive product](regressive_product.md), to form a basis-independent scalar. When a map carries only one matching pairing, `.trace()` binds it directly; when several pairings are valid, positional arguments keep each remaining input's type in place and mark the paired input or inputs with `...` ([Extensors and tensors](extensors_and_tensors.md#tensor-products-on-top-of-geometric-algebra)). Because no metric enters, this trace works identically in Euclidean space, spacetime and degenerate projective space. In a [spin groups](../examples/math/spin_groups/spin_groups.ipynb) example, tracing the output bivector of a double commutator against its third input builds the Lie algebra's invariant Killing form without a metric:
 
 ```python
-killing = Bivector.commutator(Bivector.commutator(Bivector)).trace(0, 3)  # [] Scalar+ <- (Bivector+, Bivector+)
+killing = Bivector.commutator(Bivector.commutator(Bivector)).trace(Bivector, Bivector, ...)  # [] Scalar+ <- (Bivector+, Bivector+)
 ```
 
 The same metric-free regressive trace recovers the Levi-Civita spin connection in curved spacetime ([Levi-Civita spin connection by regressive trace](#levi-civita-spin-connection-by-regressive-trace)).
@@ -142,7 +142,7 @@ In a [coframe gravitational waves](../examples/relativity/gravitational_waves/co
 
 ```python
 # Trace the complementary spacetime-plane and spacetime-step arguments via the regressive product.
-connection = 0.5 * (lowered_field + (SpacetimePlane ^ (lowered_field & SpacetimeStep)).trace(1, 2))  # [...] Bivector+ <- Antivector-
+connection = 0.5 * (lowered_field + (SpacetimePlane ^ (lowered_field & SpacetimeStep)).trace(..., ..., SpacetimeStep))  # [...] Bivector+ <- Antivector-
 ```
 
 ### Proper rotations on a rotor subspace

@@ -18,10 +18,10 @@ moment.trace()
 304
 ```
 
-For a map with several arguments, the trace can pair the output with any matching input. Pairing the output of `Vector * (Vector | Vector)` with its first input gives three times the inner product of the other two; pairing it with its second input gives the inner product of the first and the third:
+For a map with several arguments, calling `.trace()` with no arguments binds the unique matching pair. When more than one pairing is valid, positional arguments keep each remaining input's type in place and mark the paired input with `...` (or two inputs with `...` to pair them against each other). Pairing the output of `Vector * (Vector | Vector)` with its first input gives three times the inner product of the other two; pairing it with its second input gives the inner product of the first and the third:
 
 ```python
-(Vector * (Vector | Vector)).trace(0, 1)(a, b)
+(Vector * (Vector | Vector)).trace(..., Vector, Vector)(a, b)
 ```
 
 ```text
@@ -29,7 +29,7 @@ For a map with several arguments, the trace can pair the output with any matchin
 ```
 
 ```python
-(Vector * (Vector | Vector)).trace(0, 2)(a, b)
+(Vector * (Vector | Vector)).trace(Vector, ..., Vector)(a, b)
 ```
 
 ```text

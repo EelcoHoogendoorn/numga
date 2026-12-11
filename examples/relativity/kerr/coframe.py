@@ -65,7 +65,7 @@ def field_components(position: Antivector, spin: Spin, mass: float) -> tuple[Sca
     profile = mass * radius**3 / denominator                                                # [...] Scalar+
     profile_gradient = profile * (3 * radius_gradient / radius
         - (4 * radius**3 * radius_gradient - 2 * height.dual()) / denominator)              # [...] Vector+
-    # Exterior curl of the null plane, `-(Vector ^ null_gradient(Antivector).dual()).trace(1, 2)`.
+    # Exterior curl of the null plane, `-(Vector ^ null_gradient(Antivector).dual()).trace()`.
     null_curl = ((radius_gradient ^ lever.dual()) - 2 * turning) / (radius_squared + spin_squared)  # [...] Bivector+
     return radius, profile, time - direction, profile_gradient, -direction_gradient, null_curl
 
@@ -84,7 +84,7 @@ def frame_connection(profile: Scalar, null: Antivector, profile_gradient: Vector
     coframe_derivative = -(weight_gradient ^ null_plane) - profile * null_curl * (Vector & null)  # [...] Bivector+ <- Vector+
     field = coframe_derivative(frame.adjugate())                                            # [...] Bivector+ <- Vector+
     metric_field = field(metric(Antivector))                                                # [...] Bivector+ <- Antivector-
-    return 0.5 * (metric_field + (Vector ^ (metric_field & Antivector)).trace(1, 2))        # [...] Bivector+ <- Antivector-
+    return 0.5 * (metric_field + (Vector ^ (metric_field & Antivector)).trace(..., ..., Antivector))  # [...] Bivector+ <- Antivector-
 
 
 def local_connection(profile: Scalar, null: Antivector, profile_gradient: Vector,

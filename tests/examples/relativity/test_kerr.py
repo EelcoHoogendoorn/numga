@@ -37,7 +37,7 @@ def test_null_congruence_and_exact_inverse_gauge():
     assert (null.squared().abs() < round_off).all()
     assert (null_gradient(null).scalar_norm_squared() < round_off**2).all()
     # The closed-form curl is the derivative of the null covector: a wedge and a trace.
-    curl = -(core.Vector ^ null_gradient(core.Antivector).dual()).trace(1, 2)
+    curl = -(core.Vector ^ null_gradient(core.Antivector).dual()).trace()
     assert ((null_curl - curl).scalar_norm_squared() < round_off**2).all()
     null_dyad = profile * null * (-null.dual() & core.Antivector)
     gauge = core.Antivector + null_dyad

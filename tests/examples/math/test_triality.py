@@ -9,7 +9,10 @@ def _map_norm_squared(operator):
     """Squared Frobenius norm (`[...] Scalar+`) of a multilinear octonion map via metric contractions."""
     form = operator.symmetric_conjugate_product()
     while form.arity > 0:
-        form = form.contract(1, 1 + form.arity // 2)
+        half = form.arity // 2
+        slots = [form.gatype.derive.axis(axis + 1) for axis in range(form.arity)]
+        slots[0] = slots[half] = ...
+        form = form.contract(*slots)
     return form
 
 

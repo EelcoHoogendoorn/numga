@@ -53,7 +53,7 @@ def test_cartan_connection_structure_identity():
     field = d_coframe(cf.inverse().adjugate())
     lowered_field = field(metric(coframe.SpacetimeStep))
     connection = 0.5 * (
-        lowered_field + (coframe.SpacetimePlane ^ (lowered_field & coframe.SpacetimeStep)).trace(1, 2)
+        lowered_field + (coframe.SpacetimePlane ^ (lowered_field & coframe.SpacetimeStep)).trace(..., ..., coframe.SpacetimeStep)
     )
     connection_step = inv_metric(connection & coframe.SpacetimeStep)
 

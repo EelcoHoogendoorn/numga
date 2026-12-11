@@ -6,7 +6,7 @@ Each particle is modelled as an ellipsoid whose dual quadric `Shape = Point <- P
 
     Point.commutator(spin)(shape) + shape(Plane.commutator(spin)) == gradient(shape) - shape(gradient.adjugate())
 
-On the left is the dual quadric's rate of change as the body turns at `spin`; on the right is the flow gradient acting on the shape's offsets less its adjugate acting on the planes. Because both maps are antisymmetric, joining their output with their plane's free offset via `(Point & map(Plane)).trace(1, 2)` captures all three independent components without a metric, reducing torque balance at any orientation to a single linear solve. A sphere spins at half the curl of the gradient, a rod traces a closed Jeffery orbit on the sphere of directions, and a triaxial ellipsoid precesses quasiperiodically.
+On the left is the dual quadric's rate of change as the body turns at `spin`; on the right is the flow gradient acting on the shape's offsets less its adjugate acting on the planes. Because both maps are antisymmetric, joining their output with their plane's free offset via `(Point & map(Plane)).trace()` captures all three independent components without a metric, reducing torque balance at any orientation to a single linear solve. A sphere spins at half the curl of the gradient, a rod traces a closed Jeffery orbit on the sphere of directions, and a triaxial ellipsoid precesses quasiperiodically.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def body_stretches(semi_axes: np.ndarray) -> Stretch:
 def flow_curl(gradient: Gradient) -> Rate:
     """Vorticity bivector whose commutator action equals the velocity gradient minus its metric adjoint."""
     # The reciprocal of an orthonormal antivector basis is its reverse; the commutator spans the turning plane.
-    return Point.reverse().commutator(gradient(Point)).contract(1, 2)   # [...] Rate+
+    return Point.reverse().commutator(gradient(Point)).contract()      # [...] Rate+
 
 
 def jeffery_spin(shape: Shape, gradient: Gradient) -> Rate:
@@ -56,7 +56,7 @@ def jeffery_spin(shape: Shape, gradient: Gradient) -> Rate:
     # Skew action of the ambient velocity gradient on offsets against its adjugate on planes.
     flow_rate = gradient(shape) - shape(gradient.adjugate())   # [...] Point- <- Plane+
     # Contracting each skew map with the regressive join isolates its three independent bivector-like components.
-    return (Point & turning_rate(Plane)).trace(1, 2).solve((Point & flow_rate(Plane)).trace(1, 2))   # [...] Rate+
+    return (Point & turning_rate(Plane)).trace().solve((Point & flow_rate(Plane)).trace())   # [...] Rate+
 
 
 def body_shapes(stretches: Stretch, rotors: Rotor) -> Shape:

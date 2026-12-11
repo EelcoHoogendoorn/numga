@@ -54,7 +54,7 @@ volume = representations(pseudoscalar)                                       # [
 antiscalar = exact.scalar([1]).dual()                                        # [] Antiscalar-
 pairing = 8 * exact.yz.scalar_product(embedding.reverse() * antiscalar * extrinsic_embedding)  # [] Scalar+ <- (Twistor-, ExtrinsicTwistor+)
 # Pairing a twistor against each ray's incidence action and contracting recovers its conformal light ray.
-ray_readout = (Ray * pairing(Twistor, incidence(Ray.reverse(), Twistor))).contract(1, 3)  # [] Ray- <- (Twistor-, Twistor-)
+ray_readout = (Ray * pairing(Twistor, incidence(Ray.reverse(), Twistor))).contract(..., Twistor, ..., Twistor)  # [] Ray- <- (Twistor-, Twistor-)
 robinson_twistor = 1 + exact.y - exact.zu + exact.yzu                        # [] ExtrinsicTwistor+
 # Origin, point at infinity, weight-reading horizon plane, and unit future time displacement.
 origin = (mv.v.dual() - mv.u.dual()) / 2                                     # [] Point-

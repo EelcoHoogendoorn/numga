@@ -6,7 +6,7 @@ both the gravitational acceleration and the tidal map `Plane+ <- Point-`, which 
 displacement to the extrinsic plane reading the first-order change in gravity.
 
 Multiplying each output plane of the tidal map by the plane reading its input step and taking the
-trace `(Plane * tides(Point)).trace(1, 2)` forms the geometric derivative of gravity. Its bivector
+trace `(Plane * tides(Point)).trace()` forms the geometric derivative of gravity. Its bivector
 curl vanishes by symmetry without invoking the metric, while its scalar divergence recovers minus
 four pi times the Plummer mass density through Poisson's equation. Along a falling star cluster's
 guiding centre, dualizing `tides(deformation).dual()` turns the plane reading into the tidal
@@ -63,7 +63,7 @@ def tidal_map(
 def gravity_derivative(tides: Tidal) -> Even:
     """Tracing `Plane * tides(Point)` combines the scalar divergence and bivector curl of gravity (`[...] Even+`)."""
     # Tracing pairs each factor of Plane with the displacement argument of tides.
-    return (Plane * tides(Point)).trace(1, 2)                                # [...] Even+
+    return (Plane * tides(Point)).trace()                                    # [...] Even+
 
 
 def sample_grid(

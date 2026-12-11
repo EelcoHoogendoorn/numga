@@ -37,7 +37,7 @@ def lifted_map(one_electron: OneElectron) -> Hamiltonian:
     occupied orbitals in turn (`[...] State+ <- State+`)."""
     # Joining with every complement removes one occupied orbital, wedging inserts its image with the
     # fermion exchange sign, and the trace pairs the map's input with the orbital removed.
-    return (one_electron ^ (State & Complement)).trace(1, 3)        # [...] State+ <- State+
+    return (one_electron ^ (State & Complement)).trace(..., State, ...)  # [...] State+ <- State+
 
 
 # Nearest-neighbour orbital transfer around the ring, lifted to four electrons, alongside the lifted

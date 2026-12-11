@@ -89,8 +89,8 @@ def enthalpy(local_strain: Strain, electric_field: Field, elastic: Elastic, pola
     """Local strain (`[...] Plane+ <- Point-`) and electric field (`[...] Field+`) contract with the material maps into the electric enthalpy density (`[...] Scalar+`)."""
     deformation = local_strain.dual()                                             # [...] Point- <- Point-
     # Each trace contracts one displacement-gradient pair of the constitutive map with the local deformation.
-    elastic_density = elastic(deformation, Plane, deformation, Plane).trace(1, 2).trace(1, 2) / 2  # [...] Scalar+
-    piezo_excitation = polarization(deformation, Plane).trace(1, 2) * poling      # [...] Excitation-
+    elastic_density = elastic(deformation, Plane, deformation, Plane).trace(..., ..., Point, Plane).trace() / 2  # [...] Scalar+
+    piezo_excitation = polarization(deformation, Plane).trace() * poling          # [...] Excitation-
     dielectric_excitation = permittivity(electric_field)                          # [...] Excitation-
     return elastic_density - (electric_field & piezo_excitation) - (electric_field & dielectric_excitation) / 2
 

@@ -65,10 +65,10 @@ Each cell of the table names a system with the row's values and the column's obj
 
 With all grades and no maps, the second role of an index returns as a coordinate table over a hand-picked basis. With maps on vectors only, the first role returns as index strings, or as hand-made layouts when operations are restricted to matrices. Removing indices from user code requires both closed graded products to absorb contractions and single-output maps inside the algebra to absorb axis tracking.
 
-The position of a type names an argument as long as each argument appears once. A contraction between two arguments of the same map has no such position, and there the arguments are named by number. In a [Hubbard ring](../examples/quantum/hubbard_ring/hubbard_ring.ipynb) example, a one-electron operator is extended to four electrons by one such contraction:
+When a map admits only one matching contraction by type and orientation, `.trace()` or `.contract()` binds it without arguments. When several pairings are valid on the same map, positional arguments keep each remaining input's type in place and mark the paired inputs with `...`. In a [Hubbard ring](../examples/quantum/hubbard_ring/hubbard_ring.ipynb) example, a one-electron operator is extended to four electrons by one such contraction:
 
 ```python
-lifted = (one_electron ^ (State & Complement)).trace(1, 3)       # [] 4-vector+ <- 4-vector+
+lifted = (one_electron ^ (State & Complement)).trace(..., State, ...)  # [] 4-vector+ <- 4-vector+
 ```
 
 ## Pedagogy
