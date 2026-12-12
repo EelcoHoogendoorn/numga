@@ -18,7 +18,7 @@ In any dimension, taking the outer product of the two complements and undoing th
 
 The outer product adds grades, while the regressive product adds the grades of the complements and counts down from the top. Each plane in the example lacks one basis direction, so the result lies two grades below the top.
 
-If a basis direction is missing from both blades, it occurs twice in the outer product of their complements and the result vanishes. Otherwise undoing the complement retains precisely the directions common to both blades. More generally, the regressive product represents the intersection of two subspaces when together they span the whole space.
+If a basis direction is missing from both blades, it occurs twice in the outer product of their complements and the result vanishes. Otherwise undoing the complement retains precisely the directions common to both blades. More generally, the regressive product represents the intersection of two subspaces when together they span the whole space, and vanishes otherwise.
 
 ## Complementary grades and the unit volume
 
@@ -48,7 +48,7 @@ winding = a & b & c                  # [] Antitrivector-
 volume = a & b & c & d               # [] Scalar-
 ```
 
-The join of three corners records the winding of the triangle. Scaling a point by a factor scales the join by the same factor. When all four points have unit weight, their join gives six times the signed volume of the tetrahedron.
+The join of three corners records the winding of the triangle, while four points of unit weight give six times the signed volume of their tetrahedron. Because the product is linear in each argument, scaling any point scales the join by the same factor.
 
 Joining a light source to a point on an object gives a ray. Intersecting the ray with the ground plane gives the [shadow of the point](../examples/geometry/scenegraph/scenegraph.ipynb). A distant source can be modelled by a point of weight zero, representing a direction. The same join `point & direction` then gives a line through the point along that direction.
 
@@ -93,7 +93,7 @@ For distinct points p and q the result vanishes precisely when their line meets 
 
 The expansion gives the two-by-two determinant of the four plane readings. More generally, pairing the outer product of k planes with the join of k points gives the determinant of their pairwise readings. On a simplex this identity lets a [pair of gradients select a single edge](#edge-measurements).
 
-## Mechanics and electrodynamics
+## Electrodynamics
 
 The work done on a moving charge can be calculated from the force along its displacement. In spacetime the same calculation pairs the electromagnetic field with a patch swept out by the displacement.
 
@@ -138,7 +138,7 @@ force = sweep.adjugate()(field)                      # [] Vector+
 field & sweep(step) == force & step                  # [] Scalar+
 ```
 
-The [adjugate](adjugate.md#definition-and-algebraic-properties) pulls the measurement on patches back to a measurement on displacements. The force density is uniquely determined by this relation, since its values on a basis of displacements give all its coefficients.
+The [adjugate](adjugate.md#definition-and-algebraic-properties) pulls the measurement on patches back to a measurement on displacements. Placing the extrinsic factor first on both sides (`field` and `force` on the left) keeps this defining identity free of dimension-dependent signs for every combination of orientations. The force density is uniquely determined by the relation, since its values on a basis of displacements give all its coefficients.
 
 The same construction with a fixed point takes a measurement on lines back to a plane. For the join `p & q` the fixed point comes first, so the adjugate applied to the axis gives `axis & p` directly.
 
@@ -146,7 +146,7 @@ The same construction with a fixed point takes a measurement on lines back to a 
 
 The regressive product can express a measurement on a join as a succession of partial measurements. Each intermediate result is itself a geometric element, uniquely determined by the values it gives on the remaining arguments.
 
-A choice of unit volume suffices for this construction in any dimension, even in the absence of a metric. The orientations of the elements determine whether the final scalar stays the same in a mirror or reverses sign.
+A choice of unit volume suffices for this construction in any dimension, even in the absence of a metric. The orientations of the elements determine whether the final scalar stays the same in a mirror or reverses sign. In models built on oriented pairings, the regressive product becomes the operation used most often in the algebra, as [an operation count across `numga` examples](#appendix-operations-in-numga-examples) shows.
 
 ## Related work
 
@@ -192,7 +192,7 @@ For example, `axis & (p & q)` first joins two intrinsic points into a line. Regr
 
 ### Contractions in exterior calculus and electrodynamics
 
-Exterior calculus distinguishes the evaluation of a form, its interior contraction with a vector and the exterior product of vectors [[6, §§1–2]](#references). For example, a two-form evaluated on a pair of vectors gives a scalar. Supplying the first vector alone gives a one-form that can be evaluated on the second. In the oriented algebra these are the two groupings of a single regressive product.
+Exterior calculus distinguishes the evaluation of a form, its interior contraction with a vector and the exterior product of vectors [[6, §§1–2]](#references). A two-form evaluated on a pair of vectors, for instance, gives a scalar. Supplying the first vector alone gives a one-form that can be evaluated on the second. In the oriented algebra these are the two groupings of a single regressive product.
 
 In spacetime algebra the Lorentz force density is commonly expressed through the metric inner product of the electromagnetic field and a vector current [[10, §VII.C]](#references). Premetric electrodynamics represents the current by a twisted three-form. Contracting the field with each frame vector and wedging the result with the current gives the components of the force density [[11, §3]](#references).
 
@@ -223,7 +223,7 @@ The facet and signed volume both have intrinsic orientation, so their quotient i
 
 ### Edge measurements
 
-The outer product of two corner gradients selects a single edge. On the edge from a to b, the gradient for a reads one at a and zero at b. The gradient for b gives the opposite pair of readings. The [determinant of the four readings](#partial-pairing-and-the-determinant) is one.
+The outer product of two corner gradients selects a single edge. On the edge from a to b, the gradient for a reads one at a and zero at b, while the gradient for b gives the opposite readings. The [determinant of the four readings](#partial-pairing-and-the-determinant) is therefore one.
 
 ```python
 (gradient_a ^ gradient_b) & (a & b) == 1    # [] Scalar+
