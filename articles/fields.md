@@ -6,7 +6,7 @@ Summing over an array axis requires only addition, so the geometric operation th
 
 ## Summing arrays of multivectors
 
-Summing contributions from an array of geometric elements over an axis requires only addition. That sum leaves the local action open, so the same array of multivectors can pair with an input array through different products of the algebra. These include bilinear products such as the geometric, outer and regressive products, as well as the two-sided sandwich product.
+An array of geometric elements can pair with an input array along a summed axis. Because that sum relies on addition alone, the same array can act through different products of the algebra. These include bilinear products such as the geometric, outer and regressive products, as well as the two-sided sandwich product.
 
 In three-dimensional Euclidean space, the product of two unit planes gives a rotor representing two successive reflections. Pairing `m` input planes with `n` output planes produces an `[n, m]` array of rotors.
 
@@ -74,7 +74,7 @@ With the torso held fixed, turning the right elbow alone moves the forearm, wher
 rates = joint_rates(speeds)                         # Bivector+[links]
 ```
 
-Because any field splits into a sum of fields supported at individual sites, linearity sums those single-site responses into the response to the entire input. A collection of cell maps between individual sites therefore suffices to describe any linear map between fields.
+Any field splits into a sum of fields supported at individual sites, and by linearity the response to the entire field is the sum of those single-site responses. A collection of cell maps between individual sites therefore suffices to describe any linear map between fields.
 
 ### Two input fields
 
@@ -164,13 +164,15 @@ gradient = gradients * Scalar                                # Vector+[faces] <-
 stiffness = gradient.adjugate()(material(gradient))          # Antiscalar-[vertices] <- Scalar+[vertices]
 ```
 
-Triangles shared by two vertices couple them just as links shared by two hinges couple those hinges. Because pulling back through the adjugate preserves symmetry, a symmetric material yields a symmetric stiffness. The same construction applies to the [residual energy of a spin transformation](#spin-transformations) and to [coupled transport](thermodynamics.md).
+Each triangle shared by two vertices contributes a term to their stiffness, just as each link moved by two hinges contributes a term to their joint inertia. These contributions can still vanish for geometric reasons. For instance, the endpoints of the diagonal of a square divided into two right triangles share both triangles, yet have zero stiffness coupling for an isotropic material. The corresponding gradients are perpendicular in each triangle.
+
+Because pulling back through the adjugate preserves symmetry, a symmetric material yields a symmetric stiffness. The same construction applies to the [residual energy of a spin transformation](#spin-transformations) and to [coupled transport](thermodynamics.md).
 
 ## Conclusion
 
-Extending geometric algebra from single elements to coupled collections separates site summation from local geometric action. Because summing over a site axis uses addition alone, the product or linear map producing each contribution stays open inside each cell. Recording which axes index independent batch copies and which index coupled sites then turns arrays of multivectors and extensors into typed fields and field maps.
+A field map is itself an extensor. Because a field splits into contributions at individual sites, any multilinear map between fields is determined by its action on individual combinations of sites. An extensor acting on collections of geometric objects can therefore be represented by a collection of extensors acting on those objects.
 
-Operations across collections factor cleanly across that same boundary, so pure scalar topologies promote directly into geometric operators once multiplied by elements or local maps. Multilinear field maps sum independently over each input site axis, and composition adds composed cell maps across intermediate sites. Map reversal across the global regressive pairing likewise splits into site transposition and cell-wise adjugation, lifting local constitutive laws directly to coupled systems.
+Summation over sites is independent of the geometric operation producing each contribution. That independence lets the same connectivity support different geometric operators and the same geometric operations act over different collections. Moving a linear field map across the global regressive pairing splits along the same boundary into site transposition and cell-wise adjugation.
 
 ## Appendix: the pairing over sites
 
