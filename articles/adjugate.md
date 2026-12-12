@@ -36,7 +36,7 @@ torque = motion.adjugate()(force)              # [] Antibivector-
 force & motion(rate) == rate & torque          # [] Scalar+
 ```
 
-The same three lines hold unchanged across Euclidean dimensions and in projective rigid-body mechanics without introducing a cross product or inverting `motion`. For a partial-join map with a fixed point or four-current, the adjugate likewise yields partial contraction directly, linking projective incidence planes with the Lorentz four-force ([The regressive product](regressive_product.md#mechanics-and-electrodynamics)).
+The same three lines hold unchanged across Euclidean dimensions and in projective rigid-body mechanics without introducing a cross product or inverting `motion`. For a partial-join map with a fixed point or four-current, the adjugate likewise yields partial contraction directly, linking projective incidence planes with the Lorentz four-force ([The regressive product](regressive_product.md#electrodynamics)).
 
 For a [duality map](complementarity.md) `D` between a space and its oppositely oriented complement, `D.adjugate()` acts between the same input and output spaces as `D`. Comparing `D` with `D.adjugate()` therefore defines symmetry (`D == D.adjugate()`) and antisymmetry (`D == -D.adjugate()`) uniformly in even and odd dimensions, without a metric. Any duality map splits cleanly into symmetric and antisymmetric parts, separating reciprocal storage or dissipation (such as inertias, polarities and stiffnesses) from symplectic pairings and magnetic-field-reversed couplings.
 
