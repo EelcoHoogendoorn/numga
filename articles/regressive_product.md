@@ -20,6 +20,8 @@ The outer product adds grades, while the regressive product adds the grades of t
 
 If a basis direction is missing from both blades, it occurs twice in the outer product of their complements and the result vanishes. Otherwise undoing the complement retains precisely the directions common to both blades. More generally, the regressive product represents the intersection of two subspaces when together they span the whole space, and vanishes otherwise.
 
+Embedding the planes `x ^ y` and `y ^ z` in four dimensions leaves their intersection along y unchanged. Their regressive product vanishes there, however, because both complements contain the fourth basis direction. Unlike the outer product, the regressive product therefore depends on the ambient dimension even though it requires no metric.
+
 ## Complementary grades and the unit volume
 
 Two grades are complementary when they add up to the dimension of the space. The outer product then fills the top grade, where every element is a multiple of the chosen unit volume. The regressive product gives the coefficient of that multiple.
@@ -146,7 +148,7 @@ The same construction with a fixed point takes a measurement on lines back to a 
 
 The regressive product can express a measurement on a join as a succession of partial measurements. Each intermediate result is itself a geometric element, uniquely determined by the values it gives on the remaining arguments.
 
-A choice of unit volume suffices for this construction in any dimension, even in the absence of a metric. The orientations of the elements determine whether the final scalar stays the same in a mirror or reverses sign. In models built on oriented pairings, the regressive product becomes the operation used most often in the algebra, as [an operation count across `numga` examples](#appendix-operations-in-numga-examples) shows.
+A choice of unit volume suffices for this construction in any dimension, even in the absence of a metric. The orientations of the elements determine whether the final scalar stays the same in a mirror or reverses sign. In models built on oriented pairings, the regressive product becomes the primary operation, accounting for nearly half of all uses in [an operation count across `numga` examples](#appendix-operations-in-numga-examples).
 
 ## Related work
 
@@ -235,7 +237,7 @@ Finite element exterior calculus and discrete exterior calculus distinguish the 
 
 ## Appendix: operations in `numga` examples
 
-A survey of 252 [example notebooks](../examples/README.md) on 12 December 2026 found uses of the regressive product in 224 of them. The estimates below count occurrences in code cells and the number of notebooks containing at least one such occurrence. Repeated execution of a line counts once. The estimate for the bare geometric product excludes scalar multiplication, sparse topology operators and rank-one dyads.
+A survey of 252 [example notebooks](../examples/README.md) on 12 December 2026 found uses of the regressive product in 224 of them. Across the eight operations surveyed, it accounts for 2,788 of 5,739 occurrences, nearly half. It is the most frequent operation outright in 147 notebooks and ties for first in 12 more. The estimates below count occurrences in code cells and the number of notebooks containing at least one such occurrence, with repeated execution of a line counted once. The estimate for the bare geometric product excludes scalar multiplication, sparse topology operators and rank-one dyads.
 
 | Operation | Uses | Notebooks |
 | --- | ---: | ---: |
