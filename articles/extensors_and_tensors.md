@@ -450,7 +450,7 @@ Inertia has precisely the additivity that a general linear map provides. Combini
 - [Fields and field maps](fields.md): arrays of additive extensors summed over site axes and coupled across discrete topologies.
 - [Geometric linear algebra](geometric_linear_algebra.md): geometric interpretations of linear solving, spectral decompositions, explicit metrics, traces, map equations and coupled block elimination.
 - [Discrete differential geometric algebra](ddga.md): exterior and geometric calculus on a topology across every grade and arity.
-- [Extensors, linear algebra, tensors and forms](frameworks.md): containment relationships across linear algebra, tensors, exterior forms and geometric algebra.
+- [Algebraic unification](frameworks.md): containment relationships across linear algebra, tensors, exterior forms and geometric algebra.
 
 ## References
 

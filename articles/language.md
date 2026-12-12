@@ -18,13 +18,15 @@ Carrying out derivations by hand requires extensive writing, which favors terse 
 
 Choosing identifiers is only the surface of mathematical language. Deeper choices involve distinct frameworks, each with its own vocabulary and internal logic, covering overlapping mathematical ground. A familiar example is geometric algebra itself, long advocated by Hestenes as a unified language for mathematics and physics. Where conventional treatments combine separate tools for three-dimensional cross products, complex numbers, quaternions and spatial reflections, a graded geometric algebra places directions, planes, volumes and rotations inside one algebraic family under a single product structure.
 
+Including multilinear maps in the algebra extends [this programme of unification](frameworks.md) to subjects such as tensor algebra and the calculus of differential forms.
+
 In principle, any finite calculation written in a graded algebra can be recast into coordinate arrays, matrices and separate special-purpose rules. In practice, moving from disconnected tools into one graded algebra changes how short a formulation is, whether expressions generalize across dimensions, and whether reflections stay free of manual sign rules.
 
 ## Examples of language design
 
 Beyond geometric algebra, this work explores a variety of aspects of language design, spanning both algebraic primitives and the idioms adopted within them. A few examples illustrate how such design choices take shape.
 
-Linear and multilinear maps can be built by partial application of geometric-algebra products over multivectors of any grade. Through [extensors](multiple_lenses.md), familiar frameworks including [linear algebra, tensors and exterior forms](frameworks.md) sit inside the same algebra as the objects they act on. The same algebraic pullback, for example, carries pixel uncertainty into three-dimensional space in [multi-view camera alignment](../examples/estimation/multiview/multiview_reconstruction.ipynb) and constructs the curved spacetime metric in [nonlinear gravitational waves](../examples/relativity/gravitational_waves/coframe_waves.ipynb).
+Linear and multilinear maps can be built by partial application of geometric-algebra products over multivectors of any grade. These maps, or [extensors](multiple_lenses.md), belong to the same algebra as the objects they act on. The same algebraic pullback, for example, carries pixel uncertainty into three-dimensional space in [multi-view camera alignment](../examples/estimation/multiview/multiview_reconstruction.ipynb) and constructs the curved spacetime metric in [nonlinear gravitational waves](../examples/relativity/gravitational_waves/coframe_waves.ipynb).
 
 Across geometry and physics, quantities that move with a space and quantities that measure or act on them combine into invariant readings. Separate fields handle this [complementarity](complementarity.md) with unrelated tools, in settings ranging from [surface normals](../examples/orientation/normals/normals.ipynb) to [premetric electromagnetism](../examples/electromagnetism/constitutive/constitutive.ipynb) and [symplectic state spaces](thermodynamics.md). Combining [intrinsic and extrinsic orientation](orientation.md) with [the regressive product](regressive_product.md) unifies such pairings into one shared syntax that stays consistent across dimensions and reflections.
 
@@ -50,9 +52,9 @@ To test whether these choices hold together on their own, the documents and exam
 - [Why orientation](orientation.md): intrinsic and extrinsic orientation motivated by reflections and physical observables.
 - [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
 - [Complementarity](complementarity.md): one metric-free regressive pairing across dimensions, mirrors, linear maps and physical domains.
-- [Geometric linear algebra](geometric_linear_algebra.md): typed linear-algebra operations across grades, orientations, explicit metrics and coupled site axes.
-- [Extensors, linear algebra, tensors and forms](frameworks.md): how familiar frameworks sit inside geometric algebra and extensors.
 - [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
-- [Extensors and common practice](common_practice.md): side-by-side comparisons on applied problems in estimation, robotics, graphics, mechanics and electromagnetism.
+- [Geometric linear algebra](geometric_linear_algebra.md): typed linear-algebra operations across grades, orientations, explicit metrics and coupled site axes.
 - [Discrete differential geometric algebra](ddga.md): discrete calculus and physics on discrete topologies.
+- [Extensors and common practice](common_practice.md): side-by-side comparisons on applied problems in estimation, robotics, graphics, mechanics and electromagnetism.
+- [Algebraic unification](frameworks.md): how familiar frameworks sit inside geometric algebra and extensors.
 - [Video gallery](https://numga.org/) and [runnable example notebooks](../examples/README.md): simulations paired directly with the code that computes them.

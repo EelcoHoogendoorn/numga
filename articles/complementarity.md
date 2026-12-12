@@ -164,7 +164,7 @@ The ideas applied throughout this document did not originate in physics. Assigni
 - [Why orientation](orientation.md): the mirror test and how intrinsic and extrinsic orientations arise from joins and meets.
 - [The regressive product](regressive_product.md): the regressive product from its metric-free volume definition to geometric joins, partial contractions and linear maps.
 - [The adjugate](adjugate.md): metric-free map reversal across the regressive pairing, pullbacks, symmetry and congruences, contrasted with transposes, metric adjoints and Hermitian daggers.
-- [Extensors, linear algebra, tensors and forms](frameworks.md): how linear algebra, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
+- [Algebraic unification](frameworks.md): how linear algebra, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
 - [Extensors and common practice](common_practice.md): comparisons with conventional matrix and tensor formulations in applied problems.
 - [Discrete differential geometric algebra](ddga.md): calculus and material pullbacks on a simplicial topology from the simplex gradient.
 - [Geometry and quantities](thermodynamics.md): extensive material quantities joined to spacetime in one algebra, and the coupled transport that follows.

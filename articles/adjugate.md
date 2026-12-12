@@ -172,7 +172,7 @@ Because most pairings in geometry and physics are regressive rather than metric,
 - [Complementarity](complementarity.md): complementary pairings and duality maps across geometry, mechanics, estimation and physics.
 - [Fields and field maps](fields.md): coupled arrays of extensors where the global adjugate swaps site indices and takes each cell's adjugate.
 - [Geometric linear algebra](geometric_linear_algebra.md): geometric interpretations of linear solving, spectral decompositions, explicit metrics, traces, map equations and coupled block elimination.
-- [Extensors, linear algebra, tensors and forms](frameworks.md): how matrices, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
+- [Algebraic unification](frameworks.md): how matrices, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
 - [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
 - [Extensors and common practice](common_practice.md): applied comparisons including surface normals, singular area transport and vibration modes.
 

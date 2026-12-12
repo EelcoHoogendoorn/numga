@@ -297,7 +297,7 @@ During a joint update the unknown is a change in position. The difference betwee
 - [Complementarity](complementarity.md): the metric-free regressive pairing and duality maps across geometry, mechanics and estimation.
 - [The adjugate](adjugate.md): metric-free map reversal across the regressive pairing contrasted with the metric adjoint and matrix transpose.
 - [Fields and field maps](fields.md): coupled site axes, field operators and global adjugates that lift linear-algebra operations across collections.
-- [Extensors, linear algebra, tensors and forms](frameworks.md): containment relationships between geometric algebra, linear algebra, tensors and exterior forms.
+- [Algebraic unification](frameworks.md): containment relationships between geometric algebra, linear algebra, tensors and exterior forms.
 - [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
 - [Extensors and common practice](common_practice.md): domain-by-domain comparisons between conventional coordinate formulations and extensor models.
 - `numga` reference and tutorials: [unary maps](../docs/extensor_syntax.md#unary-maps), [bilinear and quadratic forms](../docs/extensor_syntax.md#bilinear-and-quadratic-forms), [fields and field maps](../docs/fields.md#dense-field-maps-and-linear-algebra), [conventions](../docs/conventions.md#maps), [solving](../docs/tutorial/extensors/07-solving.md), [eigenvalues and singular values](../docs/tutorial/extensors/11-eigenvalues-and-singular-values.md) and [trace and contraction](../docs/tutorial/extensors/12-trace-and-contraction.md).

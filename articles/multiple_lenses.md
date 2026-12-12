@@ -101,7 +101,7 @@ The products are linear in each argument, and the resulting maps are therefore m
 - [Fields and field maps](fields.md): arrays of additive extensors summed over site axes and coupled across discrete topologies.
 - [Geometric linear algebra](geometric_linear_algebra.md): geometric interpretations of linear solving, spectral decompositions, explicit metrics, traces, map equations and coupled block elimination.
 - [Discrete differential geometric algebra](ddga.md): simplex gradients and calculus on simplicial topologies across grades and arities.
-- [Extensors, linear algebra, tensors and forms](frameworks.md): how linear algebra, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
+- [Algebraic unification](frameworks.md): how linear algebra, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
 - [Extensors and common practice](common_practice.md): side-by-side comparisons on applied problems across geometry and physics.
 - `numga` documentation: [extensor gallery](../docs/extensors.md) and [tutorial](../docs/tutorial/extensors/00-introduction.md).
 
