@@ -6,9 +6,9 @@ A discrete statement of the fundamental theorem of geometric calculus relates th
 
 ## The gradient of a simplex
 
-A potential on a simplicial topology can be given by its values at the vertices. The boundary of an oriented edge consists of its head and tail, taken with opposite signs. The coboundary `simplex.d[0]` therefore gives the change in potential along each edge by subtracting the value at the tail from the value at the head [[1]](#references).
+A potential on a simplicial topology can be given by its values at the vertices. Because the boundary of an oriented edge consists of its head and tail with opposite signs, the coboundary `simplex.d[0]` gives the change in potential along each edge by subtracting the value at the tail from the value at the head [[1]](#references).
 
-Applied to the positions of the vertices, the same coboundary gives the displacement along each edge. The term ***simplex gradient*** here means an element of the algebra whose [regressive product](regressive_product.md#complementary-grades-and-the-unit-volume) with each displacement gives the corresponding change in potential. For example, on a triangle a single gradient satisfies all three edge relations.
+Applied to the vertex positions, the same coboundary gives the displacement along each edge. The term ***simplex gradient*** here means an element of the algebra whose [regressive product](regressive_product.md#complementary-grades-and-the-unit-volume) with each displacement gives the corresponding change in potential, so on a triangle a single gradient satisfies all three edge relations.
 
 ```python
 simplex = Simplicial(3, [[0, 1, 2]])                # one triangle with its vertices and edges
@@ -19,142 +19,142 @@ directions = simplex.d[0] * positions               # Antivector-[edges]
 gradient & directions == simplex.d[0] * potential   # Scalar+[edges]
 ```
 
-Two triangles sharing an edge can have different gradients, yet both give the same change in potential along their common edge. Only the values at its two ends enter that difference.
+Two triangles sharing an edge can have different gradients, yet both give the same change in potential along their common edge because only the values at its two ends enter that difference.
 
-Along a path the potential at each interior vertex enters with opposite signs on arrival and departure. The sum of the gradient readings therefore gives the difference in potential between the ends of the path. This is the fundamental theorem of geometric calculus on a chain of edges.
+Along a path, the potential at each interior vertex enters with opposite signs on arrival and departure, so the sum of the gradient readings gives the difference in potential between the ends of the path. That cancellation is the fundamental theorem of geometric calculus on a chain of edges.
 
-Each corner of a simplex has a gradient given by the potential that is one there and zero at the other corners. Weighting these gradients by the respective corner values and adding them gives the gradient of any potential on the simplex. [Several constructions](#appendix-constructions-of-the-simplex-gradient) give identical readings along every edge.
+Each corner of a simplex has a gradient given by the potential that is one there and zero at the other corners. Weighting these corner gradients by the vertex values and summing gives the gradient of any potential on the simplex, and [several constructions](#appendix-constructions-of-the-simplex-gradient) yield identical readings along every edge.
 
 ## The derivative one degree up
 
-One degree higher, the fundamental theorem relates the derivative on a face to a field given on its boundary edges. The field can be specified independently on each edge, whereas differences of a vertex potential always sum to zero around a face.
+One degree higher, the fundamental theorem relates the derivative on a face to a field given on its boundary edges. That field can be specified independently on each edge, whereas differences of a vertex potential always sum to zero around a face.
 
-For example, a vector field in the plane can have both a circulation along an edge and a flux across it. The geometric product of the edge displacement with the field value combines both in a single reading. On a triangle with corners `a`, `b` and `c`, the coboundary `simplex.d[1]` sums these readings around the boundary.
+In the plane, a vector field can have both a circulation along an edge and a flux across it, and the geometric product of the edge displacement with the field value combines both in a single reading. On a triangle with corners `a`, `b` and `c`, the coboundary `simplex.d[1]` sums these readings around the boundary.
 
 ```python
 area = ((b - a) & (c - a)) / 2                     # [] Scalar-
 area * derivative == -(simplex.d[1] * readings)    # readings Even-[edges], derivative Even+[faces]
 ```
 
-The minus sign follows from the orientation of the boundary relative to the face. Summing the circulation alone gives the familiar Stokes relation for the curl, while summing the flux gives the divergence. The [geometric derivative](../examples/surfaces/dirac_kahler/dirac_kahler.ipynb) of an [extrinsic](orientation.md) vector field contains both, the divergence in its scalar part and the curl in its bivector part.
+The minus sign follows from the orientation of the boundary relative to the face. Summing the circulation alone recovers the familiar Stokes relation for the curl, whereas summing the flux recovers the divergence. Taken together, the [geometric derivative](../examples/surfaces/dirac_kahler/dirac_kahler.ipynb) of an [extrinsic](orientation.md) vector field holds both parts, the divergence in its scalar part and the curl in its bivector part.
 
-Two consistently oriented triangles sharing an edge traverse it in opposite directions. Adding their contributions cancels the reading on that edge, just as the value at an interior vertex cancelled along a path. The sum of the area-weighted derivatives over a triangulated region therefore depends only on the field on its boundary.
+Two consistently oriented triangles sharing an edge traverse it in opposite directions, so adding their contributions cancels the reading on that edge just as an interior vertex cancelled along a path. The sum of the area-weighted derivatives over a triangulated region therefore depends only on the field along its outer boundary.
 
 ## The pullback of a material
 
-A material law determines how a physical system responds to a gradient. For example, two conducting sheets of the same shape can carry very different currents at the same applied voltage. On a [triangulated sheet](../examples/surfaces/whitney_forms/whitney_forms.ipynb) the fundamental theorem relates the gradient on each triangle to the potential differences along its edges. The conductivity determines the current in response to that gradient.
+A material law determines how a physical system responds to a gradient, which is why two conducting sheets of the same shape can carry very different currents at the same applied voltage. On a [triangulated sheet](../examples/surfaces/whitney_forms/whitney_forms.ipynb), the fundamental theorem relates the gradient on each triangle to the potential differences along its edges, and the conductivity determines the current that flows in response.
 
-The [field map](fields.md#from-topology-to-geometric-operators) `gradient` takes vertex potentials to simplex gradients. On each triangle the map `material` combines the conductivity and area to give the area-weighted flux. The [adjugate](adjugate.md#pullbacks-symmetry-and-congruences) of the gradient gathers the flux contributions of the surrounding simplices at each vertex. The resulting operator is the pullback of the material through the gradient.
+The [field map](fields.md#from-topology-to-geometric-operators) `gradient` takes vertex potentials to simplex gradients, while on each triangle `material` combines conductivity and area to produce the area-weighted flux. Applying the [adjugate](adjugate.md#pullbacks-symmetry-and-congruences) of `gradient` gathers the surrounding simplex fluxes back at each vertex, yielding the pullback of the material through the gradient.
 
 ```python
 laplacian = gradient.adjugate()(material(gradient))    # (Antiscalar- <- Scalar+)[vertices <- vertices]
 ```
 
-The power supplied at a vertex is the voltage there times the current supplied at that vertex. By the [defining property of the adjugate](fields.md#the-adjugate-across-sites-and-cells), the sum over the vertices [equals the total power dissipated](#appendix-identities) in the triangles.
+The power supplied at a vertex is the voltage there times the current entering at that vertex. By the [defining property of the adjugate](fields.md#the-adjugate-across-sites-and-cells), summing that power over all vertices [equals the total power dissipated](#appendix-identities) across the triangles.
 
-The edge relation uses no metric, so the same gradient can serve with different choices of metric in the material. A Euclidean metric on the triangles gives a [surface Laplacian](../examples/fluids/eigen_fluids/eigen_fluids.ipynb). With a Lorentzian metric on spacetime simplices the same pullback gives a [wave operator](../examples/relativity/moving_mirror/moving_mirror.ipynb).
+Because the edge relation uses no metric, the same gradient works unchanged across different metric choices in the material. Supplying a Euclidean metric on the triangles yields a [surface Laplacian](../examples/fluids/eigen_fluids/eigen_fluids.ipynb), whereas supplying a Lorentzian metric on spacetime simplices yields a [wave operator](../examples/relativity/moving_mirror/moving_mirror.ipynb).
 
-In finite element notation the stiffness matrix $A^{\mathsf T} C A$ is the pullback of the material $C$ through the gradient matrix $A$ [[2]](#references). On a triangulated surface the Euclidean pullback gives the familiar cotangent weights. Repeated harmonic solves with updated weights give a [minimal surface](../examples/surfaces/minimal_surfaces/minimal_surfaces.ipynb) spanning a wire [[3]](#references).
+In finite element notation, the stiffness matrix $A^{\mathsf T} C A$ is the pullback of the material $C$ through the gradient matrix $A$ [[2]](#references). On a triangulated surface, that Euclidean pullback yields the familiar cotangent weights, and iterating harmonic solves with updated weights finds a [minimal surface](../examples/surfaces/minimal_surfaces/minimal_surfaces.ipynb) spanning a wire [[3]](#references).
 
-In discrete exterior calculus a diagonal circumcentric Hodge star weights an edge by the ratio of its dual and primal lengths [[4]](#references). When two obtuse triangles share their longest edge its signed weight is negative. An independent field supported on that edge alone then has negative energy. A [Whitney construction](../examples/surfaces/whitney_forms/whitney_forms.ipynb) evaluates the energy of the reconstructed field over each triangle, giving positive energy to the same field.
+In discrete exterior calculus, a diagonal circumcentric Hodge star weights an edge by the ratio of its dual and primal lengths [[4]](#references). When two obtuse triangles share their longest edge, that signed weight turns negative, so an independent field supported on that edge alone acquires negative energy. A [Whitney construction](../examples/surfaces/whitney_forms/whitney_forms.ipynb) instead evaluates the energy of the reconstructed field over each triangle, keeping the energy positive on the same edge.
 
 ## Up the grade axis
 
-The simplex gradient of each corner reads a displacement as a scalar. These scalars can weight the values of a temperature field or a field of rotations equally well.
+Because each corner's simplex gradient reads a displacement as a scalar, the same scalar weights differentiate fields of any grade or mixed grade in the algebra. Moving up the grade axis runs smoothly from scalars and vectors through bivectors to rotors and motors, with all of the algebra's products acting directly on every simplex.
 
-For example, a [field of frames](../examples/surfaces/frame_fields/frame_fields.ipynb) assigns a rotor to each corner of a triangle. A linear blend of these rotors gives an even multivector at every point of the triangle. Its differential maps a displacement to the corresponding change in the blend. Here `Point` denotes the space of displacements.
+A bivector field, for instance, can represent a magnetic field on triangles in space or an electromagnetic field in spacetime, pairing directly with oriented faces or swept edges to measure flux and electromotive force in [Beltrami fields](../examples/electromagnetism/beltrami_fields/beltrami_fields.ipynb) and [eddy brake](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb) examples ([identities](#appendix-identities)). Differentiating a bivector field across a simplex uses the same corner gradients and algebraic products as differentiating a scalar potential or a vector field.
+
+Moving further to mixed-grade elements brings rotations and rigid motions onto the same footing. In a [frame fields](../examples/surfaces/frame_fields/frame_fields.ipynb) example, each corner of a triangle carries a rotor, and linearly blending those rotors gives an even multivector at every point of the triangle. Its differential maps a displacement `Point` to the corresponding change in the blend.
 
 ```python
 rotor_differential = (corner_rotors * (gradients & Point)).sum(axis=0)   # [] Even+ <- Antivector-
 ```
 
-Along an edge this map gives the difference between the endpoint rotors, just as the gradient of a potential gave the voltage difference. The blend can change in both length and orientation, so the frame at each point is given by its normalization to unit length.
+Along any edge this map returns the difference between the endpoint rotors, just as the gradient of a potential returned the voltage difference. Because the linear blend can change in both length and rotation, normalizing it to unit length recovers the frame at each point.
 
-Comparing directions in different tangent planes requires a choice of transport. A [connection](../examples/surfaces/connections/connections.ipynb) transports a tangent direction from one end of an edge into the tangent plane at the other. For example, the rotor for the shortest turn between two nonopposite unit normals is the square root of their geometric product.
+Comparing tangent directions across curved triangles requires a choice of transport, so a [connection](../examples/surfaces/connections/connections.ipynb) carries a tangent direction from one end of an edge into the tangent plane at the other. Between two nonopposite unit normals, the rotor for the shortest turn is the square root of their geometric product.
 
 ```python
 turns = (heads * tails).square_root()    # Even+[edges], from the normals at each edge's two ends
 ```
 
-Transport around a closed path can rotate a direction in its original tangent plane. The product of the edge rotors gives this net rotation, the holonomy of the path. Taking differences after transport and pulling a material back through this difference map gives a Laplacian on tangent fields.
+Transporting a direction around a closed path can turn it within its starting tangent plane, and the product of the edge rotors gives that net rotation, the holonomy of the path. Taking edge differences after transport and pulling a material back through the resulting difference map builds a Laplacian directly on tangent fields.
 
-The rotations can themselves be the unknowns in a deformation problem. In [as-rigid-as-possible deformation](../examples/surfaces/arap/arap.ipynb), each vertex carries the rotation that best aligns its original edges with their deformed counterparts. For given vertex positions the best rotation is the leading eigenvector of a quadratic form measuring the alignment. For given rotations a linear solve gives the positions.
+Rotations can also be the unknowns of a deformation problem. In [as-rigid-as-possible deformation](../examples/surfaces/arap/arap.ipynb), each vertex carries the rotation that best aligns its rest edges with their deformed counterparts. At fixed vertex positions the best rotation is the leading eigenvector of a quadratic alignment map, while at fixed rotations a linear solve updates the positions.
 
 <p align="center"><a href="../docs/extensors.md#13-as-rigid-as-possible"><img src="../plots/arap_bending.gif" alt="A triangulated bar clamped at one end and bent upward through a right angle while keeping its cross-section" width="400" /></a></p>
 
-*The bar is clamped at one end and bent through a right angle at the other. Alternating the local rotation fits with a global solve for the vertex positions preserves the shape of its cross-section. ([extensor gallery](../docs/extensors.md#13-as-rigid-as-possible), [notebook](../examples/surfaces/arap/arap.ipynb))*
+*The bar is clamped at one end and bent through a right angle at the other. Alternating local rotation fits with a global solve for the vertex positions preserves the shape of its cross-section ([extensor gallery](../docs/extensors.md#13-as-rigid-as-possible), [notebook](../examples/surfaces/arap/arap.ipynb)).*
 
-In discrete differential geometry a connection can be given by angles between local tangent frames [[5]](#references). A common formulation of surface deformation fits each rotation by a singular value decomposition and corrects the sign when the fit gives a reflection [[6]](#references). In three-dimensional Euclidean space every unit rotor already represents a proper rotation.
+In discrete differential geometry, a connection is often specified by transport angles between local tangent frames [[5]](#references), and surface deformation typically fits each rotation by a singular value decomposition with a sign correction whenever the fit reflects [[6]](#references). In three-dimensional Euclidean space, every unit rotor already represents a proper rotation.
 
 ## Out along the arity axis
 
-The [arity](fields.md#extensor-cells-and-arbitrary-arity) of an operator counts its arguments and is independent of the grades of the values it acts on. For a given field of rotors the differential takes one argument, a displacement. Keeping both the field and the displacement as variables gives a bilinear map.
+The [arity](fields.md#extensor-cells-and-arbitrary-arity) of an operator counts its arguments and varies independently of the grades of the values it acts on. The differential of a fixed rotor field takes a single displacement as input, whereas keeping both the field and the displacement open produces a bilinear map. More generally, an extensor assembled over a topology can hold any number of typed arguments drawn from the same space or from distinct spaces and grades.
 
-For example, even in a steady flow a parcel of water accelerates as it rounds a bend. The velocity varies from place to place, and the parcel moves through that variation. The calculation takes two inputs, the velocity field being carried and the velocity carrying it.
+Fluid advection illustrates a bilinear operator on a single velocity space. Even in a steady flow, a parcel of water accelerates as it rounds a bend because the velocity varies across space while the parcel moves through that variation. Computing that acceleration therefore takes two velocity inputs, the field being carried and the velocity carrying it.
 
-On a triangle each corner contributes a bilinear map. The first `Point` supplies the carried velocity at that corner and the second supplies the velocity of the parcel. Pairing the second velocity with the corner gradient gives the rate at which the interpolation weight of that corner changes.
+On a triangle, each corner contributes a bilinear map in which the first `Point` supplies the carried velocity at that corner and the second supplies the velocity of the parcel. Pairing the second velocity with the corner gradient gives the rate at which that corner's weight changes along the motion.
 
 ```python
 advection = Point * (gradients & Point)    # [corners] (Antivector- <- (Antivector-, Antivector-))[faces]
 ```
 
-Summing the three contributions gives the rate of change of the carried velocity along the motion of the parcel. The result is linear in either argument when the other is held fixed. In self-advection the same velocity field supplies both arguments, so the [convective acceleration](../examples/electromagnetism/dynamo/dynamo.ipynb) is quadratic in that field.
+Summing the three corner contributions gives the rate of change of the carried velocity along the parcel's motion, linear in either argument when the other is held fixed. In self-advection the same velocity field supplies both arguments, making the [convective acceleration](../examples/electromagnetism/dynamo/dynamo.ipynb) quadratic in that field.
 
-In vector calculus the two roles of the velocity in self-advection are visible in $(\mathbf{u}\cdot\nabla)\mathbf{u}$. One occurrence specifies the direction of differentiation and the other gives the field being differentiated.
+In vector calculus, the two roles of the velocity in self-advection appear in $(\mathbf{u}\cdot\nabla)\mathbf{u}$, where one occurrence sets the direction of differentiation and the other supplies the field being differentiated.
 
-The arguments of an extensor can also belong to different spaces. For example, the [work of a piezoelectric coupling](#appendix-coupled-responses) depends on both an electrical potential and a mechanical displacement. Fixing either argument gives a linear measurement on the other.
+Higher-arity extensors extend the same assembly across distinct physical spaces and beyond two arguments. In a [piezoelectric coupling](#appendix-coupled-responses), a single bilinear energy pairs an applied voltage with a mechanical displacement, so voltage bends the strip while bending induces charge. Map reversal through the adjugate relates those two cross-responses directly. On an elastic simplex, binding a fourth-order constitutive map to corner gradients yields a four-argument work operator (`work = material(gradients, gradients, Point, Point)` in [identities](#appendix-identities)), and higher-arity operators across coupled fields assemble over the topology in the same way ([example count](#appendix-numga-examples-by-grade-and-arity)).
 
 ## Waves of the three-sphere's geometry
 
-The geometry of a simplicial topology can itself vary in time. For example, a [gravitational wave](../examples/relativity/gravitational_waves/waves.ipynb) changes the distances between freely falling masses. In a [model of a closed universe](https://numga.org/#gravitational-waves) the tetrahedra of the 600-cell tile a three-sphere. The squared lengths of their edges describe its changing geometry.
+The geometry of a simplicial topology can also evolve in time, as when a [gravitational wave](../examples/relativity/gravitational_waves/waves.ipynb) alters distances between freely falling masses. In a [closed-universe model](https://numga.org/#gravitational-waves), the tetrahedra of the 600-cell tile a three-sphere whose changing geometry is recorded in the squared lengths of its edges.
 
 <p align="center"><a href="https://numga.org/#gravitational-waves"><img src="../plots/gravitational_waves_quadrupole.gif" alt="The three-sphere projected along its Hopf circles onto a sphere: a quadrupole gravitational wave travels around it, deforming triangles of spring-coupled test masses and deflecting a fan of light rays" width="300" /></a></p>
 
-*The projection follows the Hopf circles of the three-sphere onto a sphere. A quadrupole gravitational wave deforms triangles of spring-coupled masses and deflects a fan of light rays as it travels around the three-sphere. ([gallery](https://numga.org/#gravitational-waves), [notebook](../examples/relativity/gravitational_waves/waves.ipynb))*
+*The projection follows the Hopf circles of the three-sphere onto a sphere. A quadrupole gravitational wave deforms triangles of spring-coupled masses and deflects a fan of light rays as it travels around the three-sphere ([gallery](https://numga.org/#gravitational-waves), [notebook](../examples/relativity/gravitational_waves/waves.ipynb)).*
 
-The metric of each tetrahedron must reproduce six squared edge lengths. The simplex gradients that give potential differences along edges also isolate the contribution of each edge to the metric.
+On each tetrahedron, the metric must reproduce six prescribed squared edge lengths, and the same simplex gradients that read potential differences along edges isolate each edge's contribution. Along the edge from `a` to `b`, the potential of corner `a` falls by one while that of corner `b` rises by one, whereas on every other edge at least one of those two potentials stays constant. The negative product of the two changes therefore singles out precisely the edge joining `a` and `b`.
 
-Along the edge from `a` to `b` the potential of corner `a` falls by one and that of corner `b` rises by one. On every other edge at least one of these two potentials is constant. The negative product of the two changes therefore picks out precisely the edge joining `a` and `b`.
-
-Symmetrizing the negative product of the two gradients extends this measurement to a pair of different displacements. The map `edge_basis` takes one displacement to a plane, which pairs with a second displacement to give a scalar.
+Symmetrizing that negative product extends the reading to any pair of displacements through a map `edge_basis` that sends one displacement to a plane, which then pairs with a second displacement to give a scalar.
 
 ```python
 edge_basis = -(gradient_a * (gradient_b & Point) + gradient_b * (gradient_a & Point)) / 2   # [] Vector+ <- Antivector-
 edge_basis(b - a) & (b - a) == 1                                                          # [] Scalar+
 ```
 
-Weighting each of the six maps by its squared edge length and adding them gives the metric on displacements within the tetrahedron. Pairing an edge with itself through this metric returns its prescribed squared length. The gravitational field equations determine how those lengths evolve.
+Weighting each of the six edge basis maps by its squared edge length and summing yields the metric on displacements inside the tetrahedron, so pairing any edge with itself through this metric returns its prescribed squared length. The gravitational field equations then determine how those edge lengths evolve in time.
 
-In Regge calculus the edge lengths also determine the angles between neighbouring faces of each simplex [[7]](#references). Around an edge of a three-dimensional triangulation the amount by which these angles fall short of a full turn measures the curvature concentrated there. The wave model uses the linearized dynamics about the round three-sphere.
+In Regge calculus, the edge lengths also fix the dihedral angles between neighbouring faces of each simplex [[7]](#references), and around each edge of a three-dimensional triangulation the deficit below a full turn measures the curvature concentrated there. The wave model evolves the linearized dynamics about the round three-sphere.
 
-As the wave passes, changes in the metric give a field of strain maps. Once the strains are expressed in a common frame they can be averaged at the vertices. The same simplex gradients that differentiated a field of rotors on a triangle can differentiate these linear maps on a tetrahedron.
+As the wave passes, perturbations of the metric produce a field of linear strain maps. Once those strains and the corner simplex gradients are expressed in a common local frame, the strains can be averaged at the vertices and differentiated across each tetrahedron by the same corner gradients used for scalar and rotor fields.
 
-The spatial curl of the strain is a sum of outer products. In the common frame each corner contributes its simplex gradient wedged with the corresponding strain map.
+Wedging each corner gradient with its corner strain map and summing over the tetrahedron's four corners forms the spatial curl of the strain.
 
 ```python
-turning = (corner_planes ^ corner_strains).sum(axis=0) / 2   # (Bivector+ <- Antivector-)[T]
+turning = (corner_gradients ^ corner_strains).sum(axis=0) / 2   # (Bivector+ <- Antivector-)[tets]
 ```
 
-Half this curl is itself a linear map. It takes a displacement across the tetrahedron to a bivector describing the contribution of the strain to the turn of the local frame.
+Half this curl is itself a linear map that takes a displacement across the tetrahedron to a bivector describing how the strain contributes to the turn of the local frame, combining higher-grade values and linear-map fields in one outer product.
 
 ## Conclusion
 
-A discrete statement of the fundamental theorem of geometric calculus determines the derivative on a simplex from the field on its boundary. Since the contributions on shared boundaries cancel, the same statement holds over a whole region of simplices.
+Grounding discrete calculus in a single statement of the fundamental theorem of geometric calculus brings differentiation, boundary cancellation and operator assembly inside one algebra. No continuum limit is invoked to justify the discrete operators, and no separate machinery is needed for different field types, such as scalar potentials, vector fields, surface rotations or coupled blocks.
 
-The simplex gradient expresses the derivative along edges as a product in the algebra. The choice of material determines how a physical system responds to that gradient. Pulling the response back through the adjugate preserves the pairing between the fields, so the work computed at the vertices equals the sum over the simplices.
+That formulation separates geometric and physical responsibilities cleanly. The topology contributes only its combinatorial coboundaries, while the material carries the physical response and metric signature. On an embedded curved surface, the ambient metric enters a simplex gradient only to select a tangent representative. Map reversal through the adjugate transfers local constitutive laws to global vertex operators while preserving energy and reciprocity without circumcentric duals or manual index wiring.
 
-Since each corner gradient reads a displacement as a scalar, the same gradients differentiate fields of any grade and even fields of maps. Extensors assemble products of these fields into operators of [any arity](#appendix-numga-examples-by-grade-and-arity). The number of fields entering an operator can therefore vary independently of the grades of their values.
+Because corner gradients read displacements as scalars and extensors accept typed inputs from any combination of spaces, field grade and operator arity extend independently across the same operations. Conventional discrete frameworks each cover one slice of that space, such as scalar or vector cochains, linear stiffness matrices or angle-based surface connections, whereas combining geometric algebra with extensors opens the full range of grades and arities from one construction ([example count](#appendix-numga-examples-by-grade-and-arity)).
 
 ## Companion documents
 
-* [Extensors through multiple lenses](multiple_lenses.md) builds multilinear maps from partial products and dyads.
-* [Why orientation](orientation.md) distinguishes intrinsic and extrinsic orientations in geometric constructions and physical energies.
-* [The regressive product](regressive_product.md) shows how the same product joins points and pairs complementary elements.
-* [The adjugate](adjugate.md) develops map reversal across the regressive pairing and the pullback of a material.
-* [Fields and field maps](fields.md) describes the assembly of local maps into operators on a topology.
-* [Complementarity](complementarity.md) examines complementary pairings across mathematical physics.
-* [Representations](representations.md) examines how the choice of ambient space, grade and orientation affects the information retained about a physical quantity.
-* [Geometry and quantities](thermodynamics.md) extends the algebra with null directions for extensive quantities in thermodynamics.
+* [Extensors through multiple lenses](multiple_lenses.md): how multilinear maps arise from partial products, transform under motions and assemble from dyads.
+* [Why orientation](orientation.md): why geometric constructions and positive physical energies require intrinsic and extrinsic orientation.
+* [The regressive product](regressive_product.md): how the regressive product pairs orientations, joins points, contracts fields and builds linear maps and their adjugates.
+* [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
+* [Complementarity](complementarity.md): how complementary pairings extend across geometry, mechanics, estimation and physics.
+* [The adjugate](adjugate.md): metric-free map reversal across the regressive pairing and the pullback of a material.
+* [Fields and field maps](fields.md): coupled site axes, combinatorial topologies and the assembly of local maps into global operators.
+* [Geometry and quantities](thermodynamics.md): equilibrium and transport thermodynamics in algebras extended with null directions for extensive quantities.
 
 ## Appendix: constructions of the simplex gradient
 
@@ -185,7 +185,7 @@ facets = reduce(and_, corners[topology.corners[-1, -2]])                    # [c
 gradients = facets / (facets & corners)                                     # [corners] Vector+[simplices]
 ```
 
-In finite element terminology the three corner gradients evaluated at a point give its barycentric coordinates. In matrix notation the homogeneous coordinates of the corners are the columns of a matrix $A$. The barycentric coordinates of a point $x$ solve $A\lambda=x$, so the gradients are the rows of $A^{-1}$. The ratio of oriented volumes is Cramer's rule, $\lambda_i=\det A_i(x)/\det A$, where $A_i(x)$ replaces column $i$ by $x$.
+In finite element terminology, the three corner gradients evaluated at a point give its barycentric coordinates. In matrix notation the homogeneous coordinates of the corners form the columns of a matrix $A$, so the barycentric coordinates of a point $x$ solve $A\lambda=x$ and the gradients are the rows of $A^{-1}$. The ratio of oriented volumes is Cramer's rule, $\lambda_i=\det A_i(x)/\det A$, where $A_i(x)$ replaces column $i$ by $x$.
 
 ### Higher degrees
 
@@ -213,7 +213,7 @@ When the simplex occupies only part of the ambient space, a model can specify di
 gradients = (time & sides) / double_areas                              # [corners] Vector+[faces]
 ```
 
-A [convection model](../examples/fluids/convection/convection.ipynb) extends the algebra with directions for extensive quantities. A spatial potential is constant along those directions too. They square to zero, so the metric on the resulting prism has no inverse. The regressive quotient still gives the gradient.
+A [convection model](../examples/fluids/convection/convection.ipynb) extends the algebra with null directions for extensive quantities, along which a spatial potential is also constant. Because those directions square to zero, the metric on the resulting prism has no inverse, yet the regressive quotient still gives the gradient.
 
 ```python
 gradients = (volume & mass & entropy & sides) / double_areas           # [corners] Vector+[faces]
@@ -227,7 +227,7 @@ corner_gradients = (sides | patches.inverse()) / 2                     # [corner
 
 ### A triangle in the Euclidean plane
 
-In the plane the vertex differences suffice. The side `c - b` pairs to zero with itself and to twice the oriented area with `a - b`. Dividing by twice the area therefore gives the gradient at `a`. The familiar construction in discrete differential geometry turns the opposite side through a quarter turn to express the gradient as a Euclidean vector.
+In the Euclidean plane, vertex differences suffice because the side `c - b` pairs to zero with itself and to twice the oriented area with `a - b`, so dividing by twice the area gives the gradient at `a`. The familiar construction in discrete differential geometry instead turns the opposite side through a quarter turn to express the gradient as a Euclidean vector.
 
 ```python
 area * gradient_a == (c - b) / 2                                  # [] Antivector-
@@ -281,21 +281,21 @@ The same operations occur in models of physical systems, for example in [fluid f
 
 ## Appendix: coupled responses
 
-Two responses can arise from a single coupling in the energy of a system. For example, applying a voltage across a [piezoelectric strip](../examples/electromagnetism/piezoelectric/piezoelectric.ipynb) makes one layer lengthen and the other contract, bending the strip. Bending the same strip by pushing on its tip induces a charge on the electrodes.
+Two reciprocal responses can arise from a single coupling term in the energy of a system. Applying a voltage across a [piezoelectric strip](../examples/electromagnetism/piezoelectric/piezoelectric.ipynb) makes one layer lengthen and the other contract so the strip bends, whereas bending the same strip by pushing on its tip induces a charge on its electrodes.
 
 <p align="center"><a href="../docs/extensors.md#25-piezoelectric-bimorph"><img src="../plots/piezoelectric.gif" alt="A clamped two-layer piezoelectric strip bent up and down at its free tip, strained near its root while a voltage builds along its floating electrode" width="525" /></a></p>
 
-*The grey arrows indicate the opposite poling of the two layers. Blue and copper show the axial strain as the free end bends, and the outer electrodes are coloured by the induced voltage. ([extensor gallery](../docs/extensors.md#25-piezoelectric-bimorph), [notebook](../examples/electromagnetism/piezoelectric/piezoelectric.ipynb))*
+*The grey arrows indicate the opposite poling of the two layers. Blue and copper show the axial strain as the free end bends, and the outer electrodes are coloured by the induced voltage ([extensor gallery](../docs/extensors.md#25-piezoelectric-bimorph), [notebook](../examples/electromagnetism/piezoelectric/piezoelectric.ipynb)).*
 
-On each triangle the simplex gradients give the strain due to the displacements of the vertices and the electric field due to their potentials. The material couples the strain to the electric field in a single term of the energy, linear in each argument.
+On each triangle, the simplex gradients give the strain due to the vertex displacements and the electric field due to the vertex potentials, and the material couples them in one energy term that is linear in each argument.
 
-At a fixed voltage this term measures the work of the induced forces through a displacement. At a fixed displacement it pairs the induced charge with a voltage. Since the two readings give the same number, the map from displacement to charge is the [adjugate](adjugate.md#definition-and-algebraic-properties) of the map from voltage to force.
+At a fixed voltage this term measures the work of the induced forces through a displacement, whereas at a fixed displacement it pairs the induced charge with a voltage. Because both readings give the same number, the map from displacement to charge is the [adjugate](adjugate.md#definition-and-algebraic-properties) of the map from voltage to force.
 
-In a finite element assembly these maps occupy the two off-diagonal blocks of a matrix. Expressing strain in Voigt notation requires a convention for the shear components, and transposing a block requires matching the order and scaling of the degrees of freedom. In the algebra the regressive pairing specifies how forces pair with displacements and charges with potentials. Map reversal then supplies the second block from the first.
+In a finite element assembly, these maps occupy the two off-diagonal blocks of a matrix, where expressing strain in Voigt notation requires a shear convention and transposing a block requires matching the order and scaling of the degrees of freedom. In the algebra, the regressive pairing specifies how forces pair with displacements and charges with potentials, so map reversal supplies the second block directly from the first.
 
-Even the mechanical block depends on how symmetry is represented. Voigt notation keeps only independent components of the symmetric stress. In a mixed formulation of elasticity in finite element exterior calculus the stress can have independent off-diagonal components, with symmetry imposed weakly [[8, §7]](#references).
+Even the mechanical block depends on how symmetry is represented, with Voigt notation keeping only independent components of the symmetric stress. In a mixed formulation of elasticity in finite element exterior calculus, by contrast, the stress can retain independent off-diagonal components while symmetry is imposed weakly [[8, §7]](#references).
 
-In [electrokinetics](../examples/fluids/electrokinetics/electrokinetics.ipynb) a pressure drop pushes the cloud of ions near a charged wall along a channel, producing a streaming current. An electric field pulls on the same ions and drags the fluid along with them. Saxén's relation identifies the two cross coefficients. The more general Onsager relations compare reciprocal transport coefficients with any time-reversal-breaking fields reversed [[9, §I]](#references).
+In [electrokinetics](../examples/fluids/electrokinetics/electrokinetics.ipynb), a pressure drop pushes the cloud of ions near a charged wall along a channel to produce a streaming current, while an electric field pulls on the same ions and drags the fluid along with them. Saxén's relation identifies those two cross-coefficients, and the more general Onsager relations equate reciprocal transport coefficients once any time-reversal-breaking fields are reversed [[9, §I]](#references).
 
 ## Appendix: `numga` examples by grade and arity
 
