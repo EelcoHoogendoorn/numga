@@ -6,28 +6,28 @@ Operations that look alike in coordinates can have different geometric meanings.
 
 ## Newton's method and camera alignment
 
-Newton's method for minimizing an energy uses its first two derivatives. The first gives the slope along a proposed displacement. The second takes two displacements and measures how moving along one changes the slope along the other.
+Newton's method for minimizing an energy uses its first two derivatives. The first gives the slope along a proposed displacement, while the second takes two displacements and measures how moving along one changes the slope along the other.
 
-In [multiview reconstruction](../examples/estimation/multiview/multiview_reconstruction.ipynb), several cameras photograph the same landmarks. Each image places a landmark along a line of sight. A misplaced camera causes its sight lines to miss those of the other cameras.
+In [multiview reconstruction](../examples/estimation/multiview/multiview_reconstruction.ipynb), several cameras photograph the same landmarks, with each image placing a landmark along a line of sight. A misplaced camera causes its sight lines to miss those of the other cameras.
 
 <p align="center"><img src="../plots/multiview_convergence.gif" alt="Three cameras with coloured sight cones converging on six landmarks" width="300" /></p>
 
-The coloured cones show the uncertainty in each sighting. As the cameras come into alignment, the orange regions where their observations agree narrow around the landmarks.
+The coloured cones show the uncertainty in each sighting, so as the cameras come into alignment the orange regions where their observations agree narrow around the landmarks.
 
-For fixed landmark positions, each sight cone gives a quadratic cost for misalignment. It maps a point `p` in the camera frame to its polar plane `cone(p)`. Taking half their [regressive product](regressive_product.md), `(cone(p) & p) / 2`, gives a cost that vanishes on the line of sight.
+For fixed landmark positions, each sight cone gives a quadratic cost for misalignment by mapping a point `p` in the camera frame to its polar plane `cone(p)`. Taking half their [regressive product](regressive_product.md), `(cone(p) & p) / 2`, gives a cost that vanishes on the line of sight.
 
-A twist describes an infinitesimal translation and rotation. Its commutator with a point gives the motion of the point, so moving the camera gives a fixed landmark the opposite apparent motion.
+A twist describes an infinitesimal translation and rotation. Its commutator with a point gives the motion of that point, so moving a camera gives a fixed landmark the opposite apparent motion.
 
 For `L` landmarks and `C` cameras, `local_centres` gives the landmark positions in each camera frame. Inserting the space of twists into the commutator gives the apparent motion as a linear map.
 
 ```python
-motion = -Twist.commutator(local_centres)               # [L, C] Point- <- Twist+
-slope = (cones(local_centres) & motion).sum(axis=0)     # [C] Scalar+ <- Twist+
-curvature = (cones(motion) & motion).sum(axis=0)        # [C] Scalar+ <- (Twist+, Twist+)
-step = curvature.solve(-slope)                          # [C] Twist+
+motion = -Twist.commutator(local_centres)               # [L, C] Antivector- <- Bivector+
+slope = (cones(local_centres) & motion).sum(axis=0)     # [C] Scalar+ <- Bivector+
+curvature = (cones(motion) & motion).sum(axis=0)        # [C] Scalar+ <- (Bivector+, Bivector+)
+step = curvature.solve(-slope)                          # [C] Bivector+
 ```
 
-Pairing each landmark with its motion through the cone gives the slope. Replacing the landmark by a second motion gives the curvature. Summing over landmarks leaves one equation per camera.
+Pairing each landmark with its motion through the cone gives the slope, and replacing the landmark by a second motion gives the curvature. Summing over landmarks leaves one equation per camera.
 
 Supplying a step to one argument of `curvature` leaves a linear map on twists, just like `slope`. The Newton equation `curvature(step) == -slope` asks for the step that cancels the slope to first order along every test direction. Invertible curvature determines that step without a separate choice of metric on twists.
 
@@ -35,25 +35,25 @@ Here the camera motion is linearized while the cone cost remains quadratic, givi
 
 ## Eigenvalues and singular values
 
-An eigenvalue equation `A(v) == s * v` compares a map's output with a multiple of its input. The comparison is immediate for an endomorphism, a map from a space to itself. A rotation in three dimensions, for instance, leaves every vector along its axis unchanged.
+An eigenvalue equation `A(v) == s * v` compares a map's output with a multiple of its input, which is immediate for an endomorphism mapping a space to itself. A rotation in three dimensions, for instance, leaves every vector along its axis unchanged.
 
 ### Normal modes of a suspended plate
 
 A rigid body's inertia takes a motion twist to a momentum. Both have the same number of components, but multiplying a twist by a scalar still gives a twist. An eigenvalue equation therefore needs a further identification between the two spaces.
 
-A [plate suspended from springs](../examples/mechanics/modes/modes.ipynb) has a second map, the stiffness, taking a small displacement to the load needed to hold it there. Pairing the load with a second displacement gives the bilinear map for elastic energy. Pairing momentum with a second velocity gives its kinetic counterpart.
+A [plate suspended from springs](../examples/mechanics/modes/modes.ipynb) has a second map, the stiffness, taking a small displacement to the load needed to hold it there. Pairing that load with a second displacement gives the bilinear map for elastic energy, while pairing momentum with a second velocity gives its kinetic counterpart.
 
 ```python
-potential_energy = Twist & stiffness                   # [] Scalar+ <- (Twist+, Twist+)
-kinetic_energy = Twist & inertia                       # [] Scalar+ <- (Twist+, Twist+)
-values, modes = potential_energy.eigh(kinetic_energy)  # [3] Scalar+, [3] Twist+
+potential_energy = Twist & stiffness                   # [] Scalar+ <- (Bivector+, Bivector+)
+kinetic_energy = Twist & inertia                       # [] Scalar+ <- (Bivector+, Bivector+)
+values, modes = potential_energy.eigh(kinetic_energy)  # [3] Scalar+, [3] Bivector+
 ```
 
-In a normal mode the two bilinear maps give proportional results against every test twist. The proportionality factor is the squared angular frequency. The kinetic energy supplies the metric in this generalized eigenproblem, so the resulting modes are orthogonal with respect to it.
+In a normal mode the two bilinear maps give proportional results against every test twist, with the squared angular frequency as the proportionality factor. Because the kinetic energy supplies the metric in this generalized eigenproblem, the resulting modes are orthogonal with respect to it.
 
 <p align="center"><img src="../plots/modes.gif" alt="A plate on two vertical springs and an inclined spring oscillating in its three normal modes" width="603" /></p>
 
-With only the two vertical springs the plate can slide sideways without stretching either spring to first order. The inclined spring gives that motion a restoring force. All three modes now combine translation and rotation.
+With only the two vertical springs the plate can slide sideways without stretching either spring to first order. Adding the inclined spring gives that motion a restoring force, so all three modes combine translation and rotation.
 
 ### Maxwell wave speeds by singular value decomposition
 
@@ -66,7 +66,7 @@ wave = (wavevectors ^ Field) + (wavevectors ^ media).dual()  # [...] Odd+ <- Biv
 _, singular_values, fields = wave.svd()                      # [..., 6] Scalar+, [..., 6] Bivector+
 ```
 
-The smallest singular value vanishes at a wave speed, and the corresponding input directions give the allowed polarizations. The nonzero singular values depend on the choice of positive definite metrics on the two spaces. The kernel and hence the wave speeds are independent of that choice.
+The smallest singular value vanishes at a wave speed, and the corresponding input directions give the allowed polarizations. While nonzero singular values depend on the choice of positive definite metrics on the two spaces, the kernel and hence the wave speeds are independent of that choice.
 
 ## Metrics in numerical optimization
 
@@ -76,45 +76,43 @@ A least-squares fit needs a measure of the errors in the observations. When seve
 
 For example, two cameras can recover the direction of their separation from [corresponding image points](../examples/estimation/epipolar/epipolar.ipynb). Scaling the whole scene, including the distance between cameras, leaves both images unchanged.
 
-A pose correction combines translation and rotation. When squared coordinates are added, changing from metres to centimetres can change which correction counts as the smallest. A camera's kinetic energy gives a metric on twists that accounts for its mass distribution.
+A pose correction combines translation and rotation, so adding raw squared coordinates means changing from metres to centimetres can alter which correction counts as smallest. A camera's kinetic energy gives a metric on twists that accounts for its mass distribution.
 
 The failure of corresponding sight lines to intersect gives the residuals, from which the curvature and negative slope `descent` are computed. The inverse of the camera pose `motor` brings each twist into the body frame for the energy measurement.
 
 ```python
-step_metric = kinetic_energy(motor << Twist, motor << Twist)   # [] Scalar+ <- (Twist+, Twist+)
-step_twist = curvature.lstsq(descent, step_metric)             # [] Twist+
+step_metric = kinetic_energy(motor << Twist, motor << Twist)   # [] Scalar+ <- (Bivector+, Bivector+)
+step_twist = curvature.lstsq(descent, step_metric)             # [] Bivector+
 ```
 
 The metric selects a correction while leaving the absolute scale of the scene undetermined.
 
 ### Conjugate gradients
 
-In conjugate gradients a preconditioner can accelerate convergence. It also relates the space of residuals to the space of corrections.
+In conjugate gradients a preconditioner can accelerate convergence, and it also relates the space of residuals to the space of corrections.
 
 In [pose graph odometry](../examples/estimation/odometry/odometry.ipynb), a robot returns to its starting point with a discrepancy in its estimated pose. Correcting the route takes a twist at each of the `V` poses. Each residual acts on a twist to give a scalar, much as a force and torque measure work along a displacement.
 
-The preconditioner approximates the coupled system by a [duality map](complementarity.md) from twists to residuals at each pose. Solving with it turns the initial residual into a search direction. Pairing the residual with that direction gives a scalar at each pose.
+The preconditioner approximates the coupled system by a [duality map](complementarity.md) from twists to residuals at each pose, turning the initial residual into a search direction. Pairing the residual with that direction then gives a metric-free scalar energy at each pose.
 
 ```python
-direction = preconditioner.solve(residual)             # [V] Twist+
+direction = preconditioner.solve(residual)             # [V] Bivector+
 residual_energy = (direction & residual).sum(axis=-1)  # [] Scalar+
 ```
 
-Even the familiar prescription of using the residual itself as the first search direction assumes an identification between these two spaces.
+Even the familiar prescription of using the residual itself as the first search direction silently assumes an identification between these two spaces.
 
 ## Solving for maps
 
-In the [camera alignment problem](#newtons-method-and-camera-alignment) each camera correction was computed with the landmarks held fixed. A joint update allows the landmarks to move as well.
+In the [camera alignment problem](#newtons-method-and-camera-alignment) each camera correction was computed with the landmarks held fixed, whereas a joint update allows the landmarks to move as well. When one camera turns, a landmark can shift to accommodate its new sight line, and that displacement changes the fit in every other camera seeing the landmark.
 
-When one camera turns, a landmark can move to accommodate its new sight line. That same displacement changes the fit in every other camera that sees the landmark.
-
-At a triangulated landmark the slope with respect to position vanishes. The map `point_curvature` measures how a displacement changes that slope, while `cross_curvature` measures how a camera twist changes it. Both changes act on a test displacement.
+At a triangulated landmark the slope with respect to position vanishes. On any test displacement, `point_curvature` measures how moving the landmark changes that slope, while `cross_curvature` measures how a camera twist changes it.
 
 ```python
-response = point_curvature[:, None].solve(cross_curvature)  # [L, C] Direction- <- Twist+
+response = point_curvature[:, None].solve(cross_curvature)  # [L, C] Antivector- <- Bivector+
 ```
 
-Solving against the slope gave one camera twist. The mixed curvature takes a camera twist as well as a test displacement. Matching the test displacement leaves the twist as an argument, so the result is a map from camera twists to landmark displacements.
+Where solving against the slope returned a single camera twist, the mixed curvature takes a camera twist alongside a test displacement. Matching the test displacement leaves the twist as an argument, so the solve returns a map from camera twists to landmark displacements.
 
 For one landmark and camera, the compensating displacement due to a twist `turn` is `-response(turn)`. Substituting it into the camera equations couples every pair of cameras observing the same landmark. This [elimination of the landmark variables](#appendix-coupled-systems) leaves a system for the camera motions alone.
 
@@ -122,7 +120,7 @@ For one landmark and camera, the compensating displacement due to a twist `turn`
 
 A linear solve can determine an element of a geometric algebra or a [map between its subspaces](#appendix-solving-for-feedback-and-covariance). When the result is a map, its remaining arguments describe how the solution varies with the inputs.
 
-The geometry also distinguishes properties of a map from properties of a measurement made on it. The kernel and, for an endomorphism, the [trace](#appendix-traces-and-metric-contractions) belong to the map itself. The size of a correction depends on how displacements are measured.
+Keeping the geometry explicit also separates properties of a map from properties of a measurement made on it. The kernel and, for an endomorphism, the [trace](#appendix-traces-and-metric-contractions) belong to the map itself, whereas the size of a correction depends on how displacements are measured.
 
 ## Appendix: traces and metric contractions
 
@@ -130,7 +128,7 @@ A trace and a metric contraction can both amount to adding up the numbers on the
 
 For a linear map from a space to itself, doubling a basis element doubles its image. The coefficient of that element in its image stays the same because the unit in which it is measured has also doubled. More generally the sum of the diagonal coefficients is invariant under any change of basis.
 
-For a bilinear map to scalars, doubling a basis element multiplies its diagonal entry by four. A metric supplies a reciprocal basis for the second argument. Doubling a basis element halves its reciprocal, so the two changes cancel. This contraction requires the metric to be invertible on the space being contracted.
+For a bilinear map to scalars, doubling a basis element multiplies its diagonal entry by four. A metric supplies a reciprocal basis for the second argument whose elements halve under that scaling, so the two changes cancel. This contraction therefore requires the metric to be invertible on the space being contracted.
 
 ### Volumetric strain
 
@@ -144,16 +142,16 @@ dilatation = strain(Plane.dual()).trace()     # [] Scalar+
 
 ### The Killing form
 
-A trace can also produce a map. In a [Lie algebra of rotations](../examples/math/spin_groups/spin_groups.ipynb), taking the commutator with a fixed bivector maps bivectors to bivectors. Taking a second commutator with another fixed bivector gives another endomorphism.
+A trace can also produce a map. In a [Lie algebra of rotations](../examples/math/spin_groups/spin_groups.ipynb), taking two successive commutators with fixed bivectors gives an endomorphism of the bivector space.
 
-Its trace is a scalar depending bilinearly on the first two bivectors. Keeping both as arguments gives the Killing form. The ellipsis marks the third input, which pairs with the output.
+Its trace depends bilinearly on the first two bivectors, so keeping both as arguments gives the Killing form, with the ellipsis marking the third input paired against the output.
 
 ```python
 action = Bivector.commutator(Bivector.commutator(Bivector))  # [] Bivector+ <- (Bivector+, Bivector+, Bivector+)
 killing = action.trace(Bivector, Bivector, ...)              # [] Scalar+ <- (Bivector+, Bivector+)
 ```
 
-The trace uses only the linear action of the Lie algebra on itself. It remains available when the metric of the underlying geometric algebra is degenerate.
+Because this trace uses only the linear action of the Lie algebra on itself, it remains available even when the metric of the underlying geometric algebra is degenerate.
 
 ### Levi-Civita spin connection by regressive trace
 
@@ -168,20 +166,20 @@ terms = SpacetimePlane ^ (lowered_field & SpacetimeStep)  # [...] Bivector+ <- (
 connection = 0.5 * (lowered_field + terms.trace(..., ..., SpacetimeStep))  # [...] Bivector+ <- Antivector-
 ```
 
-The metric enters in constructing `lowered_field`. The trace itself uses only the pairing of complementary arguments.
+The metric enters only in constructing `lowered_field`, while the trace itself uses only the pairing of complementary arguments.
 
 ## Appendix: solving for feedback and covariance
 
-A solve can give a rule for responding to future measurements or disturbances. Its arguments record which parts of the problem are still free to vary.
+A solve can produce a rule for responding to future measurements or disturbances, with its remaining arguments recording which parts of the problem stay free to vary.
 
 ### A Kalman gain
 
-In [vehicle tracking](../examples/estimation/kalman/kalman.ipynb), odometry predicts the pose of a vehicle and an independent measurement corrects it. The discrepancy between the two poses is expressed as a twist. The Kalman gain maps that discrepancy to the twist applied to the estimate.
+In [vehicle tracking](../examples/estimation/kalman/kalman.ipynb), odometry predicts the pose of a vehicle and an independent measurement corrects it. Expressing the discrepancy between the two poses as a twist, the Kalman gain maps that discrepancy to the twist applied to the estimate.
 
 The prediction covariance `sigma` and the measurement noise covariance both map linear measurements of twists back to twists. Their sum measures the uncertainty in the discrepancy. Solving against the identity on twists and applying the prediction covariance gives the gain for every possible discrepancy.
 
 ```python
-gain = sigma((sigma + measurement_noise).solve(Twist))   # [] Twist+ <- Twist+
+gain = sigma((sigma + measurement_noise).solve(Twist))   # [] Bivector+ <- Bivector+
 ```
 
 When both covariances are equal and invertible the gain halves every discrepancy. Different covariances allow, for example, the same observation to correct the vehicle's position more strongly than its heading.
@@ -193,8 +191,8 @@ A [vessel approaching a dock](../examples/estimation/riccati/riccati.ipynb) can 
 Two contributions determine the next error. The dynamics propagate the present error, and the actuation maps the applied forces and torques to a change in pose. The bilinear map `value` measures the future cost on pairs of errors. Evaluating it on one contribution of each kind gives the part of the control slope due to the present error.
 
 ```python
-control_cost = effort_cost + value(actuation, actuation)    # [...] Scalar+ <- (Forque-, Forque-)
-feedback = -control_cost.solve(value(dynamics, actuation))  # [...] Forque- <- Twist+
+control_cost = effort_cost + value(actuation, actuation)    # [...] Scalar+ <- (Antibivector-, Antibivector-)
+feedback = -control_cost.solve(value(dynamics, actuation))  # [...] Antibivector- <- Bivector+
 ```
 
 Solving for the control that cancels this slope leaves the pose error as an argument. Each step of the Riccati recursion thus gives a feedback law for the time remaining until docking.
@@ -206,11 +204,11 @@ For a [vessel holding station in gusts](../examples/estimation/pose_diffusion/st
 A covariance can be expanded in dyads of twists. Each dyad takes a measurement line, pairs it with one twist and scales the other twist by the result. The controller acts on both twists, giving two terms in the rate of change.
 
 ```python
-lyapunov = dynamics(Twist) * (Twist & Line) + Twist * (dynamics(Twist) & Line)  # [...] Twist+ <- (Twist+, Twist+, Line-)
-steady = lyapunov.lstsq(-noise)(Line.dual())                                   # [...] Twist+ <- Line-
+lyapunov = dynamics(Twist) * (Twist & Line) + Twist * (dynamics(Twist) & Line)  # [...] Bivector+ <- (Bivector+, Bivector+, Antibivector-)
+steady = lyapunov.lstsq(-noise)(Line.dual())                                    # [...] Bivector+ <- Antibivector-
 ```
 
-The readout line is common to the drift rate and the noise rate. Matching that argument in the solve determines the coefficients of the twist dyads. Applying the result to `Line.dual()` expresses the stationary covariance as a map from measurement lines to twists.
+Because the readout line is common to the drift rate and the noise rate, matching that argument in the solve determines the coefficients of the twist dyads. Applying the result to `Line.dual()` expresses the stationary covariance as a map from measurement lines to twists.
 
 ## Appendix: coupled systems
 
@@ -223,22 +221,22 @@ In [multiview reconstruction](../examples/estimation/multiview/multiview_reconst
 For `L` landmarks and `C` cameras, the [joint update](../examples/estimation/multiview/core.py#L128) expresses landmark and camera motion in the same frame. A camera twist moves the apparent landmark by a commutator. A displacement of the landmark itself is a weightless direction, transformed into the camera frame by the inverse pose.
 
 ```python
-camera_motion = -Twist.commutator(local_centres)                     # [L, C] Point- <- Twist+
-point_motion = poses << Direction                                    # [C] Direction- <- Direction-
-point_curvature = (weighted_cones(point_motion) & point_motion).sum(axis=1)  # [L] Scalar+ <- (Direction-, Direction-)
-cross_curvature = weighted_cones(camera_motion) & point_motion        # [L, C] Scalar+ <- (Twist+, Direction-)
+camera_motion = -Twist.commutator(local_centres)                             # [L, C] Antivector- <- Bivector+
+point_motion = poses << Direction                                            # [C] Antivector- <- Antivector-
+point_curvature = (weighted_cones(point_motion) & point_motion).sum(axis=1)  # [L] Scalar+ <- (Antivector-, Antivector-)
+cross_curvature = weighted_cones(camera_motion) & point_motion               # [L, C] Scalar+ <- (Bivector+, Antivector-)
 ```
 
-The weighted cones account for the depth of each landmark. Summing over cameras gives the curvature for each landmark. Keeping both indices on the mixed term gives a separate contribution for each landmark and camera.
+The weighted cones account for the depth of each landmark. Summing over cameras gives the curvature for each landmark, while keeping both indices on the mixed term separates each landmark and camera.
 
-Turning one camera changes the best position of a landmark that it shares with another camera. The other camera sees the resulting displacement. Evaluating its mixed curvature on the response to the first camera gives the coupling between them.
+Turning one camera shifts the best position of any landmark it shares with another camera. Evaluating the second camera's mixed curvature on the response to the first gives the coupling between them.
 
 ```python
-response = point_curvature[:, None].solve(cross_curvature)                            # [L, C] Direction- <- Twist+
-compliance = cross_curvature[:, :, None](Twist, response[:, None]).sum(axis=0)          # [C, C] Scalar+ <- (Twist+, Twist+)
+response = point_curvature[:, None].solve(cross_curvature)                      # [L, C] Antivector- <- Bivector+
+compliance = cross_curvature[:, :, None](Twist, response[:, None]).sum(axis=0)  # [C, C] Scalar+ <- (Bivector+, Bivector+)
 ```
 
-Subtracting `compliance` from the curvature for fixed landmarks gives the curvature for the cameras after the landmarks have adjusted. Each shared landmark contributes to the sum. The two camera indices now belong to the two arguments of a single bilinear [field map](fields.md).
+Subtracting `compliance` from the fixed-landmark curvature leaves the camera curvature after the landmarks have adjusted, with each shared landmark contributing to the sum. The two camera indices belong to the two arguments of a single bilinear [field map](fields.md).
 
 ### A floating robot
 
@@ -247,8 +245,8 @@ The same elimination occurs in the dynamics of an [articulated robot](../example
 The block `root_block` maps torso motion to its contribution to total momentum. The [adjugate](adjugate.md) of the coupling maps joint speeds to their contribution to the same momentum. At fixed total momentum the torso has to compensate for a change in the joint speeds.
 
 ```python
-response = root_block.solve(coupling.adjugate())       # Bivector+ <- Scalar+[E]
-reduced = joint_block.to_dense() - coupling(response)  # Antiscalar-[E] <- Scalar+[E]
+response = root_block.solve(coupling.adjugate())  # Bivector+ <- Scalar+[E]
+reduced = joint_block - coupling(response)        # Antiscalar-[E] <- Scalar+[E]
 ```
 
 The response determines the torso motion to subtract for any combination of the `E` joint speeds. Substituting it into the joint equations gives the inertia felt at the joints when the torso is free to move.
@@ -261,7 +259,7 @@ The choice of space in which to solve an equation can enforce a geometric constr
 
 In [surface deformation](../examples/surfaces/arap/arap.ipynb) each vertex needs a rotation that best aligns its incident edges with their deformed counterparts. For a single pair of edges, the alignment score is the inner product of the deformed edge with the rotated original edge.
 
-The rotor acts on both sides of the original edge, so the score is quadratic in the rotor. Summing over the edges gives one quadratic score per vertex. Its largest eigenvalue gives the best score on the unit sphere of rotor coefficients.
+The rotor acts on both sides of the original edge, so the score is quadratic in the rotor. Summing over the incident edges gives one quadratic score per vertex whose largest eigenvalue maximizes alignment on the unit sphere of rotor coefficients.
 
 In three-dimensional Euclidean space every unit even multivector represents a proper rotation. The corresponding eigenvector therefore gives a rotation directly, even when a reflection would have aligned the edges better.
 
@@ -270,25 +268,25 @@ In three-dimensional Euclidean space every unit even multivector represents a pr
 Fitting a rigid motion to two [point clouds](../examples/geometry/registration/registration.ipynb) also requires a translation. For each corresponding pair of points, a motor that carries the source onto the target satisfies `target * motor == motor * source`. The difference between the two sides is linear in the unknown motor.
 
 ```python
-residual = target * Motor - Motor * source             # [...] Odd- <- Motor+
-bulk = residual.scalar_norm_squared()                  # [...] Scalar+ <- (Motor+, Motor+)
-weight = residual.dual().scalar_norm_squared()         # [...] Scalar+ <- (Motor+, Motor+)
-misfit = (bulk + weight).sum(axis=0)                   # [] Scalar+ <- (Motor+, Motor+)
-values, motors = misfit.eigh()                         # [4] Scalar+, [4] Motor+
+residual = target * Motor - Motor * source             # [...] Odd- <- Even+
+bulk = residual.scalar_norm_squared()                  # [...] Scalar+ <- (Even+, Even+)
+weight = residual.dual().scalar_norm_squared()         # [...] Scalar+ <- (Even+, Even+)
+misfit = (bulk + weight).sum(axis=0)                   # [] Scalar+ <- (Even+, Even+)
+values, motors = misfit.eigh()                         # [4] Scalar+, [4] Even+
 ```
 
 The two terms in the cost count all coefficients of the residual, including those with zero metric weight. The normalization of the motor plays a different role. In projective geometric algebra the canonical metric measures the rotational part of the motor and gives zero weight to the ideal part that carries translation.
 
-For any fixed rotational part, the remaining coefficients can adjust to minimize the cost without changing the normalization. Eliminating them leaves a smaller eigenproblem for the rotation. Recovering them for the lowest mode gives the translation that goes with it.
+For any fixed rotational part, the remaining coefficients can adjust to minimize the cost without changing the normalization. Eliminating them leaves a smaller eigenproblem for the rotation, and recovering them for the lowest mode gives the accompanying translation.
 
 ### Homogeneous points and their displacements
 
-A finite point in projective geometry has many representatives. Multiplying its coordinates by any nonzero scalar leaves the point unchanged. In a linear solve for the point itself, one extra condition can fix this scale.
+A finite point in projective geometry has many representatives because multiplying its coordinates by any nonzero scalar leaves the point unchanged. In a linear solve for the point itself, one extra condition can fix this scale.
 
 In [triangulation](../examples/estimation/multiview/multiview_reconstruction.ipynb), `splats` maps each trial point to its polar plane in the quadric formed by adding the sight cones. At the centre the spatial slope vanishes, so the polar plane is proportional to the plane at infinity `w`. When the sight lines intersect exactly the polar plane there vanishes. Adding a term that acts only on the homogeneous weight gives an invertible system for a uniquely located landmark.
 
 ```python
-centres = (splats + w * (w & Point)).solve(w).normalized()  # [L] Point-
+centres = (splats + w * (w & Point)).solve(w).normalized()  # [L] Antivector-
 ```
 
 During a joint update the unknown is a change in position. The difference between two points of unit weight has weight zero. Restricting the update to these directions keeps the weight fixed throughout the iteration and leaves only the physical coordinates of the landmark to solve for.
