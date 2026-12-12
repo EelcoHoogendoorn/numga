@@ -12,7 +12,7 @@ In [multiview reconstruction](../examples/estimation/multiview/multiview_reconst
 
 <p align="center"><img src="../plots/multiview_convergence.gif" alt="Three cameras with coloured sight cones converging on six landmarks" width="300" /></p>
 
-The coloured cones show the uncertainty in each sighting, so as the cameras come into alignment the orange regions where their observations agree narrow around the landmarks.
+The coloured cones show the uncertainty in each sighting. As the cameras come into alignment, the orange regions where their observations agree narrow around the landmarks.
 
 For fixed landmark positions, each sight cone gives a quadratic cost for misalignment by mapping a point `p` in the camera frame to its polar plane `cone(p)`. Taking half their [regressive product](regressive_product.md), `(cone(p) & p) / 2`, gives a cost that vanishes on the line of sight.
 
@@ -29,7 +29,7 @@ step = curvature.solve(-slope)                          # [C] Bivector+
 
 Pairing each landmark with its motion through the cone gives the slope, and replacing the landmark by a second motion gives the curvature. Summing over landmarks leaves one equation per camera.
 
-Supplying a step to one argument of `curvature` leaves a linear map on twists, just like `slope`. The Newton equation `curvature(step) == -slope` asks for the step that cancels the slope to first order along every test direction. Invertible curvature determines that step without a separate choice of metric on twists.
+Supplying a step to one argument of `curvature` leaves a linear map on twists, just like `slope`. The Newton equation `curvature(step) == -slope` asks for the step that cancels the slope to first order along every test direction. Invertible curvature determines that step without a separate choice of metric on twists. Asking instead which camera motion is least constrained by the observations does require a way to compare the sizes of different twists.
 
 Here the camera motion is linearized while the cone cost remains quadratic, giving the Gauss–Newton approximation to the curvature. After adjusting the cameras the example [triangulates the landmarks](#homogeneous-points-and-their-displacements) again.
 
@@ -53,7 +53,7 @@ In a normal mode the two bilinear maps give proportional results against every t
 
 <p align="center"><img src="../plots/modes.gif" alt="A plate on two vertical springs and an inclined spring oscillating in its three normal modes" width="603" /></p>
 
-With only the two vertical springs the plate can slide sideways without stretching either spring to first order. Adding the inclined spring gives that motion a restoring force, so all three modes combine translation and rotation.
+With only the two vertical springs the plate can slide sideways without stretching either spring to first order. The inclined spring gives that motion a restoring force, and its orientation couples translation and rotation across all three modes.
 
 ### Maxwell wave speeds by singular value decomposition
 
@@ -93,7 +93,7 @@ In conjugate gradients a preconditioner can accelerate convergence, and it also 
 
 In [pose graph odometry](../examples/estimation/odometry/odometry.ipynb), a robot returns to its starting point with a discrepancy in its estimated pose. Correcting the route takes a twist at each of the `V` poses. Each residual acts on a twist to give a scalar, much as a force and torque measure work along a displacement.
 
-The preconditioner approximates the coupled system by a [duality map](complementarity.md) from twists to residuals at each pose, turning the initial residual into a search direction. Pairing the residual with that direction then gives a metric-free scalar energy at each pose.
+The preconditioner approximates the coupled system by a [duality map](complementarity.md) from twists to residuals at each pose. Solving with it converts the initial residual into a search direction, and the regressive product pairs the two directly without requiring a further metric.
 
 ```python
 direction = preconditioner.solve(residual)             # [V] Bivector+
@@ -245,8 +245,8 @@ The same elimination occurs in the dynamics of an [articulated robot](../example
 The block `root_block` maps torso motion to its contribution to total momentum. The [adjugate](adjugate.md) of the coupling maps joint speeds to their contribution to the same momentum. At fixed total momentum the torso has to compensate for a change in the joint speeds.
 
 ```python
-response = root_block.solve(coupling.adjugate())  # Bivector+ <- Scalar+[E]
-reduced = joint_block - coupling(response)        # Antiscalar-[E] <- Scalar+[E]
+response = root_block.solve(coupling.adjugate())       # Bivector+ <- Scalar+[E]
+reduced = joint_block.to_dense() - coupling(response)  # Antiscalar-[E] <- Scalar+[E]
 ```
 
 The response determines the torso motion to subtract for any combination of the `E` joint speeds. Substituting it into the joint equations gives the inertia felt at the joints when the torso is free to move.
