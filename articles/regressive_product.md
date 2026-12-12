@@ -188,7 +188,7 @@ Dorst relates this difference to projective duality [[1]](#references). Under th
 
 Dorst accounts for this sign by assigning the two orientations to separate geometric algebras for a space and its dual [[12, §§3–4]](#references). The outer product in the space of plane equations meets planes, while the outer product in the space of points joins points. The additional operations for joining extrinsic elements and intersecting intrinsic elements also require inputs of like orientation.
 
-Here each element carries its orientation in the same algebra. The [reflection rule](orientation.md#an-orientation-aware-reflection) depends on that orientation, while the classical regressive product acts on the coefficients unchanged. This permits the same product to take inputs of either orientation.
+Here each element [carries its orientation in the same algebra](orientation.md#appendix-representing-orientation). The [reflection rule](orientation.md#an-orientation-aware-reflection) depends on that orientation, while the classical regressive product acts on the coefficients unchanged. This permits the same product to take inputs of either orientation.
 
 For example, `axis & (p & q)` first joins two intrinsic points into a line. Regrouping as `(axis & p) & q` first contracts an extrinsic line with an intrinsic point to give a plane. The two intermediate constructions are related by associativity alone.
 
