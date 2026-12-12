@@ -26,7 +26,7 @@ t00 xt00 t10 xt10 t20
  00==x00==10==x10==20
 ```
 
-The edge `x00` joins vertices `00` and `10`. Over one time step it sweeps out the face `xt00`, whose upper edge is `x01`. In three spatial dimensions the same construction applies to a spatial face. For example, the x∧y component sits on the face and the x∧y∧t component occupies the volume it sweeps out.
+The edge `x00` joins vertices `00` and `10`. Over one time step it sweeps out the face `xt00`, whose upper edge is `x01`. In three spatial dimensions the same construction places the x∧y component on a spatial face and the x∧y∧t component on the volume it sweeps out.
 
 A simulation can store both components on the same spatial face because they occur at different times. Components without t sit at whole time steps, while components containing t sit halfway between them.
 
@@ -34,7 +34,7 @@ A simulation can store both components on the same spatial face because they occ
 
 The geometric derivative multiplies the field from the left by a vector of partial derivatives. On a cubical grid each partial derivative takes a difference along its own axis and divides by the cell width in that direction.
 
-For example, the t component on edge `t10` contributes to two faces and two vertices. Multiplication by x gives x∧t, so the difference along x contributes to faces. The value on `t10` enters with a plus sign on the face `xt00` to its left and a minus sign on `xt10` to its right. Multiplication by t gives `t * t == -1`, so the difference along time contributes with opposite signs at the two endpoints `10` and `11`.
+The t component on edge `t10` illustrates both parts by contributing to two faces and two vertices. Multiplication by x gives x∧t, so the difference along x contributes to faces. The value on `t10` enters with a plus sign on the face `xt00` to its left and a minus sign on `xt10` to its right. Multiplication by t gives `t * t == -1`, so the difference along time contributes with opposite signs at the two endpoints `10` and `11`.
 
 A direction absent from a blade raises its grade by one. The resulting exterior difference compares values on opposite facets of a cell. A direction already present in the blade lowers its grade by one, so the interior difference compares values on the two cells that meet along a common facet. The geometric product supplies the orientation signs in both cases, including the sign of the squared direction in the interior product.
 
@@ -42,7 +42,7 @@ A direction absent from a blade raises its grade by one. The resulting exterior 
 
 For a free massless wave the geometric derivative vanishes on every cell. Each equation contains just one difference along time, so once the neighbouring values are known there is only one future value to determine.
 
-Suppose the field is known up to and including the temporal row between `t = 1` and `t = 2`. On the face `xt01` the lower edge `x01` and the two side edges `t01` and `t11` are known. The equation on that face therefore fixes the upper edge `x02`.
+When the field is known through the temporal row between `t = 1` and `t = 2`, face `xt01` already has its edges `x01`, `t01` and `t11`. The equation on that face therefore fixes the upper edge `x02`.
 
 ```text
  02==x02==12==x12==22
@@ -55,6 +55,7 @@ t01 xt01 t11 xt11 t21
 t00 xt00 t10 xt10 t20
  ||       ||       ||
  00==x00==10==x10==20
+```
 
 In the same row, the equation on `t11` uses the two faces `xt01` and `xt11` and the lower vertex `11` to determine the upper vertex `12`. All spatial edges and vertices at `t = 2` can be updated together.
 
@@ -99,7 +100,7 @@ Because the two halves sit half a time step apart, the sum of their squared valu
 
 Adding the y and z directions extends the four equations to sixteen. Each added direction contributes one spatial difference to every row, while each row still contains a single time difference.
 
-A local term can enter the equation on a cell whenever its value there is already known. For a massive wave the geometric derivative equals the field on that cell multiplied by its mass. For example, the equation on a temporal edge updates the scalar at its upper vertex, so the term `mass * t` uses the value on the edge itself.
+A local term can enter the equation on a cell whenever its value there is already known. For a massive wave the geometric derivative equals the field on that cell multiplied by its mass. On a temporal edge, the equation updates the scalar at its upper vertex, so the term `mass * t` uses the value on that edge itself.
 
 ```python
 # spatial cells updated from temporal cells
@@ -145,7 +146,7 @@ idt[zt]   = -idx[xz]   - idy[yz]
 
 The other two equations still apply. The row that advanced `s` now requires the electric divergence to vanish, and the row that advanced `xyzt` requires the magnetic divergence to vanish. These are the two source-free Gauss laws.
 
-For example, the change in magnetic flux through the boundary of a cube is a sum of edge contributions from its six faces. Each edge occurs twice with opposite signs, so the sum vanishes. The same cancellation on the grid of neighbouring cell centres preserves the electric constraint. Both constraints therefore need only be imposed on the initial field.
+The change in magnetic flux through the boundary of a cube is a sum of edge contributions from its six faces. Each edge occurs twice with opposite signs, so the sum vanishes. The same cancellation on the grid of neighbouring cell centres preserves the electric constraint. Both constraints therefore need only be imposed on the initial field.
 
 <p align="center"><img src="https://media.numga.org/articles/yee-12baafa4.webp" alt="Two flat electromagnetic pulses crossing at right angles on a periodic cubical torus under the Yee scheme" width="192" /></p>
 
@@ -193,9 +194,9 @@ The equivalence holds even when the width of the compact cells varies along x. W
 
 An electromagnetic potential enters the stencil through the differences between neighbouring values of a charged wave. Each vertex can have its own reference for measuring phase, so the two values must be expressed in a common frame before subtraction.
 
-For example, the edge `x00` in the [spacetime grid](#a-cubical-grid-of-spacetime) runs from `00` to `10`. An ordinary forward difference subtracts the near value at `00` from the far value at `10`. A rotor `link` on the edge first brings the far value into the frame at `00`, so `far - near` becomes `link * far - near`. Transport in the opposite direction uses the inverse rotor.
+The horizontal edge `x00` of the [spacetime grid](#a-cubical-grid-of-spacetime) runs from `00` to `10`. Its ordinary forward difference subtracts the near value at `00` from the far value at `10`. A rotor `link` on the edge first brings the far value into the frame at `00`, so `far - near` becomes `link * far - near`. Transport in the opposite direction uses the inverse rotor.
 
-A change of the phase reference at `10` turns the far value and changes the link by the inverse turn at that end. The two turns cancel. Changing the reference at `00` turns both terms together, so the difference transforms in the same way as the field at `00`.
+A change of the phase reference at `10` turns the far value and multiplies the link by the inverse turn at that end, so the two turns cancel. Changing the reference at `00` turns both terms together, so the difference transforms in the same way as the field at `00`.
 
 A plane orthogonal to spacetime allows this rotation to take place on each cell. Its bivector commutes with every spacetime direction, so the rotation keeps the spatial and temporal halves separate. A scalar potential acts by the same principle on edges along time. The [operators on the grid](#appendix-operators-on-the-grid) implement both kinds of transport for all grades.
 
@@ -205,7 +206,7 @@ Two paths between the same endpoints can accumulate different phase rotations. F
 
 *Figure: edge-rotor transport around a ring enclosing zero flux (left) and half a flux quantum (right, mirrored so the two meeting points sit side by side across the centre gap). Every accessible face encloses zero flux, yet the loop product of edge rotors shifts the meeting point from a bright red constructive peak on the axis to a dark destructive null ([Aharonov–Bohm](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)).*
 
-One application is a [model of the electron](standard_model.md#an-electron) with two internal directions orthogonal to spacetime. One supplies the mass direction and the two together span the [plane of electromagnetic phase](phase_and_rotation.md#an-internal-phase-plane). Both operations preserve the placement of the field components on the spacetime grid.
+A [model of the electron](standard_model.md#an-electron) applies this construction with two internal directions orthogonal to spacetime, supplying mass and an [electromagnetic phase plane](phase_and_rotation.md#an-internal-phase-plane). Both act locally on each cell and leave the placement of the field components on the spacetime grid unchanged.
 
 ## Conclusion
 
@@ -219,7 +220,7 @@ The staggered electromagnetic time step was introduced by Yee [[1]](#references)
 
 A field with components on all the cells of a lattice is close to staggered fermions [[4]](#references) and to the Dirac–Kähler equation on a lattice [[5]](#references), [[6]](#references). Rotors on the edges parallel the link variables of lattice gauge theory [[7]](#references). A real even element of spacetime as the value of a field parallels Hestenes's form of the Dirac equation [[8]](#references).
 
-A compact direction of the grid parallels the compactification of an extra dimension in Kaluza–Klein theory, in which motion around the compact dimension appears as a mass in the others. A related example is the cutoff frequency of a waveguide. A mode that varies across the guide can propagate along it only above the corresponding cutoff.
+A compact direction parallels the compactification of an extra dimension in Kaluza–Klein theory, where motion around the compact dimension appears as a mass in the others. A waveguide provides a familiar parallel, since a mode that varies across the guide can propagate along it only above a cutoff frequency.
 
 ## Appendix: operators on the grid
 
@@ -231,11 +232,11 @@ For comparison with the operator, writing the time factor first gives `tx = -xt`
 
 ### Values on spatial cells
 
-When a field is stored on a spatial grid, each cell already specifies the spatial part of its blade. The remaining factors describe time and any internal directions. For example, the algebra `t- s+ a+` includes two internal directions. In this algebra `s` denotes a direction, whereas the stencil above uses `s` for a scalar coefficient.
+When a field is stored on a spatial grid, each cell already specifies the spatial part of its blade. The remaining factors describe time and any internal directions. The algebra `t- s+ a+`, for instance, adds two internal directions beside time, where `s` denotes a basis direction rather than the scalar coefficient of the component stencil.
 
 For a field of even total grade, the remaining factors have even grade on vertices and faces and odd grade on edges and cubes. Factoring out a t on every odd-dimensional spatial cell makes the stored value even on every cell. The [molecular orbitals](../examples/standard_model/molecular_orbitals/molecular_orbitals.ipynb) example uses this representation.
 
-The interior differences depend on how the values on each cell are paired. In the algebra above, conjugating an even value by t reverses the signs of its components containing t. This compensates for the negative square of t in the pairing, so each component contributes its square with a positive sign.
+The interior differences depend on how the values on each cell are paired. In `t- s+ a+`, conjugating an even value by t reverses the signs of its components containing t. That sign flip compensates for the negative square of t, so each component contributes its square with a positive sign.
 
 The resulting [duality map](complementarity.md) converts the [adjugate](adjugate.md) of the coboundary into a map back from cells to their facets. Subtracting this map, the codifferential, gives the two kinds of difference in the x-edge equation. For uniform cell width `spacing`, `Even` represents the identity on the even values and `N[k]` counts the spatial cells of dimension `k`.
 
@@ -270,7 +271,7 @@ temporal = temporal + step * rate(spatial)                         # Even+[N[k]]
 
 ### Transport across edges
 
-For a charged wave each cell takes its phase reference from the vertex at its lower corner. Some facets share that corner. For each opposite facet, one edge connects its reference vertex to the reference vertex of the cell. The [gauged coboundary](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb) applies the rotor on that edge to the facet value before taking the signed sum.
+For a charged wave each cell takes its phase reference from the vertex at its lower corner. While facets sharing that corner already sit in the cell's frame, each opposite facet connects to that corner through one edge. The [gauged coboundary](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb) applies the rotor on that edge to the facet value before taking the signed sum.
 
 In the plane `sa` the rotation acts by left multiplication. With one phase angle per edge, `links * Even` gives the corresponding collection of maps on the stored values. The adjugate then supplies the inverse transport in the return contribution to each facet.
 
@@ -281,7 +282,7 @@ codifferential = duality.inverse()(duality(covariant).adjugate())  # Even+[N[k -
 derivative = (covariant - codifferential) / spacing                # Even+[N[k]] <- Even+[N[j]]
 ```
 
-A scalar potential rotates the field along the time edges. The values used to update each half lie halfway between its old and new times. Applying half the rotation before adding the spatial contribution puts both terms at that intermediate time. The remaining half takes their sum to the new time.
+A scalar potential rotates the field along the time edges, where the update values for each half sit halfway between its old and new times. Applying half the rotation before adding the spatial contribution brings both terms to that intermediate time, and the remaining half carries their sum to the new time.
 
 ```python
 half_turns = (sa * (-0.5 * step * potential)).exp()                      # Rotor+[N[k]]
@@ -297,15 +298,18 @@ The argument assumes a fixed rate that reverses sign under this exchange and map
 
 ### The conserved quantity
 
-The spatial and temporal components are sampled half a step apart. When the spatial half advances first, its old and new values straddle the time of the temporal half. Pairing these two spatial values and adding the squared norm of the temporal half gives a quantity centred at that time.
+The spatial and temporal components are sampled half a step apart. When the spatial half advances first, its old and new values straddle the time of the temporal half. Pairing these two spatial values and adding the squared norm of the temporal half therefore gives a quantity centred at that time.
 
-In the [component stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb), this amounts to multiplying each spatial component by its updated value and squaring each temporal component. In the operator notation the same quantity is the scalar part of `duality(spatial) & (spatial + step * rate(temporal)) + duality(temporal) & temporal`.
+In the [component stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb), this amounts to multiplying each spatial component by its updated value and squaring each temporal component. In operator notation, `u0` and `u1` denote the spatial half before and after its update, while `v0` and `v1` denote the temporal half. The same invariant can be centred at either half-step.
 
-The same sum can be centred half a step later. For real component arrays, let `u0` and `u1` be the spatial values before and after their update, and `v0` and `v1` the corresponding temporal values. Summing over the grid gives
+```python
+u1 = u0 + step * rate(v0)                                      # Even+[N[k]]
+v1 = v0 + step * rate(u1)                                      # Even+[N[k]]
+before = ((duality(u0) & u1) + (duality(v0) & v0)).select[0]   # [] Scalar+
+after  = ((duality(u1) & u1) + (duality(v0) & v1)).select[0]   # [] Scalar+
+```
 
-`sum(u0 * u1) + sum(v0 * v0) == sum(u1 * u1) + sum(v0 * v1)`
-
-The spatial contribution changes by `sum(u1 * (u1 - u0))` and the temporal contribution by `sum(v0 * (v1 - v0))`. The first increment comes from applying the rate to `v0` and the second from applying it to `u1`. Moving the rate across the pairing reverses its sign, so these changes cancel. Repeating the argument with the halves exchanged gives conservation over a full step.
+Because `duality` is symmetric on the scalar part, `after - before` equals the scalar part of `(duality(u1) & (u1 - u0)) + (duality(v0) & (v1 - v0))`. Substituting the two updates gives `step` times `(duality(u1) & rate(v0)) + (duality(v0) & rate(u1))`, which vanishes because moving `rate` across the pairing reverses its sign. Repeating the argument with the halves exchanged gives conservation over a full step.
 
 With a fixed scalar potential, the [rotations along time](#transport-across-edges) enter the two squared terms. For each half `a`, the pairing becomes `duality(a) & (half_turns * a)`, while the cross term between the halves stays the same.
 
