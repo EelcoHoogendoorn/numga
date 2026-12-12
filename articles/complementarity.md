@@ -137,6 +137,8 @@ The table gives an established pair in each domain and an example of a scalar me
 | [Thermodynamics](#thermodynamics-and-heat-transport) | Intensive affinities and state variations | `entropy_gradient & mobility(entropy_gradient)` |
 | [Quantum measurements](#quantum-states-and-measurements) | POVM effects and density operators | `effect & state` |
 
+Across a full corpus of runnable models, this departure from standard textbook practice proves widespread. In [an audit of 252 `numga` example notebooks](#appendix-complementarity-across-numga-examples), complementary pairings enter 207 notebooks (82%), and 168 replace median-textbook coordinate inner products or matrix transposes. Of those 168 cases, 141 replace unambiguous inner-product or transpose prescriptions, while 27 sit in fields where a metric-free specialist tradition exists alongside the standard textbook form. Another 34 notebooks use the same machinery to express genuine Hilbert, Dirac, Killing or Lorentz inner products explicitly. Among the remaining 173 models with a metric-free pairing, 168 (97%) depart from median textbook practice, and only 5 stay metric-free in standard textbooks.
+
 ## Conclusion
 
 Testing this ansatz across eighteen application domains has yielded no counterexamples. That breadth leaves the claim an ansatz rather than a theorem, while supporting complementarity as a general geometric pattern across disciplines. In degenerate algebras, a vanishing pseudoscalar square prevents converting between grades by dividing by the pseudoscalar, making complementary grades and the regressive product necessary. The same form applies equally in Euclidean and indefinite algebras, where scalar observables take the form `extrinsic & intrinsic` and quadratic readings take the form `extrinsic & duality(extrinsic)` or `duality(intrinsic) & intrinsic`.
@@ -541,6 +543,42 @@ For example, a device that resets every input to spin up has no inverse. A subse
 In [three-component Bloch coordinates](../examples/quantum/process_tomography/process_tomography_bloch.ipynb), a non-unital channel acts by $\mathbf r\mapsto M\mathbf r+\mathbf c$ [[49, §§2.2.6, 8.3.2]](#references). For a complete reset to spin up, $M=0$ and $c_z=1$. Transposing the linear block alone therefore leaves only the constant half of $(1+r_z)/2$, so the affine shift must supply the other half separately.
 
 Gate-set tomography retains the trace coordinate in a four-by-four Pauli transfer matrix [[50, §§2.1.3, 2.2]](#references). Its first column carries the reset shift, so transposing the full matrix gives the correct effect in one operation. Operational theories generalize the construction by pairing a cone of states with its dual cone of effects [[51, §II.A]](#references). In projective geometric algebra the same point and plane that describe a preparation and an effect also transform directly under rotations of the Bloch ball.
+
+## Appendix: complementarity across `numga` examples
+
+An audit of all 252 [`numga` example notebooks](../examples/README.md) across 206 example folders and 14 categories on 12 December 2026 compares each notebook's core mathematical pairings against the median textbook treatment of the same problem. Each notebook is classified into one of four outcomes: replacing median-textbook coordinate inner products or matrix transposes (completely or partially, further split by whether a recognized metric-free specialist tradition also exists in that field), applying the same duality-map and adjugate machinery to a genuine Hilbert, Dirac, Killing or Lorentz inner product, pairing metric-free where even the median textbook already avoids an inner product, or using no complementary pairing in its core math.
+
+The first table summarizes those counts across all notebooks, across the 247 notebooks remaining after excluding 5 deliberate conventional-baseline comparison twins, and across the 206 unique example folders.
+
+| Scope | Total | Complete | Partial | Replaces textbook IP | Genuine metric | Both metric-free | Any complementarity | No complementarity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All notebooks | 252 | 161 | 7 | 168 (66.7%) | 34 | 5 | 207 (82.1%) | 45 |
+| Excluding 5 comparison twins | 247 | 159 | 7 | 166 (67.2%) | 34 | 5 | 205 (83.0%) | 42 |
+| Unique example folders | 206 | 135 | 5 | 140 (68.0%) | 24 | 5 | 169 (82.0%) | 37 |
+
+Of the 168 notebooks replacing coordinate inner products or matrix transposes, 141 replace unambiguous inner-product or transpose prescriptions and 27 sit in fields with a recognized metric-free specialist minority. Across the 207 notebooks where complementary pairings appear, 168 (81.2%) depart from median-textbook inner-product or transpose formulas. Setting aside the 34 notebooks that apply the same machinery to genuine Hilbert, Dirac, Killing or Lorentz inner products leaves 173 non-metric complementary notebooks. Of those 173 notebooks, 168 (97.1%) depart from median textbook practice and only 5 stay metric-free in standard textbooks. At the same time, 166 of the 252 notebooks (65.9%) continue to use genuine metric inner products and norms wherever a physical metric belongs.
+
+The second table breaks the same 252 notebooks down by category, ordered by the share replacing textbook inner-product or transpose prescriptions.
+
+| Category | Notebooks | Replaces textbook IP | Unambiguous | Minority metric-free | Genuine metric | Both metric-free | Any complementarity | No complementarity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Estimation | 8 | 8 (100.0%) | 8 | 0 | 0 | 0 | 8 (100.0%) | 0 |
+| Quadrics | 12 | 11 (91.7%) | 11 | 0 | 0 | 0 | 11 (91.7%) | 1 |
+| Electromagnetism | 20 | 18 (90.0%) | 10 | 8 | 2 | 0 | 20 (100.0%) | 0 |
+| Optics | 10 | 9 (90.0%) | 7 | 2 | 1 | 0 | 10 (100.0%) | 0 |
+| Mechanics | 29 | 24 (82.8%) | 24 | 0 | 0 | 0 | 24 (82.8%) | 5 |
+| Fluids | 18 | 14 (77.8%) | 10 | 4 | 1 | 0 | 15 (83.3%) | 3 |
+| Thermodynamics | 19 | 14 (73.7%) | 14 | 0 | 0 | 3 | 17 (89.5%) | 2 |
+| Surfaces | 19 | 14 (73.7%) | 12 | 2 | 0 | 0 | 14 (73.7%) | 5 |
+| Orientation | 7 | 5 (71.4%) | 3 | 2 | 0 | 0 | 5 (71.4%) | 2 |
+| Relativity | 21 | 13 (61.9%) | 8 | 5 | 5 | 0 | 18 (85.7%) | 3 |
+| Geometry | 9 | 4 (44.4%) | 4 | 0 | 0 | 1 | 5 (55.6%) | 4 |
+| Math | 21 | 9 (42.9%) | 9 | 0 | 2 | 1 | 12 (57.1%) | 9 |
+| Standard Model | 40 | 17 (42.5%) | 14 | 3 | 20 | 0 | 37 (92.5%) | 3 |
+| Quantum | 19 | 8 (42.1%) | 7 | 1 | 3 | 0 | 11 (57.9%) | 8 |
+| **Total** | **252** | **168 (66.7%)** | **141** | **27** | **34** | **5** | **207 (82.1%)** | **45** |
+
+The 27 cases with a recognized metric-free minority tradition beside the median textbook cover premetric electrodynamics (8), finite element exterior calculus and Whitney forms (5), exterior-form fluid mechanics and discrete exterior calculus (5), Cartan coframe gravity (4), symplectic mechanics (4) and generalized probabilistic theories (1). In categories such as the Standard Model, 20 of the 40 notebooks apply duality maps and adjugates to genuine Hilbert, Dirac or Killing inner products rather than replacing a coordinate inner product, raising total complementarity usage to 37 of 40 notebooks (92.5%).
 
 ## References
 
