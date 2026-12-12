@@ -91,7 +91,7 @@ advection = structure(stream, vorticity)                      # Scalar+[modes]
 
 Fixing the stream function leaves a linear map `structure(stream, Scalar)` on the vorticity. Because the stream function here depends linearly on the vorticity, advection is quadratic in the vorticity.
 
-Each additional field argument introduces another input axis to sum over.
+Each additional field argument introduces another input axis to sum over. The fields can have different sets of sites and their values can belong to different spaces in the algebra.
 
 ## From topology to geometric operators
 
