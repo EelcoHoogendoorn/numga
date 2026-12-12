@@ -34,7 +34,7 @@ A simulation can store both components on the same spatial face because they occ
 
 The geometric derivative multiplies the field from the left by a vector of partial derivatives. On a cubical grid each partial derivative takes a difference along its own axis and divides by the cell width in that direction.
 
-The t component on edge `t10` illustrates both parts by contributing to two faces and two vertices. Multiplication by x gives x∧t, so the difference along x contributes to faces. The value on `t10` enters with a plus sign on the face `xt00` to its left and a minus sign on `xt10` to its right. Multiplication by t gives `t * t == -1`, so the difference along time contributes with opposite signs at the two endpoints `10` and `11`.
+The t component on edge `t10` contributes to two faces and two vertices. Multiplication by x gives x∧t, so the difference along x contributes to faces. The value on `t10` enters with a plus sign on the face `xt00` to its left and a minus sign on `xt10` to its right. Multiplication by t gives `t * t == -1`, so the difference along time contributes with opposite signs at the two endpoints `10` and `11`.
 
 A direction absent from a blade raises its grade by one. The resulting exterior difference compares values on opposite facets of a cell. A direction already present in the blade lowers its grade by one, so the interior difference compares values on the two cells that meet along a common facet. The geometric product supplies the orientation signs in both cases, including the sign of the squared direction in the interior product.
 
@@ -206,7 +206,7 @@ Two paths between the same endpoints can accumulate different phase rotations. F
 
 *Figure: edge-rotor transport around a ring enclosing zero flux (left) and half a flux quantum (right, mirrored so the two meeting points sit side by side across the centre gap). Every accessible face encloses zero flux, yet the loop product of edge rotors shifts the meeting point from a bright red constructive peak on the axis to a dark destructive null ([Aharonov–Bohm](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)).*
 
-A [model of the electron](standard_model.md#an-electron) applies this construction with two internal directions orthogonal to spacetime, supplying mass and an [electromagnetic phase plane](phase_and_rotation.md#an-internal-phase-plane). Both act locally on each cell and leave the placement of the field components on the spacetime grid unchanged.
+A [model of the electron](standard_model.md#an-electron) uses two internal directions orthogonal to spacetime, where one supplies the mass direction and the two together span the [plane of electromagnetic phase](phase_and_rotation.md#an-internal-phase-plane). Both enter locally on each cell without changing the placement of the field components on the spacetime grid.
 
 ## Conclusion
 
