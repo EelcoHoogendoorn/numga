@@ -151,7 +151,7 @@ For a local linear medium, a [constitutive media](../examples/electromagnetism/c
 
 ## Applied geometric-algebra idioms
 
-Even without higher-arity extensors, several recurring engineering headaches in robotics, graphics, relativity and orientation bookkeeping drop out directly from choosing the right element in geometric algebra (for the underlying representation principles, see [Complementarity](complementarity.md#appendix-representations)).
+Even without higher-arity extensors, several recurring engineering headaches in robotics, graphics, relativity and orientation bookkeeping drop out directly from choosing the right element in geometric algebra (for the underlying representation principles, see [Representations](representations.md#space-grade-and-orientation)).
 
 ### Blending rigid motions
 
@@ -193,7 +193,8 @@ Quaternion implementations differ in standard-versus-flipped multiplication orde
 * [Extensors through multiple lenses](multiple_lenses.md): how multilinear maps arise from partial products, transform under motions and assemble from dyads.
 * [Why orientation](orientation.md): why geometric constructions and positive physical energies require intrinsic and extrinsic orientation.
 * [The regressive product](regressive_product.md): how the regressive product pairs orientations, joins points, contracts fields and builds linear maps and their adjugates.
-* [Complementarity](complementarity.md): how complementary pairings and physical representations extend across geometry, mechanics, estimation and physics.
+* [Complementarity](complementarity.md): how complementary pairings extend across geometry, mechanics, estimation and physics.
+* [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
 * [Geometric linear algebra](geometric_linear_algebra.md): typed solving, least squares, spectral decompositions, singular values and traces on maps and coupled fields.
 * [Extensors, linear algebra, tensors and forms](frameworks.md): how linear algebra, tensors, exterior algebra and specialized calculi sit inside geometric algebra and extensors.
 * [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.

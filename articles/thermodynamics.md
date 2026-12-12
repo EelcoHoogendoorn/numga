@@ -219,7 +219,8 @@ Spacetime formulations of particle mechanics and electromagnetism in geometric a
 
 * [Why orientation](orientation.md): why geometric constructions and positive physical energies require intrinsic and extrinsic orientation.
 * [The regressive product](regressive_product.md): how the regressive product pairs orientations, joins points, contracts fields and builds linear maps and their adjugates.
-* [Complementarity](complementarity.md): how complementary pairings and physical representations extend across geometry, mechanics, estimation and physics.
+* [Complementarity](complementarity.md): how complementary pairings extend across geometry, mechanics, estimation and physics.
+* [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
 * [Discrete differential geometric algebra](ddga.md): calculus and physics on simplicial topologies built from the simplex gradient.
 
 ## Appendix: the effects of coupled transport

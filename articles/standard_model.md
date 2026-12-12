@@ -254,6 +254,7 @@ Treating rest mass as momentum along an internal direction `s+`, placing gauge p
 - [Why orientation](orientation.md): intrinsic and extrinsic orientation in geometric algebra.
 - [The regressive product](regressive_product.md): metric-free regressive pairings across complementary grades.
 - [Complementarity](complementarity.md): duality maps and adjugate pullbacks across geometry, mechanics and fields.
+- [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, including internal directions and frame handedness.
 - [Discrete differential geometric algebra](ddga.md): discrete topologies, coboundaries and simplex gradients.
 - [Geometry and quantities](thermodynamics.md): extending spacetime with additional physical directions and mixed-sector couplings.
 - [Phase and rotation](phase_and_rotation.md): how electromagnetic gauge phase separates from rest oscillation, spatial spin and electric–magnetic duality across a fermion generation.

@@ -205,7 +205,8 @@ Together with two conventions, that expressions keep the same form and signs acr
 
 * [Extensors through multiple lenses](multiple_lenses.md): how multilinear maps arise from partial products, transform under motions and assemble from dyads.
 * [The regressive product](regressive_product.md): how the regressive product pairs orientations, joins points, contracts fields and builds linear maps and their adjugates.
-* [Complementarity](complementarity.md): how complementary pairings and physical representations extend across geometry, mechanics and physics.
+* [Complementarity](complementarity.md): how complementary pairings extend across geometry, mechanics and physics.
+* [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
 * [Orientation in numga](../docs/orientation.md): the orientation rules for every constructor and operation in `numga`.
 
 ## References

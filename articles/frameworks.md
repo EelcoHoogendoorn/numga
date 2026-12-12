@@ -91,7 +91,7 @@ The wedge that builds a cross product also builds a plane, the outermorphism tha
 
 ## Specialized algebras and calculi
 
-Many named algebras in physics, geometry and engineering are taught as separate formalisms with their own symbols, rules and libraries. Within geometric algebra and extensors they can be represented by choosing a signature, a grade subspace and an orientation ([Complementarity](complementarity.md#appendix-representations)), first at the multivector level and then as maps when extensor arguments enter; `numga` examples linked in the tables below run those constructions.
+Many named algebras in physics, geometry and engineering are taught as separate formalisms with their own symbols, rules and libraries. Within geometric algebra and extensors they can be represented by choosing a signature, a grade subspace and an orientation ([Representations](representations.md#space-grade-and-orientation)), first at the multivector level and then as maps when extensor arguments enter; `numga` examples linked in the tables below run those constructions.
 
 ### Multivector subalgebras and grade subspaces
 
@@ -136,7 +136,8 @@ Geometric algebra and extensors bring multivectors, linear maps, exterior produc
 * [Extensors through multiple lenses](multiple_lenses.md): how multilinear maps arise from partial products, transform under motions and assemble from dyads.
 * [Why orientation](orientation.md): why geometric constructions and positive physical energies require intrinsic and extrinsic orientation.
 * [The regressive product](regressive_product.md): how the regressive product pairs orientations, joins points, contracts fields and builds linear maps and their adjugates.
-* [Complementarity](complementarity.md): how complementary pairings and physical representations extend across geometry, mechanics, estimation and physics.
+* [Complementarity](complementarity.md): how complementary pairings extend across geometry, mechanics, estimation and physics.
+* [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
 * [The adjugate](adjugate.md): metric-free map reversal across the regressive pairing, contrasted with the matrix transpose and metric adjoint.
 * [Fields and field maps](fields.md): arrays of additive extensors summed over site axes and coupled across discrete topologies.
 * [Geometric linear algebra](geometric_linear_algebra.md): typed solving, least squares, spectral decompositions, singular values and traces across grades, orientations and coupled site axes.

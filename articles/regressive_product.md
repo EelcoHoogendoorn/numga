@@ -92,7 +92,7 @@ For a duality map between complementary orientations, such as `cone` mapping int
 
 ## Mechanics and electrodynamics
 
-A mechanical model can represent a body's turning rate as an extrinsic bivector at grade two, and a moving mass's angular momentum as the intrinsic join `point & velocity` two grades below the top space ([Complementarity](complementarity.md#appendix-representations)). Half the pairing of the rate with the momentum is then the kinetic energy, as in [tennis racket](../examples/mechanics/tennis_racket/tennis_racket.ipynb) and [energy in a mirror](../examples/orientation/mirror_energy/mirror_energy.ipynb) examples ([gallery](https://numga.org/#tennis-racket)):
+A mechanical model can represent a body's turning rate as an extrinsic bivector at grade two, and a moving mass's angular momentum as the intrinsic join `point & velocity` two grades below the top space ([Representations](representations.md#points-motions-and-momenta)). Half the pairing of the rate with the momentum is then the kinetic energy, as in [tennis racket](../examples/mechanics/tennis_racket/tennis_racket.ipynb) and [energy in a mirror](../examples/orientation/mirror_energy/mirror_energy.ipynb) examples ([gallery](https://numga.org/#tennis-racket)):
 
 ```python
 velocity = point.commutator(rate)        # [] Antivector-
@@ -144,6 +144,7 @@ Outside projective mechanics, physics in geometric algebra has mostly worked in 
 * [Why orientation](orientation.md): why geometric constructions and positive physical energies require intrinsic and extrinsic orientation.
 * [Extensors through multiple lenses](multiple_lenses.md): how multilinear maps and rank-one dyads arise from algebraic products and transform under motions.
 * [Complementarity](complementarity.md): how `extrinsic & intrinsic`, `extrinsic & duality(extrinsic)` and `duality(intrinsic) & intrinsic` unify dual pairs across geometry, mechanics, estimation and physics.
+* [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
 * [Discrete differential geometric algebra](ddga.md): calculus and physics on simplicial topologies built from the simplex gradient.
 * [Geometry and quantities](thermodynamics.md): equilibrium and transport thermodynamics in algebras extended with null directions for extensive quantities.
 

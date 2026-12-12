@@ -126,6 +126,7 @@ Realizing unitary Lie algebras as bivectors inside real Clifford algebras follow
 - [The Standard Model](standard_model.md): the fourteen-dimensional algebra across electrons, nuclei, atoms, weak symmetry breaking, quark colour and the full bivector atlas.
 - [Coframe gravity](coframe_gravity.md): modelling gravity through a spacetime coframe and its algebraically determined rotation connection, with a local symplectic integrator for its nonlinear dynamics.
 - [Why orientation](orientation.md): intrinsic and extrinsic orientation and how spatial reflections act on elements of every grade.
+- [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, including internal planes and species separation.
 - [Fourteen-dimensional Standard Model toy universe](../examples/standard_model/toy_universe/toy_universe_webgpu.html): an interactive browser simulation placing an electron, a proton and weak and colour fields in one model.
 
 ## References
