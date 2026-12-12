@@ -48,8 +48,8 @@ To test whether these choices hold together on their own, the documents and exam
 
 - [Extensors through multiple lenses](multiple_lenses.md): multilinear maps between multivector spaces as partial products, geometric objects and linear algebra inside the algebra.
 - [Why orientation](orientation.md): intrinsic and extrinsic orientation motivated by reflections and physical observables.
-- [Complementarity](complementarity.md): one metric-free regressive pairing across dimensions, mirrors, linear maps and physical domains.
 - [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
+- [Complementarity](complementarity.md): one metric-free regressive pairing across dimensions, mirrors, linear maps and physical domains.
 - [Geometric linear algebra](geometric_linear_algebra.md): typed linear-algebra operations across grades, orientations, explicit metrics and coupled site axes.
 - [Extensors, linear algebra, tensors and forms](frameworks.md): how familiar frameworks sit inside geometric algebra and extensors.
 - [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
