@@ -18,7 +18,7 @@ The geometric product requires only that the two orders cancel for perpendicular
 
 $$\begin{aligned} \text{scalar product:} \quad & e_i e_i = 1, \qquad & e_i e_j &= e_j e_i = 0 \\ \text{geometric product:} \quad & e_i e_i = 1, \qquad & e_i e_j &+ e_j e_i = 0 \end{aligned}$$
 
-Unlike the scalar product, a geometric product can itself be multiplied by another vector. Because multiplication is associative, $x(xy) = (xx)y = y$, so $xy$ cannot be zero. Multiplying by $x$ again undoes the first product and recovers $y$.
+Geometric multiplication is associative, so $x(xy) = (xx)y = y$. Multiplying by $x$ again undoes the first product and recovers $y$, which in particular means $xy$ cannot be zero.
 
 In three dimensions, multiplying two vectors term by term gives nine terms. The three on the diagonal give the scalar product.
 
