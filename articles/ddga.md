@@ -125,7 +125,9 @@ edge_basis = -(gradient_a * (gradient_b & Point) + gradient_b * (gradient_a & Po
 edge_basis(b - a) & (b - a) == 1                                                          # [] Scalar+
 ```
 
-Weighting each of the six edge basis maps by its squared edge length and summing yields the metric inside the tetrahedron. Pairing any edge with itself through this metric then returns its prescribed squared length. The gravitational field equations determine how those edge lengths evolve in time.
+Weighting each of the six edge basis maps by its squared edge length and summing yields a metric inside the tetrahedron that reproduces all six prescribed values.
+
+The converse holds on a simplex of any dimension, including indefinite and degenerate forms ([Lean proof](../lean/Simplex.lean)). The values of a symmetric bilinear form along the edges uniquely determine how it pairs any two displacements. The six squared edge lengths therefore act as independent coordinates for the metric on the tetrahedron, and the gravitational field equations determine how they evolve in time.
 
 In Regge calculus, the edge lengths also fix the dihedral angles between neighbouring faces of each simplex [[7]](#references). Around each edge of a three-dimensional triangulation, the deficit below a full turn measures the curvature concentrated there. The wave model evolves the linearized dynamics about the round three-sphere.
 

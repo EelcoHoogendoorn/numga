@@ -30,6 +30,8 @@ For instance, in three dimensions the coefficient of `x ^ y ^ z` in `(x ^ y) ^ v
 
 Each basis blade pairs to one with its right complement and to zero with every other basis blade of that complementary grade. Pairing against all the complements therefore recovers every coefficient of an element. This is why the pairing is nondegenerate even in a space where some basis vectors square to zero.
 
+The fixed unit volume also enters whenever a linear map transforms the underlying space. Doubling the scale along y with the unit volume held fixed doubles both `x ^ y` and `y ^ z`, so their regressive product quadruples while y itself only doubles. For any linear map acting on the basis vectors, keeping that reference volume fixed introduces an extra factor equal to its determinant ([Lean proof](../lean/Orientation.lean)). A reflection has determinant minus one, which accounts for the [sign change in a mirror](orientation.md#orientation-across-products).
+
 ## Joins of points and directions
 
 A product that intersects two planes can also join two points. The difference lies in what the vectors represent.

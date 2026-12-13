@@ -41,7 +41,7 @@ moved = motor >> lens(motor << Line)                                     # [] An
 rebuilt = Line - ((motor >> centre) & (Line ^ (motor >> plane))) / focal # [] Antibivector- <- Antibivector-
 ```
 
-Because the sandwich action distributes over every product and cancels its inverse on `Line`, `moved` and `rebuilt` are algebraically identical. The same equality holds when a [reflection](orientation.md) `mirror` replaces `motor`. A lens built against a fixed coordinate plane in place of its own plane fails this test, because tilting the camera moves the lens while the coordinate plane stays behind. Fixing an ingredient during partial application still allows it to move with the scene.
+Because the sandwich action distributes over every product and cancels its inverse on `Line`, `moved` and `rebuilt` are algebraically identical ([Lean proof](../lean/Equivariance.lean)). The same equality holds when a [reflection](orientation.md) `mirror` replaces `motor`. A lens built against a fixed coordinate plane in place of its own plane fails this test, because tilting the camera moves the lens while the coordinate plane stays behind. Fixing an ingredient during partial application still allows it to move with the scene.
 
 Transforming the lens requires no separate transformation rule, because the sandwich action on its incoming and outgoing rays induces the action on the map itself. One sandwich action moves the ray, the lens and the motion itself, since every transformation comes from the same geometry as the scene.
 
@@ -80,7 +80,7 @@ Each further argument multiplies in one more independent readout and sums over o
 
 Once reconstructed from the four corner shadows, the shadow map is identical to `(light & Point) ^ ground` and supports the same transformations and algebraic operations. The geometric expression additionally identifies the ingredients that construct a new map when the light source moves independently of the ground.
 
-Evaluating a multilinear map on a basis and reconstructing it through complementary readouts are mutually inverse operations, so sums of products in the algebra reach every finite-dimensional multilinear map. The multilinear-map definition and the sum-of-products construction therefore describe the exact same space of extensors.
+Evaluating a multilinear map on a basis and reconstructing it through complementary readouts are mutually inverse operations, so sums of products in the algebra reach every finite-dimensional multilinear map ([Lean proof](../lean/Completeness.lean)). The multilinear-map definition and the sum-of-products construction therefore describe the exact same space of extensors.
 
 ## Conclusion
 

@@ -96,7 +96,7 @@ flux = response(drive)                                 # [] Antibivector-
 dissipation = drive & flux                             # [] Scalar+
 ```
 
-Because the dissipation equals `force & mobility(force)`, a positive mobility gives nonnegative dissipation. A drive whose electric and thermal forces cancel produces zero force and therefore no drift of that carrier.
+Because the dissipation equals `force & mobility(force)`, a positive mobility guarantees nonnegative dissipation. Conversely, nonnegative dissipation across all drives constrains the mobility precisely on the forces those drives can exert on the carrier ([Lean proof](../lean/Transport.lean)). A drive whose electric and thermal forces cancel produces zero force and therefore no drift of that carrier.
 
 Taking the adjugate of the response leaves advection and its adjugate in place, replacing only the mobility by its adjugate. For a symmetric mobility this gives `response == response.adjugate()`, equating the entropy flux per unit electric drive with the charge flux per unit thermal drive along the same direction. Symmetries of this kind are Onsager's reciprocal relations.
 
@@ -219,7 +219,7 @@ The inverse turns the zero-field drift through the Hall angle and reduces its ma
 
 The upper left block gives the electrical response, the lower right block gives the thermal response, and the other two give the couplings between them. Within each block the diagonal records transport along the drive and the off-diagonal entries record transport across it.
 
-Because reversing the field gives `response.adjugate()`, the even part is symmetric and dissipative while the odd part is antisymmetric and dissipates no power. These are the Onsager–Casimir relations for this model [[1, §I]](#references).
+Reversing the magnetic field takes each carrier's mobility to its adjugate and therefore takes the response to its adjugate, giving the Onsager–Casimir relations for this model [[1, §I]](#references). The odd part of the response is antisymmetric and dissipates no power, while the even part is symmetric and accounts for all of the power ([Lean proof](../lean/Transport.lean)). The sign of that power still depends on the material, because a negative scalar mobility obeys reciprocity while supplying power.
 
 The boundary conditions determine which combinations of these entries a measurement probes. In a Hall bar the insulating sides allow a transverse voltage to build up until the net current through them vanishes. In a Corbino ring the current can circulate around the hole.
 

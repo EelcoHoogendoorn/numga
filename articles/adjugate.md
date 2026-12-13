@@ -20,7 +20,7 @@ The two sides agree for every weighted point, including those away from the plan
 
 The same identity defines the ***adjugate*** of any linear map between subspaces of an oriented geometric algebra. When `A` maps intrinsic elements of one space to intrinsic elements of another, for instance, `A.adjugate()` maps their extrinsic [complements](complementarity.md) in the opposite direction.
 
-Each basis blade [pairs](regressive_product.md#linear-maps-and-dual-pullbacks) to one with its complement and to zero with every other basis blade of complementary grade. The values of a linear measurement on a basis of inputs therefore fix the pulled-back measurement uniquely, even when some basis vectors square to zero.
+Each basis blade [pairs](regressive_product.md#linear-maps-and-dual-pullbacks) to one with its complement and to zero with every other basis blade of complementary grade. The values of a linear measurement on a basis of inputs therefore fix the pulled-back measurement uniquely, even when some basis vectors square to zero ([Lean proof](../lean/Adjugate.lean)).
 
 Placing the [extrinsic factor first](orientation.md#orientation-across-products) on both sides keeps the signs independent of dimension for every combination of orientations. In the camera example the planes are extrinsic and the points intrinsic.
 

@@ -81,9 +81,11 @@ The sandwich exchanges the two planes and preserves the outer product, taking `r
 
 An overall minus sign would correct the direction of the join, yet it would also undo the reversal of the meet.
 
+The same ambiguity extends to every nonzero multivector, regardless of grade. The outer product `I` of an ordered basis of extrinsic vectors matches the coefficients of the intrinsic [unit volume](regressive_product.md#complementary-grades-and-the-unit-volume), so `I & a` has the exact coefficients of `a`. Under a reflection that basis product reverses to `-I`, so reflecting both factors turns `I & a` into `-b` when `a` reflects to `b`. No function of the original coefficients alone, linear or nonlinear, can return both `b` and `-b` for the same input ([Lean proof](../lean/Orientation.lean)).
+
 ### An orientation-aware reflection
 
-There are [several ways to distinguish the two lines](#appendix-representing-orientation). Here the type of each element records its orientation alongside its grade, with `+` denoting extrinsic orientation and `-` intrinsic orientation in the type comments. Reversing the order of the points negates the line's coefficients while leaving its orientation type intrinsic.
+There are [several ways to distinguish the two constructions](#appendix-representing-orientation). Carrying one orientation bit per value suffices for expressions built from outer and regressive products, scalar multiples and sums of elements of like orientation ([Lean proof](../lean/Equivariance.lean)). Here the type of each element records its orientation alongside its grade, with `+` denoting extrinsic orientation and `-` intrinsic orientation in the type comments. Reversing the order of the points negates the line's coefficients while leaving its orientation type intrinsic.
 
 The operation `mirror >> x` applies the sandwich to an extrinsic element and its negative to an intrinsic element, giving the required result for both constructions.
 

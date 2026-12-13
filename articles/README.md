@@ -1,6 +1,6 @@
 # Articles
 
-These articles explore the conceptual consequences of geometric algebra and extensors, the multilinear maps between multivector spaces, across geometry, calculus and physics. The technical articles assume basic geometric algebra, and the list follows a suggested reading order. Runnable simulations paired with their code live in a [video gallery at numga.org](https://numga.org/), in [illustrated extensor examples](../docs/extensors.md) and across [example notebooks](../examples/README.md).
+These articles explore the conceptual consequences of geometric algebra and extensors, the multilinear maps between multivector spaces, across geometry, calculus and physics. The technical articles assume basic geometric algebra, and the list follows a suggested reading order. Runnable simulations paired with their code live in a [video gallery at numga.org](https://numga.org/), in [illustrated extensor examples](../docs/extensors.md) and across [example notebooks](../examples/README.md). Selected results have [formal proofs in Lean](../lean/README.md).
 
 0. [On mathematical language](language.md): the linguistic philosophy behind this collection, illustrating how shared algebraic primitives, cross-domain consistency and executable code shape a mathematical language.
 1. [Extensors through multiple lenses](multiple_lenses.md): extensors viewed as partial applications of products, as geometric objects that transform with their parts, and as multilinear maps.
