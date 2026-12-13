@@ -98,7 +98,7 @@ On a [triangulated surface](../examples/surfaces/whitney_forms/whitney_forms.ipy
 
 ### Ordinary and twisted forms
 
-A line segment in a plane admits two kinds of [orientation](orientation.md#other-descriptions-of-orientation). On a conducting sheet, for example, the sign of a voltage along the segment depends on which endpoint comes first. The sign of a current across it depends on which side counts as positive.
+A line segment in a plane admits two kinds of [orientation](orientation.md#inner-and-outer-orientation). On a conducting sheet, for example, the sign of a voltage along the segment depends on which endpoint comes first. The sign of a current across it depends on which side counts as positive.
 
 A reflection in the line through the endpoints fixes both of them and exchanges the two sides. Inferring a positive side from the order of the endpoints requires a choice of handedness for the sheet.
 
@@ -106,7 +106,11 @@ In exterior calculus integrating an ordinary one-form over the segment gives the
 
 In the oriented algebra the distinction already arises in the [construction of the line](orientation.md#orientation). The join of the endpoints gives a direction along it, while the sign of a line equation distinguishes its two sides.
 
-The constitutive law in electrodynamics illustrates where the metric can enter [[10, §2]](#references). The electromagnetic field already measures fluxes and voltages without a metric. Mapping that field to the excitation then brings in the spacetime metric in vacuum and the [response of the medium](../examples/electromagnetism/fresnel/fresnel.ipynb) in matter.
+A twisted differential form takes values in the orientation line of the ambient space at each point [[30, §9.7]](#references). Once the sheet has a chosen handedness, an ordinary one-form can represent the current. Reversing the handedness negates this one-form. For a fixed crossing direction it also reverses the order in which the segment is traversed, so the two signs cancel in the measured current.
+
+With the [regressive pairing](regressive_product.md#complementary-grades-and-the-unit-volume), extrinsic elements represent ordinary forms and intrinsic elements represent twisted forms. Each intrinsic factor in an [outer product](orientation.md#orientation-across-products) contributes an extra minus sign under reflection. Two such signs cancel, giving the familiar rule that the exterior product of two twisted forms is an ordinary form [[9, §12.2]](#references).
+
+In [spacetime electrodynamics](complementarity.md#electrodynamics-and-crystal-optics) the field strength is an ordinary two-form and the excitation a twisted two-form. The field strength already measures fluxes and voltages without a metric. The constitutive law mapping it to the excitation brings in the spacetime metric in vacuum [[10, §2]](#references) and the [response of the medium](../examples/electromagnetism/fresnel/fresnel.ipynb) in matter.
 
 ### Bilinear forms and physical responses
 
@@ -242,3 +246,4 @@ Fixing one argument gives a linear map on the eight-dimensional space. Composing
 27. [*GENERIC: Review of Successful Applications and a Challenge for the Future*](https://arxiv.org/pdf/1810.08470) (Hans Christian Öttinger, 2018).
 28. [*Onsager Relations in Coupled Electric, Thermoelectric and Spin Transport: The Ten-Fold Way*](https://arxiv.org/pdf/1207.1629) (Philippe Jacquod, Robert S. Whitney, Jonathan Meair and Markus Büttiker, *Physical Review B*, 2012).
 29. [*The constitutive tensor of linear elasticity: its decompositions, Cauchy relations, null Lagrangians, and wave propagation*](https://arxiv.org/pdf/1208.1041) (Yakov Itin and Friedrich W. Hehl, 2012).
+30. [*Notes on Manifolds*](https://user.math.uzh.ch/cattaneo/manifoldsFS15.pdf) (Alberto S. Cattaneo, 2018).

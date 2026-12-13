@@ -48,7 +48,7 @@ The two kinds of orientation can also be distinguished by adding a dimension. On
 
 When the sheet is placed in a room the mass still occupies a single point. Extending the same rotation to every parallel sheet instead leaves a whole line of fixed points, turning the centre of rotation into an axis in space.
 
-The two constructions preserve [different dimensions](#appendix-grade-and-dimension) [[1, §8]](#references). The point mass keeps its own dimension of zero. The fixed set of the rotation keeps its codimension, the number of independent directions transverse to it. A point in a plane and a line in space both have codimension two.
+The two constructions preserve [different dimensions](#appendix-grade-and-dimension) [[7, §§1.3, 2.10.1]](#references). The point mass keeps its own dimension of zero. The fixed set of the rotation keeps its codimension, the number of independent directions transverse to it. A point in a plane and a line in space both have codimension two.
 
 Likewise, a mirror line in the sheet extends to a mirror plane in the room, while a line drawn between two marks on the sheet remains a line. Each construction follows from the same distinction between what belongs to the object and what belongs to its surroundings.
 
@@ -185,7 +185,9 @@ The requirement that reflections preserve geometric constructions determines how
 
 ## Appendix: grade and dimension
 
-The way an object extends to a larger space determines how its grade changes in plane-based projective geometry. On a [spinning wheel](../examples/orientation/spinning_wheel/spinning_wheel.ipynb), for instance, a pivot and a hub mass share the blade `xy` until a third spatial direction `z` separates them.
+The way an object extends to a larger space determines how its grade changes in plane-based projective geometry. A line in a floor plan, for example, can represent a wall that extends to a plane in space. A line between two hinges of a robot arm remains a line in space [[8]](#references), [[1, §8]](#references).
+
+On a [spinning wheel](../examples/orientation/spinning_wheel/spinning_wheel.ipynb), a pivot and a hub mass share the blade `xy` until a third spatial direction `z` separates them.
 
 ```python
 pivot = plane_mv.xy                                        # [] Bivector+
@@ -216,7 +218,11 @@ In a projective algebra of dimension n the physical space has dimension n − 1.
 | Join `p & q` | intrinsic (`-`) | grade 1, line | grade 2, line | grade 3, line |
 | Join `p & q & r` | intrinsic (`-`) | grade 0, signed area | grade 1, triangle plane | grade 2, triangle patch |
 
-The matching grades in three-space give two ways of measuring the offset between a point and a plane. A plane with a positive side can be evaluated at a point of unit weight. Equally, a point carrying a choice of handedness can be paired with the winding of a triangle.
+A single line in a plan view of a [tricycle](../examples/mechanics/tricycle/tricycle.ipynb) illustrates both kinds of extension. The line joining the two rear contact points remains a line on the road. In the drawing it also represents the rear axle. Since a wheel rolling without slipping moves at right angles to its axle, the turning centre must lie on the axle line.
+
+In space the constraint extends to a vertical plane through the rear axle [[9]](#references). The corresponding plane through the steered front axle meets it along the axis of the turn. The same expression `rear ^ front` therefore gives the turning centre in the plane and the turning axis in space [[7, §2.10.1]](#references).
+
+In three-space there are also two ways of measuring the offset between a point and a plane. A plane with a positive side can be evaluated at a point of unit weight. Equally, a point carrying a choice of handedness can be paired with the winding of a triangle.
 
 ```python
 corners = space_mv.point([[0, 0, 0], [1, 0, 0], [0, 1, 0]])  # [3] Antivector-
@@ -231,47 +237,53 @@ The distinction extends to curved objects. In conformal geometry, for instance, 
 
 ## Appendix: representing orientation
 
-Several algebraic representations distinguish an orientation along a line from a turn around it. The single-algebra formulation used here adopts Leo Dorst's distinction between two kinds of orientation in every dimension and Charles Gunn's idea of marking individual multivectors. The formulations differ in what that mark means for a product.
+A line through two points and the intersection of two planes can occupy exactly the same place. In a mirror containing the line, the direction along it stays fixed while the sense of rotation around it reverses. Several algebraic descriptions preserve this distinction.
 
 ### Points and planes in two algebras
 
 In projective three-space a line can be specified by the points on it or by the planes passing through it. In Study's terminology a line directed along its points is a *spear* and a line oriented by the planes through it is an *axis* [[4, §2.2]](#references), [[5, §8.6.1]](#references).
 
-Gunn gives points and planes equal standing by using two algebras. In one, vectors represent points and the outer product of two points gives a spear. In the other, vectors represent planes and the outer product of two planes gives an axis. Projective duality relates the two descriptions of the same line.
+Both constructions can be expressed by an outer product if each has its own algebra. In a point-based algebra the outer product of two points gives a spear. In a plane-based algebra the outer product of two planes gives an axis. Projective duality relates the two descriptions of the line.
 
-Gunn proposes a bit on each multivector to record which algebra it belongs to, flipped by dualization [[5, §9]](#references). The geometric product of two elements in the same algebra stays in that algebra. For elements in different algebras, Gunn discusses either rejecting the product or converting one operand before multiplying.
+In Gunn's proposal a single bit on each multivector records which algebra it belongs to [[5, §9]](#references). Dualization flips the bit, while the geometric product of two elements in the same algebra stays in that algebra. A product with one factor from each algebra can be left undefined, or one factor can be converted to the other algebra before multiplication.
 
 ### Orientation and projective duality
 
-Dorst identifies the change of orientation type with the passage between the two algebras, where the extra sign under reflection is the sign acquired by the volume used in dualizing [[1, §5]](#references). The same distinction that separates a spear from an axis therefore applies to geometric objects of every dimension.
+Projective duality exchanges intrinsic and extrinsic orientation in every dimension [[1, §5]](#references). The volume used in dualizing reverses under reflection, accounting for the difference in sign between the two descriptions.
 
 Intersecting three planes in projective three-space, for instance, gives a grade-three extrinsic point whose projective dual is a grade-one intrinsic point in the point-based algebra. Both locate the same point, the first carrying the handedness of three intersecting planes and the second carrying a weight.
 
-Dorst also discusses sharing storage between the two algebras and explicitly suggests using Gunn's bit to distinguish the orientations [[1, §8]](#references).
+Since the two algebras can share storage, Dorst suggests using Gunn's bit to distinguish the two orientations [[1, §8]](#references).
 
 ### Orientation in one algebra
 
 Here both descriptions of a point use the same grade-three blades in the plane-based algebra, while the orientation in the type specifies how each element reflects. A map records orientation separately for each input and output, as when a rigid body's inertia maps an extrinsic turning rate to an intrinsic angular momentum.
 
-The two meanings of the bit lead to different product rules. Because two intrinsic elements each contribute an extra minus sign under reflection, their geometric product is extrinsic, with both inputs and the result sharing one multiplication table.
+The difference between recording algebra membership and recording a reflection rule becomes apparent on multiplying two intrinsic elements. Each contributes an extra minus sign under reflection, so their geometric product is extrinsic. Both inputs and the result share one multiplication table.
 
 ### A plane through three points
 
-The difference between the two treatments of the join depends on the orientation of its inputs. For three *intrinsic* points Dorst takes the outer product in the point-based algebra. Here the regressive product gives the same intrinsic plane, oriented by the order of its corners.
+Three *intrinsic* points determine a plane oriented by the order of its corners. The outer product in the point-based algebra [[1, §6.3]](#references) and the [regressive product](regressive_product.md#joins-of-points-and-directions) in the plane-based algebra [[6, §3.3.3]](#references) give the same winding.
 
-For two *extrinsic* points Dorst defines a *dual-join* by dualizing both points and taking their outer product to form an intrinsic line. As Dorst points out, that binary operation cannot be repeated with a third extrinsic point because the line and the point belong to different algebras. He instead dualizes all three points together and takes their outer product to obtain an intrinsic plane [[1, §§6.3–6.4]](#references).
+For two *extrinsic* points the *dual-join* takes the outer product of their duals, giving an intrinsic line. The line and a third extrinsic point then belong to different algebras, so the binary operation cannot be repeated. Dualizing all three points together and taking their outer product gives an intrinsic plane [[1, §§6.3–6.4]](#references).
 
 Here the first two extrinsic points likewise give an intrinsic line. Because the [regressive product accepts mixed orientations](regressive_product.md#orientation-under-reflection), that line combines directly with the third extrinsic point to give an *extrinsic* plane, regardless of grouping.
 
-Reflecting in the plane of the triangle itself shows why equivariance requires that extrinsic plane. That reflection leaves all three corners in place. If the corners are intrinsic points, their weights stay unchanged and so does their join, matching the preserved winding of the triangle. If the corners are extrinsic points, the mirror reverses the handedness of each, so by multilinearity their three-point join must change sign. Because reflecting in the triangle's plane leaves its winding unchanged while reversing its positive side, equivariance requires the join of three extrinsic points to be an extrinsic plane.
+A reflection in the plane of the triangle leaves all three corners in place. For intrinsic points the weights stay unchanged, so their join stays unchanged as well, matching the preserved winding of the triangle.
+
+For extrinsic points the mirror reverses the handedness of each corner. By multilinearity the join of all three must therefore change sign. The mirror exchanges the two sides of the plane, so an extrinsic plane has the required behaviour.
 
 Dualizing the three extrinsic points with a fixed unit volume produces an intrinsic winding instead, because reflection and fixed-volume dualization do not commute.
 
 ### Other descriptions of orientation
 
-The same distinction occurs outside geometric algebra. In matrix notation an invertible linear transformation acts on a plane equation by its inverse transpose and on the area normal of a triangle by its cofactor matrix. The two matrices differ by a factor of the determinant, which is −1 for a reflection.
+In matrix notation an invertible linear transformation acts on a plane equation by its inverse transpose and on the area normal of a triangle by its cofactor matrix. The two matrices differ by a factor of the determinant, which is −1 for a reflection.
 
-In exterior calculus the corresponding distinction is between inner and outer orientation. Ordinary differential forms integrate over domains with an inner orientation and twisted forms over domains with an outer orientation [[3, §§1–2]](#references).
+### Inner and outer orientation
+
+In exterior calculus the order of the corners gives a triangle an *inner orientation*, while a choice of crossing direction gives it an *outer orientation* [[3, §2]](#references). Here inner orientation corresponds to intrinsic orientation on a domain, and outer orientation to extrinsic orientation. Either choice makes sense on its own, whereas relating the winding to a crossing direction by the right-hand rule introduces a choice of handedness for the surrounding space.
+
+An ordinary two-form is integrated over the triangle with its inner orientation and a twisted two-form with its outer orientation. The distinction extends to multivectors themselves [[3, §§1–2]](#references). For instance, an ordinary bivector can record the winding of the triangle, while a twisted bivector can record which way to cross it.
 
 ## References
 
@@ -280,3 +292,7 @@ In exterior calculus the corresponding distinction is between inner and outer or
 3. [*Applied Differential Geometry (A compendium)*](https://people.math.ethz.ch/~hiptmair/Courses/CEM/BOS02c.pdf) (Alain Bossavit, 2002).
 4. [*On the Homogeneous Model of Euclidean Geometry*](https://arxiv.org/pdf/1101.4542) (Charles Gunn, in *Guide to Geometric Algebra in Practice*, Leo Dorst and Joan Lasenby, eds., Springer, 2011; extended preprint of AGACSE 2010).
 5. [*A Bit Better: Variants of Duality in Geometric Algebras with Degenerate Metrics*](https://arxiv.org/pdf/2206.02459) (Charles Gunn, 2022).
+6. [*A Guided Tour to the Plane-Based Geometric Algebra PGA*](https://bivector.net/PGA4CS.pdf) (Leo Dorst and Steven De Keninck, 2022).
+7. [*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
+8. [*Duality and dimension independence*](https://slides.com/enkimute/game23_dekeninck#/4/7) (Steven De Keninck, SIBGRAPI 2021 slides in *Clean up your mesh!*).
+9. [*Tricycle*](https://github.com/enkimute/ganja.js/blob/master/examples/example_chapter11_tricycle.html#L70-L76) (Steven De Keninck, ganja.js, 2020).

@@ -20,7 +20,7 @@ For example, the power supplied to a wheel is `rate & torque`, the pairing of it
 
 A [quadric](#projective-quadrics-and-non-euclidean-distance) is an example of a duality map in the opposite direction, taking an intrinsic point to its extrinsic polar plane. The point lies on the surface precisely when `quadric(point) & point` vanishes.
 
-The difference between the two orientations is particularly clear [on adding a dimension](orientation.md#from-the-plane-to-space). A rotation of the plane about a point mass fixes only the point occupied by the mass. Extending the same rotation to three dimensions leaves an entire line fixed, the axis of rotation, while the mass still occupies a single point.
+The difference between the two orientations is particularly clear [on adding a dimension](orientation.md#from-the-plane-to-space) [[6, §§1.3, 2.10.1]](#references). A rotation of the plane about a point mass fixes only the point occupied by the mass. Extending the same rotation to three dimensions leaves an entire line fixed, the axis of rotation, while the mass still occupies a single point.
 
 The extrinsic [generator of the rotation](orientation.md#generators-and-carried-objects) keeps its grade because the centre in the plane and the axis in space both have codimension two, whereas the intrinsic point keeps its geometric dimension. In the [projective plane](representations.md#testing-a-representation) the generator and the point both have grade two, and on passing to projective three-space only the point rises to grade three.
 
@@ -108,7 +108,7 @@ Under a proper rotation of three-dimensional Euclidean space, a displacement and
 
 Leaving that narrow setting separates the two transformation laws again. A stretch exposes the difference on a crystal, and a mirror exposes it on a wheel. The same separation appears under singular projections, indefinite or degenerate metrics, state variables with incompatible units and changes of dimension. In every case the [construction of the quantity](representations.md#space-grade-and-orientation) fixes how it transforms before it enters the scalar measurement.
 
-Outside geometric algebra, many fields have arrived at parts of this separation independently. Examples include direct and reciprocal lattices in crystallography, twists and wrenches in mechanics, and untwisted and twisted differential forms in electrodynamics [[11, §28]](#references). Each specialist remedy typically addresses one slice of the problem. Areas such as spin precession and chiral couplings lack a single metric-free, reflection-safe formulation, while methods such as principal component analysis silently supply a coordinate-dependent metric where an explicit comparison metric is needed.
+Outside geometric algebra, many fields have arrived at parts of this separation independently. Examples include direct and reciprocal lattices in crystallography, twists and wrenches in mechanics, and untwisted and twisted differential forms in electrodynamics [[11, §28]](#references), [[52]](#references). Each specialist remedy typically addresses one slice of the problem. Areas such as spin precession and chiral couplings lack a single metric-free, reflection-safe formulation, while methods such as principal component analysis silently supply a coordinate-dependent metric where an explicit comparison metric is needed.
 
 Within geometric algebra, projective geometric algebra made this complementary structure common practice because its pseudoscalar squares to zero, preventing conversion between grades by dividing by the pseudoscalar. Despite their differences in approach, Gunn's axes and spears [[7]](#references), Dorst's projective dual algebras with intrinsic and extrinsic orientations [[12]](#references) and the antiproduct of Lengyel's Projective Geometric Algebra [[13]](#references) agree that a degenerate algebra needs elements of complementary grades side by side, paired by the regressive product alongside the outer product.
 
@@ -155,7 +155,7 @@ Complementarity also separates metric-free pairing from metric-dependent optimiz
 
 Because the pairing relies only on complementary grades and opposite orientations, adjoining new basis directions or pulling a local metric back through a frame map extends the same algebraic structure to new physical degrees of freedom without introducing a separate formalism.
 
-The ideas applied throughout this document did not originate in physics. Assigning quantities to complementary types by how they behave under reflections and changes of dimension, and pairing them through the regressive product, grew out of work in projective geometry and rigid-body mechanics by Charles Gunn [[4, 5, 7]](#references), Leo Dorst [[6, 12]](#references) and Steven De Keninck [[6]](#references). Because a degenerate metric does not permit accidental metric formulations, the machinery was worked out for geometry itself. Carrying that essentially pure geometry unchanged across the domains examined here shows how far geometric insight still reaches across modern mathematical physics.
+The geometric-algebra framework applied throughout this document did not originate in physics. Assigning quantities to complementary types by how they behave under reflections and changes of dimension, and pairing them through the regressive product, grew out of work in projective geometry and rigid-body mechanics by Charles Gunn [[4, 5, 7]](#references), Leo Dorst [[6, 12]](#references) and Steven De Keninck [[6]](#references). Because a degenerate metric does not permit accidental metric formulations, the machinery was worked out for geometry itself. Carrying that essentially pure geometry unchanged across the domains examined here shows how far geometric insight still reaches across modern mathematical physics.
 
 ## Companion documents
 
@@ -364,7 +364,11 @@ In geometric treatments of relativity the differential of the phase is a one-for
 
 #### Electrodynamics and crystal optics
 
-The [electromagnetic field](representations.md#electric-and-magnetic-fields) pairs with the patch that a bond sweeps out in one unit of time to give the electric field integrated along the bond. The field also pairs with the excitation supplied by the [constitutive law](../examples/electromagnetism/constitutive/constitutive.ipynb), and for a linear reciprocal medium half of that pairing gives the negative of the Lagrangian density.
+A surface can serve as a probe of both magnetic flux and electric current [[52, Remark 7.2, §9]](#references). For a circular disc the direction chosen around the rim fixes the sign of the magnetic flux. For electric current the sign depends on which crossing direction counts as positive.
+
+A reflection in the plane of the disc preserves the winding around the rim and exchanges the two sides. In the flux measurement the disc carries the intrinsic orientation and the magnetic field the extrinsic one. In the current measurement the disc carries the extrinsic orientation and the current density the intrinsic one. Reflecting the field and the probe together preserves the reading in either case.
+
+In spacetime a bond sweeps out a patch in one unit of time. Pairing the [electromagnetic field](representations.md#electric-and-magnetic-fields) with this patch gives the electric field integrated along the bond. The field also pairs with the excitation supplied by the [constitutive law](../examples/electromagnetism/constitutive/constitutive.ipynb), and for a linear reciprocal medium half of that pairing gives the negative of the Lagrangian density.
 
 ```python
 reading = field & (bond & time_direction)       # [] Scalar+
@@ -587,7 +591,7 @@ The 27 cases with a recognized metric-free minority tradition beside the median 
 3. [*A Mathematical Introduction to Robotic Manipulation*](https://www.cds.caltech.edu/~murray/books/MLS/pdf/mls94-complete.pdf) (Richard M. Murray, Zexiang Li and S. Shankar Sastry, CRC Press, 1994).
 4. [*On the Homogeneous Model of Euclidean Geometry*](https://arxiv.org/pdf/1101.4542) (Charles Gunn, in *Guide to Geometric Algebra in Practice*, Leo Dorst and Joan Lasenby, eds., Springer, 2011; extended preprint of AGACSE 2010).
 5. [*Geometry, Kinematics, and Rigid Body Mechanics in Cayley–Klein Geometries*](https://depositonce.tu-berlin.de/bitstreams/5a02e6fc-d9c3-4e6f-a5ab-f4a970e81209/download) (Charles Gunn, Doctoral Dissertation, Technische Universität Berlin, 2011; DOI `10.14279/depositonce-3058`).
-6. [*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, 2022).
+6. [*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
 7. [*A Bit Better: Variants of Duality in Geometric Algebras with Degenerate Metrics*](https://arxiv.org/pdf/2206.02459) (Charles Gunn, 2022).
 8. [*The Feynman Lectures on Physics*, Vol. I, Chapter 34: Relativistic Effects in Radiation](https://www.feynmanlectures.caltech.edu/I_34.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1963).
 9. *Solid State Physics* (Neil W. Ashcroft and N. David Mermin, Holt, Rinehart and Winston, 1976).
@@ -633,3 +637,4 @@ The 27 cases with a recognized metric-free minority tradition beside the median 
 49. [*Quantum Computation and Quantum Information*](https://doi.org/10.1017/CBO9780511976667) (Michael A. Nielsen and Isaac L. Chuang, Cambridge University Press, 2000).
 50. [*Introduction to Quantum Gate Set Tomography*](https://arxiv.org/pdf/1509.02921) (Daniel Greenbaum, 2015).
 51. [*Information processing in generalized probabilistic theories*](https://arxiv.org/pdf/quant-ph/0508211) (Jonathan Barrett, *Physical Review A*, 2007).
+52. [*Discretization of Electromagnetic Problems: The “Generalized Finite Differences” Approach*](https://people.math.ethz.ch/~hiptmair/Courses/CEM/BOS05c.pdf) (Alain Bossavit, *Handbook of Numerical Analysis*, 2005).
