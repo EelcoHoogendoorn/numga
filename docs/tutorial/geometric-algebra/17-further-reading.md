@@ -1,6 +1,6 @@
 # 17. Further reading
 
-This tutorial has explored the consequences of relaxing one of the rules that define the scalar product: two different basis vectors no longer multiply to zero, and only their products in the two orders cancel. That single change gives rise to a much richer algebra, in which turns, reflections, areas, volumes and intersections all follow from one product. The choice may look arbitrary at first, but its utility proves itself in its applications, from the geometry of a scene to the physics of spinning particles.
+The [square of a unit vector](02-the-geometric-product.md) already determines how the order of two perpendicular vectors affects their product. Keeping both orders distinguishable gives rise to a rich algebra in which turns, reflections, areas, volumes and intersections all follow from one product. Its applications range from the geometry of a scene to the physics of spinning particles.
 
 The tutorial is an entry point, not an exhaustive treatment. It covers the operations that geometric constructions are built from, and leaves the constructions themselves to the literature. Natural topics to continue with are:
 

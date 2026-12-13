@@ -1,9 +1,9 @@
 # 9. Summary
 
-Everything in chapters 1 to 8 follows from one change to the scalar product of vectors: two different basis vectors no longer multiply to zero, but their products in the two orders sum to zero. Nothing else was defined. From that change alone:
+Two perpendicular unit vectors $x$ and $y$ must satisfy $xy + yx = 0$ for the [unit vector halfway between them](02-the-geometric-product.md) to square to one. The scalar product also requires $xy = yx$, so each product vanishes. The geometric product keeps both terms, and associativity lets the same multiplication rules determine products of any length.
 
-- The geometric product of two vectors keeps the scalar product as its scalar part, and adds bivector terms, three of them in three dimensions.
-- Each bivector squares to $-1$. In three dimensions the scalars and bivectors form an algebra of their own, with the algebraic structure of the quaternions.
+- In three dimensions the geometric product of two vectors has one scalar and three bivector components. Its scalar part is the scalar product.
+- Each of the three basis bivectors squares to $-1$. Together with the scalars they form an algebra of their own, with the multiplication table of the quaternions.
 - The product of three different basis vectors is a trivector, which also squares to $-1$.
 - Any product of basis vectors reduces, up to sign, to a product of different basis vectors, one for each choice of which basis vectors appear. In three dimensions these are eight basis elements, closed under the geometric product: the whole algebra of three-dimensional space.
 

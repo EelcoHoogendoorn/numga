@@ -1,6 +1,8 @@
 # 3. The scalar product within the geometric product
 
-The geometric product of two vectors has a scalar part and a bivector part. For two vectors in numga:
+The scalar product of two vectors is the scalar part of their geometric product. Selecting it works much like taking the real part of a complex number.
+
+For example, the geometric product of two vectors in numga has the following four coefficients.
 
 ```python
 a = 1 * x + 2 * y + 3 * z
@@ -12,11 +14,11 @@ a * b
 32 - 3 xy - 6 xz - 3 yz
 ```
 
-The scalar part is the scalar product of the two vectors, $a \cdot b$. Selecting it and discarding the bivector part gives the scalar product of vector algebra, as taking the real part of a complex number gives a real number.
+The scalar product is the $32$ in this result. Each of the remaining three coefficients multiplies a product of two basis vectors.
 
-The number of basis vectors in a product is its grade: scalars have grade 0, vectors grade 1 and bivectors grade 2. The scalar part is the part of grade 0, the bivector part the part of grade 2.
+The number of basis vectors in a basis element is its *grade*. A scalar has grade 0, a vector grade 1 and a bivector grade 2.
 
-The scalar part of the geometric product and the scalar product, one under the other:
+Selecting grade 0 and computing the scalar product directly give the same number.
 
 ```python
 (a * b).select_grade(0)
@@ -34,7 +36,7 @@ a.scalar_product(b)
 32
 ```
 
-The bivector part is what is discarded:
+Selecting grade 2 gives the remaining part of the product.
 
 ```python
 (a * b).select_grade(2)
@@ -44,7 +46,11 @@ The bivector part is what is discarded:
 -3 xy - 6 xz - 3 yz
 ```
 
-The algebraic structure of the scalar product is therefore all still there. Everything that can be done with the scalar product can be done with the geometric product, by discarding its bivector part: vector algebra is a subset of geometric algebra.
+Exchanging $a$ and $b$ leaves the scalar part unchanged and reverses the sign of the bivector part. Averaging the two orders therefore recovers the scalar product in any basis ([Lean proof](../../../lean/VectorProducts.lean)).
+
+$$a \cdot b = \frac{ab + ba}{2}$$
+
+Every calculation that uses the scalar product of vectors is still available in geometric algebra.
 
 ---
 
