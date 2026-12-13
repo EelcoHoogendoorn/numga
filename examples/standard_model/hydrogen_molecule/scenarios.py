@@ -378,6 +378,30 @@ def morse_curve(
     return stack(bare_energies), stack(bonding_energies), stack(antibonding_energies), energy_1h
 
 
+def binding_well(
+    separations: np.ndarray,
+    bonding: core.Scalar,
+    antibonding: core.Scalar,
+) -> tuple[float, core.Scalar, bool]:
+    """Return the sampled separation of least bonding energy, the energy there relative to
+    two isolated atoms and whether the two curves show a well in the bonding channel alone.
+    The minimum must lie below both endpoints and below the dissociation threshold. The
+    antibonding channel stays above that threshold at the sampled separations.
+    """
+    min_index = int(bonding.argmin())
+    minimum = bonding[min_index]                                              # [] Scalar+
+    has_interior_minimum = (
+        0 < min_index < len(separations) - 1
+        and bool(minimum < bonding[0])
+        and bool(minimum < bonding[-1])
+    )
+    is_bound = (
+        has_interior_minimum and bool(minimum < 0)
+        and bool((bonding < antibonding).all()) and bool((antibonding > 0).all())
+    )
+    return float(separations[min_index]), minimum, is_bound
+
+
 def record_channel_diagnostics(
     states: list[tuple[core.Chiral, core.Momentum, MultiChain]],
     params: core.MoleculeParameters,
@@ -509,7 +533,8 @@ def main() -> None:
     )
 
     # checks
-    assert (e_bonding_rel < e_antibonding_rel).all()
+    separation, minimum, is_bound = binding_well(separations, e_bonding_rel, e_antibonding_rel)
+    assert is_bound, (separation, minimum, e_bonding_rel, e_antibonding_rel)
     assert bridge_antibonding[0] < 1e-12
     assert (bridge_antibonding < 1e-2 * bridge_bonding).all()
     assert (bridge_bonding > 0).all()

@@ -220,7 +220,7 @@ The staggered electromagnetic time step was introduced by Yee [[1]](#references)
 
 A field with components on all the cells of a lattice is close to staggered fermions [[4]](#references) and to the Dirac–Kähler equation on a lattice [[5]](#references), [[6]](#references). Rotors on the edges parallel the link variables of lattice gauge theory [[7]](#references). A real even element of spacetime as the value of a field parallels Hestenes's form of the Dirac equation [[8]](#references).
 
-A compact direction parallels the compactification of an extra dimension in Kaluza–Klein theory, where motion around the compact dimension appears as a mass in the others. A waveguide provides a familiar parallel, since a mode that varies across the guide can propagate along it only above a cutoff frequency.
+A waveguide provides a familiar parallel, since a mode that varies across the guide can propagate along it only above a cutoff frequency. In Kaluza–Klein theory, motion around a compact circle likewise appears as a mass in the remaining dimensions. In [coframe gravity](coframe_gravity.md#appendix-a-compact-fourth-spatial-dimension), the wave can also change the circumference of the circle that sets its own cutoff frequency.
 
 ## Appendix: operators on the grid
 

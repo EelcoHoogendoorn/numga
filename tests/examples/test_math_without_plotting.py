@@ -130,6 +130,7 @@ import examples.relativity.curvature.core
 import examples.relativity.dirac.core
 import examples.relativity.dirac.scenarios
 import examples.relativity.dynamical_gravity.scenarios
+import examples.relativity.dynamical_gravity.compact_scenarios
 import examples.relativity.dynamical_gravity.skyrme_gpu
 import examples.relativity.gravitational_lensing.core
 import examples.relativity.gravitational_lensing.scenarios
@@ -173,9 +174,14 @@ import examples.standard_model.colour_charge.scenarios
 import examples.standard_model.compactified_mass.core
 import examples.standard_model.compactified_mass.planar
 import examples.standard_model.compactified_mass.scenarios
+import examples.standard_model.compactified_mass.core_filling
+import examples.standard_model.compactified_mass.core_filling_scenarios
 import examples.standard_model.compactified_mass.landau_scenarios
+import examples.standard_model.compactified_mass.mirror_baryon_scenarios
 import examples.standard_model.compactified_mass.spin_orbit_scenarios
 import examples.standard_model.compactified_mass.vortex_scenarios
+import examples.standard_model.compactified_mass.vortex_separation_scenarios
+import examples.standard_model.compactified_mass.winding_folding_scenarios
 import examples.standard_model.compactified_mass.zitterbewegung_scenarios
 import examples.standard_model.domain_wall.core
 import examples.standard_model.domain_wall.planar

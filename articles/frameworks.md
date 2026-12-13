@@ -46,6 +46,7 @@ Sums of products of multivectors suffice to construct [every such map](multiple_
 | [Octonion multiplication](#octonion-multiplication) [[21]](#references) | A bilinear product involving a fixed trivector and a projection |
 | [Quantum states and channels](#states-and-measurements) [[22]](#references) | Measurements on states and linear maps between state spaces |
 | [Discrete exterior calculus](ddga.md) [[26]](#references) | Coboundary maps on cochains |
+| Dirac–Kähler operator | One derivative with parts that raise and lower grade, on [triangles](../examples/surfaces/dirac_kahler/dirac_kahler.ipynb) and on a [cubical grid](discrete_geometric_waves.md#appendix-operators-on-the-grid) |
 | [Hamiltonian and dissipative dynamics](../examples/thermodynamics/generic/generic.ipynb) [[27]](#references) | Maps from energy and entropy gradients to rates of change |
 | [Constitutive laws](#bilinear-forms-and-physical-responses) | Maps from strain to stress or from electromagnetic fields to excitations |
 
