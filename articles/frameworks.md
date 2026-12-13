@@ -57,6 +57,8 @@ The pullback of a quadratic form provides a similar example for extensors. In co
 
 Once a student has learnt geometric algebra and extensors, a good deal of the mathematics of other subjects comes for free.
 
+Some of the apparent sophistication of advanced mathematics stems from an impoverished conception of elementary mathematics. A [triangle](orientation.md#orientation) in three-dimensional space already admits two orientations, an ordering of its corners and a choice of positive side for its plane. When integrated over the triangle, an [ordinary two-form](#ordinary-and-twisted-forms) takes its sign from the corner order, whereas a twisted two-form takes its sign from the chosen side.
+
 The applications in turn influence the design of the [common mathematical language](language.md). A convention that seems immaterial in one subject can determine how readily the language accommodates another. The wider the range of applications developed together, the more each can contribute to that design.
 
 ## Appendices
