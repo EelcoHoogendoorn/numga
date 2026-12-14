@@ -529,3 +529,55 @@ def draw_double_well_charts(
     for ax in (ax1, ax2, ax3):
         ax.spines[["top", "right"]].set_visible(False)
     return fig
+
+
+@charts.style()
+def draw_logistic_universality_charts(
+    times: np.ndarray,
+    p0_vals: np.ndarray,
+    p1s_curves: list[np.ndarray],
+    t_halfs: np.ndarray,
+    gamma_shift: float,
+    gamma_rad: float,
+) -> Figure:
+    """Three-panel logistic universality and radiated-power test across initial ground-state admixtures `p_0`:
+    raw ground-state growth curves `p_1s(t)` (left), time-shifted collapse `p_1s(t - t_half)` overlaid with
+    the zero-fit logistic prediction using `gamma_rad = 4 * P_rad / omega_0` (middle), and `t_half` against
+    `ln((1 - p_0) / p_0)` comparing the shift rate `gamma_shift` with `gamma_rad` (right)."""
+    fig, (ax1, ax2, ax3) = charts.subplots(int(chart_width * 1.35), chart_height, ncols=3, layout="constrained")
+    colours = [strong_colour, full_colour, transverse_colour, magnetic_colour]
+
+    for p0, curve, col in zip(p0_vals, p1s_curves, colours):
+        lbl = f"p_0 = {p0:.0e}"
+        ax1.plot(times, curve, "-", color=col, label=lbl)
+    ax1.set_xlabel("Time")
+    ax1.set_ylabel("Ground-state population p_1s")
+    ax1.set_ylim(-0.04, 1.04)
+    ax1.legend(frameon=False, fontsize=7.5, loc="lower right")
+
+    for p0, curve, th, col in zip(p0_vals, p1s_curves, t_halfs, colours):
+        ax2.plot(times - th, curve, "-", color=col, alpha=0.9, label=f"p_0 = {p0:.0e}")
+    span = min(680.0, max(300.0, 4.0 / max(gamma_rad, 1e-4)))
+    dt_grid = np.linspace(-span, span, 120)
+    logistic_pred = 1.0 / (1.0 + np.exp(-np.clip(gamma_rad * dt_grid, -40.0, 40.0)))
+    ax2.plot(dt_grid, logistic_pred, "--", color=uncoupled_colour, linewidth=1.6, label=f"Logistic (gamma_rad={gamma_rad:.4f})")
+    ax2.set_xlabel("Shifted time t - t_half")
+    ax2.set_ylabel("Ground-state population p_1s")
+    ax2.set_xlim(-span, span)
+    ax2.set_ylim(-0.04, 1.04)
+    ax2.legend(frameon=False, fontsize=7.0, loc="upper left")
+
+    logits = np.log((1.0 - p0_vals) / p0_vals)
+    slope, intercept = np.polyfit(logits, t_halfs, 1)
+    x_line = np.linspace(float(logits.min()) * 0.8, float(logits.max()) * 1.05, 40)
+    ax3.plot(x_line, intercept + slope * x_line, "-", color=transverse_colour, label=f"Shift fit (gamma={gamma_shift:.4f})")
+    x_mid, y_mid = float(np.mean(logits)), float(np.mean(t_halfs))
+    ax3.plot(x_line, y_mid + (x_line - x_mid) / max(gamma_rad, 1e-8), "--", color=full_colour, label=f"1 / gamma_rad ({gamma_rad:.4f})")
+    ax3.plot(logits, t_halfs, "o", color=magnetic_colour, markersize=5.0)
+    ax3.set_xlabel("Initial log-odds ln((1 - p_0) / p_0)")
+    ax3.set_ylabel("Half-transfer time t_half")
+    ax3.legend(frameon=False, fontsize=7.5, loc="upper left")
+
+    for ax in (ax1, ax2, ax3):
+        ax.spines[["top", "right"]].set_visible(False)
+    return fig

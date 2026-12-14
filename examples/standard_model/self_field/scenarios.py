@@ -985,9 +985,142 @@ def run_double_well() -> None:
     assert eb_par_end > eb_ant_end * 1.15, "Live 2e parallel spins should carry larger magnetic field energy"
 
 
+def run_logistic_universality() -> None:
+    """Study E: Initial ground-state admixture sweep over four orders of magnitude (`p_0 = 1e-4 .. 1e-1`)
+    under transverse-only self-field feedback in an anharmonic 3D softened Coulomb well (detuning upward
+    `2p -> 3d/2s` self-absorption so the `2p_{1/2} -> 1s` transition stays cleanly two-state). Tests whether
+    all four decay curves collapse onto one universal curve under time translation `t - t_half`, and compares
+    the shift rate `gamma_shift` against the independent radiated-power rate `gamma_rad = 4 * (-dE_tot/dt) / omega_0`
+    and local half-transfer slope `gamma_slope = 4 * (dp_1s/dt)`."""
+    from examples.standard_model.self_field import render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    t0 = time.perf_counter()
+    cubical, solver, evolver = _shared_engine()
+    well = core.coulomb_well(cubical, spacing, z_charge=1.85, r_soft=1.10)
+    zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
+    sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
+
+    alpha_log = 1.10
+    q_log = float(np.sqrt(4.0 * np.pi * alpha_log))
+    q_log_s = mv.scalar(np.array([q_log], dtype=np.float32))
+    m_s = mv.scalar(np.array([mass_default], dtype=np.float32))
+    vol_3d = float(0.5 * (spacing ** 3))
+
+    middles = core.cell_middles(cubical, spacing)
+    box = core.smv.vector((np.asarray(cubical.shape, dtype=np.float32) * np.float32(spacing))).dual()
+    x_w = [core.ctx.include_from_algebra(core.smv.x & core.periodic_displacements(mid, box)) for mid in middles]
+
+    def mult_x(psi: MultiChain) -> MultiChain:
+        return MultiChain(*(w * c for w, (_, c) in zip(x_w, psi.items())))
+
+    # Tightly converge bare parity-pure `1s` and `2p_{1/2}` modes so even `p_0 = 1e-4` starts cleanly with
+    # exact parity separation and negligible leakage into `2s` or `3d`.
+    target_e = mass_default + 0.85
+    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 16, 150, 7, None, solver_block_size)
+    shell_1s_0 = modes_0[:8]
+    shell_2p_0 = [modes_0[i] for i in range(8, len(eigs_0)) if eigs_0[i] < eigs_0[8] + 0.02]
+    ground_1s = shell_1s_0[0]
+    dipole_2p = align_in_shell(mult_x(ground_1s), shell_2p_0)
+    omega_0 = float(eigs_0[8] - eigs_0[0])
+
+    p0_vals = np.array([1e-4, 1e-3, 1e-2, 1e-1], dtype=float)
+    # 84 frames x 165 substeps x 0.14 = T = 1940.4 (carries all 4 decades at `alpha = 1.1` through `p = 0.50` and tail).
+    n_f, n_sub = 84, 165
+    times = np.arange(n_f, dtype=float) * dt * n_sub
+
+    all_states: list[list[core.State]] = []
+    p1s_curves: list[np.ndarray] = []
+    t_halfs: list[float] = []
+    gamma_rads: list[float] = []
+    gamma_slopes: list[float] = []
+    max_p_hi: list[float] = []
+
+    for p0 in p0_vals:
+        c1 = float(np.sqrt(p0))
+        c2 = float(np.sqrt(1.0 - p0))
+        init_psi = core.normalize(MultiChain(*(c1 * a + c2 * b for (_, a), (_, b) in zip(ground_1s.items(), dipole_2p.items()))))
+        states = list(evolver(well, q_log, (init_psi, zero_e, zero_e), sponge, n_sub, n_f, True))
+        all_states.append(states)
+        p1s, p_hi_track, e_tot = [], [], []
+        for st in states:
+            cg = core.to_coulomb_gauge(cubical, spacing, q_log, st[0], st[1])
+            occ_1s = 1.0 - excited_occupancy(cg, shell_1s_0)
+            occ_2p = sum(float(core.inner(m, cg).to_array()) ** 2 for m in shell_2p_0)
+            p1s.append(occ_1s)
+            p_hi_track.append(max(0.0, 1.0 - occ_1s - occ_2p))
+            ee = float(core.inner(st[0], solver.apply_h(st[0], m_s, well, q_log_s, st[1])).to_array())
+            mag = (cubical.d[1] * st[1]) / float(spacing)
+            e_tot.append(ee + vol_3d * float((st[2].squared().sites.sum() + mag.squared().sites.sum()).to_array()))
+        p1s_arr = np.array(p1s)
+        e_tot_arr = np.array(e_tot)
+        p1s_curves.append(p1s_arr)
+        max_p_hi.append(float(np.max(p_hi_track)))
+
+        # Interpolate exact crossing time `t_half` where `p_1s` crosses `0.50`.
+        above = np.flatnonzero(p1s_arr >= 0.50)
+        if len(above) > 0 and above[0] > 0:
+            idx = int(above[0])
+            frac = (0.50 - p1s_arr[idx - 1]) / max(p1s_arr[idx] - p1s_arr[idx - 1], 1e-12)
+            th = float(times[idx - 1] + frac * (times[idx] - times[idx - 1]))
+            # Exact radiated power `-dE_tot / dt` and local slope `dp_1s / dt` across a 5-frame window around `t_half`.
+            w0, w1 = max(idx - 2, 0), min(idx + 3, n_f)
+            p_rad_mid = float(-np.polyfit(times[w0:w1], e_tot_arr[w0:w1], 1)[0])
+            dp_dt_mid = float(np.polyfit(times[w0:w1], p1s_arr[w0:w1], 1)[0])
+        else:
+            th = float(times[-1])
+            p_rad_mid = 0.0
+            dp_dt_mid = 0.0
+        t_halfs.append(th)
+        gamma_rads.append(4.0 * p_rad_mid / max(omega_0, 1e-8))
+        gamma_slopes.append(4.0 * dp_dt_mid)
+
+    t_halfs_arr = np.array(t_halfs)
+    logits = np.log((1.0 - p0_vals) / p0_vals)
+    slope_t, _ = np.polyfit(logits, t_halfs_arr, 1)
+    gamma_shift = float(1.0 / max(slope_t, 1e-8))
+    gamma_rad_mean = float(np.mean(gamma_rads))
+    gamma_slope_mean = float(np.mean(gamma_slopes))
+
+    # Measure RMS discrepancy among the time-shifted curves over `t - t_half in [-180, +240]`.
+    grid_dt = np.linspace(-180.0, 240.0, 71)
+    interp_curves = np.array([np.interp(grid_dt, times - th, curve) for th, curve in zip(t_halfs_arr, p1s_curves)])
+    collapse_rms = float(np.sqrt(np.mean(np.var(interp_curves, axis=0))))
+
+    print(
+        f"Study E (Coulomb logistic universality, alpha={alpha_log:.1f}) done in {time.perf_counter() - t0:.1f}s | omega_0={omega_0:.4f} | "
+        f"t_half={[round(float(x), 1) for x in t_halfs_arr]} | p1s_end={[round(float(c[-1]), 3) for c in p1s_curves]} | "
+        f"max_p_hi={[round(x, 3) for x in max_p_hi]} | "
+        f"gamma_shift={gamma_shift:.4f}, gamma_slope={gamma_slope_mean:.4f}, gamma_rad={gamma_rad_mean:.4f} "
+        f"(per-seed gamma_rad={[round(float(x), 4) for x in gamma_rads]}, "
+        f"gamma_slope={[round(float(x), 4) for x in gamma_slopes]}) | collapse_rms={collapse_rms:.4f}",
+        flush=True,
+    )
+
+    save_animation(
+        render.render_tiles(
+            cubical, spacing, all_states, [True, True, True, True], [q_log] * 4,
+            shared_field_exposure=True, radial_boost=True,
+        ),
+        "self_field_logistic",
+        duration_ms=SMOOTH_DURATION_MS,
+    )
+    save_figure(
+        render.draw_logistic_universality_charts(times, p0_vals, p1s_curves, t_halfs_arr, gamma_shift, gamma_rad_mean),
+        "self_field_logistic_universality",
+    )
+    # checks
+    assert np.all(np.diff(t_halfs_arr) < 0.0), "Larger initial 1s admixture should reach half-transfer earlier"
+    assert collapse_rms < 0.03, "Shifted curves across four decades of p_0 should collapse onto one master curve"
+    assert np.max(max_p_hi) < 0.18, "Anharmonic Coulomb well should suppress upward harmonic-ladder pumping"
+    assert 0.75 < gamma_rad_mean / max(gamma_slope_mean, 1e-8) < 1.25, "Radiated-power gamma_rad should match local half-transfer slope"
+    assert gamma_shift > 0.0 and gamma_rad_mean > 0.0, "Both shift rate and radiated-power rate should be positive"
+
+
 ENTRY_POINTS = {
     "core": run_core,
     "triggered": run_triggered_decay,
+    "logistic": run_logistic_universality,
     "zeeman": run_zeeman_dynamics,
     "larmor": run_larmor_scaling,
     "double_well": run_double_well,
@@ -997,7 +1130,7 @@ ENTRY_POINTS = {
 
 def main(argv: list[str] | None = None) -> None:
     """CLI entry point for the 3D GPU Maxwell–Dirac experimental suite:
-    `python -m examples.standard_model.self_field.scenarios [core|triggered|zeeman|larmor|double_well|settling|all]`."""
+    `python -m examples.standard_model.self_field.scenarios [core|triggered|logistic|zeeman|larmor|double_well|settling|all]`."""
     args = sys.argv[1:] if argv is None else argv
     selected = list(ENTRY_POINTS) if ("all" in args) else (args or ["core"])
     unknown = [name for name in selected if name not in ENTRY_POINTS]

@@ -119,6 +119,26 @@ def double_well(
     return MultiChain(*(dip(middle) for middle in middles))
 
 
+def coulomb_well(
+    cubical: Cubical,
+    spacing: float,
+    z_charge: float,
+    r_soft: float,
+) -> MultiChain:
+    """Anharmonic 3D softened Coulomb potential well `Z / r_0 - Z / sqrt(r^2 + r_0^2) >= 0` whose unequal
+    shell spacing detunes upward `2p -> 3d/2s` self-absorption so the `2p -> 1s` transition stays two-state."""
+    middles = cell_middles(cubical, spacing)
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * np.float32(spacing))).dual()
+    v_off = float(z_charge / r_soft)
+    r0_sq = float(r_soft * r_soft)
+    return MultiChain(*(
+        v_off - float(z_charge) / numerical.scalar_sqrt(
+            ctx.include_from_algebra(periodic_displacements(middle, box).antinorm().squared()) + r0_sq
+        )
+        for middle in middles
+    ))
+
+
 def radial_sponge(
     cubical: Cubical,
     spacing: float,
