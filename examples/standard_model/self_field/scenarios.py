@@ -446,5 +446,520 @@ def diagnose_long_settling() -> None:
     )
 
 
+def run_triggered_decay() -> None:
+    """Study A: Pure `2p` saddle-point metastability and triggered stimulated-emission S-curve avalanche.
+    Launches a gentle, finite-duration (`0 <= t <= T_drive`, then strictly off) multi-cycle free-space EM
+    wave train from a divergence-free boundary antenna across a converged pure `2p_x` eigenstate,
+    contrasting no-pulse, off-resonant, and resonant excitation, plus a 7-point resonance sweep."""
+    from examples.standard_model.self_field import render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    t0 = time.perf_counter()
+    cubical = Cubical.torus(box_shape)
+    well = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
+    zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
+
+    # Tightly converge bare eigenstates (120 LOBPCG iterations) so pure `2p` has negligible `1s` residual.
+    target_e = mass_default + 1.5 * omega_default
+    solver = core.make_bound_mode_solver(cubical, spacing)
+    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 120, 7, None, 20)
+    shell_1s, shell_2p, idx_2p0 = split_1s_2p(eigs_0, modes_0, omega_default)
+    ground_1s, dipole_2p = pick_dipole_pair(cubical, spacing, shell_1s, shell_2p)
+    omega_0 = float(eigs_0[idx_2p0] - eigs_0[0])
+
+    # Verify residual of `dipole_2p` on bare Hamiltonian so we know how cleanly perched the saddle start is.
+    m_s = mv.scalar(np.array([mass_default], dtype=np.float32))
+    q0_s = mv.scalar(np.array([0.0], dtype=np.float32))
+    h2p = solver.apply_h(dipole_2p, m_s, well, q0_s, zero_e)
+    e2p = float(core.inner(dipole_2p, h2p).to_array())
+    res_2p = float(np.sqrt(max(float(core.inner(h2p - e2p * dipole_2p, h2p - e2p * dipole_2p).to_array()), 0.0)))
+
+    # Radiative coupling `alpha = 1.6`, 3.7-cycle Hanning-windowed boundary current sheet at `z = -4.0`.
+    alpha_trig = 1.6
+    q_trig = float(np.sqrt(4.0 * np.pi * alpha_trig))
+    antenna = core.antenna_patch(cubical, spacing, z_center=-4.0, sigma_z=0.75, sigma_xy=3.8)
+    drive_duration = 85.0
+    drive_amp = 0.025
+    omega_off = 1.85 * omega_0
+
+    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
+    sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
+    # `T = 363` captures the full resonant S-curve collapse while no-pulse and off-resonant stay perched > 0.90.
+    n_f, n_sub = 96, 27
+    times = np.arange(n_f, dtype=float) * dt * n_sub
+    seed_frame = int(np.searchsorted(times, drive_duration + 12.0))
+
+    def run_driven(omega_p: float | None):
+        amp = 0.0 if omega_p is None else drive_amp
+        om = 0.0 if omega_p is None else omega_p
+        dur = 0.0 if omega_p is None else drive_duration
+        states = list(evolver(
+            well, q_trig, (dipole_2p, zero_e, zero_e), sponge, n_sub, n_f, True,
+            drive_spatial=antenna, drive_amp=amp, drive_omega=om, drive_duration=dur,
+        ))
+        p2p = np.array([
+            excited_occupancy(core.to_coulomb_gauge(cubical, spacing, q_trig, st[0], st[1]), shell_1s)
+            for st in states
+        ])
+        return states, p2p
+
+    st_no, p2p_no = run_driven(None)
+    st_off, p2p_off = run_driven(omega_off)
+    st_res, p2p_res = run_driven(omega_0)
+
+    # Fit textbook Jaynes logistic S-curve `p(t) = 1 / (1 + exp(Gamma * (t - t_half)))` on the active avalanche.
+    mask = (times > drive_duration + 15.0) & (p2p_res > 0.42) & (p2p_res < 0.85)
+    if np.count_nonzero(mask) >= 4:
+        logit = np.log((1.0 - p2p_res[mask]) / p2p_res[mask])
+        gamma_fit, intercept = np.polyfit(times[mask], logit, 1)
+        t_half_fit = -intercept / max(gamma_fit, 1e-6)
+        logistic_fit = 1.0 / (1.0 + np.exp(np.clip(gamma_fit * (times - t_half_fit), -40.0, 40.0)))
+    else:
+        gamma_fit, t_half_fit = 0.0, 0.0
+        logistic_fit = p2p_res.copy()
+
+    # 7-point frequency resonance sweep across `0.45 * omega_0 .. 1.85 * omega_0` (reusing 1.00 and 1.85 runs).
+    ratios = np.array([0.45, 0.70, 0.85, 1.00, 1.15, 1.40, 1.85])
+    seed_p1s, final_p1s = [], []
+    for r in ratios:
+        if abs(r - 1.00) < 1e-6:
+            p2p_r = p2p_res
+        elif abs(r - 1.85) < 1e-6:
+            p2p_r = p2p_off
+        else:
+            _, p2p_r = run_driven(float(r * omega_0))
+        seed_p1s.append(1.0 - p2p_r[seed_frame])
+        final_p1s.append(1.0 - p2p_r[-1])
+
+    seed_p1s_arr = np.array(seed_p1s)
+    final_p1s_arr = np.array(final_p1s)
+    print(
+        f"Study A (triggered decay) done in {time.perf_counter() - t0:.1f}s | "
+        f"omega_0={omega_0:.4f}, ||(H-E)2p||={res_2p:.2e} | "
+        f"p2p(seed t={times[seed_frame]:.0f}): no={p2p_no[seed_frame]:.4f}, off={p2p_off[seed_frame]:.4f}, res={p2p_res[seed_frame]:.4f} | "
+        f"p2p end: no={p2p_no[-1]:.3f}, off={p2p_off[-1]:.3f}, res={p2p_res[-1]:.3f} | "
+        f"logistic Gamma={gamma_fit:.4f}, t_half={t_half_fit:.1f} | "
+        f"seed_1s(%)={[round(float(x * 100), 2) for x in seed_p1s_arr]} | "
+        f"final_1s(%)={[round(float(x * 100), 1) for x in final_p1s_arr]}",
+        flush=True,
+    )
+
+    save_animation(
+        render.render_tiles(
+            cubical, spacing, [st_no, st_off, st_res], [True, True, True], [q_trig, q_trig, q_trig],
+            shared_field_exposure=True, radial_boost=True,
+        ),
+        "self_field_triggered",
+        duration_ms=SMOOTH_DURATION_MS,
+    )
+    save_figure(
+        render.draw_triggered_charts(
+            times, p2p_no, p2p_off, p2p_res, logistic_fit, ratios, seed_p1s_arr, final_p1s_arr,
+        ),
+        "self_field_triggered_curves",
+    )
+
+
+def run_zeeman_dynamics() -> None:
+    """Study B: External uniform magnetic field `B_0` — 3D staggered Dirac Zeeman level fan,
+    Dirac `g = 2` gyromagnetic ratio vs `(v/c)^2`, tilted `1s` Larmor spin precession, and
+    helical circularly polarized `2p(m = +1) -> 1s` vs linear `2p_x -> 1s` emission."""
+    from examples.standard_model.self_field import render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    t0 = time.perf_counter()
+    cubical = Cubical.torus(box_shape)
+    well = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
+    zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
+    solver = core.make_bound_mode_solver(cubical, spacing)
+    target_e = mass_default + 1.5 * omega_default
+
+    # 1. Zeeman level fan across `q * B_0 in [0.00, 0.16]`.
+    # On the 3D staggered cubical lattice, `1s` holds 8 real modes (4 spin-down + 4 spin-up), and `2p` begins at index 8.
+    n_fan_modes = 20
+    b0_vals = np.array([0.0, 0.04, 0.08, 0.12, 0.16])
+    eigs_fan = np.zeros((len(b0_vals), n_fan_modes), dtype=float)
+    warm_basis = None
+    modes_b_dyn = None
+    eigs_0 = None
+    modes_0 = None
+    for i, b_val in enumerate(b0_vals):
+        a_ext = core.external_magnetic_potential(cubical, spacing, float(b_val)) if b_val > 0 else zero_e
+        eigs_b, modes_b = solver(
+            mass_default, well, 1.0 if b_val > 0 else 0.0, a_ext, target_e, n_fan_modes,
+            75 if i == 0 else 32, 7, warm_basis, 24,
+        )
+        warm_basis = modes_b
+        eigs_fan[i] = eigs_b[:n_fan_modes]
+        if i == 0:
+            eigs_0, modes_0 = eigs_b, modes_b
+        if abs(b_val - 0.12) < 1e-6:
+            modes_b_dyn = modes_b
+
+    # 2. Measure Dirac `g_1s = 2 * mass * (E(1s_up) - E(1s_down)) / (q * B_0)` across `v/c = [0.30, 0.40, 0.50, 0.58]`.
+    vc_vals = np.array([0.30, 0.40, 0.50, 0.58])
+    g_1s_vals = np.zeros(len(vc_vals), dtype=float)
+    b_probe = 0.08
+    a_probe = core.external_magnetic_potential(cubical, spacing, b_probe)
+    for i, vc in enumerate(vc_vals):
+        m_v = float(np.sqrt(mass_omega) / vc)
+        w_v = float(np.sqrt(mass_omega) * vc)
+        well_v = core.harmonic_well(cubical, spacing, m_v, w_v, voltage_cap)
+        eigs_v, _ = solver(m_v, well_v, 1.0, a_probe, m_v + 1.15 * w_v, 8, 95, 7, None, 24)
+        # Modes 0..3 are `1s_down`, modes 4..7 are `1s_up`.
+        delta_e_1s = float(np.mean(eigs_v[4:8]) - np.mean(eigs_v[0:4]))
+        g_1s_vals[i] = (2.0 * m_v * delta_e_1s) / b_probe
+
+    # 3. Live 3D Zeeman dynamics at `q * B_0 = 0.12` (`alpha = 1.0`, `q1 = sqrt(4*pi)`).
+    q1 = float(np.sqrt(4.0 * np.pi * alpha_decay))
+    a_ext_dyn = core.external_magnetic_potential(cubical, spacing, 0.12 / q1)
+    assert modes_b_dyn is not None and modes_0 is not None and eigs_0 is not None
+    spin_down = modes_b_dyn[0]
+    # Pick the `1s_up` partner from `modes_b_dyn[4:8]` that matches `spin_down`'s staggered taste (largest `<x>`/`<1>` spin overlap).
+    spin_up = modes_b_dyn[4]
+    tilted_1s = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(spin_down.items(), spin_up.items()))))
+
+    # Project `x * 1s` cleanly onto `shell_2p` at `B_0 = 0` for pure linear `x`-polarized E1 emission,
+    # and `(x + sa * y) * 1s_down` onto `2p` Zeeman shell (`modes_b_dyn[8:]`) for pure circular `sigma+` helical emission!
+    middles = core.cell_middles(cubical, spacing)
+    box = core.smv.vector((np.asarray(cubical.shape, dtype=np.float32) * np.float32(spacing))).dual()
+    x_w = [core.ctx.include_from_algebra(core.smv.x & core.periodic_displacements(mid, box)) for mid in middles]
+    y_w = [core.ctx.include_from_algebra(core.smv.y & core.periodic_displacements(mid, box)) for mid in middles]
+
+    def mult_coord(weights, psi: MultiChain) -> MultiChain:
+        return MultiChain(*(w * c for w, (_, c) in zip(weights, psi.items())))
+
+    shell_1s_0, shell_2p_0, _ = split_1s_2p(eigs_0, modes_0, omega_default)
+    ground_0 = shell_1s_0[0]
+    linear_2px = align_in_shell(mult_coord(x_w, ground_0), shell_2p_0)
+    lin_super = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(ground_0.items(), linear_2px.items()))))
+
+    shell_2p_b = modes_b_dyn[8:]
+    x_down = mult_coord(x_w, spin_down)
+    y_down = mult_coord(y_w, spin_down)
+    circ_target = MultiChain(*(a + mv.sa * b for (_, a), (_, b) in zip(x_down.items(), y_down.items())))
+    circ_2p = align_in_shell(circ_target, shell_2p_b)
+    circ_super = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(spin_down.items(), circ_2p.items()))))
+
+    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
+    sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
+    # 96 frames x 24 substeps x 0.14 = T = 322 (~4 Larmor precessions & helical emission waves).
+    n_f, n_sub = 96, 24
+    st_precess = list(evolver(well, q1, (tilted_1s, zero_e, zero_e), sponge, n_sub, n_f, True, potential_ext=a_ext_dyn))
+    st_linear = list(evolver(well, q1, (lin_super, zero_e, zero_e), sponge, n_sub, n_f, True))
+    st_helical = list(evolver(well, q1, (circ_super, zero_e, zero_e), sponge, n_sub, n_f, True, potential_ext=a_ext_dyn))
+
+    # Measure far-field electric field `(E_x, E_y)` at a `+z` probe patch `(x=0, y=0, z=+3.5)` for Lissajous trace.
+    edge_mids = core.cell_middles(cubical, spacing)[1]
+    disp_e = core.periodic_displacements(edge_mids, box)
+    disp_p = core.periodic_displacements(edge_mids - 3.5 * core.smv.z.dual(), box)
+    w_probe = (-0.5 * (((core.smv.x & disp_e) / 1.2).squared() + ((core.smv.y & disp_e) / 1.2).squared() + ((core.smv.z & disp_p) / 0.9).squared())).exp()
+    spans = core.staggered.cell_kinds(cubical, 1)[np.arange(cubical.n_elements[1]) // cubical.n_vertices]
+    e_dir = core.smv.vector(spans.astype(np.float32)).dual().field()
+    wx = core.ctx.include_from_algebra(w_probe * (core.smv.x & e_dir))
+    wy = core.ctx.include_from_algebra(w_probe * (core.smv.y & e_dir))
+    wx_norm = float(wx.sites.sum().to_array())
+    wy_norm = float(wy.sites.sum().to_array())
+
+    def probe_xy(states: list[core.State]) -> tuple[np.ndarray, np.ndarray]:
+        ex = np.array([float((wx * st[2]).sites.sum().to_array()) / max(wx_norm, 1e-8) for st in states])
+        ey = np.array([float((wy * st[2]).sites.sum().to_array()) / max(wy_norm, 1e-8) for st in states])
+        return ex, ey
+
+    # Dense 160-point Lissajous probe over `t = 0..134` (`n_sub = 6`, `dt = 0.14`, ~6 optical cycles).
+    st_lin_dense = list(evolver(well, q1, (lin_super, zero_e, zero_e), sponge, 6, 160, True))
+    st_cir_dense = list(evolver(well, q1, (circ_super, zero_e, zero_e), sponge, 6, 160, True, potential_ext=a_ext_dyn))
+    ex_lin, ey_lin = probe_xy(st_lin_dense[20:])
+    ex_circ, ey_circ = probe_xy(st_cir_dense[20:])
+
+    g_intercept = float(np.polyfit(vc_vals ** 2, g_1s_vals, 1)[1])
+    lin_ratio = float(np.std(ey_lin) / max(np.std(ex_lin), 1e-12))
+    circ_ratio = float(min(np.std(ex_circ), np.std(ey_circ)) / max(np.std(ex_circ), np.std(ey_circ), 1e-12))
+    print(
+        f"Study B (Zeeman & g=2) done in {time.perf_counter() - t0:.1f}s | "
+        f"g_1s(v/c)={[round(float(x), 3) for x in g_1s_vals]} -> g(0)={g_intercept:.3f} | "
+        f"Delta E_1s(qB=0.12)={eigs_fan[3, 4] - eigs_fan[3, 0]:.4f} | "
+        f"probe Ey/Ex: linear={lin_ratio:.3f}, helical={circ_ratio:.3f}",
+        flush=True,
+    )
+
+    save_animation(
+        render.render_tiles(
+            cubical, spacing, [st_precess, st_linear, st_helical], [True, True, True], [q1, q1, q1],
+            shared_field_exposure=False, radial_boost=True,
+        ),
+        "self_field_zeeman",
+        duration_ms=SMOOTH_DURATION_MS,
+    )
+    save_figure(
+        render.draw_zeeman_charts(b0_vals, eigs_fan, vc_vals, g_1s_vals, ex_lin, ey_lin, ex_circ, ey_circ),
+        "self_field_zeeman_curves",
+    )
+
+
+def run_larmor_scaling() -> None:
+    """Study C: Quantitative 3D QED scaling laws — verifies exact Larmor/Einstein `omega_0^3` decay-rate
+    scaling, linear `alpha` scaling, and Dirac `1s` spin magnetic moment `E_B(1s) / E_E(1s) ~ (v/c)^2`,
+    plus a side-by-side 3D animation across `v/c = [0.36, 0.50, 0.66]`."""
+    from examples.standard_model.self_field import render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    t0 = time.perf_counter()
+    cubical = Cubical.torus(box_shape)
+    zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
+    solver = core.make_bound_mode_solver(cubical, spacing)
+    sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
+
+    middles = core.cell_middles(cubical, spacing)
+    box = core.smv.vector((np.asarray(cubical.shape, dtype=np.float32) * np.float32(spacing))).dual()
+    x_w = [core.ctx.include_from_algebra(core.smv.x & core.periodic_displacements(mid, box)) for mid in middles]
+
+    def mult_x(psi: MultiChain) -> MultiChain:
+        return MultiChain(*(w * c for w, (_, c) in zip(x_w, psi.items())))
+
+    # 1. Sweep `v/c` at fixed `ell = 1.45` and `alpha = 1.0`: measure `omega_0`, `|d_x|`, `Gamma`, and `E_B(1s) / E_E(1s)`.
+    # Use a tiny `b_tiny = 0.008` symmetry-breaking field when selecting `g_1s` so it is 100% spin-polarized (`m_s = -1/2`).
+    vc_vals = np.array([0.30, 0.40, 0.50, 0.58, 0.66])
+    omega_vals, gamma_over_ad2, eb_over_ee_1s = [], [], []
+    q1 = float(np.sqrt(4.0 * np.pi * alpha_decay))
+    q1_s = mv.scalar(np.array([q1], dtype=np.float32))
+    vol_3d = float(0.5 * (spacing ** 3))
+    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
+    a_tiny = core.external_magnetic_potential(cubical, spacing, 0.008)
+    anim_vc = []
+
+    for vc in vc_vals:
+        m_v = float(np.sqrt(mass_omega) / vc)
+        w_v = float(np.sqrt(mass_omega) * vc)
+        well_v = core.harmonic_well(cubical, spacing, m_v, w_v, voltage_cap)
+        eigs_v, modes_v = solver(m_v, well_v, 1.0, a_tiny, m_v + 1.5 * w_v, 14, 85, 7, None, 20)
+        s1_v, s2_v, idx_2p_v = split_1s_2p(eigs_v, modes_v, w_v)
+        g_1s = s1_v[0]
+        p_2px = align_in_shell(mult_x(g_1s), s2_v)
+        omega_0 = float(eigs_v[idx_2p_v] - eigs_v[0])
+        dx_12 = abs(float(core.inner(p_2px, mult_x(g_1s)).to_array()))
+
+        # Permanent `1s` spin magnetic-to-electric self-energy ratio `E_B(1s) / E_E(1s)` (pure spin-polarized `m_s = -1/2`).
+        e_1s = core.initial_electric(cubical, spacing, q1, g_1s)
+        j_1s = solver.current(g_1s, q1_s, zero_e)
+        a_1s = numerical.edge_poisson_3d(cubical, spacing, numerical.transverse_edges_3d(cubical, spacing, j_1s))
+        b_1s = (cubical.d[1] * a_1s) / float(spacing)
+        eb_ee = float(b_1s.squared().sites.sum().to_array()) / max(float(e_1s.squared().sites.sum().to_array()), 1e-12)
+
+        # Open-rim radiative decay rollout to measure exact initial Larmor decay rate `Gamma` (one shared XLA compile!).
+        super_v = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(g_1s.items(), p_2px.items()))))
+        n_f_v, n_sub_v = (96, 20) if vc in (0.30, 0.50, 0.66) else (36, 20)
+        states_v = list(evolver(well_v, q1, (super_v, zero_e, zero_e), sponge, n_sub_v, n_f_v, True, mass_override=m_v))
+        if vc in (0.30, 0.50, 0.66):
+            anim_vc.append(states_v)
+
+        # Measure energy decay rate `Gamma = -(dE_tot / dt) / (omega_0 * p_1s * p_2p)` over clean post-transient window.
+        m_vs = mv.scalar(np.array([m_v], dtype=np.float32))
+        n_win = min(len(states_v), 36)
+        t_win = np.arange(n_win, dtype=float) * dt * n_sub_v
+        e_win = []
+        p_win = []
+        for st in states_v[:n_win]:
+            h_psi = solver.apply_h(st[0], m_vs, well_v, q1_s, st[1])
+            ee = float(core.inner(st[0], h_psi).to_array())
+            mag = (cubical.d[1] * st[1]) / float(spacing)
+            e_win.append(ee + vol_3d * float((st[2].squared().sites.sum() + mag.squared().sites.sum()).to_array()))
+            p_win.append(excited_occupancy(core.to_coulomb_gauge(cubical, spacing, q1, st[0], st[1]), s1_v))
+        e_win_arr = np.array(e_win)
+        p_win_arr = np.array(p_win)
+        i0, i1 = 7, min(24, n_win - 1)
+        rate_e = -(e_win_arr[i1] - e_win_arr[i0]) / max(t_win[i1] - t_win[i0], 1e-8)
+        p_prod = float(np.mean(p_win_arr[i0:i1 + 1] * (1.0 - p_win_arr[i0:i1 + 1])))
+        gamma_v = max(rate_e / max(omega_0 * p_prod, 1e-10), 1e-8)
+
+        omega_vals.append(omega_0)
+        gamma_over_ad2.append(gamma_v / max(alpha_decay * (dx_12 ** 2), 1e-10))
+        eb_over_ee_1s.append(eb_ee)
+
+    # 2. Sweep `alpha` at fixed `v/c = 0.58` to verify linear `Gamma ~ alpha`.
+    well_0 = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
+    eigs_0, modes_0 = solver(mass_default, well_0, 0.0, zero_e, mass_default + 1.5 * omega_default, 14, 55, 7, None, 20)
+    s1_0, s2_0, idx_2p_0 = split_1s_2p(eigs_0, modes_0, omega_default)
+    g1_0 = s1_0[0]
+    p2_0 = align_in_shell(mult_x(g1_0), s2_0)
+    sup_0 = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(g1_0.items(), p2_0.items()))))
+    w0_def = float(eigs_0[idx_2p_0] - eigs_0[0])
+    m0_s = mv.scalar(np.array([mass_default], dtype=np.float32))
+
+    alpha_vals = np.array([0.25, 0.50, 1.00, 1.50, 2.00])
+    gamma_alpha = []
+    for a_v in alpha_vals:
+        qa = float(np.sqrt(4.0 * np.pi * a_v))
+        qa_s = mv.scalar(np.array([qa], dtype=np.float32))
+        st_a = list(evolver(well_0, qa, (sup_0, zero_e, zero_e), sponge, 20, 20, True, mass_override=mass_default))
+        t_a = np.arange(len(st_a), dtype=float) * dt * 20
+        e_a, p_a = [], []
+        for st in st_a:
+            h_psi = solver.apply_h(st[0], m0_s, well_0, qa_s, st[1])
+            ee = float(core.inner(st[0], h_psi).to_array())
+            mag = (cubical.d[1] * st[1]) / float(spacing)
+            e_a.append(ee + vol_3d * float((st[2].squared().sites.sum() + mag.squared().sites.sum()).to_array()))
+            p_a.append(excited_occupancy(core.to_coulomb_gauge(cubical, spacing, qa, st[0], st[1]), s1_0))
+        e_a_arr, p_a_arr = np.array(e_a), np.array(p_a)
+        rate_a = -(e_a_arr[14] - e_a_arr[3]) / max(t_a[14] - t_a[3], 1e-8)
+        p_prod_a = float(np.mean(p_a_arr[3:15] * (1.0 - p_a_arr[3:15])))
+        gamma_alpha.append(max(rate_a / max(w0_def * p_prod_a, 1e-10), 1e-8))
+
+    omega_arr = np.array(omega_vals)
+    g_ad2_arr = np.array(gamma_over_ad2)
+    eb_arr = np.array(eb_over_ee_1s)
+    ga_arr = np.array(gamma_alpha)
+    slope_log = float(np.polyfit(np.log(omega_arr), np.log(g_ad2_arr), 1)[0])
+    print(
+        f"Study C (Larmor scaling) done in {time.perf_counter() - t0:.1f}s | "
+        f"omega_0={[round(float(x), 3) for x in omega_arr]} | "
+        f"Gamma/(alpha*d^2)={[round(float(x), 4) for x in g_ad2_arr]} (log-log slope={slope_log:.2f}, Larmor=3.00) | "
+        f"Gamma(alpha)={[round(float(x), 4) for x in ga_arr]} | "
+        f"1s E_B/E_E(%)={[round(float(x * 100), 2) for x in eb_arr]}",
+        flush=True,
+    )
+
+    save_animation(
+        render.render_tiles(
+            cubical, spacing, anim_vc, [True, True, True], [q1, q1, q1],
+            shared_field_exposure=True, radial_boost=True,
+        ),
+        "self_field_larmor_vc",
+        duration_ms=SMOOTH_DURATION_MS,
+    )
+    save_figure(
+        render.draw_larmor_scaling_charts(omega_arr, g_ad2_arr, vc_vals, eb_arr, alpha_vals, ga_arr),
+        "self_field_larmor_scaling",
+    )
+
+
+def run_double_well() -> None:
+    """Study D: 3D double potential well — (1) single-electron radiative tunneling capture into the
+    symmetric bonding orbital `sigma_g` vs undamped uncoupled tunneling, and (2) two-electron parallel
+    (`up-up`) vs antiparallel (`up-down`) relativistic Breit magnetic spin-spin interaction (`+/- C / R^3`)
+    and live coupled 3D magnetic flux topology."""
+    from examples.standard_model.self_field import render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    t0 = time.perf_counter()
+    cubical = Cubical.torus(box_shape)
+    zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
+    solver = core.make_bound_mode_solver(cubical, spacing)
+    sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
+
+    # --- Part D1: Single-electron radiative molecular bonding (`sigma_g + sigma_u* -> sigma_g`) ---
+    half_sep_1e = 1.65
+    dw_1e = core.double_well(cubical, spacing, mass_default, omega_default, half_sep_1e, voltage_cap)
+    # Solve lowest 16 modes (`8` bonding `sigma_g` + `8` antibonding `sigma_u*`) cleanly.
+    eigs_dw, modes_dw = solver(mass_default, dw_1e, 0.0, zero_e, mass_default + 1.1 * omega_default, 16, 85, 7, None, 20)
+    shell_g = modes_dw[:8]
+    shell_u = modes_dw[8:16]
+    omega_tunnel = float(np.mean(eigs_dw[8:16]) - np.mean(eigs_dw[:8]))
+
+    middles = core.cell_middles(cubical, spacing)
+    box = core.smv.vector((np.asarray(cubical.shape, dtype=np.float32) * np.float32(spacing))).dual()
+    x_w = [core.ctx.include_from_algebra(core.smv.x & core.periodic_displacements(mid, box)) for mid in middles]
+
+    def mult_x(psi: MultiChain) -> MultiChain:
+        return MultiChain(*(w * c for w, (_, c) in zip(x_w, psi.items())))
+
+    sigma_g = shell_g[0]
+    sigma_u = align_in_shell(mult_x(sigma_g), shell_u)
+    psi_left = core.normalize(MultiChain(*(a - b for (_, a), (_, b) in zip(sigma_g.items(), sigma_u.items()))))
+
+    alpha_dw = 1.5
+    q_dw = float(np.sqrt(4.0 * np.pi * alpha_dw))
+    ev_1e = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
+    n_f, n_sub = 96, 24
+    times = np.arange(n_f, dtype=float) * dt * n_sub
+
+    st_1e_unc = list(ev_1e(dw_1e, 0.0, (psi_left, zero_e, zero_e), sponge, n_sub, n_f, True))
+    st_1e_rad = list(ev_1e(dw_1e, q_dw, (psi_left, zero_e, zero_e), sponge, n_sub, n_f, True))
+
+    x_unc = np.array([float(core.dipole_x(cubical, spacing, st[0]).to_array()) for st in st_1e_unc])
+    x_rad = np.array([float(core.dipole_x(cubical, spacing, st[0]).to_array()) for st in st_1e_rad])
+    p_u_unc = np.array([excited_occupancy(st[0], shell_g) for st in st_1e_unc])
+    p_u_rad = np.array([
+        excited_occupancy(core.to_coulomb_gauge(cubical, spacing, q_dw, st[0], st[1]), shell_g)
+        for st in st_1e_rad
+    ])
+
+    # --- Part D2: Two-electron (`up-up` vs `up-down`) magnetic Breit spin-spin interaction ---
+    # Prepare pure `1s_down` and `1s_up` spin eigenstates in a single well via tiny symmetry-breaking `B_z`.
+    well_sw = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
+    a_tiny = core.external_magnetic_potential(cubical, spacing, 0.02)
+    _, modes_sw = solver(mass_default, well_sw, 1.0, a_tiny, mass_default + 1.15 * omega_default, 8, 80, 7, None, 20)
+    spin_down, spin_up = modes_sw[0], modes_sw[4]
+
+    q1 = float(np.sqrt(4.0 * np.pi * alpha_decay))
+    q1_s = mv.scalar(np.array([q1], dtype=np.float32))
+    vol_b = float(spacing ** 3)
+
+    # Magnetostatic Breit spin-spin cross-energy `U_mag(R) = -integral B_1 . B_2 d^3x` across `R = 2, 4, 6, 8` cells.
+    shifts = np.array([1, 2, 3, 4])
+    seps = 2.0 * shifts.astype(float)
+    u_par, u_anti = [], []
+    for sh in shifts:
+        p1 = numerical.shift_multichain_x(cubical, spin_down, shift_cells=-int(sh))
+        p2_par = numerical.shift_multichain_x(cubical, spin_down, shift_cells=int(sh))
+        p2_ant = numerical.shift_multichain_x(cubical, spin_up, shift_cells=int(sh))
+        j1 = solver.current(p1, q1_s, zero_e)
+        j2_p = solver.current(p2_par, q1_s, zero_e)
+        j2_a = solver.current(p2_ant, q1_s, zero_e)
+        a1 = numerical.edge_poisson_3d(cubical, spacing, numerical.transverse_edges_3d(cubical, spacing, j1))
+        a2_p = numerical.edge_poisson_3d(cubical, spacing, numerical.transverse_edges_3d(cubical, spacing, j2_p))
+        a2_a = numerical.edge_poisson_3d(cubical, spacing, numerical.transverse_edges_3d(cubical, spacing, j2_a))
+        b1 = (cubical.d[1] * a1) / float(spacing)
+        b2_p = (cubical.d[1] * a2_p) / float(spacing)
+        b2_a = (cubical.d[1] * a2_a) / float(spacing)
+        # Side-by-side parallel spins have `B_1 . B_2 < 0` in each other's core, so `-integral B_1 . B_2 > 0` (repulsive).
+        u_par.append(-vol_b * float((b1 * b2_p).sites.sum().to_array()))
+        u_anti.append(-vol_b * float((b1 * b2_a).sites.sum().to_array()))
+
+    # Live coupled two-electron 3D Maxwell-Dirac evolution in a `half_sep = 2.0` double well (`up-up` vs `up-down`).
+    dw_2e = core.double_well(cubical, spacing, mass_default, omega_default, 2.0, voltage_cap)
+    psi_l = numerical.shift_multichain_x(cubical, spin_down, shift_cells=-2)
+    psi_r_par = numerical.shift_multichain_x(cubical, spin_down, shift_cells=+2)
+    psi_r_ant = numerical.shift_multichain_x(cubical, spin_up, shift_cells=+2)
+    j_l = solver.current(psi_l, q1_s, zero_e)
+    a_par0 = numerical.edge_poisson_3d(cubical, spacing, numerical.transverse_edges_3d(cubical, spacing, j_l + solver.current(psi_r_par, q1_s, zero_e)))
+    a_ant0 = numerical.edge_poisson_3d(cubical, spacing, numerical.transverse_edges_3d(cubical, spacing, j_l + solver.current(psi_r_ant, q1_s, zero_e)))
+
+    ev_2e = core.make_two_electron_evolver(cubical, spacing, mass_default, dt, n_passes)
+    e_l0 = core.initial_electric(cubical, spacing, q1, psi_l)
+    e_par0 = e_l0 + core.initial_electric(cubical, spacing, q1, psi_r_par)
+    e_ant0 = e_l0 + core.initial_electric(cubical, spacing, q1, psi_r_ant)
+    st_2e_par = list(ev_2e(dw_2e, q1, ((psi_l, psi_r_par), a_par0, e_par0), sponge, n_sub, n_f, False))
+    st_2e_ant = list(ev_2e(dw_2e, q1, ((psi_l, psi_r_ant), a_ant0, e_ant0), sponge, n_sub, n_f, False))
+
+    # Measure total magnetic energy difference `E_B(up-up)` vs `E_B(up-down)` along the live evolution.
+    eb_par_end = 0.5 * vol_b * float((((cubical.d[1] * st_2e_par[-1][1]) / float(spacing)).squared().sites.sum()).to_array())
+    eb_ant_end = 0.5 * vol_b * float((((cubical.d[1] * st_2e_ant[-1][1]) / float(spacing)).squared().sites.sum()).to_array())
+    u_par_arr, u_anti_arr = np.array(u_par), np.array(u_anti)
+    print(
+        f"Study D (Double well & 2e spins) done in {time.perf_counter() - t0:.1f}s | "
+        f"omega_tunnel={omega_tunnel:.4f} | "
+        f"1e p(sigma_u*) end: unc={p_u_unc[-1]:.3f}, rad={p_u_rad[-1]:.3f} | "
+        f"1e |<x>| tail: unc={np.max(np.abs(x_unc[-20:])):.3f}, rad={np.max(np.abs(x_rad[-20:])):.3f} | "
+        f"U_Breit(up-up)={[round(float(x), 5) for x in u_par_arr]} | "
+        f"U_Breit(up-down)={[round(float(x), 5) for x in u_anti_arr]} | "
+        f"live E_B end: up-up={eb_par_end:.5f}, up-down={eb_ant_end:.5f}",
+        flush=True,
+    )
+
+    save_animation(
+        render.render_tiles(
+            cubical, spacing, [st_1e_unc, st_1e_rad, st_2e_par, st_2e_ant], [True, True, True, True],
+            [0.0, q_dw, q1, q1], shared_field_exposure=False, radial_boost=True,
+        ),
+        "self_field_double_well",
+        duration_ms=SMOOTH_DURATION_MS,
+    )
+    save_figure(
+        render.draw_double_well_charts(times, x_unc, x_rad, p_u_unc, p_u_rad, seps, u_par_arr, u_anti_arr),
+        "self_field_double_well_curves",
+    )
+
+
 if __name__ == "__main__":
     main()

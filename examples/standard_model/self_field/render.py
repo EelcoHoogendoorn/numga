@@ -164,14 +164,32 @@ def render_tiles(
     web = volumes.Web(strength=0.14)
 
     # Unwind temporal-gauge longitudinal phase so the electron RGB channels reflect physical orbital dynamics.
+    # Supports both single-electron `MultiChain` states and two-electron `(psi1, psi2)` tuples seamlessly.
+    def unwind_item(psi_or_pair, q: float, pot):
+        if isinstance(psi_or_pair, tuple):
+            return tuple(core.to_coulomb_gauge(cubical, spacing, q, p, pot) for p in psi_or_pair)
+        return core.to_coulomb_gauge(cubical, spacing, q, psi_or_pair, pot)
+
     coulomb_runs = [
-        [core.to_coulomb_gauge(cubical, spacing, q, st[0], st[1]) for st in run]
+        [unwind_item(st[0], q, st[1]) for st in run]
         for run, q in zip(tile_runs, charges)
     ]
-    rows = shown_rows(coulomb_runs, cubical)
+    rows_input = [
+        [item[0] if isinstance(item, tuple) else item for item in run]
+        for run in coulomb_runs
+    ]
+    rows = shown_rows(rows_input, cubical)
 
     # Calibrate steady electron RGB exposure over active orbital sites (> 5% of peak) across all tiles and frames.
-    e_vols = [[electron_rgb_volume(psi, cubical, rows, factor) for psi in run] for run in coulomb_runs]
+    def volume_item(item) -> np.ndarray:
+        if isinstance(item, tuple):
+            # Combine two independent electrons incoherently in RGB magnitude (preserving each orbital's hue).
+            v1 = electron_rgb_volume(item[0], cubical, rows, factor)
+            v2 = electron_rgb_volume(item[1], cubical, rows, factor)
+            return np.where(np.abs(v1) >= np.abs(v2), v1, v2).astype(np.float32)
+        return electron_rgb_volume(item, cubical, rows, factor)
+
+    e_vols = [[volume_item(psi) for psi in run] for run in coulomb_runs]
     active_samples = []
     for run in e_vols:
         for vol in run:
@@ -327,5 +345,187 @@ def draw_settling_log_chart(
     ax2.legend(frameon=False, fontsize=7.5)
 
     for ax in (ax1, ax2):
+        ax.spines[["top", "right"]].set_visible(False)
+    return fig
+
+
+@charts.style()
+def draw_triggered_charts(
+    times: np.ndarray,
+    p2p_nopulse: np.ndarray,
+    p2p_offres: np.ndarray,
+    p2p_res: np.ndarray,
+    logistic_fit: np.ndarray,
+    omega_ratios: np.ndarray,
+    seed_p1s: np.ndarray,
+    final_p1s: np.ndarray,
+) -> Figure:
+    """Two-panel triggered saddle-point decay diagnostics: S-curve stimulated-emission avalanche vs
+    off-resonant and unperturbed controls with logistic fit (left), and equal-energy pulse frequency
+    resonance peak centred at `omega_pulse / omega_0 = 1` (right)."""
+    fig, (ax1, ax2) = charts.subplots(chart_width, chart_height, ncols=2, layout="constrained")
+
+    ax1.plot(times, p2p_nopulse, ":", color=uncoupled_colour, label="Pure 2p (no pulse)")
+    ax1.plot(times, p2p_offres, "-.", color=magnetic_colour, label="Off-resonant pulse")
+    ax1.plot(times, p2p_res, "-", color=full_colour, label="Resonant pulse")
+    ax1.plot(times, logistic_fit, "--", color=transverse_colour, label="Logistic S-curve fit")
+    ax1.set_xlabel("Time")
+    ax1.set_ylabel("Excited occupancy p_2p")
+    ax1.set_ylim(-0.04, 1.08)
+    ax1.legend(frameon=False, fontsize=7.5, loc="lower left")
+
+    ax2.axvline(1.0, color=uncoupled_colour, linestyle=":", linewidth=1.1, label="omega_0 = E_2p - E_1s")
+    ax2.plot(omega_ratios, seed_p1s * 100.0, "o-", color=transverse_colour, label="Post-pulse 1s seed (%)")
+    ax2.plot(omega_ratios, final_p1s * 100.0, "s--", color=full_colour, label="Collapsed 1s fraction (%)")
+    ax2.set_xlabel("Incident frequency omega_pulse / omega_0")
+    ax2.set_ylabel("Ground-state transfer (%)")
+    ax2.set_ylim(-3.0, max(float(np.max(final_p1s)) * 130.0, 75.0))
+    ax2.legend(frameon=False, fontsize=7.5, loc="upper right")
+
+    for ax in (ax1, ax2):
+        ax.spines[["top", "right"]].set_visible(False)
+    return fig
+
+
+@charts.style()
+def draw_zeeman_charts(
+    b0_vals: np.ndarray,
+    eigs_fan: np.ndarray,
+    vc_vals: np.ndarray,
+    g_1s_vals: np.ndarray,
+    ex_lin: np.ndarray,
+    ey_lin: np.ndarray,
+    ex_circ: np.ndarray,
+    ey_circ: np.ndarray,
+) -> Figure:
+    """Three-panel external magnetic field `B_0` diagnostics: 3D staggered Dirac Zeeman level fan
+    (`1s` spin doublet + `2p` multiplet) vs `q * B_0` (left), measured Dirac `1s` gyromagnetic ratio
+    `g_1s` vs `(v/c)^2` intercepting `g = 2` (middle), and `+z` far-field polarization Lissajous
+    `(E_x, E_y)` contrasting linear (`2p_x`) vs helical circular (`2p(m = +1)`) radiation (right)."""
+    fig, (ax1, ax2, ax3) = charts.subplots(int(chart_width * 1.35), chart_height, ncols=3, layout="constrained")
+
+    e0 = eigs_fan[0, 0]
+    # Plot one representative from each distinct 4-fold real staggered taste multiplet (`1s_down`, `1s_up`, and `2p` branches).
+    n_lvls = eigs_fan.shape[1]
+    ax1.plot(b0_vals, eigs_fan[:, 0] - e0, "o-", markersize=3.5, color=transverse_colour, label="1s (m_s = -1/2)")
+    ax1.plot(b0_vals, eigs_fan[:, 4] - e0, "s-", markersize=3.5, color=full_colour, label="1s (m_s = +1/2)")
+    # Plot distinct 2p branches above index 8 (stepping by 2 to capture every split sublevel cleanly).
+    labeled_2p = False
+    for i in range(8, n_lvls, 2):
+        lbl = "2p Zeeman fan" if not labeled_2p else None
+        labeled_2p = True
+        ax1.plot(b0_vals, eigs_fan[:, i] - e0, ".-", markersize=3.0, linewidth=1.1, color=magnetic_colour, alpha=0.85, label=lbl)
+    ax1.set_xlabel("External field q * B_0")
+    ax1.set_ylabel("Level energy E - E_1s(0)")
+    ax1.legend(frameon=False, fontsize=7.5, loc="center left")
+
+    vc2 = vc_vals ** 2
+    slope, intercept = np.polyfit(vc2, g_1s_vals, 1)
+    xs = np.linspace(0.0, float(vc2.max()) * 1.05, 40)
+    ax2.axhline(2.0, color=uncoupled_colour, linestyle=":", linewidth=1.1, label="Dirac g = 2")
+    ax2.plot(xs, intercept + slope * xs, "--", color=full_colour, label=f"Linear fit (g0={intercept:.2f})")
+    ax2.plot(vc2, g_1s_vals, "o", color=transverse_colour, label="3D lattice g_1s")
+    ax2.set_xlabel("Relativistic parameter (v / c)^2")
+    ax2.set_ylabel("Measured 1s g-factor")
+    ax2.set_ylim(min(float(g_1s_vals.min()) - 0.12, 1.45), 2.15)
+    ax2.legend(frameon=False, fontsize=7.5, loc="lower left")
+
+    ax3.plot(ex_lin, ey_lin, "-", color=uncoupled_colour, linewidth=1.3, label="Linear 2p_x (B_0 = 0)")
+    ax3.plot(ex_circ, ey_circ, "-", color=transverse_colour, linewidth=1.3, label="Helical 2p(m=+1)")
+    ax3.set_xlabel("Probe E_x at +z")
+    ax3.set_ylabel("Probe E_y at +z")
+    ax3.set_aspect("equal", adjustable="datalim")
+    ax3.legend(frameon=False, fontsize=7.5, loc="upper right")
+
+    for ax in (ax1, ax2, ax3):
+        ax.spines[["top", "right"]].set_visible(False)
+    return fig
+
+
+@charts.style()
+def draw_larmor_scaling_charts(
+    omega_vals: np.ndarray,
+    gamma_over_ad2: np.ndarray,
+    vc_vals: np.ndarray,
+    eb_over_ee_1s: np.ndarray,
+    alpha_vals: np.ndarray,
+    gamma_alpha: np.ndarray,
+) -> Figure:
+    """Three-panel quantitative QED scaling laws on the 3D lattice: log-log Larmor decay rate
+    `Gamma / (alpha * |d|^2)` vs transition frequency `omega_0` against exact `(4/3) * omega_0^3` (left),
+    linear decay rate vs coupling `alpha` (middle), and permanent `1s` spin magnetic-to-electric ratio
+    `E_B(1s) / E_E(1s)` vs `(v/c)^2` (right)."""
+    fig, (ax1, ax2, ax3) = charts.subplots(int(chart_width * 1.35), chart_height, ncols=3, layout="constrained")
+
+    w_line = np.linspace(float(omega_vals.min()) * 0.9, float(omega_vals.max()) * 1.1, 40)
+    slope_log, _ = np.polyfit(np.log(omega_vals), np.log(np.maximum(gamma_over_ad2, 1e-12)), 1)
+    ax1.loglog(w_line, (4.0 / 3.0) * (w_line ** 3), "--", color=full_colour, label="Larmor (4/3) omega^3")
+    ax1.loglog(omega_vals, gamma_over_ad2, "o-", color=transverse_colour, label=f"3D lattice (slope {slope_log:.2f})")
+    ax1.set_xlabel("Transition frequency omega_0")
+    ax1.set_ylabel("Gamma / (alpha * |d|^2)")
+    ax1.legend(frameon=False, fontsize=7.5, loc="upper left")
+
+    a_slope = float(np.dot(alpha_vals, gamma_alpha) / max(float(np.dot(alpha_vals, alpha_vals)), 1e-12))
+    ax2.plot(np.concatenate(([0.0], alpha_vals)), a_slope * np.concatenate(([0.0], alpha_vals)), "--", color=full_colour, label="Linear Gamma ~ alpha")
+    ax2.plot(alpha_vals, gamma_alpha, "o", color=transverse_colour, label="3D lattice Gamma")
+    ax2.set_xlabel("Coupling alpha")
+    ax2.set_ylabel("Initial decay rate Gamma")
+    ax2.legend(frameon=False, fontsize=7.5, loc="upper left")
+
+    vc2 = vc_vals ** 2
+    s_b = float(np.dot(vc2, eb_over_ee_1s * 100.0) / max(float(np.dot(vc2, vc2)), 1e-12))
+    ax3.plot(np.concatenate(([0.0], vc2)), s_b * np.concatenate(([0.0], vc2)), "--", color=magnetic_colour, label="Dirac mu ~ (v/c)^2")
+    ax3.plot(vc2, eb_over_ee_1s * 100.0, "o", color=transverse_colour, label="1s E_B / E_E (%)")
+    ax3.set_xlabel("Relativistic parameter (v / c)^2")
+    ax3.set_ylabel("1s spin E_B / E_E (%)")
+    ax3.legend(frameon=False, fontsize=7.5, loc="upper left")
+
+    for ax in (ax1, ax2, ax3):
+        ax.spines[["top", "right"]].set_visible(False)
+    return fig
+
+
+@charts.style()
+def draw_double_well_charts(
+    times: np.ndarray,
+    x_uncoupled: np.ndarray,
+    x_radiating: np.ndarray,
+    p_antibond_unc: np.ndarray,
+    p_antibond_rad: np.ndarray,
+    seps: np.ndarray,
+    u_parallel: np.ndarray,
+    u_antiparallel: np.ndarray,
+) -> Figure:
+    """Three-panel double-well diagnostics: single-electron tunneling dipole `<x>(t)` showing radiative
+    capture into symmetric bonding `sigma_g` (left), antibonding `sigma_u*` occupancy decay (middle),
+    and two-electron magnetic Breit spin-spin interaction `U_mag(R)` for parallel (`up-up`) vs
+    antiparallel (`up-down`) spins against `1 / R^3` (right)."""
+    fig, (ax1, ax2, ax3) = charts.subplots(int(chart_width * 1.35), chart_height, ncols=3, layout="constrained")
+
+    ax1.plot(times, x_uncoupled, ":", color=uncoupled_colour, label="Uncoupled (alpha = 0)")
+    ax1.plot(times, x_radiating, "-", color=transverse_colour, label="Self-field bonding")
+    ax1.set_xlabel("Time")
+    ax1.set_ylabel("Tunneling dipole <x>")
+    ax1.legend(frameon=False, fontsize=7.5, loc="upper right")
+
+    ax2.plot(times, p_antibond_unc, ":", color=uncoupled_colour, label="Uncoupled")
+    ax2.plot(times, p_antibond_rad, "-", color=full_colour, label="Radiative capture -> sigma_g")
+    ax2.set_xlabel("Time")
+    ax2.set_ylabel("Antibonding occupancy p(sigma_u*)")
+    ax2.set_ylim(-0.04, 0.65)
+    ax2.legend(frameon=False, fontsize=7.5, loc="upper right")
+
+    r_dense = np.linspace(float(seps.min()), float(seps.max()), 50)
+    c3 = float(u_parallel[1] * (seps[1] ** 3))
+    ax3.axhline(0.0, color=uncoupled_colour, linestyle=":", linewidth=0.9)
+    ax3.plot(r_dense, c3 / (r_dense ** 3), "--", color=uncoupled_colour, alpha=0.8, label="+/- C / R^3")
+    ax3.plot(r_dense, -c3 / (r_dense ** 3), "--", color=uncoupled_colour, alpha=0.8)
+    ax3.plot(seps, u_parallel, "o-", color=full_colour, label="Parallel spins (up-up)")
+    ax3.plot(seps, u_antiparallel, "s-", color=transverse_colour, label="Antiparallel (up-down)")
+    ax3.set_xlabel("Well separation R (cells)")
+    ax3.set_ylabel("Breit spin-spin U_mag")
+    ax3.legend(frameon=False, fontsize=7.5, loc="upper right")
+
+    for ax in (ax1, ax2, ax3):
         ax.spines[["top", "right"]].set_visible(False)
     return fig

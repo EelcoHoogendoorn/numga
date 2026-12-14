@@ -95,6 +95,30 @@ def harmonic_well(
     return MultiChain(*(dip(middle) for middle in middles))
 
 
+def double_well(
+    cubical: Cubical,
+    spacing: float,
+    mass: float,
+    omega: float,
+    half_sep: float,
+    voltage_cap: float,
+) -> MultiChain:
+    """Symmetric 3D double harmonic potential well `min(V(r + d*x), V(r - d*x), cap)` with minima at `x = +-half_sep`."""
+    middles = cell_middles(cubical, spacing)
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * np.float32(spacing))).dual()
+    cap = float(voltage_cap * mass)
+    k_half = float(0.5 * mass * omega * omega)
+    offset = float(half_sep) * smv.x.dual()
+
+    def dip(middle: SpacePoint) -> Scalar:
+        v_left = k_half * periodic_displacements(middle + offset, box).antinorm().squared()
+        v_right = k_half * periodic_displacements(middle - offset, box).antinorm().squared()
+        v = where(v_left < v_right, v_left, v_right)
+        return ctx.include_from_algebra(where(v < cap, v, 0 * v + cap))
+
+    return MultiChain(*(dip(middle) for middle in middles))
+
+
 def radial_sponge(
     cubical: Cubical,
     spacing: float,
@@ -109,6 +133,105 @@ def radial_sponge(
     ramp = (r - inner_radius) / max(outer_radius - inner_radius, 1e-4)
     clamped = where(ramp > 0.0, where(ramp < 1.0, ramp, 0 * ramp + 1.0), 0 * ramp)
     return ctx.include_from_algebra(strength * clamped * clamped * clamped)
+
+
+def external_magnetic_potential(
+    cubical: Cubical,
+    spacing: float,
+    b0: float,
+    flat_radius: float = 3.5,
+    outer_radius: float = 5.8,
+) -> Scalar:
+    """Periodic symmetric-gauge vector potential `A_ext = 0.5 * b0 * (-y dx + x dy) * env(r)` (`Scalar+[E]`)
+    producing an exact uniform magnetic field `B_z = b0` throughout `r <= flat_radius` and smoothly tapering
+    to zero by `outer_radius` with zero periodic seam."""
+    edge_middles = cell_middles(cubical, spacing)[1]
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * spacing).astype(np.float32)).dual()
+    disp = periodic_displacements(edge_middles, box)
+    x = smv.x & disp
+    y = smv.y & disp
+    r = disp.antinorm()
+    u = (r - flat_radius) / max(outer_radius - flat_radius, 1e-4)
+    u_c = where(u > 0.0, where(u < 1.0, u, 0 * u + 1.0), 0 * u)
+    # Smooth C^2 quintic Hermite taper from 1 inside `flat_radius` to 0 at `outer_radius`.
+    u2 = u_c * u_c
+    u3 = u2 * u_c
+    env = 1.0 - u3 * (10.0 - 15.0 * u_c + 6.0 * u2)
+
+    spans = staggered.cell_kinds(cubical, 1)[np.arange(cubical.n_elements[1]) // cubical.n_vertices]
+    edge_dir = smv.vector(spans.astype(np.float32)).dual().field()
+    a_sym = (0.5 * float(b0)) * (-y * (smv.x & edge_dir) + x * (smv.y & edge_dir)) * env
+    return ctx.include_from_algebra(a_sym)
+
+
+def antenna_patch(
+    cubical: Cubical,
+    spacing: float,
+    z_center: float,
+    sigma_z: float,
+    sigma_xy: float,
+) -> Scalar:
+    """Divergence-free `x`-polarized 3D boundary current sheet `Scalar+[E]` centred at `z = z_center`
+    for launching multi-cycle free-space electromagnetic wave packets without violating discrete 3D Gauss's law."""
+    edge_middles = cell_middles(cubical, spacing)[1]
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * spacing).astype(np.float32)).dual()
+    disp = periodic_displacements(edge_middles, box)
+    disp_z = periodic_displacements(edge_middles - float(z_center) * smv.z.dual(), box)
+    x = smv.x & disp
+    y = smv.y & disp
+    dz = smv.z & disp_z
+    env = (-0.5 * ((dz / sigma_z).squared() + (x / sigma_xy).squared() + (y / sigma_xy).squared())).exp()
+
+    spans = staggered.cell_kinds(cubical, 1)[np.arange(cubical.n_elements[1]) // cubical.n_vertices]
+    edge_dir = smv.vector(spans.astype(np.float32)).dual().field()
+    pol_x = smv.x & edge_dir
+    raw = ctx.include_from_algebra(env * pol_x)
+    return numerical.transverse_edges_3d(cubical, spacing, raw)
+
+
+def transverse_wave_packet(
+    cubical: Cubical,
+    spacing: float,
+    pulse_energy: float,
+    omega_pulse: float,
+    z_center: float,
+    sigma_z: float,
+    sigma_xy: float,
+) -> tuple[Scalar, Scalar]:
+    """Divergence-free `+z`-travelling, `x`-polarized 3D Gaussian electromagnetic wave packet `(A_pulse, E_pulse)`
+    with exact total electromagnetic energy `pulse_energy` and carrier frequency `omega_pulse`."""
+    edge_middles = cell_middles(cubical, spacing)[1]
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * spacing).astype(np.float32)).dual()
+    disp = periodic_displacements(edge_middles, box)
+    disp_z = periodic_displacements(edge_middles - float(z_center) * smv.z.dual(), box)
+    x = smv.x & disp
+    y = smv.y & disp
+    dz = smv.z & disp_z
+    env = (-0.5 * ((dz / sigma_z).squared() + (x / sigma_xy).squared() + (y / sigma_xy).squared())).exp()
+
+    spans = staggered.cell_kinds(cubical, 1)[np.arange(cubical.n_elements[1]) // cubical.n_vertices]
+    edge_dir = smv.vector(spans.astype(np.float32)).dual().field()
+    pol_x = smv.x & edge_dir
+
+    # Discrete 1D Yee dispersion `sin(k_z * h / 2) = omega_p * h / 2` and group speed `v_g = cos(k_z * h / 2)`.
+    k_z = float((2.0 / spacing) * np.arcsin(np.clip(0.5 * omega_pulse * spacing, -0.995, 0.995)))
+    v_g = float(np.cos(0.5 * k_z * spacing))
+    phase = ctx.include_from_algebra(k_z * dz)
+    rotor = (phase.batch() * mv.sa).exp()
+    cos_p = rotor.select[0].field()
+    sin_p = (-mv.sa * rotor).select[0].field()
+
+    amp_env = ctx.include_from_algebra(env * pol_x)
+    dz_ga = ctx.include_from_algebra(dz)
+    a_raw = amp_env * cos_p
+    e_raw = -amp_env * (float(omega_pulse) * sin_p + float(v_g / (sigma_z ** 2)) * dz_ga * cos_p)
+    a_tr = numerical.transverse_edges_3d(cubical, spacing, a_raw)
+    e_tr = numerical.transverse_edges_3d(cubical, spacing, e_raw)
+
+    b_tr = (cubical.d[1] * a_tr) / float(spacing)
+    em_energy = (0.5 * (spacing ** 3)) * (e_tr.squared().sites.sum() + b_tr.squared().sites.sum())
+    scale = numerical.scalar_sqrt(mv.scalar(np.array([pulse_energy], dtype=np.float32)) / em_energy)
+    return scale * a_tr, scale * e_tr
 
 
 # --- algebra and operators ------------------------------------------------------------
@@ -497,23 +620,27 @@ def solve_self_consistent(
 # --- live 3D symplectic Maxwell–Dirac time evolution ----------------------------------
 def make_evolver(cubical: Cubical, spacing: float, mass: float, step: float, n_passes: int):
     """Builds a once-compiled `float32` GPU Strang-split Yee + Cayley implicit-midpoint stepper taking
-    `(well, charge, sponge, transverse_only, n_substeps)` dynamically with minimal XLA compilation."""
-    mass_op = ChainMap.parity(cubical.n_elements) * (mv.tsa * Electron * (mass * mv.s))
+    `(well, charge, sponge, transverse_only, n_substeps)` dynamically with minimal XLA compilation.
+    Optionally accepts a static external vector potential `potential_ext` (for uniform magnetic fields)
+    and a finite-duration divergence-free boundary antenna current `(drive_spatial, drive_amp, drive_omega,
+    drive_duration)` for launching multi-cycle free-space electromagnetic wave packets."""
+    mass_unit_op = ChainMap.parity(cubical.n_elements) * (mv.tsa * Electron * mv.s)
     d1 = cubical.d[1]                                                         # Scalar+[F <- E]
     d1_t = d1.adjugate()                                                      # Scalar+[E <- F]
     dt = float(step)
     half_dt = 0.5 * dt
     inv_h = 1.0 / spacing
+    zero_edges = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
 
-    def advance_electron(electron: MultiChain, well: MultiChain, charge: Scalar, potential_half: Scalar) -> tuple[MultiChain, Scalar]:
-        links = ((charge * spacing) * potential_half.batch() * mv.sa).exp()
+    def advance_electron(electron: MultiChain, mass_s: Scalar, well: MultiChain, charge: Scalar, potential_total: Scalar) -> tuple[MultiChain, Scalar]:
+        links = ((charge * spacing) * potential_total.batch() * mv.sa).exp()
         transport = links * Electron
         covariant = ChainMap.coboundary(cubical, transport)
         codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
         dirac = (covariant - codifferential) * inv_h
 
         def rate(psi: MultiChain) -> MultiChain:
-            h_psi = (mv.sa * dirac - mass_op)(psi) + well * psi
+            h_psi = mv.sa * dirac(psi) - mass_s * mass_unit_op(psi) + well * psi
             return mv.sa * h_psi
 
         mid = electron + half_dt * rate(electron)
@@ -522,21 +649,39 @@ def make_evolver(cubical: Cubical, spacing: float, mass: float, step: float, n_p
         edge_flux = ChainMap.coboundary_edge_pairing(cubical, electron_metric(mid), mid, transport).select[0]
         return next_electron, (2.0 * charge / (spacing ** 3)) * edge_flux
 
-    @partial(jax.jit, static_argnums=(4, 5))
+    @partial(jax.jit, static_argnums=(5, 6))
     def advance_substeps(
         state: State,
+        mass_s: Scalar,
         well: MultiChain,
         charge: Scalar,
         damp: Scalar,
         n_substeps: int,
         transverse_only: bool,
+        potential_ext: Scalar,
+        drive_spatial: Scalar,
+        drive_amp: Scalar,
+        drive_omega: Scalar,
+        drive_duration: Scalar,
+        t_start: Scalar,
     ) -> State:
-        def body(cur: State, _) -> tuple[State, None]:
-            electron, potential, electric = cur
+        dt_s = mv.scalar(np.array([dt], dtype=np.float32))
+        half_dt_s = mv.scalar(np.array([half_dt], dtype=np.float32))
+        pi_s = mv.scalar(np.array([np.pi], dtype=np.float32))
+
+        def body(carry: tuple[State, Scalar], _) -> tuple[tuple[State, Scalar], None]:
+            (electron, potential, electric), t_cur = carry
             potential_half = potential - half_dt * electric
-            next_electron, current = advance_electron(electron, well, charge, potential_half)
+            next_electron, current = advance_electron(electron, mass_s, well, charge, potential_half + potential_ext)
             if transverse_only:
                 current = numerical.transverse_edges_3d(cubical, spacing, current)
+            t_mid = t_cur + half_dt_s
+            phase_win = (t_mid / where(drive_duration > 0.0, drive_duration, 0.0 * drive_duration + 1.0)) * pi_s
+            sin_win = (-mv.sa * (phase_win * mv.sa).exp()).select[0]
+            cos_car = ((drive_omega * t_mid) * mv.sa).exp().select[0]
+            env_t = where(t_mid < drive_duration, drive_amp * sin_win * sin_win * cos_car, 0.0 * t_mid)
+            current = current + env_t * drive_spatial
+
             magnetic_half = (d1 * potential_half) * inv_h
             e_step = electric + dt * ((d1_t * magnetic_half) * inv_h - current)
             if transverse_only:
@@ -547,9 +692,9 @@ def make_evolver(cubical: Cubical, spacing: float, mass: float, step: float, n_p
                 e_trans = numerical.transverse_edges_3d(cubical, spacing, e_step)
                 next_electric = (e_step - e_trans) + numerical.transverse_edges_3d(cubical, spacing, damp * e_trans)
             next_potential = potential_half - half_dt * next_electric
-            return (next_electron, next_potential, next_electric), None
+            return ((next_electron, next_potential, next_electric), t_cur + dt_s), None
 
-        return jax.lax.scan(body, state, None, length=n_substeps)[0]
+        return jax.lax.scan(body, (state, t_start), None, length=n_substeps)[0][0]
 
     def run(
         well: MultiChain,
@@ -559,14 +704,30 @@ def make_evolver(cubical: Cubical, spacing: float, mass: float, step: float, n_p
         n_substeps: int,
         n_frames: int,
         transverse_only: bool,
+        potential_ext: Scalar | None = None,
+        drive_spatial: Scalar | None = None,
+        drive_amp: float = 0.0,
+        drive_omega: float = 0.0,
+        drive_duration: float = 0.0,
+        mass_override: float | None = None,
     ) -> Iterator[State]:
+        m_s = mv.scalar(np.array([mass if mass_override is None else mass_override], dtype=np.float32))
         q_s = mv.scalar(np.array([charge], dtype=np.float32))
         damp = (-dt * sponge).exp()
+        p_ext = zero_edges if potential_ext is None else potential_ext
+        d_sp = zero_edges if drive_spatial is None else drive_spatial
+        d_amp = mv.scalar(np.array([drive_amp], dtype=np.float32))
+        d_om = mv.scalar(np.array([drive_omega], dtype=np.float32))
+        d_dur = mv.scalar(np.array([drive_duration], dtype=np.float32))
         state = initial_state
         for frame in range(n_frames):
             yield state
             if frame < n_frames - 1:
-                state = advance_substeps(state, well, q_s, damp, n_substeps, transverse_only)
+                t_start = mv.scalar(np.array([frame * n_substeps * dt], dtype=np.float32))
+                state = advance_substeps(
+                    state, m_s, well, q_s, damp, n_substeps, transverse_only,
+                    p_ext, d_sp, d_amp, d_om, d_dur, t_start,
+                )
 
     return run
 
@@ -589,3 +750,82 @@ def evolve(
     unitary Cayley implicit midpoint strictly in `float32`, conserving norm and discrete 3D Gauss's law."""
     runner = make_evolver(cubical, spacing, mass, step, n_passes)
     yield from runner(well, charge, initial_state, sponge, n_substeps, n_frames, transverse_only)
+
+
+TwoState = tuple[tuple[MultiChain, MultiChain], Scalar, Scalar]
+
+
+def make_two_electron_evolver(cubical: Cubical, spacing: float, mass: float, step: float, n_passes: int):
+    """Builds a once-compiled `float32` GPU symplectic Maxwell–Dirac stepper for TWO 3D Dirac electrons
+    `(psi_1, psi_2)` sharing a single dynamical electromagnetic field `(A, E)` sourced by `J_1 + J_2`."""
+    mass_op = ChainMap.parity(cubical.n_elements) * (mv.tsa * Electron * (mass * mv.s))
+    d1 = cubical.d[1]
+    d1_t = d1.adjugate()
+    dt = float(step)
+    half_dt = 0.5 * dt
+    inv_h = 1.0 / spacing
+
+    def advance_one(electron: MultiChain, well: MultiChain, charge: Scalar, transport) -> tuple[MultiChain, Scalar]:
+        covariant = ChainMap.coboundary(cubical, transport)
+        codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
+        dirac = (covariant - codifferential) * inv_h
+
+        def rate(psi: MultiChain) -> MultiChain:
+            h_psi = (mv.sa * dirac - mass_op)(psi) + well * psi
+            return mv.sa * h_psi
+
+        mid = electron + half_dt * rate(electron)
+        mid = jax.lax.fori_loop(0, n_passes - 1, lambda _, cur: electron + half_dt * rate(cur), mid)
+        next_electron = electron + dt * rate(mid)
+        edge_flux = ChainMap.coboundary_edge_pairing(cubical, electron_metric(mid), mid, transport).select[0]
+        return next_electron, (2.0 * charge / (spacing ** 3)) * edge_flux
+
+    @partial(jax.jit, static_argnums=(4, 5))
+    def advance_substeps(
+        state: TwoState,
+        well: MultiChain,
+        charge: Scalar,
+        damp: Scalar,
+        n_substeps: int,
+        transverse_only: bool,
+    ) -> TwoState:
+        def body(cur: TwoState, _) -> tuple[TwoState, None]:
+            (psi1, psi2), potential, electric = cur
+            potential_half = potential - half_dt * electric
+            links = ((charge * spacing) * potential_half.batch() * mv.sa).exp()
+            transport = links * Electron
+            next_psi1, cur1 = advance_one(psi1, well, charge, transport)
+            next_psi2, cur2 = advance_one(psi2, well, charge, transport)
+            current = cur1 + cur2
+            if transverse_only:
+                current = numerical.transverse_edges_3d(cubical, spacing, current)
+            magnetic_half = (d1 * potential_half) * inv_h
+            e_step = electric + dt * ((d1_t * magnetic_half) * inv_h - current)
+            if transverse_only:
+                next_electric = numerical.transverse_edges_3d(cubical, spacing, damp * e_step)
+            else:
+                e_trans = numerical.transverse_edges_3d(cubical, spacing, e_step)
+                next_electric = (e_step - e_trans) + numerical.transverse_edges_3d(cubical, spacing, damp * e_trans)
+            next_potential = potential_half - half_dt * next_electric
+            return ((next_psi1, next_psi2), next_potential, next_electric), None
+
+        return jax.lax.scan(body, state, None, length=n_substeps)[0]
+
+    def run(
+        well: MultiChain,
+        charge: float,
+        initial_state: TwoState,
+        sponge: Scalar,
+        n_substeps: int,
+        n_frames: int,
+        transverse_only: bool,
+    ) -> Iterator[TwoState]:
+        q_s = mv.scalar(np.array([charge], dtype=np.float32))
+        damp = (-dt * sponge).exp()
+        state = initial_state
+        for frame in range(n_frames):
+            yield state
+            if frame < n_frames - 1:
+                state = advance_substeps(state, well, q_s, damp, n_substeps, transverse_only)
+
+    return run
