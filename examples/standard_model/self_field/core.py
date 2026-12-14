@@ -538,7 +538,14 @@ def make_evolver(cubical: Cubical, spacing: float, mass: float, step: float, n_p
             if transverse_only:
                 current = numerical.transverse_edges_3d(cubical, spacing, current)
             magnetic_half = (d1 * potential_half) * inv_h
-            next_electric = damp * (electric + dt * ((d1_t * magnetic_half) * inv_h - current))
+            e_step = electric + dt * ((d1_t * magnetic_half) * inv_h - current)
+            if transverse_only:
+                next_electric = numerical.transverse_edges_3d(cubical, spacing, damp * e_step)
+            else:
+                # Damp only the transverse radiative field and project it back to divergence-free so the
+                # static Coulomb tail stays intact and discrete 3D Gauss's law holds inside the sponge.
+                e_trans = numerical.transverse_edges_3d(cubical, spacing, e_step)
+                next_electric = (e_step - e_trans) + numerical.transverse_edges_3d(cubical, spacing, damp * e_trans)
             next_potential = potential_half - half_dt * next_electric
             return (next_electron, next_potential, next_electric), None
 

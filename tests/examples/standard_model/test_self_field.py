@@ -57,6 +57,20 @@ def test_3d_self_field_gauss_and_unitarity():
     h_coul, _ = core.hamiltonian_action(cubical, spacing, mass, well, charge, a_trans, psi1_c)
     assert abs(float(core.inner(psi1, h_temp).to_array()) - float(core.inner(psi1_c, h_coul).to_array())) < 1e-4
 
+    # Discrete 3D Gauss's law holds identically even with an active outer absorbing sponge!
+    sponge = core.radial_sponge(cubical, spacing, inner_radius=0.5, strength=2.0)
+    sp_frames = list(
+        core.evolve(
+            cubical, spacing, mass, well, charge, (psi0, zero_e, e0),
+            sponge, step=0.1, n_substeps=2, n_frames=2, n_passes=4, transverse_only=False,
+        )
+    )
+    psi_sp, _, e_sp = sp_frames[-1]
+    rho_sp = core.charge_density(cubical, spacing, charge, psi_sp)
+    rho_sp = rho_sp - rho_sp.sites.sum() / cubical.n_vertices
+    gauss_sp = float(np.sqrt(float((core.enclosed_charge(cubical, spacing, e_sp) - rho_sp).squared().sites.sum().to_array())))
+    assert gauss_sp < 1e-4
+
     # Tiny 8x8 two-row house volume render smoke test (no files saved).
     frame = next(render.render_tiles(cubical, spacing, [frames[:1]], [True], [charge], size_px=8))
     assert frame.shape == (18, 8, 3) and frame.dtype == np.uint8

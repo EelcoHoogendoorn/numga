@@ -347,5 +347,104 @@ def main() -> None:
     assert amp_q_end < amp_0_end, "Displaced oscillating packet should damp via radiation reaction"
 
 
+def diagnose_long_settling() -> None:
+    """Long-time (`T = 0..2000`) energy-momentum stationarity probe for `1s + 2p` decay in transverse-only
+    and full self-field modes, writing `self_field_settling_log.png` and `self_field_long_settling.gif`."""
+    from examples.standard_model.self_field import render
+    from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
+
+    cubical = Cubical.torus(box_shape)
+    well = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
+    zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
+    target_e = mass_default + 1.5 * omega_default
+    solver = core.make_bound_mode_solver(cubical, spacing)
+    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 45, 7, None, 16)
+    shell_1s, shell_2p, _ = split_1s_2p(eigs_0, modes_0, omega_default)
+    ground_1s, dipole_2p = pick_dipole_pair(cubical, spacing, shell_1s, shell_2p)
+    superpos = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(ground_1s.items(), dipole_2p.items()))))
+
+    q1 = float(np.sqrt(4.0 * np.pi * alpha_decay))
+    q1_s = mv.scalar(np.array([q1], dtype=np.float32))
+    m_s = mv.scalar(np.array([mass_default], dtype=np.float32))
+
+    # Self-consistent start for full self-field AND equilibrium magnetostatic start for transverse-only.
+    res_sc = core.solve_self_consistent(
+        cubical, spacing, mass_default, well, alpha_decay, target_e, 0,
+        8, 0.55, True, True, modes_0[:12], solver,
+    )
+    shell_1s_sc = res_sc["basis"][:len(shell_1s)]
+    shell_2p_sc = res_sc["basis"][len(shell_1s):]
+    ground_1s_sc, dipole_2p_sc = pick_dipole_pair(cubical, spacing, shell_1s_sc, shell_2p_sc)
+    superpos_sc = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(ground_1s_sc.items(), dipole_2p_sc.items()))))
+
+    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
+    sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
+    # 80 frames x 180 substeps x 0.14 = T = 2016
+    n_f, n_sub = 80, 180
+    times = np.arange(n_f, dtype=float) * dt * n_sub
+
+    st_tr = list(evolver(well, q1, (superpos, zero_e, zero_e), sponge, n_sub, n_f, True))
+    e0_sc = core.initial_electric(cubical, spacing, q1, superpos_sc)
+    st_fu = list(evolver(well, q1, (superpos_sc, res_sc["a_self"], e0_sc), sponge, n_sub, n_f, False))
+
+    vol_3d = float(0.5 * (spacing ** 3))
+
+    def measure(states: list[core.State], ref_1s: list[MultiChain]):
+        e_tot, p_rad, p_exc, d_rho, d_j, d_b, dip_x = [], [], [], [], [], [], []
+        prev_rho = prev_j = prev_b = None
+        for st in states:
+            psi, pot, elec = st
+            h_psi = solver.apply_h(psi, m_s, well, q1_s, pot)
+            ee = float(core.inner(psi, h_psi).to_array())
+            mag = (cubical.d[1] * pot) / float(spacing)
+            e_tr = numerical.transverse_edges_3d(cubical, spacing, elec)
+            e_tot.append(ee + vol_3d * float((elec.squared().sites.sum() + mag.squared().sites.sum()).to_array()))
+            p_rad.append(float((sponge * e_tr.squared()).sites.sum().to_array()))
+            p_exc.append(excited_occupancy(core.to_coulomb_gauge(cubical, spacing, q1, psi, pot), ref_1s))
+            dip_x.append(abs(float(core.dipole_x(cubical, spacing, psi).to_array())))
+
+            rho = core.vertex_probability(cubical, psi)
+            cur = solver.current(psi, q1_s, pot)
+            if prev_rho is None:
+                d_rho.append(0.0)
+                d_j.append(0.0)
+                d_b.append(0.0)
+            else:
+                d_rho.append(float(np.sqrt(float((rho - prev_rho).squared().sites.sum().to_array()) / max(float(rho.squared().sites.sum().to_array()), 1e-12))))
+                d_j.append(float(np.sqrt(float((cur - prev_j).squared().sites.sum().to_array()) / max(float(cur.squared().sites.sum().to_array()), 1e-12))))
+                d_b.append(float(np.sqrt(float((mag - prev_b).squared().sites.sum().to_array()) / max(float(mag.squared().sites.sum().to_array()), 1e-12))))
+            prev_rho, prev_j, prev_b = rho, cur, mag
+        return (np.array(e_tot), np.array(p_rad), np.array(p_exc), np.array(d_rho), np.array(d_j), np.array(d_b), np.array(dip_x))
+
+    et_tr, pr_tr, pe_tr, dr_tr, dj_tr, db_tr, dx_tr = measure(st_tr, shell_1s)
+    et_fu, pr_fu, pe_fu, dr_fu, dj_fu, db_fu, dx_fu = measure(st_fu, shell_1s_sc)
+
+    # Also compute true self-consistent 1s ground-state energy for reference!
+    e_1s_bare = float(eigs_0[0])
+    e_1s_sc = float(res_sc["total_energy"].to_array())
+    for k in (0, 5, 10, 20, 40, 60, 79):
+        print(
+            f"t={times[k]:6.1f} | "
+            f"TR: E-E1s={et_tr[k]-e_1s_bare:+.4f}, p_exc={pe_tr[k]:.3f}, Prad={pr_tr[k]:.2e}, drho={dr_tr[k]:.3f}, dJ={dj_tr[k]:.3f}, dB={db_tr[k]:.3f} | "
+            f"FU: E-Esc={et_fu[k]-e_1s_sc:+.4f}, p_exc={pe_fu[k]:.3f}, Prad={pr_fu[k]:.2e}, drho={dr_fu[k]:.3f}, dJ={dj_fu[k]:.3f}, dB={db_fu[k]:.3f}",
+            flush=True,
+        )
+
+    save_figure(
+        render.draw_settling_log_chart(
+            times,
+            et_tr - min(float(et_tr.min()), e_1s_bare) + 1e-6,
+            et_fu - min(float(et_fu.min()), e_1s_sc) + 1e-6,
+            pr_tr, pr_fu, dr_tr, dr_fu, dj_tr, dj_fu, db_tr, db_fu,
+        ),
+        "self_field_settling_log",
+    )
+    save_animation(
+        render.render_tiles(cubical, spacing, [st_tr, st_fu], [True, True], [q1, q1], shared_field_exposure=True, radial_boost=True),
+        "self_field_long_settling",
+        duration_ms=SMOOTH_DURATION_MS,
+    )
+
+
 if __name__ == "__main__":
     main()

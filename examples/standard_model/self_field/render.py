@@ -288,3 +288,44 @@ def draw_decay_charts(
     for ax in (ax1, ax2):
         ax.spines[["top", "right"]].set_visible(False)
     return fig
+
+
+@charts.style()
+def draw_settling_log_chart(
+    times: np.ndarray,
+    e_excess_tr: np.ndarray,
+    e_excess_fu: np.ndarray,
+    p_rad_tr: np.ndarray,
+    p_rad_fu: np.ndarray,
+    drho_tr: np.ndarray,
+    drho_fu: np.ndarray,
+    dj_tr: np.ndarray,
+    dj_fu: np.ndarray,
+    db_tr: np.ndarray,
+    db_fu: np.ndarray,
+) -> Figure:
+    """Two-panel log-scale long-time settling diagnostic (`T = 0..2000`): excess energy and radiation
+    power (left), and frame-to-frame stationarity of charge density `rho`, Noether current `J`, and
+    magnetic field `B` (right)."""
+    fig, (ax1, ax2) = charts.subplots(chart_width, chart_height, ncols=2, layout="constrained")
+    eps = 1e-8
+
+    ax1.semilogy(times, np.maximum(e_excess_tr, eps), "-", color=transverse_colour, label="E - E_min (trans)")
+    ax1.semilogy(times, np.maximum(e_excess_fu, eps), "--", color=full_colour, label="E - E_min (full)")
+    ax1.semilogy(times[1:], np.maximum(p_rad_tr[1:], eps), ":", color=transverse_colour, label="P_rad (trans)")
+    ax1.semilogy(times[1:], np.maximum(p_rad_fu[1:], eps), ":", color=full_colour, label="P_rad (full)")
+    ax1.set_xlabel("Time")
+    ax1.set_ylabel("Excess energy / radiation power")
+    ax1.legend(frameon=False, fontsize=7.5)
+
+    ax2.semilogy(times[1:], np.maximum(drho_tr[1:], eps), "-", color=transverse_colour, label="d rho / rho (trans)")
+    ax2.semilogy(times[1:], np.maximum(dj_tr[1:], eps), "--", color=magnetic_colour, label="d J / J (trans)")
+    ax2.semilogy(times[1:], np.maximum(db_tr[1:], eps), ":", color=strong_colour, label="d B / B (trans)")
+    ax2.semilogy(times[1:], np.maximum(drho_fu[1:], eps), "-.", color=full_colour, label="d rho / rho (full)")
+    ax2.set_xlabel("Time")
+    ax2.set_ylabel("Relative frame-to-frame change")
+    ax2.legend(frameon=False, fontsize=7.5)
+
+    for ax in (ax1, ax2):
+        ax.spines[["top", "right"]].set_visible(False)
+    return fig
