@@ -3,6 +3,8 @@ Helmholtz solves strictly in `float32` on GPU, and reduced `k x k` symmetric eig
 
 from __future__ import annotations
 
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -96,49 +98,65 @@ def block_gram(left: MultiChain, right: MultiChain) -> jax.Array:
     return total
 
 
-def _laplacian_eigs_3d(shape: tuple[int, int, int]) -> jax.Array:
-    """Discrete 3D periodic vertex Laplacian eigenvalues `4 * sum(sin^2(pi * k / N))` in `float32`."""
-    nz, ny, nx = shape
-    kz = jnp.fft.fftfreq(nz, dtype=jnp.float32) * jnp.float32(np.pi)
-    ky = jnp.fft.fftfreq(ny, dtype=jnp.float32) * jnp.float32(np.pi)
-    kx = jnp.fft.fftfreq(nx, dtype=jnp.float32) * jnp.float32(np.pi)
-    return jnp.float32(4.0) * (
-        jnp.sin(kz)[:, None, None] ** 2
-        + jnp.sin(ky)[None, :, None] ** 2
-        + jnp.sin(kx)[None, None, :] ** 2
-    )
+def _laplacian_eigs(shape: tuple[int, ...]) -> jax.Array:
+    """Discrete periodic vertex Laplacian eigenvalues `4 * sum(sin^2(pi * k / N))` in `float32` for any dimension."""
+    n_dim = len(shape)
+    total = jnp.zeros(shape, dtype=jnp.float32)
+    for axis, size in enumerate(shape):
+        k = jnp.fft.fftfreq(size, dtype=jnp.float32) * jnp.float32(np.pi)
+        view = [1] * n_dim
+        view[axis] = size
+        total = total + jnp.float32(4.0) * (jnp.sin(k).reshape(view) ** 2)
+    return total
 
 
-def vertex_poisson_3d(cubical: Cubical, spacing: float, rhs: Extensor) -> Extensor:
-    """Solves `(d0^T * d0 / spacing^2) * phi = rhs` with zero mean on a 3D periodic `Cubical` grid in `float32`."""
-    shape = cubical.shape
-    arr = jnp.asarray(rhs.batch().kernel, dtype=jnp.float32).reshape(shape)
+@partial(jax.jit, static_argnums=(1,))
+def _vertex_poisson_kernel(arr: jax.Array, spacing: float) -> jax.Array:
     hat = jnp.fft.fftn(arr)
-    lam = _laplacian_eigs_3d(shape) / jnp.float32(spacing ** 2)
+    lam = _laplacian_eigs(arr.shape) / jnp.float32(spacing ** 2)
     inv_lam = jnp.where(lam > jnp.float32(0.0), jnp.float32(1.0) / jnp.where(lam > 0.0, lam, jnp.float32(1.0)), jnp.float32(0.0))
     phi = jnp.fft.ifftn(hat * inv_lam).real.astype(jnp.float32)
-    phi = phi - jnp.mean(phi)
+    return phi - jnp.mean(phi)
+
+
+@partial(jax.jit, static_argnums=(1,))
+def _edge_poisson_kernel(arr: jax.Array, spacing: float) -> jax.Array:
+    shape = arr.shape[1:]
+    axes = tuple(range(1, arr.ndim))
+    lam = _laplacian_eigs(shape) / jnp.float32(spacing ** 2)
+    inv_lam = jnp.where(lam > jnp.float32(0.0), jnp.float32(1.0) / jnp.where(lam > 0.0, lam, jnp.float32(1.0)), jnp.float32(0.0))
+    hat = jnp.fft.fftn(arr, axes=axes)
+    sol = jnp.fft.ifftn(hat * inv_lam[None], axes=axes).real.astype(jnp.float32)
+    return sol - jnp.mean(sol, axis=axes, keepdims=True)
+
+
+def vertex_poisson(cubical: Cubical, spacing: float, rhs: Extensor) -> Extensor:
+    """Solves `(d0^T * d0 / spacing^2) * phi = rhs` with zero mean on a periodic `Cubical` complex in `float32`."""
+    arr = jnp.asarray(rhs.batch().kernel, dtype=jnp.float32).reshape(cubical.shape)
+    phi = _vertex_poisson_kernel(arr, float(spacing))
     return rhs.context.extensor(rhs.batch().gatype, phi.reshape(-1, 1)).field()
 
 
-def edge_poisson_3d(cubical: Cubical, spacing: float, edge_rhs: Extensor) -> Extensor:
-    """Solves `-laplacian_3d(A_k) = edge_rhs_k` per edge axis (`x, y, z`) on a 3D periodic `Cubical` grid in `float32`."""
-    shape = cubical.shape
+def edge_poisson(cubical: Cubical, spacing: float, edge_rhs: Extensor) -> Extensor:
+    """Solves `-laplacian(A_k) = edge_rhs_k` per edge axis on a periodic `Cubical` complex in `float32`."""
+    n_dim = cubical.n_dim
     n_v = cubical.n_vertices
-    arr = jnp.asarray(edge_rhs.batch().kernel, dtype=jnp.float32).reshape(3, *shape)
-    lam = _laplacian_eigs_3d(shape) / jnp.float32(spacing ** 2)
-    inv_lam = jnp.where(lam > jnp.float32(0.0), jnp.float32(1.0) / jnp.where(lam > 0.0, lam, jnp.float32(1.0)), jnp.float32(0.0))
-    hat = jnp.fft.fftn(arr, axes=(1, 2, 3))
-    sol = jnp.fft.ifftn(hat * inv_lam[None, :, :, :], axes=(1, 2, 3)).real.astype(jnp.float32)
-    sol = sol - jnp.mean(sol, axis=(1, 2, 3), keepdims=True)
-    return edge_rhs.context.extensor(edge_rhs.batch().gatype, sol.reshape(3 * n_v, 1)).field()
+    arr = jnp.asarray(edge_rhs.batch().kernel, dtype=jnp.float32).reshape(n_dim, *cubical.shape)
+    sol = _edge_poisson_kernel(arr, float(spacing))
+    return edge_rhs.context.extensor(edge_rhs.batch().gatype, sol.reshape(n_dim * n_v, 1)).field()
 
 
-def transverse_edges_3d(cubical: Cubical, spacing: float, edges: Extensor) -> Extensor:
-    """Helmholtz projection removing the discrete gradient part (`d0 * phi`) of a 3D edge 1-cochain so `d0^T * edges == 0`."""
+def transverse_edges(cubical: Cubical, spacing: float, edges: Extensor) -> Extensor:
+    """Helmholtz projection removing the discrete gradient part (`d0 * phi`) of an edge 1-cochain so `d0^T * edges == 0`."""
     div = (cubical.d[0].adjugate() * edges) / float(spacing)
-    phi = vertex_poisson_3d(cubical, spacing, div)
+    phi = vertex_poisson(cubical, spacing, div)
     return edges - (cubical.d[0] * phi) / float(spacing)
+
+
+# Aliases kept for the 3D module.
+vertex_poisson_3d = vertex_poisson
+edge_poisson_3d = edge_poisson
+transverse_edges_3d = transverse_edges
 
 
 def subspace_eigh(matrix: np.ndarray, gram: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

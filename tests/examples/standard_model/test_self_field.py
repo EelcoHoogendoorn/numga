@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from examples.standard_model.self_field import core, numerical, render
+from examples.standard_model.self_field import core, numerical, planar, planar_render, render
 from numga.topology import Cubical
 
 
@@ -102,3 +102,37 @@ def test_3d_self_field_gauss_and_unitarity():
     assert gauss_2e < 1e-4
     frame_2e = next(render.render_tiles(cubical, spacing, [frames_2e[:1]], [True], [charge], size_px=8))
     assert frame_2e.shape == (18, 8, 3) and frame_2e.dtype == np.uint8
+
+
+def test_planar_self_field_gauss_and_unitarity():
+    """One planar Strang-split Maxwell–Dirac step on a tiny 4x4 torus conserves norm, discrete Gauss's law
+    with an active outer sponge, and stays strictly in float32."""
+    cubical = Cubical.torus((4, 4))
+    spacing, mass, omega, charge = 1.0, 1.2, 0.3, 1.2
+    well = planar.harmonic_well(cubical, spacing, mass, omega, voltage_cap=1.4)
+    sponge = planar.radial_sponge(cubical, spacing, inner_radius=0.5, strength=1.5)
+    zero_e = planar.mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
+
+    rng = np.random.default_rng(5)
+    psi0 = planar.normalize(
+        planar.project_copy(
+            planar.MultiChain(*(
+                planar.mv(planar.Electron, rng.standard_normal((count, 4)).astype(np.float32)).field()
+                for count in cubical.n_elements
+            ))
+        )
+    )
+    e0 = planar.initial_electric(cubical, spacing, charge, psi0)
+    assert e0.batch().kernel.dtype == np.float32
+    ev = planar.make_evolver(cubical, spacing, mass, step=0.1, n_passes=4)
+    frames = list(ev(well, charge, (psi0, zero_e, e0), sponge, n_substeps=2, n_frames=2, transverse_only=False))
+    psi1, _, e1 = frames[-1]
+    assert abs(float(planar.inner(psi1, psi1).to_array()) - 1.0) < 1e-4
+
+    rho1 = planar.charge_density(cubical, spacing, charge, psi1)
+    rho1 = rho1 - rho1.sites.sum() / cubical.n_vertices
+    gauss_err = float(np.sqrt(float((planar.enclosed_charge(cubical, spacing, e1) - rho1).squared().sites.sum().to_array())))
+    assert gauss_err < 1e-4
+
+    frame = next(planar_render.render_tiles(cubical, spacing, [frames[:1]], [True], [charge], size_px=8))
+    assert frame.shape == (18, 8, 3) and frame.dtype == np.uint8

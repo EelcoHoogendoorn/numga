@@ -571,7 +571,7 @@ def solve_self_consistent(
         pot = a_self if (include_magnetic and alpha > 0.0) else zero_e
         iters = 10 if (outer == 0 and basis is not None) else 6
         eigs, modes = solver(
-            mass, total_well, charge, pot, target_energy, n_modes, iters, 11, basis, 16,
+            mass, total_well, charge, pot, target_energy, n_modes, iters, 11, basis, 24,
         )
         basis = modes
         psi = modes[mode_index]

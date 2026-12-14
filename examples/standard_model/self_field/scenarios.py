@@ -15,6 +15,7 @@ running strictly in `float32` on GPU:
 
 from __future__ import annotations
 
+import sys
 import time
 
 import numpy as np
@@ -114,22 +115,36 @@ def excited_occupancy(electron: MultiChain, shell_1s: list[MultiChain]) -> float
     return max(0.0, 1.0 - p_1s)
 
 
-def main() -> None:
+# Unified LOBPCG block size across all 3D studies so XLA compiles `batch_folded` once per process.
+solver_block_size = 24
+_ENGINE_CACHE: dict[str, object] = {}
+
+
+def _shared_engine():
+    """Returns a cached `(cubical, solver, evolver)` compiled once and reused across 3D entry points."""
+    if not _ENGINE_CACHE:
+        cubical = Cubical.torus(box_shape)
+        _ENGINE_CACHE["cubical"] = cubical
+        _ENGINE_CACHE["solver"] = core.make_bound_mode_solver(cubical, spacing)
+        _ENGINE_CACHE["evolver"] = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
+    return _ENGINE_CACHE["cubical"], _ENGINE_CACHE["solver"], _ENGINE_CACHE["evolver"]
+
+
+def run_core() -> None:
     from examples.standard_model.self_field import render
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
     t_start = time.perf_counter()
-    cubical = Cubical.torus(box_shape)
+    cubical, solver, evolver = _shared_engine()
     well = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
     zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
 
     print(f"3D Cubical {box_shape} | mass={mass_default:.3f}, omega={omega_default:.3f}, ell={ell:.2f}, v/c={velocity_default:.2f}")
 
-    # Find uncoupled `1s` and `2p` bound eigenstates using fixed block size `16` (compiled once).
+    # Find uncoupled `1s` and `2p` bound eigenstates using unified `solver_block_size` (compiled once).
     t0 = time.perf_counter()
     target_e = mass_default + 1.5 * omega_default
-    solver = core.make_bound_mode_solver(cubical, spacing)
-    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 45, 7, None, 16)
+    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 45, 7, None, solver_block_size)
     shell_1s, shell_2p, idx_2p0 = split_1s_2p(eigs_0, modes_0, omega_default)
     ground_1s, dipole_2p = pick_dipole_pair(cubical, spacing, shell_1s, shell_2p)
     print(
@@ -181,7 +196,7 @@ def main() -> None:
         m_v = float(np.sqrt(mass_omega) / vc)
         w_v = float(np.sqrt(mass_omega) * vc)
         well_v = core.harmonic_well(cubical, spacing, m_v, w_v, voltage_cap)
-        eigs_v, modes_v = solver(m_v, well_v, 0.0, zero_e, m_v + 1.5 * w_v, 12, 30, 7, None, 16)
+        eigs_v, modes_v = solver(m_v, well_v, 0.0, zero_e, m_v + 1.5 * w_v, 12, 30, 7, None, solver_block_size)
         s1_v, s2_v, _ = split_1s_2p(eigs_v, modes_v, w_v)
         q_v = float(np.sqrt(4.0 * np.pi * 0.40))
         q_vs = mv.scalar(np.array([q_v], dtype=np.float32))
@@ -219,7 +234,6 @@ def main() -> None:
 
     # --- Study 2: Live 3D 1s + 2p radiative decay + controls --------------------------
     t0 = time.perf_counter()
-    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
     sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
     zero_sponge = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
     superpos = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(ground_1s.items(), dipole_2p.items()))))
@@ -353,12 +367,11 @@ def diagnose_long_settling() -> None:
     from examples.standard_model.self_field import render
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
-    cubical = Cubical.torus(box_shape)
+    cubical, solver, evolver = _shared_engine()
     well = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
     zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
     target_e = mass_default + 1.5 * omega_default
-    solver = core.make_bound_mode_solver(cubical, spacing)
-    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 45, 7, None, 16)
+    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 45, 7, None, solver_block_size)
     shell_1s, shell_2p, _ = split_1s_2p(eigs_0, modes_0, omega_default)
     ground_1s, dipole_2p = pick_dipole_pair(cubical, spacing, shell_1s, shell_2p)
     superpos = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(ground_1s.items(), dipole_2p.items()))))
@@ -377,7 +390,6 @@ def diagnose_long_settling() -> None:
     ground_1s_sc, dipole_2p_sc = pick_dipole_pair(cubical, spacing, shell_1s_sc, shell_2p_sc)
     superpos_sc = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(ground_1s_sc.items(), dipole_2p_sc.items()))))
 
-    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
     sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
     # 80 frames x 180 substeps x 0.14 = T = 2016
     n_f, n_sub = 80, 180
@@ -444,6 +456,9 @@ def diagnose_long_settling() -> None:
         "self_field_long_settling",
         duration_ms=SMOOTH_DURATION_MS,
     )
+    # checks
+    assert float(et_tr[-1] - e_1s_bare) > 0.0 and float(et_tr[-1] - e_1s_bare) < 0.04
+    assert float(et_fu[-1] - e_1s_sc) > 0.0 and float(et_fu[-1] - e_1s_sc) < 0.05
 
 
 def run_triggered_decay() -> None:
@@ -455,14 +470,13 @@ def run_triggered_decay() -> None:
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
     t0 = time.perf_counter()
-    cubical = Cubical.torus(box_shape)
+    cubical, solver, evolver = _shared_engine()
     well = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
     zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
 
     # Tightly converge bare eigenstates (120 LOBPCG iterations) so pure `2p` has negligible `1s` residual.
     target_e = mass_default + 1.5 * omega_default
-    solver = core.make_bound_mode_solver(cubical, spacing)
-    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 120, 7, None, 20)
+    eigs_0, modes_0 = solver(mass_default, well, 0.0, zero_e, target_e, 12, 120, 7, None, solver_block_size)
     shell_1s, shell_2p, idx_2p0 = split_1s_2p(eigs_0, modes_0, omega_default)
     ground_1s, dipole_2p = pick_dipole_pair(cubical, spacing, shell_1s, shell_2p)
     omega_0 = float(eigs_0[idx_2p0] - eigs_0[0])
@@ -482,7 +496,6 @@ def run_triggered_decay() -> None:
     drive_amp = 0.025
     omega_off = 1.85 * omega_0
 
-    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
     sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
     # `T = 363` captures the full resonant S-curve collapse while no-pulse and off-resonant stay perched > 0.90.
     n_f, n_sub = 96, 27
@@ -558,6 +571,10 @@ def run_triggered_decay() -> None:
         ),
         "self_field_triggered_curves",
     )
+    # checks
+    assert int(np.argmax(seed_p1s_arr)) == int(np.argmin(np.abs(ratios - 1.0))), "Resonance seed should peak at omega_0"
+    assert seed_p1s_arr[3] > 5.0 * seed_p1s_arr[-1], "Resonant seed should dominate off-resonant seed"
+    assert p2p_res[-1] < p2p_no[-1] - 0.15, "Resonant pulse should trigger avalanche collapse ahead of controls"
 
 
 def run_zeeman_dynamics() -> None:
@@ -568,10 +585,9 @@ def run_zeeman_dynamics() -> None:
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
     t0 = time.perf_counter()
-    cubical = Cubical.torus(box_shape)
+    cubical, solver, evolver = _shared_engine()
     well = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
     zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
-    solver = core.make_bound_mode_solver(cubical, spacing)
     target_e = mass_default + 1.5 * omega_default
 
     # 1. Zeeman level fan across `q * B_0 in [0.00, 0.16]`.
@@ -641,7 +657,6 @@ def run_zeeman_dynamics() -> None:
     circ_2p = align_in_shell(circ_target, shell_2p_b)
     circ_super = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(spin_down.items(), circ_2p.items()))))
 
-    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
     sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
     # 96 frames x 24 substeps x 0.14 = T = 322 (~4 Larmor precessions & helical emission waves).
     n_f, n_sub = 96, 24
@@ -695,19 +710,22 @@ def run_zeeman_dynamics() -> None:
         render.draw_zeeman_charts(b0_vals, eigs_fan, vc_vals, g_1s_vals, ex_lin, ey_lin, ex_circ, ey_circ),
         "self_field_zeeman_curves",
     )
+    # checks
+    assert 1.70 < g_intercept < 2.05, "Extrapolated lattice Dirac g-factor should approach 2"
+    assert np.all(np.diff(g_1s_vals) < 0.0), "Relativistic Breit g_1s should decrease monotonically with (v/c)^2"
+    assert circ_ratio > lin_ratio + 0.30, "Helical 2p(m=+1) probe should be strongly circularly polarized"
 
 
 def run_larmor_scaling() -> None:
     """Study C: Quantitative 3D QED scaling laws — verifies exact Larmor/Einstein `omega_0^3` decay-rate
     scaling, linear `alpha` scaling, and Dirac `1s` spin magnetic moment `E_B(1s) / E_E(1s) ~ (v/c)^2`,
-    plus a side-by-side 3D animation across `v/c = [0.36, 0.50, 0.66]`."""
+    plus a side-by-side 3D animation across `v/c = [0.30, 0.50, 0.66]`."""
     from examples.standard_model.self_field import render
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
     t0 = time.perf_counter()
-    cubical = Cubical.torus(box_shape)
+    cubical, solver, evolver = _shared_engine()
     zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
-    solver = core.make_bound_mode_solver(cubical, spacing)
     sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
 
     middles = core.cell_middles(cubical, spacing)
@@ -724,7 +742,6 @@ def run_larmor_scaling() -> None:
     q1 = float(np.sqrt(4.0 * np.pi * alpha_decay))
     q1_s = mv.scalar(np.array([q1], dtype=np.float32))
     vol_3d = float(0.5 * (spacing ** 3))
-    evolver = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
     a_tiny = core.external_magnetic_potential(cubical, spacing, 0.008)
     anim_vc = []
 
@@ -732,7 +749,7 @@ def run_larmor_scaling() -> None:
         m_v = float(np.sqrt(mass_omega) / vc)
         w_v = float(np.sqrt(mass_omega) * vc)
         well_v = core.harmonic_well(cubical, spacing, m_v, w_v, voltage_cap)
-        eigs_v, modes_v = solver(m_v, well_v, 1.0, a_tiny, m_v + 1.5 * w_v, 14, 85, 7, None, 20)
+        eigs_v, modes_v = solver(m_v, well_v, 1.0, a_tiny, m_v + 1.5 * w_v, 14, 85, 7, None, solver_block_size)
         s1_v, s2_v, idx_2p_v = split_1s_2p(eigs_v, modes_v, w_v)
         g_1s = s1_v[0]
         p_2px = align_in_shell(mult_x(g_1s), s2_v)
@@ -778,7 +795,7 @@ def run_larmor_scaling() -> None:
 
     # 2. Sweep `alpha` at fixed `v/c = 0.58` to verify linear `Gamma ~ alpha`.
     well_0 = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
-    eigs_0, modes_0 = solver(mass_default, well_0, 0.0, zero_e, mass_default + 1.5 * omega_default, 14, 55, 7, None, 20)
+    eigs_0, modes_0 = solver(mass_default, well_0, 0.0, zero_e, mass_default + 1.5 * omega_default, 14, 55, 7, None, solver_block_size)
     s1_0, s2_0, idx_2p_0 = split_1s_2p(eigs_0, modes_0, omega_default)
     g1_0 = s1_0[0]
     p2_0 = align_in_shell(mult_x(g1_0), s2_0)
@@ -831,6 +848,10 @@ def run_larmor_scaling() -> None:
         render.draw_larmor_scaling_charts(omega_arr, g_ad2_arr, vc_vals, eb_arr, alpha_vals, ga_arr),
         "self_field_larmor_scaling",
     )
+    # checks
+    assert 2.2 < slope_log < 3.6, "Larmor log-log frequency slope should track omega_0^3"
+    assert np.all(np.diff(ga_arr) > 0.0), "Decay rate Gamma should increase linearly with alpha"
+    assert np.all(np.diff(eb_arr) > 0.0), "Spin-polarized 1s E_B/E_E should grow monotonically with (v/c)^2"
 
 
 def run_double_well() -> None:
@@ -842,16 +863,15 @@ def run_double_well() -> None:
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 
     t0 = time.perf_counter()
-    cubical = Cubical.torus(box_shape)
+    cubical, solver, ev_1e = _shared_engine()
     zero_e = mv.scalar(np.zeros((cubical.n_elements[1], 1), dtype=np.float32)).field()
-    solver = core.make_bound_mode_solver(cubical, spacing)
     sponge = core.radial_sponge(cubical, spacing, sponge_inner, sponge_strength)
 
     # --- Part D1: Single-electron radiative molecular bonding (`sigma_g + sigma_u* -> sigma_g`) ---
     half_sep_1e = 1.65
     dw_1e = core.double_well(cubical, spacing, mass_default, omega_default, half_sep_1e, voltage_cap)
     # Solve lowest 16 modes (`8` bonding `sigma_g` + `8` antibonding `sigma_u*`) cleanly.
-    eigs_dw, modes_dw = solver(mass_default, dw_1e, 0.0, zero_e, mass_default + 1.1 * omega_default, 16, 85, 7, None, 20)
+    eigs_dw, modes_dw = solver(mass_default, dw_1e, 0.0, zero_e, mass_default + 1.1 * omega_default, 16, 85, 7, None, solver_block_size)
     shell_g = modes_dw[:8]
     shell_u = modes_dw[8:16]
     omega_tunnel = float(np.mean(eigs_dw[8:16]) - np.mean(eigs_dw[:8]))
@@ -869,7 +889,6 @@ def run_double_well() -> None:
 
     alpha_dw = 1.5
     q_dw = float(np.sqrt(4.0 * np.pi * alpha_dw))
-    ev_1e = core.make_evolver(cubical, spacing, mass_default, dt, n_passes)
     n_f, n_sub = 96, 24
     times = np.arange(n_f, dtype=float) * dt * n_sub
 
@@ -888,7 +907,7 @@ def run_double_well() -> None:
     # Prepare pure `1s_down` and `1s_up` spin eigenstates in a single well via tiny symmetry-breaking `B_z`.
     well_sw = core.harmonic_well(cubical, spacing, mass_default, omega_default, voltage_cap)
     a_tiny = core.external_magnetic_potential(cubical, spacing, 0.02)
-    _, modes_sw = solver(mass_default, well_sw, 1.0, a_tiny, mass_default + 1.15 * omega_default, 8, 80, 7, None, 20)
+    _, modes_sw = solver(mass_default, well_sw, 1.0, a_tiny, mass_default + 1.15 * omega_default, 8, 80, 7, None, solver_block_size)
     spin_down, spin_up = modes_sw[0], modes_sw[4]
 
     q1 = float(np.sqrt(4.0 * np.pi * alpha_decay))
@@ -959,6 +978,33 @@ def run_double_well() -> None:
         render.draw_double_well_charts(times, x_unc, x_rad, p_u_unc, p_u_rad, seps, u_par_arr, u_anti_arr),
         "self_field_double_well_curves",
     )
+    # checks
+    assert p_u_rad[-1] < p_u_unc[-1] - 0.15, "Self-field should radiatively capture tunneling electron into sigma_g"
+    assert u_par_arr[0] < 0.0 and u_anti_arr[0] > 0.0, "Overlapping cores should show Fermi-contact ferromagnetic sign"
+    assert u_par_arr[1] > 0.0 and u_anti_arr[1] < 0.0, "Separated side-by-side dipoles should flip to dipole-dipole sign"
+    assert eb_par_end > eb_ant_end * 1.15, "Live 2e parallel spins should carry larger magnetic field energy"
+
+
+ENTRY_POINTS = {
+    "core": run_core,
+    "triggered": run_triggered_decay,
+    "zeeman": run_zeeman_dynamics,
+    "larmor": run_larmor_scaling,
+    "double_well": run_double_well,
+    "settling": diagnose_long_settling,
+}
+
+
+def main(argv: list[str] | None = None) -> None:
+    """CLI entry point for the 3D GPU Maxwell–Dirac experimental suite:
+    `python -m examples.standard_model.self_field.scenarios [core|triggered|zeeman|larmor|double_well|settling|all]`."""
+    args = sys.argv[1:] if argv is None else argv
+    selected = list(ENTRY_POINTS) if ("all" in args) else (args or ["core"])
+    unknown = [name for name in selected if name not in ENTRY_POINTS]
+    if unknown:
+        raise SystemExit(f"Unknown study {unknown}; choose from {list(ENTRY_POINTS) + ['all']}")
+    for name in selected:
+        ENTRY_POINTS[name]()
 
 
 if __name__ == "__main__":
