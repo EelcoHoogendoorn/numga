@@ -391,7 +391,7 @@ e_trans = transverse_edges(cubical, spacing, electric_step)                     
 next_electric = (electric_step - e_trans) + transverse_edges(cubical, spacing, damp * e_trans)  # Scalar+[N[1]]
 ```
 
-Using `next_electric` in place of `electric_step` for the final half drift preserves the vertex divergence of `electric_step` at every vertex, so discrete Gauss's law holds inside the absorbing rim while transverse radiation leaves the box monotonically. The [planar self-interacting electron notebook](../examples/standard_model/self_field/self_field.ipynb) walks through the complete two-dimensional scheme, verifying norm conservation, bounded closed-cavity energy exchange, discrete Gauss's law with an active absorber, electrostatic swelling and radiative relaxation.
+Using `next_electric` in place of `electric_step` for the final half drift preserves the vertex divergence of `electric_step` at every vertex, so discrete Gauss's law holds inside the absorbing rim while transverse radiation leaves the box monotonically. The [planar self-interacting electron notebook](../examples/standard_model/self_field/self_field.ipynb) walks through the complete two-dimensional scheme, verifying norm conservation, bounded closed-cavity energy exchange, closed-cavity discrete Gauss's law, electrostatic swelling and radiative relaxation into an absorbing rim.
 
 ## Companion documents
 
