@@ -206,7 +206,7 @@ Two paths between the same endpoints can accumulate different phase rotations. F
 
 *Figure: edge-rotor transport around a ring enclosing zero flux (left) and half a flux quantum (right, mirrored so the two meeting points sit side by side across the centre gap). Every accessible face encloses zero flux, yet the loop product of edge rotors shifts the meeting point from a bright red constructive peak on the axis to a dark destructive null ([Aharonov–Bohm](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)).*
 
-A [model of the electron](standard_model.md#an-electron) uses two internal directions orthogonal to spacetime, where one supplies the mass direction and the two together span the [plane of electromagnetic phase](phase_and_rotation.md#an-internal-phase-plane). Both enter locally on each cell without changing the placement of the field components on the spacetime grid. Letting the charged wave source the edge potential in return turns the explicit leapfrog into a coupled two-way scheme, developed in the [two-way field coupling appendix](#appendix-two-way-field-coupling).
+A [model of the electron](standard_model.md#an-electron) uses two internal directions orthogonal to spacetime, where one supplies the mass direction and the two together span the [plane of electromagnetic phase](phase_and_rotation.md#an-internal-phase-plane). Both enter locally on each cell without changing the placement of the field components on the spacetime grid. Letting the charged wave source the edge potential in return yields a coupled two-way scheme on the same grid, developed in the [two-way field coupling appendix](#appendix-two-way-field-coupling).
 
 ## Conclusion
 
@@ -346,54 +346,52 @@ The component and operator implementations admit independent checks on periodic 
 | Change of gauge and flux | Changing the gauge preserves the loop rotation and transforms the wave accordingly | [Aharonov–Bohm](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb) |
 | Yee slice and Gauss's law | Yee update preserves the electric divergence | [Yee scheme](../examples/electromagnetism/yee/yee.ipynb) |
 | Compact mass | Alternating mode on two cells reproduces the massive wave | [roll stencil](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb) |
-| Two-way self-field coupling | Norm, discrete Gauss's law and closed-cavity energy held under radiative feedback | [self-interacting electron](../examples/standard_model/self_field/self_field.ipynb) |
+| Two-way self-field coupling | Conserved norm, discrete Gauss's law and bounded closed-cavity energy under radiative feedback | [self-interacting electron](../examples/standard_model/self_field/self_field.ipynb) |
 
 ## Appendix: two-way field coupling
 
-When a charged wave acts back on the electromagnetic field that transports it, the potential on every edge evolves together with the matter field. Both fields already occupy the same cubical complex: the electron lives across all cell grades, the vector potential `potential` and electric field `electric` live on edges, the magnetic field `magnetic = (d[1] * potential) / spacing` lives on faces, and charge density `charge_density` lives on vertices.
+When a charged wave acts back on the electromagnetic field that transports it, the potential on every edge evolves together with the matter field. Both fields already occupy the same cubical grid. The matter wave lives across all cell grades, the vector potential `potential` and electric field `electric` live on edges, the magnetic field `magnetic = (d[1] * potential) / spacing` lives on faces, and the charge density `charge_density` lives on vertices.
 
-The electromagnetic potential on an edge determines how the electron is transported across that edge. Conversely, varying the discrete electron energy with respect to the potential on that edge determines how much electric current the electron carries across it. The current therefore emerges from the transport construction itself and lands directly on the Yee edges where Maxwell's equations require it, with no interpolation between matter and electromagnetic grids.
+The potential on an edge determines how the matter wave is transported across that edge. Conversely, varying the discrete matter energy with respect to the edge potential determines the electric current carried across it. The current therefore arises directly from the transport map and lands on the Yee edges where Maxwell's equations require it, without interpolating between separate grids.
 
 ### Exact variational edge current
 
-In temporal gauge, where scalar potentials on time edges are absorbed into the spatial edge potential, the discrete electron Hamiltonian combines the gauged spatial derivative with the local parity-mass term and any external well. Varying that discrete energy with respect to each edge potential produces the discrete Noether edge current through `ChainMap.coboundary_edge_pairing`.
+In temporal gauge, scalar potentials on time edges are absorbed into the spatial edge potential. The discrete Hamiltonian combines the gauged spatial derivative with the local mass term and any external potential well. Varying this energy with respect to each edge potential produces the discrete Noether edge current through `ChainMap.coboundary_edge_pairing`, evaluated at the midpoint state `mid`.
 
 ```python
-links = ((charge * spacing) * potential.batch() * sa).exp()                    # [N[1]] Rotor+
-transport = links * Even                                                       # [N[1]] Even+ <- Even+
-edge_flux = ChainMap.coboundary_edge_pairing(cubical, duality(mid), mid, transport).select[0]  # Scalar+[N[1]]
-current = (2.0 * charge / (spacing ** n_dim)) * edge_flux                      # Scalar+[N[1]]
+links = (charge * spacing * potential * sa).exp()                                                # Rotor+[N[1]]
+edge_flux = ChainMap.coboundary_edge_pairing(cubical, duality(mid), mid, links * Even).select[0] # Scalar+[N[1]]
+current = (2.0 * charge / (spacing ** n_dim)) * edge_flux                                        # Scalar+[N[1]]
 ```
 
-Because `current` is the exact discrete variation of the gauged Hamiltonian, its discrete vertex divergence `-(d[0].adjugate() * current) / spacing` equals minus the time derivative of the anchor-lumped vertex charge density at every vertex, or equivalently `(d[0].adjugate() * current) / spacing` equals the rate of change of vertex charge density. Applying `-(d[0].adjugate() * ...) / spacing` to the Yee electric update `electric + step * ((d[1].adjugate() * magnetic) / spacing - current)` annihilates the magnetic curl through the topological identity `d[0].adjugate() * d[1].adjugate() == 0` and leaves `+(d[0].adjugate() * current) / spacing`, so discrete Gauss's law `-(d[0].adjugate() * electric) / spacing == charge_density` holds automatically at every step after a single initial Poisson solve.
+Because each cell takes its [phase reference from its lower corner](#transport-across-edges), summing the charge of all cells sharing a lower corner gives the vertex charge density `charge_density`. Since `current` is the exact discrete variation of the gauged Hamiltonian, `(d[0].adjugate() * current) / spacing` equals the time derivative of `charge_density` at every vertex. Applying the discrete divergence `-(d[0].adjugate() * ...) / spacing` to the Yee electric update cancels the magnetic curl because `d[0].adjugate() * d[1].adjugate() == 0`, leaving `+(d[0].adjugate() * current) / spacing`. Discrete Gauss's law `-(d[0].adjugate() * electric) / spacing == charge_density` therefore holds at every step after a single initial Poisson solve.
 
 ### Coupled midpoint and Yee step
 
-Advancing the coupled system reversibly splits each step symmetrically around the midpoint edge potential. The potential drifts by half a step under the electric field, the electron advances by a unitary implicit-midpoint step at that midpoint potential while evaluating `current` at the midpoint electron state, the electric field takes a full Yee kick from the midpoint magnetic curl and `current`, and the potential finishes its second half drift.
+To advance the coupled system reversibly, each step splits symmetrically around the midpoint edge potential. The potential first drifts by half a step under the electric field. At that midpoint potential, `advance_electron` steps the matter wave by a unitary implicit-midpoint update on the skew-adjoint generator and returns `current` evaluated at the midpoint state. The electric field then takes a full Yee kick from the midpoint magnetic curl and `current`, and the potential finishes its second half drift.
 
 ```python
-potential_half = potential - 0.5 * step * electric                             # Scalar+[N[1]]
-# Implicit midpoint on the skew-adjoint generator keeps electron norm constant to float32 round-off.
-next_electron, current = midpoint_electron_step(electron, potential_half)      # Even+[N[k]], Scalar+[N[1]]
-magnetic_half = (d[1] * potential_half) / spacing                              # Scalar+[N[2]]
-electric_step = electric + step * ((d[1].adjugate() * magnetic_half) / spacing - current)
-next_potential = potential_half - 0.5 * step * electric_step                   # Scalar+[N[1]]
+potential_half = potential - 0.5 * step * electric                                          # Scalar+[N[1]]
+next_electron, current = advance_electron(electron, potential_half)                         # Even+[N[k]], Scalar+[N[1]]
+magnetic_half = (d[1] * potential_half) / spacing                                           # Scalar+[N[2]]
+electric_step = electric + step * ((d[1].adjugate() * magnetic_half) / spacing - current)   # Scalar+[N[1]]
+next_potential = potential_half - 0.5 * step * electric_step                                # Scalar+[N[1]]
 ```
 
-In a closed periodic cavity with no damping, this composition is time-reversible, conserves electron norm, preserves discrete Gauss's law to floating-point round-off at every vertex, and keeps total electron plus electromagnetic energy bounded in small oscillations without secular drift.
+In a closed periodic cavity with no damping, this composition is time-reversible, conserves electron norm, preserves discrete Gauss's law to floating-point round-off at every vertex and keeps total electron plus electromagnetic energy bounded in small oscillations without secular drift.
 
 ### Gauss-preserving absorbing boundary
 
-To study open-space radiation on a finite periodic grid, outgoing electromagnetic waves must be absorbed near the rim without distorting the static longitudinal electric tail of a bound charge. Splitting `electric_step` into its divergence-free transverse part `e_trans` and its longitudinal part `electric_step - e_trans` through a discrete Helmholtz projection isolates the radiating waves from the static Coulomb field.
+Studying open-space radiation on a finite periodic grid requires absorbing outgoing waves near the rim without distorting the static longitudinal electric tail of a bound charge. A discrete Helmholtz projection `transverse_edges` splits `electric_step` into its divergence-free transverse part `e_trans` and its longitudinal part `electric_step - e_trans`, isolating radiating waves from the static Coulomb field.
 
-Multiplying a divergence-free field `e_trans` by a spatially varying damping factor `damp` destroys its divergence-free character wherever `damp` changes with position, which would inject spurious charge into the absorbing rim. Applying `transverse_edges` a second time removes that gradient component while leaving the longitudinal part `electric_step - e_trans` untouched.
+Multiplying `e_trans` by a spatially varying damping factor `damp` destroys its divergence-free character wherever `damp` varies with position, which would inject spurious charge into the absorbing rim. Applying `transverse_edges` a second time removes that gradient component while leaving the longitudinal field untouched.
 
 ```python
-e_trans = transverse_edges(cubical, spacing, electric_step)                    # Scalar+[N[1]]
-next_electric = (electric_step - e_trans) + transverse_edges(cubical, spacing, damp * e_trans)
+e_trans = transverse_edges(cubical, spacing, electric_step)                                     # Scalar+[N[1]]
+next_electric = (electric_step - e_trans) + transverse_edges(cubical, spacing, damp * e_trans)  # Scalar+[N[1]]
 ```
 
-Because both terms on the right preserve the vertex divergence of `electric_step`, discrete Gauss's law holds identically even inside the absorbing rim while radiated transverse energy leaves the box monotonically. The [planar self-interacting electron notebook](../examples/standard_model/self_field/self_field.ipynb) walks through the complete two-dimensional scheme in `float32`, verifying norm conservation, bounded closed-cavity energy exchange, discrete Gauss's law with an active absorber, electrostatic swelling, and radiative relaxation.
+Using `next_electric` in place of `electric_step` for the final half drift preserves the vertex divergence of `electric_step` at every vertex, so discrete Gauss's law holds inside the absorbing rim while transverse radiation leaves the box monotonically. The [planar self-interacting electron notebook](../examples/standard_model/self_field/self_field.ipynb) walks through the complete two-dimensional scheme, verifying norm conservation, bounded closed-cavity energy exchange, discrete Gauss's law with an active absorber, electrostatic swelling and radiative relaxation.
 
 ## Companion documents
 
