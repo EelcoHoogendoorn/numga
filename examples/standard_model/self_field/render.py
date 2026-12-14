@@ -275,7 +275,7 @@ def draw_decay_charts(
     ax1.set_xlabel("Time")
     ax1.set_ylabel("Excited occupancy (1 - p_1s)")
     ax1.set_ylim(-0.04, 1.12)
-    ax1.legend(frameon=False, fontsize=8, loc="lower left")
+    ax1.legend(frameon=False, fontsize=8, loc="upper right", bbox_to_anchor=(1.0, 0.92))
 
     e_tot = e_elec_closed + e_photon_closed
     ax2.plot(closed_times, e_elec_closed - e_elec_closed[0], color=transverse_colour, label="Delta E_electron")

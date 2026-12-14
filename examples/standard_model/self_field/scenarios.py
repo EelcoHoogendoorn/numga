@@ -25,26 +25,26 @@ from numga.topology import Cubical
 
 mv = core.mv
 
-# Shared 3D cubical torus and relativistic harmonic well (`v/c = 0.50`, oscillator length `ell = 1.65`).
+# Shared 3D cubical torus and relativistic harmonic well (`v/c = 0.58`, oscillator length `ell = 1.45`).
 box_shape = (20, 20, 20)
 spacing = 1.0
-ell = 1.65
+ell = 1.45
 mass_omega = 1.0 / (ell ** 2)
-velocity_default = 0.50
+velocity_default = 0.58
 mass_default = float(np.sqrt(mass_omega) / velocity_default)
 omega_default = float(np.sqrt(mass_omega) * velocity_default)
 voltage_cap = 1.4
 
-# Time step (`~4x` inside 3D Yee CFL `spacing / sqrt(3)`), sponge rim, and coupling settings.
+# Time step (`~4x` inside 3D Yee CFL `spacing / sqrt(3)`), sponge rim, and full-settling coupling span.
 dt = 0.14
 n_passes = 6
-sponge_inner = 6.0
-sponge_strength = 1.6
-alpha_decay = 0.70
-n_decay_frames = 84
-n_decay_substeps = 14
-n_osc_frames = 84
-n_osc_substeps = 12
+sponge_inner = 5.2
+sponge_strength = 1.2
+alpha_decay = 1.0
+n_decay_frames = 96
+n_decay_substeps = 30
+n_osc_frames = 96
+n_osc_substeps = 30
 
 
 def split_1s_2p(eigs: np.ndarray, modes: list[MultiChain], omega: float) -> tuple[list[MultiChain], list[MultiChain], int]:
@@ -226,24 +226,44 @@ def main() -> None:
     q1 = float(np.sqrt(4.0 * np.pi * alpha_decay))
     q2 = float(np.sqrt(4.0 * np.pi * (2.0 * alpha_decay)))
 
-    def run_and_track(init_psi: MultiChain, charge_val: float, sp: core.Scalar, trans: bool, n_f: int, n_sub: int):
+    # Reuse the self-consistent `alpha = 1.0` equilibrium shell from Study 1 so full self-field decay starts
+    # without a `t = 0` monopole breathing quench.
+    res_sc = core.solve_self_consistent(
+        cubical, spacing, mass_default, well, alpha_decay, target_e, 0,
+        8, 0.55, True, True, modes_0[:12], solver,
+    )
+    shell_1s_sc = res_sc["basis"][:len(shell_1s)]
+    shell_2p_sc = res_sc["basis"][len(shell_1s):]
+    ground_1s_sc, dipole_2p_sc = pick_dipole_pair(cubical, spacing, shell_1s_sc, shell_2p_sc)
+    superpos_sc = core.normalize(MultiChain(*(a + b for (_, a), (_, b) in zip(ground_1s_sc.items(), dipole_2p_sc.items()))))
+
+    def run_and_track(
+        init_psi: MultiChain,
+        charge_val: float,
+        sp: core.Scalar,
+        trans: bool,
+        n_f: int,
+        n_sub: int,
+        ref_1s: list[MultiChain],
+        init_a: core.Scalar,
+    ):
         e0 = zero_e if (charge_val == 0.0 or trans) else core.initial_electric(cubical, spacing, charge_val, init_psi)
-        init_st = (init_psi, zero_e, e0)
+        init_st = (init_psi, init_a, e0)
         states = list(evolver(well, charge_val, init_st, sp, n_sub, n_f, trans))
         p_exc = np.array([
-            excited_occupancy(core.to_coulomb_gauge(cubical, spacing, charge_val, st[0], st[1]), shell_1s)
+            excited_occupancy(core.to_coulomb_gauge(cubical, spacing, charge_val, st[0], st[1]), ref_1s)
             for st in states
         ])
         return states, p_exc
 
-    st_unc, p2p_unc = run_and_track(superpos, 0.0, sponge, True, n_decay_frames, n_decay_substeps)
-    st_tr1, p2p_tr1 = run_and_track(superpos, q1, sponge, True, n_decay_frames, n_decay_substeps)
-    st_ful, p2p_ful = run_and_track(superpos, q1, sponge, False, n_decay_frames, n_decay_substeps)
-    st_tr2, p2p_tr2 = run_and_track(superpos, q2, sponge, True, n_decay_frames, n_decay_substeps)
-    st_pur, p2p_pur = run_and_track(dipole_2p, q1, sponge, True, n_decay_frames, n_decay_substeps)
+    st_unc, p2p_unc = run_and_track(superpos, 0.0, sponge, True, n_decay_frames, n_decay_substeps, shell_1s, zero_e)
+    st_tr1, p2p_tr1 = run_and_track(superpos, q1, sponge, True, n_decay_frames, n_decay_substeps, shell_1s, zero_e)
+    st_ful, p2p_ful = run_and_track(superpos_sc, q1, sponge, False, n_decay_frames, n_decay_substeps, shell_1s_sc, res_sc["a_self"])
+    st_tr2, p2p_tr2 = run_and_track(superpos, q2, sponge, True, n_decay_frames, n_decay_substeps, shell_1s, zero_e)
+    st_pur, p2p_pur = run_and_track(dipole_2p, q1, sponge, True, n_decay_frames, n_decay_substeps, shell_1s, zero_e)
 
     # Closed-cavity conservation run (rendered into `self_field_controls.gif` alongside 2*alpha and pure 2p!).
-    st_cls, _ = run_and_track(superpos, q1, zero_sponge, False, n_decay_frames, 4)
+    st_cls, _ = run_and_track(superpos, q1, zero_sponge, False, n_decay_frames, 4, shell_1s, zero_e)
     e_elec_cls, e_phot_cls, gauss_errs = [], [], []
     m_s = mv.scalar(np.array([mass_default], dtype=np.float32))
     q1_s = mv.scalar(np.array([q1], dtype=np.float32))
@@ -298,8 +318,8 @@ def main() -> None:
     # --- Study 3: Live 3D displaced oscillating wavepacket ----------------------------
     t0 = time.perf_counter()
     displaced = numerical.shift_multichain_x(cubical, ground_1s, shift_cells=2)
-    st_osc_0, _ = run_and_track(displaced, 0.0, sponge, True, n_osc_frames, n_osc_substeps)
-    st_osc_q, _ = run_and_track(displaced, q1, sponge, True, n_osc_frames, n_osc_substeps)
+    st_osc_0, _ = run_and_track(displaced, 0.0, sponge, True, n_osc_frames, n_osc_substeps, shell_1s, zero_e)
+    st_osc_q, _ = run_and_track(displaced, q1, sponge, True, n_osc_frames, n_osc_substeps, shell_1s, zero_e)
     x_osc_0 = np.array([float(core.dipole_x(cubical, spacing, st[0]).to_array()) for st in st_osc_0])
     x_osc_q = np.array([float(core.dipole_x(cubical, spacing, st[0]).to_array()) for st in st_osc_q])
     save_animation(
