@@ -1,0 +1,529 @@
+"""Planar symplectic Maxwell–Dirac self-field coupling on a two-dimensional periodic cubical torus,
+strictly in `float32`.
+
+An electron is modelled as a graded `MultiChain` of even elements of `t- s+ a+` over the vertices,
+edges, and faces of a two-dimensional `Cubical` torus. Charge turns states in the internal plane `sa`,
+so the edge vector potential `potential` enters the gauged coboundary through per-edge phase rotors
+`(charge * spacing * potential * sa).exp()`. Subtracting the metric adjugate gives the skew-adjoint
+spatial Dirac operator, and the variation of the electron energy with respect to `potential` yields
+the exact discrete Noether edge current through `ChainMap.coboundary_edge_pairing`.
+
+Because `d[1] * d[0] == 0` on the cubical complex, a Strang-split Yee leapfrog for the edge electric
+field and face magnetic field wrapped around a unitary Cayley implicit-midpoint step for the electron
+conserves electron norm, preserves discrete two-dimensional Gauss's law at every vertex after one
+initial Poisson solve, and conserves total electron plus electromagnetic energy in a closed cavity.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from functools import partial
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from examples.standard_model.self_field import numerical
+from examples.util import staggered
+from numga import Algebra, where
+from numga.backend.jax import JaxContext
+from numga.chains import ChainMap, MultiChain
+from numga.topology import Cubical
+
+# Two-dimensional space for cell midpoints and radial potentials, strictly float32.
+space = Algebra("x+y+")
+smv = JaxContext(space, np.float32).multivector
+SpacePoint = space.gatype.antivector()                                        # Antivector-
+
+# Internal time-and-mass algebra `t- s+ a+` strictly in float32: mass multiplies by `s`, charge turns in `sa`.
+ga = Algebra("t-s+a+")
+ctx = JaxContext(ga, np.float32)
+mv = ctx.multivector
+Scalar = ga.gatype.scalar()                                                   # Scalar+
+Electron = ga.gatype.even()                                                   # Even+
+
+# Positive-definite internal metric pairing `(electron_metric(e) & e).select[0] == ||e||^2`.
+electron_metric = (mv.t >> Electron).dual_inverse()                           # [] Electron- <- Electron+
+electron_metric_inv = electron_metric.inverse()                               # [] Electron+ <- Electron-
+# Internal parity separating the two identical staggered copies on the cubical torus.
+rest_parity = -(mv.tsa * Electron * mv.s)                                     # [] Electron+ <- Electron+
+
+State = tuple[MultiChain, Scalar, Scalar]
+
+
+# --- geometry and wells ---------------------------------------------------------------
+def periodic_displacements(displacements: SpacePoint, box: SpacePoint) -> SpacePoint:
+    """Periodic displacements on the planar torus spanned by `box`, wrapped into `[-L/2, L/2)` along `x` and `y`."""
+    for axis in (smv.x, smv.y):
+        side = axis & box                                                     # [] Scalar+
+        across = 0 * displacements + side * axis.dual()                       # [...] SpacePoint-
+        displacements = displacements + where((axis & displacements) < -0.5 * side, across, 0 * displacements)
+        displacements = displacements - where((axis & displacements) >= 0.5 * side, across, 0 * displacements)
+    return displacements
+
+
+def cell_middles(cubical: Cubical, spacing: float) -> tuple[SpacePoint, ...]:
+    """Midpoint positions (`SpacePoint-[N[k]]` per grade) of vertices, edges, and faces on `cubical`."""
+    middles = []
+    for grade, count in enumerate(cubical.n_elements):
+        spans = staggered.cell_kinds(cubical, grade)[np.arange(count) // cubical.n_vertices]   # [N[grade], 2]
+        steps = cubical.coordinates[cubical.anchors[grade]] + 0.5 * spans - np.asarray(cubical.shape) // 2
+        middles.append(smv.vector((spacing * steps).astype(np.float32)).dual().field())
+    return tuple(middles)
+
+
+def harmonic_well(
+    cubical: Cubical,
+    spacing: float,
+    mass: float,
+    omega: float,
+    voltage_cap: float,
+) -> MultiChain:
+    """Capped planar harmonic electric potential well `min(0.5 * mass * omega^2 * r^2, voltage_cap * mass)`."""
+    middles = cell_middles(cubical, spacing)
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * np.float32(spacing))).dual()
+    cap = float(voltage_cap * mass)
+    k_half = float(0.5 * mass * omega * omega)
+
+    def dip(middle: SpacePoint) -> Scalar:
+        v = k_half * periodic_displacements(middle, box).antinorm().squared()
+        return ctx.include_from_algebra(where(v < cap, v, 0 * v + cap))
+
+    return MultiChain(*(dip(middle) for middle in middles))
+
+
+def radial_sponge(
+    cubical: Cubical,
+    spacing: float,
+    inner_radius: float,
+    strength: float,
+) -> Scalar:
+    """Smooth cubic outer-rim conductivity profile `Scalar+[E]` absorbing outgoing planar electromagnetic waves."""
+    edge_middles = cell_middles(cubical, spacing)[1]
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * spacing).astype(np.float32)).dual()
+    r = periodic_displacements(edge_middles, box).antinorm()                  # Scalar+[E]
+    outer_radius = float(0.5 * min(cubical.shape) * spacing)
+    ramp = (r - inner_radius) / max(outer_radius - inner_radius, 1e-4)
+    clamped = where(ramp > 0.0, where(ramp < 1.0, ramp, 0 * ramp + 1.0), 0 * ramp)
+    return ctx.include_from_algebra(strength * clamped * clamped * clamped)
+
+
+def external_magnetic_potential(
+    cubical: Cubical,
+    spacing: float,
+    b0: float,
+    flat_radius: float,
+    outer_radius: float,
+) -> Scalar:
+    """Periodic symmetric-gauge vector potential `A_ext = 0.5 * b0 * (-y dx + x dy) * env(r)` (`Scalar+[E]`)
+    producing uniform out-of-plane magnetic field `B_z = b0` throughout `r <= flat_radius`."""
+    edge_middles = cell_middles(cubical, spacing)[1]
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * spacing).astype(np.float32)).dual()
+    disp = periodic_displacements(edge_middles, box)
+    x = smv.x & disp
+    y = smv.y & disp
+    r = disp.antinorm()
+    u = (r - flat_radius) / max(outer_radius - flat_radius, 1e-4)
+    u_c = where(u > 0.0, where(u < 1.0, u, 0 * u + 1.0), 0 * u)
+    u2 = u_c * u_c
+    u3 = u2 * u_c
+    env = 1.0 - u3 * (10.0 - 15.0 * u_c + 6.0 * u2)
+
+    spans = staggered.cell_kinds(cubical, 1)[np.arange(cubical.n_elements[1]) // cubical.n_vertices]
+    edge_dir = smv.vector(spans.astype(np.float32)).dual().field()
+    return ctx.include_from_algebra((0.5 * float(b0)) * (-y * (smv.x & edge_dir) + x * (smv.y & edge_dir)) * env)
+
+
+# --- algebra and operators ------------------------------------------------------------
+def inner(left: MultiChain, right: MultiChain) -> Scalar:
+    """Positive-definite real inner product `<left, right>` summed across vertices, edges, and faces."""
+    return sum(
+        (electron_metric(a) & b).select[0].sites.sum()
+        for (_, a), (_, b) in zip(left.items(), right.items())
+    )
+
+
+def normalize(electron: MultiChain) -> MultiChain:
+    """Unit-norm planar `MultiChain` electron state (`inner(e, e) == 1`)."""
+    norm = numerical.scalar_sqrt(inner(electron, electron))
+    return electron.map(lambda c: c / norm)
+
+
+def project_copy(electron: MultiChain) -> MultiChain:
+    """Projection of a planar staggered electron onto the `+1` copy of `rest_parity`."""
+    return electron.map(lambda c: 0.5 * (c + rest_parity(c)))
+
+
+def cell_densities(electron: MultiChain) -> MultiChain:
+    """Per-cell probability density `||electron||^2` across vertices, edges, and faces."""
+    return electron.map(lambda c: (electron_metric(c) & c).select[0])
+
+
+def vertex_probability(cubical: Cubical, electron: MultiChain) -> Scalar:
+    """Anchor-lumped vertex probability (`sum_V == ||electron||^2`) matching discrete Noether continuity."""
+    return cubical.anchor.adjugate()(cell_densities(electron))[0]
+
+
+def charge_density(cubical: Cubical, spacing: float, charge: float, electron: MultiChain) -> Scalar:
+    """Anchor-lumped planar vertex charge density `rho` (`sum_V rho * spacing^2 == charge * ||electron||^2`)."""
+    return (charge / (spacing ** 2)) * vertex_probability(cubical, electron)
+
+
+def lift_vertex_potential(cubical: Cubical, phi_vertex: Scalar) -> MultiChain:
+    """Lifts a vertex scalar potential `phi_vertex` onto vertices, edges, and faces via `cubical.anchor`."""
+    return cubical.anchor(MultiChain(phi_vertex))
+
+
+def rms_radius(cubical: Cubical, spacing: float, electron: MultiChain) -> Scalar:
+    """Root-mean-square orbital radius `<r^2>^(1/2)` evaluated across vertices, edges, and faces."""
+    middles = cell_middles(cubical, spacing)
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * spacing).astype(np.float32)).dual()
+    dens = cell_densities(electron)
+    r2_sum = sum(
+        (ctx.include_from_algebra(periodic_displacements(mid, box).antinorm().squared()) * d).sites.sum()
+        for mid, (_, d) in zip(middles, dens.items())
+    )
+    return numerical.scalar_sqrt(r2_sum / inner(electron, electron))
+
+
+def hamiltonian_action(
+    cubical: Cubical,
+    spacing: float,
+    mass: float,
+    well: MultiChain,
+    charge: float,
+    potential: Scalar,
+    electron: MultiChain,
+) -> tuple[MultiChain, Scalar]:
+    """The gauged planar Dirac Hamiltonian image `H(electron)` and exact discrete Noether edge current `J`
+    (`Scalar+[E]`) satisfying discrete continuity `d(rho)/dt + div(J) == 0`."""
+    links = ((charge * spacing) * potential.batch() * mv.sa).exp()            # [E] Rotor+
+    transport = links * Electron                                              # [E] Electron+ <- Electron+
+    covariant = ChainMap.coboundary(cubical, transport)
+    codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
+    dirac = (covariant - codifferential) / spacing
+    mass_op = ChainMap.parity(cubical.n_elements) * (mv.tsa * Electron * (mass * mv.s))
+    h_psi = (mv.sa * dirac - mass_op)(electron) + well * electron
+    edge_flux = ChainMap.coboundary_edge_pairing(cubical, electron_metric(electron), electron, transport).select[0]
+    current = (2.0 * charge / (spacing ** 2)) * edge_flux                     # Scalar+[E]
+    return h_psi, current
+
+
+def initial_electric(cubical: Cubical, spacing: float, charge: float, electron: MultiChain) -> Scalar:
+    """Static electrostatic edge field `E = -d0 * phi / spacing` satisfying exact discrete planar Gauss's law."""
+    rho = charge_density(cubical, spacing, charge, electron)
+    phi = numerical.vertex_poisson(cubical, spacing, rho)
+    return -(cubical.d[0] * phi) / spacing
+
+
+def enclosed_charge(cubical: Cubical, spacing: float, electric: Scalar) -> Scalar:
+    """Discrete vertex charge density read from the edge divergence `-(d0^T * electric) / spacing`."""
+    return -(cubical.d[0].adjugate() * electric) / spacing
+
+
+def to_coulomb_gauge(
+    cubical: Cubical,
+    spacing: float,
+    charge: float,
+    electron: MultiChain,
+    potential: Scalar,
+) -> MultiChain:
+    """Gauge-transforms a temporal-gauge state `(electron, potential)` into Coulomb gauge (`d0^T * potential == 0`)."""
+    if charge == 0.0:
+        return electron
+    div_a = (cubical.d[0].adjugate() * potential) / spacing
+    chi = numerical.vertex_poisson(cubical, spacing, div_a)
+    lifted = lift_vertex_potential(cubical, chi)
+    return MultiChain(*(
+        ((charge * c.batch() * mv.sa).exp() * e.batch()).field()
+        for (_, c), (_, e) in zip(lifted.items(), electron.items())
+    ))
+
+
+def energies(
+    cubical: Cubical,
+    spacing: float,
+    mass: float,
+    well: MultiChain,
+    charge: float,
+    state: State,
+) -> tuple[Scalar, Scalar, Scalar]:
+    """Electron, electric, and magnetic energies `(E_electron, E_electric, E_magnetic)` in two dimensions."""
+    electron, potential, electric = state
+    h_psi, _ = hamiltonian_action(cubical, spacing, mass, well, charge, potential, electron)
+    e_elec = inner(electron, h_psi)
+    magnetic = (cubical.d[1] * potential) / spacing                           # Scalar+[F]
+    area = 0.5 * (spacing ** 2)
+    return e_elec, area * electric.squared().sites.sum(), area * magnetic.squared().sites.sum()
+
+
+# --- folded-spectrum planar bound-state solver (float32 matvecs + float64 k x k CPU eigh) ---
+def make_bound_mode_solver(cubical: Cubical, spacing: float):
+    """Once-compiled `float32` folded-spectrum LOBPCG solver for planar bound states of `H(mass, well, potential)`."""
+    parity_mass = ChainMap.parity(cubical.n_elements) * (mv.tsa * Electron * mv.s)
+    inv_h = 1.0 / spacing
+
+    def build_dirac(charge: Scalar, potential: Scalar) -> ChainMap:
+        links = ((charge * spacing) * potential.batch() * mv.sa).exp()
+        transport = links * Electron
+        covariant = ChainMap.coboundary(cubical, transport)
+        codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
+        return (covariant - codifferential) * inv_h
+
+    @jax.jit
+    def batch_h(block: MultiChain, mass_s: Scalar, well: MultiChain, charge: Scalar, potential: Scalar) -> MultiChain:
+        dirac = build_dirac(charge, potential)
+        return jax.vmap(lambda psi: project_copy(mv.sa * dirac(psi) - mass_s * parity_mass(psi) + well * psi))(block)
+
+    @jax.jit
+    def batch_folded(
+        block: MultiChain,
+        mass_s: Scalar,
+        well: MultiChain,
+        charge: Scalar,
+        potential: Scalar,
+        shift: Scalar,
+    ) -> MultiChain:
+        dirac = build_dirac(charge, potential)
+
+        def apply_one(psi: MultiChain) -> MultiChain:
+            h1 = project_copy(mv.sa * dirac(psi) - mass_s * parity_mass(psi) + well * psi) - shift * psi
+            return project_copy(mv.sa * dirac(h1) - mass_s * parity_mass(h1) + well * h1) - shift * h1
+
+        return jax.vmap(apply_one)(block)
+
+    @jax.jit
+    def combine_block(block: MultiChain, coeffs: jax.Array) -> MultiChain:
+        combined = numerical.mix_block(block, coeffs)
+        norms = jax.vmap(lambda x: numerical.scalar_sqrt(inner(x, x)))(combined)
+        inv_norms = where(norms > 1e-7, 1.0 / norms, 0.0 * norms)
+        return numerical.scale_block(combined, inv_norms)
+
+    middles = cell_middles(cubical, spacing)
+    box = smv.vector((np.asarray(cubical.shape, dtype=np.float32) * spacing).astype(np.float32)).dual()
+    sigma = 0.20 * min(cubical.shape) * spacing
+    envelopes = [
+        ctx.include_from_algebra((-0.5 * (periodic_displacements(mid, box).antinorm() / sigma).squared()).exp())
+        for mid in middles
+    ]
+
+    @jax.jit
+    def batch_current(psi: MultiChain, charge: Scalar, potential: Scalar) -> Scalar:
+        links = ((charge * spacing) * potential.batch() * mv.sa).exp()
+        transport = links * Electron
+        edge_flux = ChainMap.coboundary_edge_pairing(cubical, electron_metric(psi), psi, transport).select[0]
+        return (2.0 * charge / (spacing ** 2)) * edge_flux
+
+    @jax.jit
+    def single_h(psi: MultiChain, mass_s: Scalar, well: MultiChain, charge: Scalar, potential: Scalar) -> MultiChain:
+        dirac = build_dirac(charge, potential)
+        return project_copy(mv.sa * dirac(psi) - mass_s * parity_mass(psi) + well * psi)
+
+    def solve(
+        mass: float,
+        well: MultiChain,
+        charge: float,
+        potential: Scalar,
+        target_energy: float,
+        n_modes: int,
+        n_iters: int,
+        seed: int,
+        initial_basis: list[MultiChain] | None,
+        block_size: int,
+    ) -> tuple[np.ndarray, list[MultiChain]]:
+        k = max(block_size, n_modes + 4)
+        rng = np.random.default_rng(seed)
+
+        def random_state() -> MultiChain:
+            chains = []
+            for env, count in zip(envelopes, cubical.n_elements):
+                raw = rng.standard_normal((count, 4)).astype(np.float32)
+                chains.append(env * mv(Electron, raw).field())
+            return normalize(project_copy(MultiChain(*chains)))
+
+        if initial_basis is not None:
+            basis_list = [normalize(project_copy(s)) for s in initial_basis[:k]]
+            while len(basis_list) < k:
+                basis_list.append(random_state())
+        else:
+            basis_list = [random_state() for _ in range(k)]
+
+        m_arr = mv.scalar(np.array([mass], dtype=np.float32))
+        q_arr = mv.scalar(np.array([charge], dtype=np.float32))
+        shift_arr = mv.scalar(np.array([target_energy], dtype=np.float32))
+        basis = numerical.stack_chains(basis_list)
+        prev_p: MultiChain | None = None
+
+        for _ in range(n_iters):
+            a_basis = batch_folded(basis, m_arr, well, q_arr, potential, shift_arr)
+            lams = jax.vmap(inner)(basis, a_basis)
+            resid = a_basis - numerical.scale_block(basis, lams)
+            r_norms = jax.vmap(lambda x: numerical.scalar_sqrt(inner(x, x)))(resid)
+            inv_r = where(r_norms > 1e-7, 1.0 / r_norms, 0.0 * r_norms)
+            resid = numerical.scale_block(resid, inv_r)
+            a_resid = batch_folded(resid, m_arr, well, q_arr, potential, shift_arr)
+
+            if prev_p is not None:
+                a_prev = batch_folded(prev_p, m_arr, well, q_arr, potential, shift_arr)
+                trial = numerical.concat_chains([basis, resid, prev_p])
+                a_trial = numerical.concat_chains([a_basis, a_resid, a_prev])
+            else:
+                trial = numerical.concat_chains([basis, resid])
+                a_trial = numerical.concat_chains([a_basis, a_resid])
+
+            g_mat = np.asarray(numerical.block_gram(trial, trial), dtype=np.float64)
+            a_mat = np.asarray(numerical.block_gram(trial, a_trial), dtype=np.float64)
+            _, vecs = numerical.subspace_eigh(a_mat, g_mat)
+            c_keep = vecs[:, :k].astype(np.float32)
+            c_p = c_keep.copy()
+            c_p[:k, :] = 0.0
+            basis = combine_block(trial, jnp.asarray(c_keep))
+            prev_p = combine_block(trial, jnp.asarray(c_p))
+
+        h_basis = batch_h(basis, m_arr, well, q_arr, potential)
+        g_mat = np.asarray(numerical.block_gram(basis, basis), dtype=np.float64)
+        h_mat = np.asarray(numerical.block_gram(basis, h_basis), dtype=np.float64)
+        eigs, vecs = numerical.subspace_eigh(h_mat, g_mat)
+        pos = np.flatnonzero(eigs > 0.9 * mass)
+        pick = pos[:n_modes]
+        final_block = combine_block(basis, jnp.asarray(vecs[:, pick].astype(np.float32)))
+        return eigs[pick], numerical.unstack_chains(final_block, len(pick))
+
+    solve.current = batch_current
+    solve.apply_h = single_h
+    return solve
+
+
+def solve_self_consistent(
+    cubical: Cubical,
+    spacing: float,
+    mass: float,
+    well: MultiChain,
+    charge: float,
+    target_energy: float,
+    mode_index: int,
+    n_outer: int,
+    mixing: float,
+    seed_modes: list[MultiChain] | None,
+    solver,
+) -> dict:
+    """Self-consistent planar Maxwell–Dirac stationary equilibrium `(electron, phi_self, a_self)` at coupling `charge`."""
+    if solver is None:
+        solver = make_bound_mode_solver(cubical, spacing)
+    V, E = cubical.n_elements[0], cubical.n_elements[1]
+    phi_self = mv.scalar(np.zeros((V, 1), dtype=np.float32)).field()
+    a_self = mv.scalar(np.zeros((E, 1), dtype=np.float32)).field()
+    n_modes = max(mode_index + 2, 10)
+    basis = seed_modes
+    electron = None
+    e_mode = 0.0
+
+    for outer in range(n_outer):
+        total_well = well + charge * lift_vertex_potential(cubical, phi_self) if charge > 0.0 else well
+        iters = 16 if (outer == 0 and basis is not None) else 8
+        eigs, modes = solver(mass, total_well, charge, a_self, target_energy, n_modes, iters, 11, basis, 14)
+        basis = modes
+        electron = modes[mode_index]
+        e_mode = float(eigs[mode_index])
+        if charge == 0.0:
+            break
+        rho = charge_density(cubical, spacing, charge, electron)
+        phi_new = numerical.vertex_poisson(cubical, spacing, rho)
+        q_s = mv.scalar(np.array([charge], dtype=np.float32))
+        current = solver.current(electron, q_s, a_self)
+        a_new = numerical.edge_poisson(cubical, spacing, numerical.transverse_edges(cubical, spacing, current))
+        w = float(mixing)
+        phi_self = (1.0 - w) * phi_self + w * phi_new
+        a_self = (1.0 - w) * a_self + w * a_new
+
+    assert electron is not None
+    electric = -(cubical.d[0] * phi_self) / spacing
+    magnetic = (cubical.d[1] * a_self) / spacing
+    area = 0.5 * (spacing ** 2)
+    return dict(
+        charge=charge,
+        electron=electron,
+        basis=basis,
+        phi_self=phi_self,
+        a_self=a_self,
+        electric=electric,
+        magnetic=magnetic,
+        eigenvalue=e_mode,
+        electric_self_energy=area * electric.squared().sites.sum(),
+        magnetic_self_energy=area * magnetic.squared().sites.sum(),
+        rms_radius=rms_radius(cubical, spacing, electron),
+    )
+
+
+# --- live planar symplectic Maxwell–Dirac time evolution ------------------------------
+def make_evolver(cubical: Cubical, spacing: float, mass: float, step: float, n_passes: int):
+    """Once-compiled `float32` planar Strang-split Yee + Cayley implicit-midpoint stepper conserving norm
+    and discrete two-dimensional Gauss's law."""
+    mass_op = ChainMap.parity(cubical.n_elements) * (mv.tsa * Electron * (mass * mv.s))
+    d1 = cubical.d[1]                                                         # Scalar+[F <- E]
+    d1_t = d1.adjugate()                                                      # Scalar+[E <- F]
+    dt = float(step)
+    half_dt = 0.5 * dt
+    inv_h = 1.0 / spacing
+
+    def advance_electron(electron: MultiChain, well: MultiChain, charge: Scalar, potential_half: Scalar) -> tuple[MultiChain, Scalar]:
+        links = ((charge * spacing) * potential_half.batch() * mv.sa).exp()
+        transport = links * Electron
+        covariant = ChainMap.coboundary(cubical, transport)
+        codifferential = electron_metric_inv(electron_metric(covariant).adjugate())
+        dirac = (covariant - codifferential) * inv_h
+
+        def rate(psi: MultiChain) -> MultiChain:
+            return mv.sa * ((mv.sa * dirac - mass_op)(psi) + well * psi)
+
+        mid = electron + half_dt * rate(electron)
+        mid = jax.lax.fori_loop(0, n_passes - 1, lambda _, cur: electron + half_dt * rate(cur), mid)
+        next_electron = electron + dt * rate(mid)
+        edge_flux = ChainMap.coboundary_edge_pairing(cubical, electron_metric(mid), mid, transport).select[0]
+        return next_electron, (2.0 * charge / (spacing ** 2)) * edge_flux
+
+    @partial(jax.jit, static_argnums=(4, 5))
+    def advance_substeps(
+        state: State,
+        well: MultiChain,
+        charge: Scalar,
+        damp: Scalar,
+        n_substeps: int,
+        transverse_only: bool,
+    ) -> State:
+        def body(cur: State, _) -> tuple[State, None]:
+            electron, potential, electric = cur
+            potential_half = potential - half_dt * electric
+            next_electron, current = advance_electron(electron, well, charge, potential_half)
+            if transverse_only:
+                current = numerical.transverse_edges(cubical, spacing, current)
+            magnetic_half = (d1 * potential_half) * inv_h
+            e_step = electric + dt * ((d1_t * magnetic_half) * inv_h - current)
+            if transverse_only:
+                next_electric = numerical.transverse_edges(cubical, spacing, damp * e_step)
+            else:
+                e_trans = numerical.transverse_edges(cubical, spacing, e_step)
+                next_electric = (e_step - e_trans) + numerical.transverse_edges(cubical, spacing, damp * e_trans)
+            next_potential = potential_half - half_dt * next_electric
+            return (next_electron, next_potential, next_electric), None
+
+        return jax.lax.scan(body, state, None, length=n_substeps)[0]
+
+    def run(
+        well: MultiChain,
+        charge: float,
+        initial_state: State,
+        sponge: Scalar,
+        n_substeps: int,
+        n_frames: int,
+        transverse_only: bool,
+    ) -> Iterator[State]:
+        q_s = mv.scalar(np.array([charge], dtype=np.float32))
+        damp = (-dt * sponge).exp()
+        state = initial_state
+        for frame in range(n_frames):
+            yield state
+            if frame < n_frames - 1:
+                state = advance_substeps(state, well, q_s, damp, n_substeps, transverse_only)
+
+    return run

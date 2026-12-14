@@ -214,6 +214,8 @@ import examples.standard_model.nuclear_skyrmions.universe_scenarios
 import examples.standard_model.nuclear_skyrmions.planar_scenarios
 import examples.standard_model.qcd_dynamics.core
 import examples.standard_model.qcd_dynamics.scenarios
+import examples.standard_model.self_field.core
+import examples.standard_model.self_field.scenarios
 import examples.standard_model.spectrometer.core
 import examples.standard_model.spectrometer.scenarios
 import examples.standard_model.staggered_leapfrog.stencil
