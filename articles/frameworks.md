@@ -91,7 +91,7 @@ The [two orientations of a line](orientation.md#what-a-physical-mirror-does) giv
 | Dirac–Kähler calculus | A geometric derivative coupling neighbouring grades of a field on triangles or a cubical grid | [Notebook](../examples/surfaces/dirac_kahler/dirac_kahler.ipynb) · [Grid article](discrete_geometric_waves.md#appendix-operators-on-the-grid) · [Electron model](standard_model.md#an-electron) |
 | GENERIC for nonequilibrium dynamics | Maps from energy and entropy gradients to rates of change | [Notebook](../examples/thermodynamics/generic/generic.ipynb) · [[27]](#references) |
 
-## Elementary geometry and advanced subjects
+## Shared foundations
 
 By the time quaternions first come up by name, a student of geometric algebra may have had considerable practice multiplying them. Someone who has also learnt to work with extensors may even have solved an eigenvalue problem on quaternions in the course of bending a bar.
 
@@ -102,6 +102,14 @@ How much of the mathematics of a new subject comes for free depends in part on w
 These same choices govern the integration of differential forms. For example, magnetic flux through the triangle is the integral of an ordinary two-form and takes its sign from the order of the corners. Electric current through it is the integral of a twisted two-form and takes its sign from the chosen side ([Appendix on ordinary and twisted forms](#ordinary-and-twisted-forms)).
 
 Some of the apparent sophistication of advanced mathematics stems from an impoverished conception of elementary mathematics. In developing a [common mathematical language](language.md), the applications themselves help determine which distinctions belong in its foundations. A distinction brought to light by the study of electromagnetism can then be taught as part of the geometry of a triangle.
+
+## Conclusion
+
+Multivectors and the geometric product unify a range of number systems and specialized geometries, including complex numbers, quaternions and projective lines, within a single algebra. Including multilinear maps between subspaces extends that unification to the operations acting on those objects. The same oriented elements and products then express general frameworks, such as linear algebra, tensor algebra and differential forms, alongside specialized languages including spatial vector algebra and spinor representations.
+
+Because geometric objects and the maps between them share one algebra, techniques learnt in one setting transfer directly across subjects. Solving an eigenvalue problem on quaternions, reading fluxes on oriented triangles and pulling back quadratic measurements in vision or general relativity all use the same constructions. Much of the mathematics usually taught separately across advanced subjects can therefore be learnt once, while those applications in turn clarify which distinctions belong in elementary geometry.
+
+---
 
 ## Appendices
 
