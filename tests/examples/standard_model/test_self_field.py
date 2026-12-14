@@ -57,6 +57,6 @@ def test_3d_self_field_gauss_and_unitarity():
     h_coul, _ = core.hamiltonian_action(cubical, spacing, mass, well, charge, a_trans, psi1_c)
     assert abs(float(core.inner(psi1, h_temp).to_array()) - float(core.inner(psi1_c, h_coul).to_array())) < 1e-4
 
-    # Tiny 8x8 render smoke test (no files saved).
-    frame = next(render.render_tiles(cubical, spacing, [frames[:1]], [True], size_px=8))
-    assert frame.shape == (8, 8, 3) and frame.dtype == np.uint8
+    # Tiny 8x8 two-row house volume render smoke test (no files saved).
+    frame = next(render.render_tiles(cubical, spacing, [frames[:1]], [True], [charge], size_px=8))
+    assert frame.shape == (18, 8, 3) and frame.dtype == np.uint8

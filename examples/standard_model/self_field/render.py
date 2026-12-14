@@ -1,34 +1,52 @@
-"""Three-dimensional volume ray-marching and chart rendering for the self-interacting 3D Maxwell–Dirac electron.
+"""House-style volumetric rendering (`numga.render.volumes`) and shared-style diagnostic charts for the
+three-dimensional self-interacting Maxwell-Dirac electron.
 
-Each 3D tile ray-marches a glowing cyan-blue electron probability amplitude `sqrt(|psi|^2)` alongside molten
-amber-gold electromagnetic field amplitude `sqrt(|E_rad|^2 + |B|^2)` from a fixed camera across the periodic
-three-dimensional box, directly in `float32` on GPU via JAX with smooth trilinear interpolation and depth dimming.
+Each animation stacks two rows of locked-camera periodic-torus volume panels (`volumes.torus` with
+`volumes.Web()` reference grid lines):
+- Top row: the staggered electron `MultiChain` brought from cell centres onto a finer periodic grid via
+  `staggered.brought_to_sites`, coloured in red, green, and blue (`volumes.blade_inks`) through the
+  steady-brightness orthogonal projection `staggered.component_rotation` (as in `hydrogen_molecule`).
+- Bottom row: the coupled electromagnetic field brought onto the same periodic grid, with electric field
+  strength `|E|` in amber and magnetic field strength `|B|` in blue (`field_inks`, as in `atoms`).
+
 Charts follow the shared styling in `examples/util/charts.py`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 
-import jax
-import jax.numpy as jnp
 import numpy as np
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 
 from examples.standard_model.self_field import core, numerical
-from examples.util.charts import style, subplots
+from examples.util import charts, staggered
+from numga import stack
 from numga.chains import MultiChain
 from numga.extensor import Extensor
+from numga.render import volumes
 from numga.topology import Cubical
 
-tile_pixels = 240
-tile_gap = 6
+panel_size = 220
+panel_gap = 2
+gap_rgb = np.array([16, 20, 34], dtype=np.uint8)
 chart_width, chart_height = 680, 240
 
-cyan_ink = np.array([0.16, 0.78, 1.00], dtype=np.float32)
-amber_ink = np.array([1.00, 0.50, 0.10], dtype=np.float32)
-bg_colour = np.array([0.015, 0.020, 0.036], dtype=np.float32)
+# The four internal blades an even element of `t- s+ a+` carries.
+internal_blades = stack((core.mv.scalar(), core.mv.ts, core.mv.ta, core.mv.sa))   # [4] Electron+
+# Electric (amber) and magnetic (blue) inks matching `examples/standard_model/atoms/render.py`.
+field_inks = np.array([[1.00, 0.66, 0.12], [0.10, 0.40, 1.00]], dtype=np.float32)  # [2, 3]
+
+# Spectral upsampling factor (`refinement * shape` fine periodic grid) and house volume transfer settings.
+refinement = 2
+exposure_percentile = 99.4
+electron_floor, electron_opacity = 0.24, 0.65
+field_floor, field_opacity = 0.16, 1.35
+
+# Stationary oblique eye bearing inside the periodic torus (`volumes.looking`), keeping every periodic copy out of frame.
+azimuth, elevation = np.radians(72.0), np.radians(-22.0)
+eye_share, reach_share, half_angle = 0.62, 1.08, 0.48
 
 uncoupled_colour = to_rgb("#64748b")
 transverse_colour = to_rgb("#0284c7")
@@ -37,156 +55,92 @@ strong_colour = to_rgb("#b91c1c")
 magnetic_colour = to_rgb("#7c3aed")
 
 
-# --- 3D field readouts (strictly float32) ---------------------------------------------
-def electron_amplitude_3d(cubical: Cubical, electron: MultiChain) -> jax.Array:
-    """Vertex-lumped steady 3D electron probability amplitude `sqrt(rho_prob)` of shape `cubical.shape` in `float32`."""
-    prob = core.vertex_probability(cubical, electron)
-    arr = jnp.asarray(prob.batch().kernel, dtype=jnp.float32).reshape(cubical.shape)
-    return jnp.sqrt(jnp.maximum(arr, jnp.float32(0.0)))
+# --- staggered field readouts onto the refined periodic torus -------------------------
+def real_components(electron: MultiChain, cubical: Cubical, factor: int) -> np.ndarray:
+    """All real components of `electron` (`MultiChain`) brought from cell middles onto a periodic grid
+    `factor` times as fine as `cubical.shape` (`[n_components, *shape * factor]`)."""
+    parts = []
+    for grade, chain in electron.items():
+        components = np.asarray(
+            (core.electron_metric(internal_blades)[:, None] & chain.batch()[None]).select[0].to_array(),
+            dtype=np.float32,
+        )                                                                     # [4, N[grade]]
+        at_sites = np.moveaxis(staggered.brought_to_sites(components, cubical, grade, factor), 0, 1)
+        parts.append(at_sites.reshape((-1,) + at_sites.shape[2:]))
+    return np.concatenate(parts, axis=0).astype(np.float32)
 
 
-def field_amplitude_3d(
+def first_rotation(cubical: Cubical) -> np.ndarray:
+    """Permutation placing the three spatial edge scalar components (`xt`, `yt`, `zt`) in the first three rows."""
+    n_blades = internal_blades.shape[0]
+    n_kinds = [len(staggered.cell_kinds(cubical, grade)) for grade in range(cubical.n_dim + 1)]
+    edges = n_blades * (n_kinds[0] + np.arange(n_kinds[1]))                   # [3]
+    order = np.concatenate((edges, np.setdiff1d(np.arange(n_blades * sum(n_kinds)), edges)))
+    return np.eye(len(order))[order]
+
+
+def shown_rows(runs: list[list[MultiChain]], cubical: Cubical) -> np.ndarray:
+    """Three orthonormal component rows `[3, n_components]` chosen once across `runs` via
+    `staggered.component_rotation` for rich, non-blinking RGB orbital colour."""
+    first = first_rotation(cubical)
+    n_frames = len(runs[0])
+    if n_frames < 2 or min(cubical.shape) < 8:
+        return first[:3].astype(np.float32)
+    sample_idx = np.unique(np.linspace(0, n_frames - 1, min(n_frames, 10), dtype=int))
+    components = np.stack([[real_components(run[i], cubical, 1) for i in sample_idx] for run in runs])
+    n_runs, n_samp, n_comp = components.shape[:3]
+    by_frame = np.moveaxis(components, 2, 0).reshape(n_comp, n_runs, n_samp, -1)
+    return staggered.component_rotation(by_frame, first, np.ones((n_comp, n_comp)))[:3].astype(np.float32)
+
+
+def electron_rgb_volume(electron: MultiChain, cubical: Cubical, rows: np.ndarray, factor: int) -> np.ndarray:
+    """Three signed RGB orbital channels on the refined periodic grid (`[*shape * factor, 3]`, `float32`)."""
+    comps = real_components(electron, cubical, factor)
+    return np.moveaxis(np.tensordot(rows, comps, axes=1), 0, -1).astype(np.float32)
+
+
+def photon_eb_volume(
     cubical: Cubical,
     spacing: float,
     potential: Extensor,
     electric: Extensor,
     transverse_only: bool,
-) -> jax.Array:
-    """3D electromagnetic field energy amplitude `sqrt(|E_shown|^2 + |B|^2)` gathered onto vertices in `float32`.
-    When `transverse_only` is True, removes the static longitudinal Coulomb gradient so outgoing 3D dipole
-    radiation shells stand out clearly."""
+    factor: int,
+    radial_boost: bool,
+) -> np.ndarray:
+    """Refined periodic electric (`|E|`) and magnetic (`|B|`) field strengths (`[*shape * factor, 2]`, `float32`)
+    brought from staggered edges and faces to common sites via `staggered.brought_to_sites`."""
     e_shown = numerical.transverse_edges_3d(cubical, spacing, electric) if transverse_only else electric
-    e_sq = jnp.asarray(e_shown.batch().kernel, dtype=jnp.float32).reshape(3, *cubical.shape) ** 2
-    # Average each axis-aligned edge field with its backward neighbour onto vertices.
-    e_v = jnp.float32(0.5) * (
-        e_sq[0] + jnp.roll(e_sq[0], 1, axis=0)
-        + e_sq[1] + jnp.roll(e_sq[1], 1, axis=1)
-        + e_sq[2] + jnp.roll(e_sq[2], 1, axis=2)
-    )
+    e_arr = np.asarray(e_shown.batch().to_array(), dtype=np.float32).ravel()
+    e_sites = staggered.brought_to_sites(e_arr, cubical, 1, factor)           # [3, *fine]
+    e_mag = np.sqrt(np.maximum(np.sum(e_sites ** 2, axis=0), 0.0)).astype(np.float32)
+
     magnetic = (cubical.d[1] * potential) / float(spacing)
-    b_sq = jnp.asarray(magnetic.batch().kernel, dtype=jnp.float32).reshape(3, *cubical.shape) ** 2
-    b_v = jnp.float32(0.25) * (
-        b_sq[0] + jnp.roll(b_sq[0], 1, axis=0) + jnp.roll(b_sq[0], 1, axis=1) + jnp.roll(jnp.roll(b_sq[0], 1, axis=0), 1, axis=1)
-        + b_sq[1] + jnp.roll(b_sq[1], 1, axis=0) + jnp.roll(b_sq[1], 1, axis=2) + jnp.roll(jnp.roll(b_sq[1], 1, axis=0), 1, axis=2)
-        + b_sq[2] + jnp.roll(b_sq[2], 1, axis=1) + jnp.roll(b_sq[2], 1, axis=2) + jnp.roll(jnp.roll(b_sq[2], 1, axis=1), 1, axis=2)
+    b_arr = np.asarray(magnetic.batch().to_array(), dtype=np.float32).ravel()
+    b_sites = staggered.brought_to_sites(b_arr, cubical, 2, factor)           # [3, *fine]
+    b_mag = np.sqrt(np.maximum(np.sum(b_sites ** 2, axis=0), 0.0)).astype(np.float32)
+
+    if radial_boost:
+        # Mildly compensate 3D `1 / r` geometric spreading so outgoing dipole shells stay vivid out to the rim.
+        fine_shape = e_mag.shape
+        coords = np.meshgrid(*[
+            (np.arange(n, dtype=np.float32) - 0.5 * n) / (0.5 * n) for n in fine_shape
+        ], indexing="ij")
+        r_norm = np.sqrt(coords[0] ** 2 + coords[1] ** 2 + coords[2] ** 2)
+        gain = (0.55 + 1.45 * np.clip(r_norm, 0.0, 1.0)).astype(np.float32)
+        e_mag = e_mag * gain
+        b_mag = b_mag * gain
+
+    return np.stack((e_mag, b_mag), axis=-1)
+
+
+def _torus_view(cubical: Cubical, spacing: float, size_px: int) -> tuple[np.ndarray, volumes.View]:
+    periods = spacing * np.asarray(cubical.shape, dtype=float)
+    middle = volumes.mv.vector(periods * (np.asarray(cubical.shape) // 2) / cubical.shape).dual()   # [] Point-
+    view = volumes.looking(
+        middle, eye_share * periods[0], azimuth, elevation, half_angle, reach_share * periods[0], (size_px, size_px),
     )
-    return jnp.sqrt(jnp.maximum(e_v + b_v, jnp.float32(0.0)))
-
-
-# --- fixed-camera GPU volume ray-marcher (strictly float32) ---------------------------
-def _trilinear_periodic(vol: jax.Array, coords: jax.Array) -> jax.Array:
-    """Periodic trilinear interpolation of 3D array `vol` `(Nx, Ny, Nz)` at fractional indices `coords` `(..., 3)`."""
-    nx, ny, nz = vol.shape
-    x = jnp.mod(coords[..., 0], jnp.float32(nx))
-    y = jnp.mod(coords[..., 1], jnp.float32(ny))
-    z = jnp.mod(coords[..., 2], jnp.float32(nz))
-    x0 = jnp.floor(x).astype(jnp.int32) % nx
-    y0 = jnp.floor(y).astype(jnp.int32) % ny
-    z0 = jnp.floor(z).astype(jnp.int32) % nz
-    x1 = (x0 + 1) % nx
-    y1 = (y0 + 1) % ny
-    z1 = (z0 + 1) % nz
-    fx = (x - jnp.floor(x)).astype(jnp.float32)
-    fy = (y - jnp.floor(y)).astype(jnp.float32)
-    fz = (z - jnp.floor(z)).astype(jnp.float32)
-    c000 = vol[x0, y0, z0]
-    c001 = vol[x0, y0, z1]
-    c010 = vol[x0, y1, z0]
-    c011 = vol[x0, y1, z1]
-    c100 = vol[x1, y0, z0]
-    c101 = vol[x1, y0, z1]
-    c110 = vol[x1, y1, z0]
-    c111 = vol[x1, y1, z1]
-    c00 = c000 * (1.0 - fz) + c001 * fz
-    c01 = c010 * (1.0 - fz) + c011 * fz
-    c10 = c100 * (1.0 - fz) + c101 * fz
-    c11 = c110 * (1.0 - fz) + c111 * fz
-    c0 = c00 * (1.0 - fy) + c01 * fy
-    c1 = c10 * (1.0 - fy) + c11 * fy
-    return c0 * (1.0 - fx) + c1 * fx
-
-
-def make_volume_renderer(shape: tuple[int, int, int], size_px: int = tile_pixels, n_steps: int = 84):
-    """Builds a compiled fixed-camera 3D emission-absorption volume ray-marcher in `float32`."""
-    nx, ny, nz = shape
-    center = np.array([0.5 * nx, 0.5 * ny, 0.5 * nz], dtype=np.float32)
-    # Fixed oblique camera framed tightly so the 3D orbital and outgoing dipole shells fill the tile.
-    eye = center + np.array([0.22 * nx, -0.82 * ny, 0.24 * nz], dtype=np.float32)
-    forward = center - eye
-    forward = forward / np.linalg.norm(forward)
-    world_up = np.array([0.0, 0.0, 1.0], dtype=np.float32)
-    right = np.cross(forward, world_up)
-    right = right / np.linalg.norm(right)
-    up = np.cross(right, forward)
-
-    fov_tan = np.float32(0.54)
-    u = np.linspace(-1.0, 1.0, size_px, dtype=np.float32)
-    v = np.linspace(1.0, -1.0, size_px, dtype=np.float32)
-    uu, vv = np.meshgrid(u, v)
-    dirs = (
-        forward[None, None, :]
-        + fov_tan * (uu[..., None] * right[None, None, :] + vv[..., None] * up[None, None, :])
-    )
-    dirs = dirs / np.linalg.norm(dirs, axis=-1, keepdims=True)
-
-    # Intersect rays with the box `[0, nx] x [0, ny] x [0, nz]` once (camera is strictly static).
-    box_min = np.zeros(3, dtype=np.float32)
-    box_max = np.array([nx, ny, nz], dtype=np.float32)
-    inv_d = 1.0 / np.where(np.abs(dirs) > 1e-6, dirs, np.copysign(1e-6, dirs))
-    t0 = (box_min - eye) * inv_d
-    t1 = (box_max - eye) * inv_d
-    t_enter = np.maximum(np.maximum(np.minimum(t0, t1)[..., 0], np.minimum(t0, t1)[..., 1]), np.minimum(t0, t1)[..., 2])
-    t_exit = np.minimum(np.minimum(np.maximum(t0, t1)[..., 0], np.maximum(t0, t1)[..., 1]), np.maximum(t0, t1)[..., 2])
-    t_enter = np.maximum(t_enter, 0.0)
-    hit = t_exit > t_enter
-
-    # Sample positions along each ray inside the box: `[n_steps, size_px, size_px, 3]`.
-    s_vals = (np.arange(n_steps, dtype=np.float32) + 0.5) / n_steps
-    span = np.where(hit, t_exit - t_enter, 0.0)
-    ts = t_enter[None, :, :] + s_vals[:, None, None] * span[None, :, :]
-    sample_pts = jnp.asarray(eye[None, None, None, :] + ts[..., None] * dirs[None, :, :, :])
-    step_len = jnp.asarray(span / np.float32(n_steps) / np.float32(nx))
-    hit_mask = jnp.asarray(hit)
-
-    # Subtle wireframe edges of the 3D box on the back/front perimeter for depth orientation.
-    pts_norm = sample_pts / jnp.asarray([nx, ny, nz], dtype=jnp.float32)
-    d_edge = jnp.minimum(pts_norm, 1.0 - pts_norm)
-    sorted_d = jnp.sort(d_edge, axis=-1)
-    # Near any of the 12 edges of the box when the two smallest wall distances are both small.
-    on_wire = (sorted_d[..., 1] < jnp.float32(0.016)) & (sorted_d[..., 0] < jnp.float32(0.016))
-    wire_intensity = jnp.where(on_wire, jnp.float32(0.18), jnp.float32(0.0))
-
-    c_ink = jnp.asarray(cyan_ink)
-    a_ink = jnp.asarray(amber_ink)
-    bg = jnp.asarray(bg_colour)
-    wire_col = jnp.asarray([0.28, 0.36, 0.52], dtype=jnp.float32)
-
-    @jax.jit
-    def render(e_vol: jax.Array, f_vol: jax.Array, e_exp: jnp.float32, f_exp: jnp.float32) -> jax.Array:
-        e_s = jnp.clip(_trilinear_periodic(e_vol, sample_pts) / jnp.maximum(e_exp, jnp.float32(1e-7)), 0.0, 2.2)
-        f_s = jnp.clip(_trilinear_periodic(f_vol, sample_pts) / jnp.maximum(f_exp, jnp.float32(1e-7)), 0.0, 2.2)
-        # Soft threshold removes background haze so concentric 3D dipole shells glow over a crisp cyan core.
-        e_d = jnp.maximum(e_s - jnp.float32(0.06), jnp.float32(0.0)) ** 1.25
-        f_d = jnp.maximum(f_s - jnp.float32(0.08), jnp.float32(0.0)) ** 1.35
-
-        # Front-to-back emission-absorption compositing along `n_steps` (translucent amber around vivid cyan).
-        dt_w = step_len[None, :, :]
-        sigma = (jnp.float32(4.6) * e_d + jnp.float32(1.1) * f_d + jnp.float32(1.4) * wire_intensity) * dt_w
-        trans = jnp.exp(-jnp.cumsum(sigma, axis=0) + sigma)
-        emit = (
-            (jnp.float32(6.2) * e_d)[..., None] * c_ink
-            + (jnp.float32(3.0) * f_d)[..., None] * a_ink
-            + wire_intensity[..., None] * wire_col
-        ) * dt_w[..., None]
-        rgb = jnp.sum(trans[..., None] * emit, axis=0)
-        rem_trans = jnp.exp(-jnp.sum(sigma, axis=0))
-        rgb = rgb + rem_trans[..., None] * bg
-        rgb = jnp.where(hit_mask[..., None], rgb, bg)
-        # Mild Reinhard tone mapping so dense cores stay luminous without flat clipping.
-        rgb = rgb / (jnp.float32(1.0) + jnp.float32(0.35) * rgb)
-        return jnp.clip(jnp.round(rgb * jnp.float32(255.0)), 0.0, 255.0).astype(jnp.uint8)
-
-    return render
+    return periods, view
 
 
 def render_tiles(
@@ -194,42 +148,77 @@ def render_tiles(
     spacing: float,
     tile_runs: list[list[core.State]],
     field_transverse: list[bool],
-    size_px: int = tile_pixels,
+    charges: list[float],
+    size_px: int = panel_size,
     shared_field_exposure: bool = True,
+    radial_boost: bool = True,
 ) -> Iterator[np.ndarray]:
-    """Renders side-by-side 3D glowing volume tiles (`[n_tiles][n_frames]` of `(electron, A, E)`) with
-    consistent per-study exposure so field brightness compares directly across panels."""
-    ray_march = make_volume_renderer(cubical.shape, size_px=size_px)
+    """Yields two-row house-style `volumes.torus` frames (`[2 * size_px + gap, n_tiles * size_px + ..., 3]`):
+    the top row shows the RGB staggered electron (`volumes.blade_inks`), and the bottom row shows its coupled
+    electric (amber) and magnetic (blue) fields (`field_inks`), both inside the shared `volumes.Web()` grid."""
     n_tiles = len(tile_runs)
     n_frames = len(tile_runs[0])
+    factor = refinement if min(cubical.shape) >= 8 else 1
+    periods, view = _torus_view(cubical, spacing, size_px)
+    grid_step = periods * 0.5
+    web = volumes.Web(strength=0.14)
 
-    # Pre-extract 3D float32 amplitude volumes per tile to set one fixed exposure across the whole animation.
-    e_vols = [[electron_amplitude_3d(cubical, st[0]) for st in run] for run in tile_runs]
+    # Unwind temporal-gauge longitudinal phase so the electron RGB channels reflect physical orbital dynamics.
+    coulomb_runs = [
+        [core.to_coulomb_gauge(cubical, spacing, q, st[0], st[1]) for st in run]
+        for run, q in zip(tile_runs, charges)
+    ]
+    rows = shown_rows(coulomb_runs, cubical)
+
+    # Calibrate steady electron RGB exposure over active orbital sites (> 5% of peak) across all tiles and frames.
+    e_vols = [[electron_rgb_volume(psi, cubical, rows, factor) for psi in run] for run in coulomb_runs]
+    active_samples = []
+    for run in e_vols:
+        for vol in run:
+            mag = np.abs(vol)
+            pk = float(mag.max())
+            if pk > 1e-12:
+                active = mag[mag.max(axis=-1) > 0.05 * pk]
+                if active.size > 0:
+                    active_samples.append(active)
+    e_exposure = max(float(np.percentile(np.concatenate(active_samples, axis=0), exposure_percentile)), 1e-7) if active_samples else 1.0
+
+    # Extract refined `( |E|, |B| )` volumes and calibrate per-channel exposure so both electric and magnetic shells read cleanly.
     f_vols = [
-        [field_amplitude_3d(cubical, spacing, st[1], st[2], is_trans) for st in run]
+        [photon_eb_volume(cubical, spacing, st[1], st[2], is_trans, factor, radial_boost) for st in run]
         for run, is_trans in zip(tile_runs, field_transverse)
     ]
+    e_field_peaks = [max(float(np.percentile(v[..., 0], 99.3)) for v in run) for run in f_vols]
+    b_field_peaks = [max(float(np.percentile(v[..., 1], 99.3)) for v in run) for run in f_vols]
+    e_field_shared = max(max(e_field_peaks), 1e-6)
+    b_field_shared = max(max(b_field_peaks), 1e-6)
 
-    e_peaks = [max(float(jnp.percentile(v, 99.6)) for v in run) for run in e_vols]
-    e_exp_shared = max(max(e_peaks), 1e-6)
-    f_peaks = [max(float(jnp.percentile(v, 99.0)) for v in run) for run in f_vols]
-    f_exp_shared = max(max(f_peaks), 1e-6)
+    elec_look = volumes.Look(volumes.blade_inks, exposure=1.0, floor=electron_floor, opacity=electron_opacity, shading=0.55)
+    field_look = volumes.Look(field_inks, exposure=1.0, floor=field_floor, opacity=field_opacity, shading=0.45)
 
-    spacer = np.full((size_px, tile_gap, 3), 255, dtype=np.uint8)
+    v_gap = np.full((size_px, panel_gap, 3), gap_rgb, dtype=np.uint8)
+    row_width = n_tiles * size_px + (n_tiles - 1) * panel_gap
+    h_gap = np.full((panel_gap, row_width, 3), gap_rgb, dtype=np.uint8)
+
     for frame in range(n_frames):
-        panels = []
+        top_panels, bot_panels = [], []
         for t in range(n_tiles):
-            f_exp = f_exp_shared if shared_field_exposure else max(f_peaks[t], 1e-6)
-            img = np.asarray(ray_march(e_vols[t][frame], f_vols[t][frame], jnp.float32(e_exp_shared), jnp.float32(f_exp)))
-            panels.append(img)
-        parts = [panels[0]]
-        for p in panels[1:]:
-            parts.extend((spacer, p))
-        yield np.concatenate(parts, axis=1)
+            e_read = e_vols[t][frame] / e_exposure
+            top_panels.append(volumes.torus(e_read, periods, elec_look, view, web, grid_step))
+
+            ef_exp = e_field_shared if shared_field_exposure else max(e_field_peaks[t], 1e-6)
+            bf_exp = b_field_shared if shared_field_exposure else max(b_field_peaks[t], 1e-6)
+            f_scale = np.array([max(ef_exp, 1e-6), max(bf_exp, 1e-6)], dtype=np.float32)
+            f_read = f_vols[t][frame] / f_scale[None, None, None, :]
+            bot_panels.append(volumes.torus(f_read, periods, field_look, view, web, grid_step))
+
+        top_row = np.concatenate([p for pair in zip(top_panels, [v_gap] * n_tiles) for p in pair][:-1], axis=1)
+        bot_row = np.concatenate([p for pair in zip(bot_panels, [v_gap] * n_tiles) for p in pair][:-1], axis=1)
+        yield np.concatenate((top_row, h_gap, bot_row), axis=0)
 
 
 # --- charts ---------------------------------------------------------------------------
-@style()
+@charts.style()
 def draw_equilibrium_charts(
     alphas: np.ndarray,
     radii_1s: np.ndarray,
@@ -240,9 +229,9 @@ def draw_equilibrium_charts(
     mag_over_elec_1s: np.ndarray,
     mag_over_elec_2p: np.ndarray,
 ) -> Figure:
-    """Two-panel static self-field equilibrium summary: orbital swelling `R(alpha)` and electric self-energy (left),
+    """Two-panel static self-field equilibrium summary: orbital swelling `R(alpha)` (left)
     and relativistic magnetic self-pinch ratio `|E_mag| / E_elec` against `(v/c)^2` (right)."""
-    fig, (ax1, ax2) = subplots(chart_width, chart_height, ncols=2)
+    fig, (ax1, ax2) = charts.subplots(chart_width, chart_height, ncols=2, layout="constrained")
 
     ax1.plot(alphas, radii_1s / radii_1s[0], "o-", color=transverse_colour, label="1s radius R / R(0)")
     ax1.plot(alphas, radii_2p / radii_2p[0], "s--", color=full_colour, label="2p radius R / R(0)")
@@ -256,11 +245,12 @@ def draw_equilibrium_charts(
     ax2.set_ylabel("Magnetic / electric self-energy (%)")
     ax2.legend(frameon=False)
 
-    fig.tight_layout()
+    for ax in (ax1, ax2):
+        ax.spines[["top", "right"]].set_visible(False)
     return fig
 
 
-@style()
+@charts.style()
 def draw_decay_charts(
     times: np.ndarray,
     p2p_uncoupled: np.ndarray,
@@ -272,9 +262,10 @@ def draw_decay_charts(
     e_elec_closed: np.ndarray,
     e_photon_closed: np.ndarray,
 ) -> Figure:
-    """Two-panel dynamical 3D Maxwell–Dirac diagnostics: `2p` occupancy across couplings and pure-2p stability (left),
-    and closed-cavity energy exchange conserving `E_electron + E_photon` (right)."""
-    fig, (ax1, ax2) = subplots(chart_width, chart_height, ncols=2)
+    """Two-panel dynamical 3D Maxwell-Dirac diagnostics: gauge-invariant excited occupancy `1 - p_1s`
+    across couplings and pure-2p stability (left), and closed-cavity energy exchange conserving
+    `E_electron + E_photon` (right)."""
+    fig, (ax1, ax2) = charts.subplots(chart_width, chart_height, ncols=2, layout="constrained")
 
     ax1.plot(times, p2p_uncoupled, ":", color=uncoupled_colour, label="Uncoupled (alpha = 0)")
     ax1.plot(times, p2p_pure, "-.", color=magnetic_colour, label="Pure 2p (no 1s seed)")
@@ -294,5 +285,6 @@ def draw_decay_charts(
     ax2.set_ylabel("Energy change")
     ax2.legend(frameon=False, fontsize=8)
 
-    fig.tight_layout()
+    for ax in (ax1, ax2):
+        ax.spines[["top", "right"]].set_visible(False)
     return fig

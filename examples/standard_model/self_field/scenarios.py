@@ -94,6 +94,19 @@ def make_circulating_2p(cubical: Cubical, spacing_val: float, shell_1s: list[Mul
     return core.normalize(ring)
 
 
+def align_in_shell(target: MultiChain, shell: list[MultiChain]) -> MultiChain:
+    """Projects `target` onto the orthonormal degenerate `shell` and normalizes so orbital identity and
+    colour orientation vary smoothly across a static coupling sweep."""
+    weights = [float(core.inner(m, target).to_array()) for m in shell]
+    if sum(w * w for w in weights) < 1e-8:
+        return shell[0]
+    combined = MultiChain(*(
+        sum(w * m[g] for w, m in zip(weights, shell))
+        for g in range(len(target))
+    ))
+    return core.normalize(combined)
+
+
 def excited_occupancy(electron: MultiChain, shell_1s: list[MultiChain]) -> float:
     """Excited-state occupancy `1 - sum_{m in 1s} <m | electron>^2` relative to the complete orthonormal `1s` shell."""
     norm2 = float(core.inner(electron, electron).to_array())
@@ -134,6 +147,8 @@ def main() -> None:
     swell_2p_states: list[core.State] = []
     seed_1s = modes_0[:12]
     seed_2p = modes_0[:12]
+    ref_1s = ground_1s
+    ref_2p = dipole_2p
     for a_val in alphas:
         res_1s = core.solve_self_consistent(
             cubical, spacing, mass_default, well, float(a_val), target_e, 0,
@@ -141,10 +156,12 @@ def main() -> None:
             True, True, seed_1s, solver,
         )
         seed_1s = res_1s["basis"]
+        psi_1s = align_in_shell(ref_1s, seed_1s[:len(shell_1s)])
+        ref_1s = psi_1s
         radii_1s.append(float(res_1s["rms_radius"].to_array()))
         e_elec_1s.append(float(res_1s["electric_self_energy"].to_array()))
         e_mag_1s.append(abs(float(res_1s["magnetic_self_energy"].to_array())))
-        swell_1s_states.append((res_1s["psi"], res_1s["a_self"], res_1s["electric"]))
+        swell_1s_states.append((psi_1s, res_1s["a_self"], res_1s["electric"]))
 
         res_2p = core.solve_self_consistent(
             cubical, spacing, mass_default, well, float(a_val), target_e + omega_default, idx_2p0,
@@ -152,8 +169,10 @@ def main() -> None:
             True, True, seed_2p, solver,
         )
         seed_2p = res_2p["basis"]
+        psi_2p = align_in_shell(ref_2p, seed_2p[idx_2p0:])
+        ref_2p = psi_2p
         radii_2p.append(float(res_2p["rms_radius"].to_array()))
-        swell_2p_states.append((res_2p["psi"], res_2p["a_self"], res_2p["electric"]))
+        swell_2p_states.append((psi_2p, res_2p["a_self"], res_2p["electric"]))
 
     # Relativistic (v/c)^2 sweep at fixed `ell` and `alpha = 0.40` comparing magnetic vs electric self-energy.
     vc_vals = np.array([0.25, 0.35, 0.45, 0.55])
@@ -176,9 +195,13 @@ def main() -> None:
             store.append(eb / max(ee, 1e-12))
 
     save_animation(
-        render.render_tiles(cubical, spacing, [swell_1s_states, swell_2p_states], [False, False], shared_field_exposure=False),
+        render.render_tiles(
+            cubical, spacing, [swell_1s_states, swell_2p_states], [False, False], [0.0, 0.0],
+            shared_field_exposure=False, radial_boost=False,
+        ),
         "self_field_swelling",
-        duration_ms=SMOOTH_DURATION_MS,
+        duration_ms=160,
+        stepped=True,
     )
     save_figure(
         render.draw_equilibrium_charts(
@@ -239,12 +262,18 @@ def main() -> None:
         gauss_errs.append(float(np.sqrt(float((div_e - rho_c).squared().sites.sum().to_array()))))
 
     save_animation(
-        render.render_tiles(cubical, spacing, [st_unc, st_tr1, st_ful], [True, True, True], shared_field_exposure=True),
+        render.render_tiles(
+            cubical, spacing, [st_unc, st_tr1, st_ful], [True, True, True], [0.0, q1, q1],
+            shared_field_exposure=True, radial_boost=True,
+        ),
         "self_field_decay",
         duration_ms=SMOOTH_DURATION_MS,
     )
     save_animation(
-        render.render_tiles(cubical, spacing, [st_tr2, st_pur, st_cls], [True, True, True], shared_field_exposure=False),
+        render.render_tiles(
+            cubical, spacing, [st_tr2, st_pur, st_cls], [True, True, True], [q2, q1, q1],
+            shared_field_exposure=False, radial_boost=True,
+        ),
         "self_field_controls",
         duration_ms=SMOOTH_DURATION_MS,
     )
@@ -274,7 +303,10 @@ def main() -> None:
     x_osc_0 = np.array([float(core.dipole_x(cubical, spacing, st[0]).to_array()) for st in st_osc_0])
     x_osc_q = np.array([float(core.dipole_x(cubical, spacing, st[0]).to_array()) for st in st_osc_q])
     save_animation(
-        render.render_tiles(cubical, spacing, [st_osc_0, st_osc_q], [True, True], shared_field_exposure=True),
+        render.render_tiles(
+            cubical, spacing, [st_osc_0, st_osc_q], [True, True], [0.0, q1],
+            shared_field_exposure=True, radial_boost=True,
+        ),
         "self_field_oscillator",
         duration_ms=SMOOTH_DURATION_MS,
     )
