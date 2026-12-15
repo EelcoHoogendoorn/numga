@@ -2,7 +2,7 @@
 types, lowering algebraic operations to polynomial WGSL functions at compile time and running on WebGPU."""
 
 from .dialect import Binding, Program, compile, template
-from .library import level_lines, sampled, samples_per_side, software, supersampled
+from .library import level_lines, sampled, samples_per_side, software, supersampled, supersampled_pixels
 from .runner import Layout, Resident, Shader, coefficients, device
 
 __all__ = [
@@ -19,6 +19,7 @@ __all__ = [
     "samples_per_side",
     "software",
     "supersampled",
+    "supersampled_pixels",
     "template",
 ]
 

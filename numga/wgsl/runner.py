@@ -389,6 +389,16 @@ class Shader:
             return self.context.extensor(kind, data.astype(np.float64).reshape(shape + structural))
         return data.reshape(shape + (size // 4,))
 
+    def resident(self, name: str, value: Any) -> Resident:
+        """Uploading `value` once, laid out as the storage array the shader declares as `name`, gives a
+        handle that every later call binds without another copy."""
+        import wgpu
+        binding, = [binding for binding in self.program.bindings if binding.name == name]
+        data = self.layout.array(self.layout.resolve(template(binding.type)[1][0]), value)
+        buffer = self.device.create_buffer(size=len(data), usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.COPY_DST)
+        self.device.queue.write_buffer(buffer, 0, data)
+        return Resident(buffer, len(data))
+
     def buffer_kept(self, role: tuple, size: int, usage: int) -> Any:
         """Return the cached GPU buffer for `role`, allocating on first use and reallocating only
         when `size` exceeds the existing capacity."""

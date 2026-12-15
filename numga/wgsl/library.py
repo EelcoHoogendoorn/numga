@@ -55,10 +55,22 @@ fn level_mark(offset: f32, rate: f32, width: f32) -> f32 {
 """
 
 
+def supersampled_pixels() -> str:
+    """Default supersampling of a `Sample` that is a finished `vec3<f32>` colour writes `image` as one
+    `u32` a pixel, its red, green, blue and full opacity in eight bits each, so a frame reads back as
+    the bytes an encoder takes."""
+    return sampling(samples_per_side(), "u32", "pack4x8unorm(vec4<f32>(total, 1.0))")
+
+
 def sampled(n_samples_per_side: int) -> str:
+    """`n_samples_per_side**2` samples per pixel average into `image`, an array of `Sample`."""
+    return sampling(n_samples_per_side, "Sample", "total")
+
+
+def sampling(n_samples_per_side: int, element: str, stored: str) -> str:
     """Rotated `n`-rooks subpixel offsets place `n_samples_per_side**2` samples per pixel with distinct
     horizontal and vertical coordinates, reducing to a single pixel-centre sample when
-    `n_samples_per_side == 1`."""
+    `n_samples_per_side == 1`; `image` holds the expression `stored` of each pixel's average `total`."""
     count = n_samples_per_side**2
     offsets = [((across * n_samples_per_side + down + 0.5) / count - 0.5,
                 (down * n_samples_per_side + n_samples_per_side - 1 - across + 0.5) / count - 0.5)
@@ -67,7 +79,7 @@ def sampled(n_samples_per_side: int) -> str:
     return f"""
 // The image's size, columns then rows, and each pixel's average of what its samples see.
 var<uniform> pixels: vec2<u32>;
-var<storage, read_write> image: array<Sample>;
+var<storage, read_write> image: array<{element}>;
 
 // Where a pixel's samples lie, in pixel widths from its centre: one in each cell of a grid `samples_per_side` across.
 const samples_per_side = {n_samples_per_side}u;
@@ -89,6 +101,6 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {{
     for (var index = 1u; index < n_samples; index++) {{
         total += sample(vec2<f32>(id.xy) + 0.5 + samples[index]) / f32(n_samples);
     }}
-    image[id.y * pixels.x + id.x] = total;
+    image[id.y * pixels.x + id.x] = {stored};
 }}
 """

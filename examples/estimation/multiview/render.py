@@ -1,11 +1,12 @@
 """Top-down planar views and convergence animations draw multi-camera sight cones, fused landmark splats, camera wedges, and pose uncertainty regions on the GPU.
 
-Each pixel of a figure samples a point in the plane. Implicit quadric regions shade each sight cone where `cone(point) & point` stays below the squared pixel angle scaled by squared depth in front of the focal plane, and shade each fused splat around its reconstructed landmark, while triangulated wedges and polyline strokes draw the cameras, optical axes, and pose covariance fans.
+Each pixel of a figure samples a point in the plane. Implicit quadric regions with soft edges shade each sight cone where `cone(point) & point` stays below the squared pixel angle scaled by squared depth beyond the camera's sensor, and shade each fused splat around its reconstructed landmark, while triangulated wedges and polyline strokes draw the cameras, optical axes, and pose covariance fans.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
+from functools import cache
 from itertools import chain
 
 import matplotlib.colors as mcolors
@@ -14,11 +15,11 @@ import numpy as np
 
 from numga import concatenate, stack
 from numga.algebras import PGA2D
-from numga.render import Camera, Cap, contours, drawing, quadrics, simplices
+from numga.render import Camera, Cap, contours, quadrics, simplices
 from numga.topology import Simplicial
+from numga.wgsl import Shader, supersampled_pixels
 
 from examples import instantiate
-from examples.util.animation import capture
 from examples.util.panels import overlay, panel
 
 # Planar figures instantiate the multiview algebra in 2D and view the rig from above.
@@ -33,8 +34,8 @@ splat_colour = np.array([0.98, 0.48, 0.04])
 scene_x_range = (-1.25, 1.25)
 scene_y_range = (-0.30, 2.95)
 n_pixels = 300
-# Fractional margin around the initial cameras and landmarks in convergence animations.
-frame_margin = 0.25
+# Fractional margin around the first state's cameras and landmarks in convergence animations.
+frame_margin = 0.1
 # Angular half-width of one pixel in radians, setting the drawn sight-cone opening per unit depth.
 pixel_angle = 0.035
 wedge_depth, half_field, axis_reach = 0.28, np.radians(38.0), 1.15
@@ -44,6 +45,8 @@ outline_width, arc_width, spoke_width = 1.6 * point_px, 1.3 * point_px, 1.1 * po
 arc_radius = 0.38
 dash_pattern, dot_pattern = np.array([3.7, 1.6]), np.array([1.0, 1.65])
 n_curve_segments = 96
+# The edges of the sight cones and splats fade over a sigmoid of this scale in pixels.
+edge_softness = 0.75
 
 
 # --- plumbing -------------------------------------------------------------------------
@@ -78,25 +81,31 @@ def polylines(
 
 
 def cone_layers(motors: Motor, world_cones: Quadric, camera: Camera) -> list[np.ndarray]:
-    """Translucent quadric regions shade each camera's sight cones in front of its focal plane where the cone value stays within `pixel_angle` per unit depth."""
+    """Translucent quadric regions shade each camera's sight cones beyond its sensor where the cone value stays within `pixel_angle` per unit depth."""
     n_cameras = motors.shape[0]
     focal_planes = motors >> mv.y                                                # [n_cameras] Plane+
     # A dyad on each focal plane measures squared pixel reach as a function of depth.
     reaches = (focal_planes * pixel_angle) * ((focal_planes * pixel_angle) & Point)  # [n_cameras] Plane+ <- Point-
-    # Half-plane form negative in front of each focal plane, where the plane pairs positively with a point.
-    fronts = -(focal_planes * (mv.w & Point) + mv.w * (focal_planes & Point)) / 2    # [n_cameras] Plane+ <- Point-
+    # Half-plane form negative beyond each camera's sensor, where the sensor's plane pairs positively with a point.
+    sensors = motors >> (mv.y - wedge_depth * mv.w)                              # [n_cameras] Plane+
+    beyond = -(sensors * (mv.w & Point) + mv.w * (sensors & Point)) / 2          # [n_cameras] Plane+ <- Point-
     sights = world_cones - reaches                                               # [..., n_cameras] Plane+ <- Point-
-    return [quadrics.regions(stack((sights[:, index], fronts[index].broadcast_to(sights.shape[:1])), axis=-1),
-                             colour, camera, 0.30)
+    return [quadrics.regions(stack((sights[:, index], beyond[index].broadcast_to(sights.shape[:1])), axis=-1),
+                             colour, camera, 0.30, edge_softness)
             for index, colour in enumerate(camera_colours[:n_cameras])]
 
 
-def splat_layers(motors: Motor, fused_splats: Quadric, points: Point, camera: Camera) -> list[np.ndarray]:
-    """Quadric regions draw the fused landmark splats around `points` (`[...] Point-`) at a level set scaled by mean depth and residual cost."""
+def splat_levels(motors: Motor, fused_splats: Quadric, points: Point) -> Scalar:
+    """The value of each fused splat at its drawn edge (`[...] Scalar+`): a pixel's reach at the landmark's mean depth, over twice the residual cost left at its centre in `points` (`[...] Point-`)."""
     residual_floor = (fused_splats(points) & points).clip(0, np.inf)             # [...] Scalar+
-    mean_depth = ((motors >> mv.y)[None, :] & points[:, None]).mean(axis=1)      # [...] Scalar+
-    levels = 2 * residual_floor + (pixel_angle * mean_depth.clip(0.2, np.inf)).squared()  # [...] Scalar+
-    return [quadrics.regions((fused_splats - unit_weight * levels)[:, None], splat_colour, camera, 0.95)]
+    mean_depth = ((motors >> mv.y)[..., None, :] & points[..., None]).mean(axis=-1)  # [...] Scalar+
+    return 2 * residual_floor + (pixel_angle * mean_depth.clip(0.2, np.inf)).squared()  # [...] Scalar+
+
+
+def splat_layers(motors: Motor, fused_splats: Quadric, points: Point, camera: Camera) -> list[np.ndarray]:
+    """Quadric regions draw the fused landmark splats around `points` (`[...] Point-`) out to their `splat_levels`."""
+    edges = fused_splats - unit_weight * splat_levels(motors, fused_splats, points)  # [...] Plane+ <- Point-
+    return [quadrics.regions(edges[:, None], splat_colour, camera, 0.95, edge_softness)]
 
 
 def camera_marks(motors: Motor) -> Point:
@@ -187,21 +196,118 @@ def covariance_figure(
     return figure
 
 
+# Everything a camera carries, its sight cones, wedge, sensor and axis, rests in that camera's own frame, so the shader
+# pulls each sample of the picture back into every camera's frame by its pose and reads it against what rests there.
+alignment_wgsl = """
+alias Sample = vec3<f32>;
+
+// What a frame brings: the cameras' poses, and the value of each splat at its drawn edge.
+var<storage, read> poses: array<Motor>;
+var<storage, read> levels: array<f32>;
+// What rests on the GPU: each landmark's sight cone in each camera's frame, landmark by landmark, and the colours.
+var<storage, read> cones: array<Quadric>;
+var<storage, read> inks: array<vec4<f32>>;
+// The middle of the picture, half its height, and the width in the scene that strokes and soft edges count as one.
+var<uniform> middle: Point;
+var<uniform> half_height: f32;
+var<uniform> stroke_unit: f32;
+
+// The cover of a sample `inside` an edge by so much: a sigmoid across the edge.
+fn soft(inside: f32) -> f32 {
+    return 1.0 / (1.0 + exp(clamp(-inside / (edge_softness * stroke_unit), -30.0, 30.0)));
+}
+
+// How far a sample lies inside the edge where a quadric's `value` vanishes, by the value over its slope; half the slope
+// is the quadric's polar plane, read along the two directions of the plane.
+fn within(value: f32, half_slope: vec2<f32>) -> f32 {
+    return -value / max(2.0 * length(half_slope), 1e-9);
+}
+
+fn sample(place: vec2<f32>) -> Sample {
+    let offset = screen(place) * half_height;
+    let point = middle + right * offset.x + ahead * offset.y;
+    let n_cameras = arrayLength(&poses);
+    let n_landmarks = arrayLength(&levels);
+    var colour = vec3<f32>(1.0);
+
+    // Each camera's sight cones beyond its sensor, a pixel's angle wide at every depth.
+    for (var camera = 0u; camera < n_cameras; camera++) {
+        let seen = poses[camera] << point;
+        let depth = mv.y & seen;
+        let beyond = soft(sensor & seen);
+        for (var landmark = 0u; landmark < n_landmarks; landmark++) {
+            let polar = cones[landmark * n_cameras + camera](seen);
+            let reach = pixel_angle * pixel_angle * depth;
+            let inside = within((polar & seen) - reach * depth, vec2<f32>(polar & right, (polar & ahead) - reach));
+            colour = mix(colour, inks[camera].rgb, 0.30 * min(soft(inside), beyond));
+        }
+    }
+
+    // Each landmark's splat, the sum of its sight cones over the cameras.
+    for (var landmark = 0u; landmark < n_landmarks; landmark++) {
+        var polar = poses[0] >> cones[landmark * n_cameras](poses[0] << point);
+        for (var camera = 1u; camera < n_cameras; camera++) {
+            polar += poses[camera] >> cones[landmark * n_cameras + camera](poses[camera] << point);
+        }
+        let inside = within((polar & point) - levels[landmark], vec2<f32>(polar & right, polar & ahead));
+        colour = mix(colour, splat_ink, 0.95 * soft(inside));
+    }
+
+    // Each camera: its wedge between the two sides of its view and its sensor, the sides, the sensor, the dashed axis.
+    for (var camera = 0u; camera < n_cameras; camera++) {
+        let seen = poses[camera] << point;
+        let ink = inks[camera].rgb;
+        let depth = mv.y & seen;
+        let beyond = sensor & seen;
+        let side = min(left_side & seen, right_side & seen);
+        let on_side = abs(side) < 0.5 * ray_width * stroke_unit && depth > 0.0 && beyond < 0.0;
+        let on_sensor = abs(beyond) < 0.5 * sensor_width * stroke_unit && side > -0.5 * sensor_width * stroke_unit;
+        let on_axis = abs(mv.x & seen) < 0.5 * axis_width * stroke_unit && depth > 0.0 && depth < axis_length
+            && fract(depth / (dash_period * stroke_unit)) < dash_share;
+        colour = mix(colour, ink, select(0.0, 0.18, side > 0.0 && beyond < 0.0));
+        colour = mix(colour, ink, select(0.0, 0.67, on_side));
+        colour = mix(colour, ink, select(0.0, 1.0, on_sensor || on_axis));
+    }
+    return colour;
+}
+"""
+
+
+@cache
+def alignment_shader() -> Shader:
+    """Compiles the shader that draws a rig of cameras, their sight cones and the splats they fuse into."""
+    side_turns = (mv.xy * (np.array([-half_field, half_field]) / 2)).exp()       # [2] Motor+
+    sides = side_turns >> mv.x                                                   # [2] Plane+
+    # Both sides of the view read the axis ahead as positive.
+    sides = sides * np.sign((sides & mv.direction([0, 1])).to_array())           # [2] Plane+
+    dash, gap = axis_width * dash_pattern
+    return Shader(supersampled_pixels() + alignment_wgsl, core.ga, dict(Point=Point, Motor=Motor, Quadric=Quadric), dict(
+        right=mv.direction([1, 0]), ahead=mv.direction([0, 1]), sensor=mv.y - wedge_depth * mv.w,
+        left_side=sides[0], right_side=sides[1], splat_ink=splat_colour, pixel_angle=pixel_angle,
+        edge_softness=edge_softness, ray_width=ray_width, sensor_width=sensor_width, axis_width=axis_width,
+        axis_length=wedge_depth * axis_reach, dash_period=float(dash + gap), dash_share=float(dash / (dash + gap)),
+    ))
+
+
 def convergence_animation(
-    states: Iterable[tuple], room: float = frame_margin,
+    states: Iterable[tuple], room: float = frame_margin, pixels: int = n_pixels,
 ) -> Iterator[np.ndarray]:
-    """Yields RGB frames of an alignment trajectory `states`, framed around the initial cameras and triangulated landmarks with fractional margin `room`."""
+    """Yields square RGB frames, `pixels` a side, of an alignment trajectory `states`, framed by the first state's cameras and landmarks with fractional margin `room`; strokes and soft edges keep their share of the picture at every size."""
     states = iter(states)
     first = next(states)
-    first_motors, _, _, first_points, *_ = first
-    drawn = coordinates(concatenate((camera_marks(first_motors).reshape(-1), first_points)))  # [..., 2]
-    low, high = drawn.min(axis=0), drawn.max(axis=0)
-    margin = room * (high - low).max()
-    figure, ax, camera = scene_canvas((low[0] - margin, high[0] + margin), (low[1] - margin, high[1] + margin))
-    image = overlay(ax, [np.zeros(camera.shape + (4,))])
-    for motors, world_cones, fused_splats, points, *_ in chain([first], states):
-        image.set_data(drawing.composited(cone_layers(motors, world_cones, camera)
-                                          + splat_layers(motors, fused_splats, points, camera)
-                                          + camera_layers(motors, camera)))
-        yield capture(figure)
-    plt.close(figure)
+    motors, world_cones, _, points, *_ = first
+    framed = coordinates(concatenate((camera_marks(motors).reshape(-1), points)))  # [..., 2]
+    low, high = framed.min(axis=0), framed.max(axis=0)
+    half_height = (0.5 + room) * (high - low).max()
+    # The cameras stand the margin above the bottom of the picture, and their sight cones run out of its top.
+    middle = mv.point([(low[0] + high[0]) / 2, low[1] - room * (high - low).max() + half_height])  # [] Point-
+    shader = alignment_shader()
+    resting = dict(
+        cones=shader.resident("cones", (motors << world_cones(motors >> Point)).reshape(-1)),
+        inks=shader.resident("inks", np.append(camera_colours, np.ones((len(camera_colours), 1)), axis=1)),
+        middle=middle, half_height=half_height, stroke_unit=2 * half_height / n_pixels,
+    )
+    for motors, _, fused_splats, points, *_ in chain([first], states):
+        levels = splat_levels(motors, fused_splats, points).to_array()
+        image = shader((pixels, pixels), poses=motors, levels=levels, **resting)["image"]  # [pixels, pixels, 1]
+        yield image.view(np.uint8)[..., :3]

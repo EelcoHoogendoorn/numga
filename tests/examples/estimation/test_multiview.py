@@ -272,7 +272,7 @@ def test_static_figures_and_paced_trajectory_render():
         assert fig.axes
         plt.close(fig)
 
-    paced = list(scenarios.paced_trajectory(list(islice(scenarios.three_cameras(), 3)), 2, 1))
+    paced = list(scenarios.paced_trajectory(list(islice(scenarios.three_cameras(), 3)), 3))
     assert len(paced) == 3
 
 

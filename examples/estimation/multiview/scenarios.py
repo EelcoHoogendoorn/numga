@@ -24,11 +24,11 @@ landmark_coordinates = [[0.15, 0.85], [-0.43, 1.15], [0.50, 1.50], [0.03, 1.85],
 camera_offsets = np.array([-0.75, 0.75, 0.0])
 camera_turns = np.radians([18.0, -18.0, 0.0])
 n_steps = 10
-n_free_steps = 30
+n_free_steps = 60
 frame_duration_ms = 333
 free_frame_duration_ms = 40
-# Frame count, final hold count, and characteristic landmark depth for the evenly paced three-camera gallery animation.
-n_even_frames, n_hold_frames = 108, 18
+# Frame count and characteristic landmark depth for the paced three-camera gallery animation.
+n_paced_frames = 126
 rotation_lever = 1.5
 
 
@@ -114,18 +114,17 @@ def two_cameras() -> Iterator[tuple[Motor, Quadric, Quadric, Point]]:
 
 def three_cameras() -> Iterator[tuple[Motor, Quadric, Quadric, Point]]:
     """Yields states of the three-camera rig aligning when all three cameras start misplaced and move freely."""
-    stretches, offset_errors = [0.7, 1.2, 1.0], [0.0, 0.0, -0.45]
-    overturns, turn_errors = [1.6, 2.2, 1.0], [0.0, 0.0, 0.35]
+    # Far enough off that every camera travels, with the wedges and the first splats still clear of each other.
+    offset_errors, ahead_errors = np.array([-0.60, 0.59, 0.30]), np.array([0.26, -0.16, 0.38])
+    turn_errors = np.radians([15.9, -10.6, -1.5])
     damping, free_cameras = 0.1, np.ones(3)
-    initial_poses = rig_poses(
-        camera_offsets * stretches + offset_errors, camera_turns * overturns + turn_errors,
-    )                                                                           # [3] Motor+
+    steps_ahead = (mv.yw * (ahead_errors / 2)).exp()                            # [3] Motor+
+    initial_poses = steps_ahead * rig_poses(camera_offsets + offset_errors, camera_turns + turn_errors)  # [3] Motor+
     return alternating_trajectory(rig_poses(camera_offsets, camera_turns), initial_poses, damping, free_cameras)
 
 
-def paced_trajectory(states: list, n_frames: int, n_hold: int) -> Iterator[tuple[Motor, Quadric, Quadric, Point]]:
-    """Yields `n_frames` states interpolated at equal increments of combined pinhole travel and rotation along `states`, followed by `n_hold` copies of the final state."""
-    n_states = len(states)
+def paced_trajectory(states: list, n_frames: int) -> Iterator[tuple[Motor, Quadric, Quadric, Point]]:
+    """Yields `n_frames` states along the path of `states`, measured by combined pinhole travel and rotation, at a pace that slows evenly to rest on the last of them."""
     _, _, cones = scene_observations(rig_poses(camera_offsets, camera_turns))
     poses = stack([state_poses for state_poses, _, _, _ in states])             # [n_states, 3] Motor+
     screws = (poses[1:] * poses[:-1].inverse()).log()                           # [n_states - 1, 3] Twist+
@@ -133,15 +132,17 @@ def paced_trajectory(states: list, n_frames: int, n_hold: int) -> Iterator[tuple
     pinholes = poses >> mv.point([0, 0])                                        # [n_states, 3] Point-
     step_distances = (pinholes[1:] - pinholes[:-1]).antinorm()                  # [n_states - 1, 3] Scalar+
     increments = (step_distances + 2 * rotation_lever * screws.norm()).sum(axis=-1)  # [n_states - 1] Scalar+
-    pace = (np.tri(n_states, n_states - 1, -1) * increments).sum(axis=-1)       # [n_states] Scalar+
-    for fraction in np.linspace(0.0, 1.0, n_frames):
-        target = fraction * pace[-1]                                            # [] Scalar+
-        step = min(int((pace <= target).sum()) - 1, n_states - 2)
-        weight = (target - pace[step]) / (pace[step + 1] - pace[step])          # [] Scalar+
-        eased_poses = (screws[step] * weight).exp() * poses[step]               # [3] Motor+
-        centres, splats = core.triangulation(eased_poses, cones)
-        yield eased_poses, eased_poses >> cones(eased_poses << Point), splats, centres
-    yield from [states[-1]] * n_hold
+    n_states = len(states)
+    travelled = (np.tri(n_states, n_states - 1, -1) * increments).sum(axis=-1)  # [n_states] Scalar+
+    targets = travelled[-1] * (1 - np.linspace(1.0, 0.0, n_frames) ** 2)        # [n_frames] Scalar+
+    passed = (travelled <= targets[:, None]).sum(axis=-1) - 1                   # [n_frames] states behind each frame
+    steps = np.minimum(passed, n_states - 2)
+    weights = (targets - travelled[steps]) / increments[steps]                  # [n_frames] Scalar+
+    paced_poses = (screws[steps] * weights[:, None]).exp() * poses[steps]       # [n_frames, 3] Motor+
+    world_cones = paced_poses[:, None] >> cones(paced_poses[:, None] << Point)  # [n_frames, 6, 3] Plane+ <- Point-
+    centres, splats = core.triangulation(paced_poses[:, None], cones)           # [n_frames, 6] Point-, Plane+ <- Point-
+    for frame in range(n_frames):
+        yield paced_poses[frame], world_cones[frame], splats[frame], centres[frame]
 
 
 def joint_one_camera() -> Iterator[tuple[Motor, Quadric, Quadric, Point, Information]]:
@@ -193,7 +194,7 @@ def main() -> None:
 
 
 def pinned() -> None:
-    """Gallery animation tracking the three misplaced cameras aligning at an even pace."""
+    """Gallery animation of the three misplaced cameras walking into alignment."""
     from itertools import islice
 
     from examples.util.animation import pin_animation
@@ -201,7 +202,7 @@ def pinned() -> None:
 
     pin_animation(
         render.convergence_animation(
-            paced_trajectory(list(islice(three_cameras(), n_free_steps + 1)), n_even_frames, n_hold_frames),
+            paced_trajectory(list(islice(three_cameras(), n_free_steps + 1)), n_paced_frames),
         ),
         "multiview_convergence",
         free_frame_duration_ms,

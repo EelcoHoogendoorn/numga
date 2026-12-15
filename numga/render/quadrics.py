@@ -8,7 +8,9 @@ linear flat (`Form`) evaluates `(quadric(point) & point) + (flat & point)` with 
 placed first, so conics and lines render identically across projective planes, vector planes, and
 spacetime diagrams.
 
-A `REGION` layer covers samples where all `bounds` forms of a region are negative, whereas a `CURVE`
+A `REGION` layer covers samples where all `bounds` forms of a region are negative, its edge hard or,
+given a softness, a sigmoid of the distance inside it (the form's value over the length of its
+screen-space gradient), whereas a `CURVE`
 layer (`curves` and `flats`) anti-aliases the zero set to a constant thickness of `width` pixels by
 dividing the form's value by its screen-space variation `fwidth`, making curve width independent of
 overall form sign or scale.
@@ -43,7 +45,7 @@ var<storage, read> flats: array<Form>;
 var<storage, read> colours: array<vec3<f32>>;
 var<uniform> opacity: f32;
 var<uniform> bounds: u32;
-// What the quadrics cover, a `Kind`, and a curve's width, in samples.
+// What the quadrics cover, a `Kind`, and a curve's width or a region edge's softness, in samples.
 var<uniform> kind: f32;
 var<uniform> width: f32;
 // The picture's samples across and down; the point the camera reads at the origin of its readings, and the steps it
@@ -73,14 +75,21 @@ fn shade(corner: Corner) -> @location(0) vec4<f32> {
     let reading = screen_middle + screen_half * framed;
     let point = origin + step_across * reading.x + step_up * reading.y;
     // The forms at the point, with their linear parts: a curve's own and its change across one sample; a region's
-    // largest, negative where all of them are.
+    // largest, negative where all of them are. A soft region's cover is the least over its forms of a sigmoid of the
+    // sample's distance inside each, its value over the length of its change across one sample, at a scale of `width`
+    // samples.
     var value = -1e30;
+    var edge = 1.0;
     for (var bound = 0u; bound < bounds; bound++) {
         let index = corner.index * bounds + bound;
-        value = max(value, form_paired(quadrics[index](point), point) + form_paired(flats[index], point));
+        let bounding = form_paired(quadrics[index](point), point) + form_paired(flats[index], point);
+        value = max(value, bounding);
+        let inside = -bounding / max(length(vec2<f32>(dpdx(bounding), dpdy(bounding))), 1e-30);
+        edge = min(edge, 1.0 / (1.0 + exp(clamp(-inside / max(width, 1e-30), -30.0, 30.0))));
     }
     let rate = fwidth(value);
-    let covered = select(level_mark(value, rate, width), select(0.0, 1.0, value < 0.0), kind == 0.0);
+    let filled = select(select(0.0, 1.0, value < 0.0), edge, width > 0.0);
+    let covered = select(level_mark(value, rate, width), filled, kind == 0.0);
     if (covered <= 0.0) { discard; }
     return vec4<f32>(colours[corner.index] * opacity * covered, opacity * covered);
 }
@@ -141,10 +150,12 @@ def form_of(quadrics: Extensor) -> GAType:
     return quadrics.algebra.gatype.from_grades([grade]).derive.with_orientations(output.orientations)
 
 
-def regions(quadrics: Extensor, colours: np.ndarray, camera: Camera, opacity: float = 1.0) -> Draw:
+def regions(quadrics: Extensor, colours: np.ndarray, camera: Camera, opacity: float = 1.0,
+            softness: float = 0.0) -> Draw:
     """Draw `n` filled regions where all `bounds` forms in `quadrics` (`[n, bounds]`, mapping points
-    to planes of either orientation) are negative, coloured by `colours` (`[n, 3]` or `[3]`)."""
-    return layer(quadrics, nothing(form_of(quadrics), quadrics.shape), Kind.REGION, 0.0, colours, camera, opacity)
+    to planes of either orientation) are negative, coloured by `colours` (`[n, 3]` or `[3]`); with a
+    `softness` in pixels, each edge is a sigmoid of the distance inside it at that scale, hard without."""
+    return layer(quadrics, nothing(form_of(quadrics), quadrics.shape), Kind.REGION, softness, colours, camera, opacity)
 
 
 def curves(quadrics: Extensor, width: float, colours: np.ndarray, camera: Camera, opacity: float = 1.0) -> Draw:
