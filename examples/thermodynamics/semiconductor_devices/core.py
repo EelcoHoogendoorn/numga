@@ -208,6 +208,37 @@ def terminal_readings(topology: Simplicial, volumes: Scalar, gradient: SparseExt
     return voltage, -(low_reading * (mv.t & net_outflow)).sites.sum()
 
 
+def device_readings(topology: Simplicial, areas: Scalar, gradient: SparseExtensor, permittivities: Scalar,
+                    semiconductor: Scalar, dopants: Point, drain: np.ndarray, potentials: Potentials,
+                    intrinsic: float, mobilities: np.ndarray) -> tuple[Scalar, Scalar, Point, Point, Scalar]:
+    """Net charge density and electrode charge (`Scalar+[V]` each) accompany the electric field and current density
+    (`Point-[F]` each) and the conduction current entering the silicon at the drain (`[] Scalar+`)."""
+    corner_mean = topology.incidence[2, 0].mean(axis=0)                       # Scalar+[F <- V]
+    dual_areas = corner_mean.adjugate() * (areas * semiconductor)             # Scalar+[V]
+    drive_map = -(gradient ^ Potentials)                                      # (Drive+ <- Potentials+)[F <- V]
+    outflow = drive_map.adjugate()                                            # (Point- <- Flux-)[V <- F]
+    drive = drive_map(potentials)                                             # Drive+[F]
+    electric = drive.commutator(time)                                         # Point-[F]
+    displacement = permittivities * electric.regressive(time)                 # Flux-[F]
+    densities = carrier_densities(potentials, intrinsic)                      # [2] Scalar+[V]
+    charge = (densities * charges).sum(axis=0) + dopants                      # Point-[V]
+    gauss = outflow(areas * displacement) - dual_areas * charge               # Point-[V]
+    flows = semiconductor * (corner_mean * densities) * mobilities * drive.commutator(carriers)
+    flux = flows.regressive(carriers).sum(axis=0)                             # Flux-[F]
+    inflow = mv.t & outflow(areas * flux)                                     # Scalar+[V]
+    drain_current = (topology.reading(drain, 0) * inflow).sites.sum()         # [] Scalar+
+    return mv.t & charge, mv.t & gauss, electric, mv.t ^ flux, drain_current
+
+
+def lead_currents(topology: Simplicial, gate: np.ndarray, drain: np.ndarray, dt: float, previous: Scalar,
+                  reaction: Scalar, conduction: Scalar) -> tuple[Scalar, Scalar]:
+    """The gate and drain currents (`[] Scalar+` each) count charge entering the device from its leads."""
+    charging = (reaction - previous) / dt                                     # Scalar+[V]
+    gate_current = (topology.reading(gate, 0) * charging).sites.sum()          # [] Scalar+
+    drain_current = (topology.reading(drain, 0) * charging).sites.sum() + conduction
+    return gate_current, drain_current
+
+
 def entropy_production(topology: Simplicial, volumes: Scalar, gradient: SparseExtensor, semiconductor: Scalar,
                        potentials: Potentials, generation: Scalar, intrinsic: float, mobilities: np.ndarray,
                        rate_constant: float, gap: float, sun: float) -> tuple[Scalar, Scalar, Scalar]:

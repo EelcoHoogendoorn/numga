@@ -45,15 +45,12 @@ def test_mosfet():
     topology, vertices, permittivities, semiconductor, dopants, neutral, contacts = scenarios.transistor()
     gates, drains, curves = scenarios.gate_drain_schedule()
     areas, gradient = planar.simplex_maps(topology, vertices, scenarios.Upright)
-    source, drain, _, _ = contacts
-    terminal_of = partial(planar.terminal_readings, topology, areas, gradient, semiconductor, drain, source,
-                          intrinsic=scenarios.intrinsic, mobilities=scenarios.mobilities)
+    readings = partial(planar.device_readings, topology, areas, gradient, permittivities, semiconductor, dopants,
+                       contacts[1], intrinsic=scenarios.intrinsic, mobilities=scenarios.mobilities)
     states = scenarios.transistor_states(topology, vertices, permittivities, semiconductor, dopants, neutral, contacts,
                                          gates[:1], drains[:1])
-    next(render.transistor_animation(topology, vertices, semiconductor, contacts,
-                                   partial(planar.carrier_densities, intrinsic=scenarios.intrinsic), terminal_of,
-                                   scenarios.full_densities, curves[:1], scenarios.largest_drain,
-                                   scenarios.drain_current_window, scenarios.volt, states))
+    next(render.transistor_animation(topology, vertices, semiconductor, contacts, readings, drains[:1], curves[:1],
+                                     scenarios.largest_drain, scenarios.drain_current_window, scenarios.volt, states))
 
 
 def test_solar_cell():
