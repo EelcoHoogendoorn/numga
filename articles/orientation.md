@@ -4,7 +4,9 @@ A geometric object can carry an orientation within itself or in the space around
 
 Reflecting the ingredients of a geometric construction and then carrying it out should give the same result as reflecting the completed construction. Reflecting an experiment together with its measuring apparatus should also preserve ordinary scalar readings such as kinetic energy and power.
 
-## What a physical mirror does
+<a name="what-a-physical-mirror-does"></a>
+
+## A line in a mirror
 
 Two points taken in order specify a direction along a line. No arrangement of points on that line can by itself specify a sense of rotation around it. A plane mirror containing the line leaves every one of its points in place and reverses the sense of rotation.
 
@@ -44,11 +46,11 @@ Some scalar quantities do carry a handedness, such as the signed volume of a tet
 
 ## From the plane to space
 
-The two kinds of orientation can also be distinguished by adding a dimension. On a [spinning wheel](../examples/orientation/spinning_wheel/spinning_wheel.ipynb) modelled in a sheet of paper, for example, a point mass at the hub coincides with the centre of rotation.
+Intrinsic and extrinsic orientation also differ in how they extend to a higher dimension. On a [spinning wheel](../examples/orientation/spinning_wheel/spinning_wheel.ipynb) modelled in a sheet of paper, for example, a point mass at the hub coincides with the centre of rotation.
 
 When the sheet is placed in a room the mass still occupies a single point. Extending the same rotation to every parallel sheet instead leaves a whole line of fixed points, turning the centre of rotation into an axis in space.
 
-The two constructions preserve [different dimensions](#appendix-grade-and-dimension) [[7, §§1.3, 2.10.1]](#references). The point mass keeps its own dimension of zero. The fixed set of the rotation keeps its codimension, the number of independent directions transverse to it. A point in a plane and a line in space both have codimension two.
+Adding a dimension leaves a point mass [zero-dimensional](#appendix-grade-and-dimension). Extending a rotation preserves the codimension of its fixed set, the number of independent directions transverse to it [[7, §§1.3, 2.10.1]](#references). A point in a plane and a line in space both have codimension two.
 
 Likewise, a mirror line in the sheet extends to a mirror plane in the room, while a line drawn between two marks on the sheet remains a line. Each construction follows from the same distinction between what belongs to the object and what belongs to its surroundings.
 
@@ -58,11 +60,17 @@ A reflection must preserve the geometric relations between objects. For the line
 
 In plane-based projective geometric algebra, vectors represent planes and antivectors represent weighted points. The outer product of two planes gives their intersection, or meet, while the [regressive product](regressive_product.md#joins-of-points-and-directions) of two points gives their join.
 
-In projective three-space the meet and the join both have grade two, and their coefficients agree up to scale. A linear reflection acting on those coefficients alone therefore gives both the same change of sign, whereas the mirror requires opposite signs.
+Reflecting a mirror in its own plane explains the sign in the [reflection formula](../docs/tutorial/geometric-algebra/16-reflections-and-rotations.md). Every point on the mirror stays put, so a triangle drawn on it keeps its winding. The two sides of the mirror exchange places.
+
+For a unit mirror `m` and a plane `a`, the sandwich product is `m * a * m`. When the two planes coincide, `m * m * m` gives back `m`, since a unit plane squares to one. The sandwich therefore preserves the winding, while exchanging the two sides requires the opposite sign, `-m * a * m`.
+
+When the plane is perpendicular to the mirror, the two vectors [anticommute](../docs/tutorial/geometric-algebra/02-the-geometric-product.md), so `m * a * m` gives `-a`. This is the case of the [horizontal triangle beside a vertical mirror](#orientation). Its winding reverses and its upper side stays uppermost.
 
 ### The unoriented sandwich
 
-The usual reflection of a plane uses a sandwich product with the mirror plane. For the two constructions of the line, the mirror is the plane x = 0. The function `reflect` applies the same sandwich to every element, ignoring the orientation signs in the comments.
+Intersecting two planes with chosen positive sides gives a line oriented by a turn. In the geometric product of the reflected planes the two minus signs cancel, as do the two adjacent copies of the unit mirror. The same cancellation holds in the bivector part, their intersection. More generally, each extrinsic vector in an outer product contributes one minus sign, so only the odd grades change sign before the sandwich. This change of sign is the grade involution `x.involute()`.
+
+In projective three-space, intersecting two planes and joining two points both give a line of grade two. For [a line in a mirror](#a-line-in-a-mirror) the meet and the join agree in coefficients up to scale. The function `reflect` uses only the grade involution to determine the sign for reflection in the plane x = 0.
 
 ```python
 mirror = mv.x                                          # [] Vector+
@@ -81,13 +89,15 @@ The sandwich exchanges the two planes and preserves the outer product, taking `r
 
 An overall minus sign would correct the direction of the join, yet it would also undo the reversal of the meet.
 
-The same ambiguity extends to every nonzero multivector, regardless of grade. The outer product `I` of an ordered basis of extrinsic vectors matches the coefficients of the intrinsic [unit volume](regressive_product.md#complementary-grades-and-the-unit-volume), so `I & a` has the exact coefficients of `a`. Under a reflection that basis product reverses to `-I`, so reflecting both factors turns `I & a` into `-b` when `a` reflects to `b`. No function of the original coefficients alone, linear or nonlinear, can return both `b` and `-b` for the same input ([Lean proof](../lean/Orientation.lean)).
+Every nonzero multivector can carry either orientation with identical coefficients. The outer product `I` of an ordered basis of extrinsic vectors matches the coefficients of the intrinsic [unit volume](regressive_product.md#complementary-grades-and-the-unit-volume), so `I & a` has the exact coefficients of `a`. Under a reflection that basis product reverses to `-I`, so reflecting both factors turns `I & a` into `-b` when `a` reflects to `b`. No function of the original coefficients alone, linear or nonlinear, can return both `b` and `-b` for the same input ([Lean proof](../lean/Orientation.lean)).
 
 ### An orientation-aware reflection
 
-There are [several ways to distinguish the two constructions](#appendix-representing-orientation). Carrying one orientation bit per value suffices for expressions built from outer and regressive products, scalar multiples and sums of elements of like orientation ([Lean proof](../lean/Equivariance.lean)). Here the type of each element records its orientation alongside its grade, with `+` denoting extrinsic orientation and `-` intrinsic orientation in the type comments. Reversing the order of the points negates the line's coefficients while leaving its orientation type intrinsic.
+A single [orientation bit](#appendix-representing-orientation) distinguishes a direction along a line from a turn around it. One bit per value suffices for expressions built from outer and regressive products, scalar multiples and sums of elements of like orientation ([Lean proof](../lean/Equivariance.lean)).
 
-The operation `mirror >> x` applies the sandwich to an extrinsic element and its negative to an intrinsic element, giving the required result for both constructions.
+Here the type of each element records its orientation alongside its grade, with `+` denoting extrinsic orientation and `-` intrinsic orientation in the type comments. Reversing the order of two points negates the coefficients of their join while leaving its orientation type intrinsic.
+
+The operation `mirror >> x` applies `reflect(x)` to an extrinsic element and `-reflect(x)` to an intrinsic one. For a plane the intrinsic sign cancels the minus sign from grade one. For a line in three-dimensional space the grade is even, so the intrinsic sign supplies the minus sign that preserves the direction between the points.
 
 ```python
 # The direction from the first point to the second stays the same.

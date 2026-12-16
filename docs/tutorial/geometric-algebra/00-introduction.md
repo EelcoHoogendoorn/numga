@@ -6,7 +6,7 @@ Geometric algebra multiplies vectors with a single product, the geometric produc
 
 The starting point is that every unit vector squares to one, however the axes are chosen. The tutorial follows the consequences of this rule one short chapter at a time, in ordinary three-dimensional space. Each chapter states its idea in mathematics, then shows it in small pieces of numga code, each followed by the value it computes, and most chapters end with links to runnable examples that use it.
 
-It is a primer, not a treatise: an entry point that sketches each idea and leaves the full treatment to the literature. The [closing chapter](17-further-reading.md) points onwards, to the applications, the topics left out and further reading. The companion [extensor tutorial](../extensors/00-introduction.md) builds on this one.
+It is a primer, not a treatise: an entry point that sketches each idea and leaves the full treatment to the literature. The [closing chapter](18-further-reading.md) points onwards, to the applications, the topics left out and further reading. The companion [extensor tutorial](../extensors/00-introduction.md) builds on this one.
 
 ## Chapters
 
@@ -25,8 +25,9 @@ It is a primer, not a treatise: an entry point that sketches each idea and leave
 13. [Inverses](13-inverses.md)
 14. [Duality](14-duality.md)
 15. [The regressive product](15-the-regressive-product.md)
-16. [Signature](16-signature.md)
-17. [Further reading](17-further-reading.md)
+16. [Reflections and rotations](16-reflections-and-rotations.md)
+17. [Signature](17-signature.md)
+18. [Further reading](18-further-reading.md)
 
 ---
 

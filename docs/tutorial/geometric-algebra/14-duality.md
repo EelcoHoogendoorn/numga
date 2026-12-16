@@ -38,7 +38,7 @@ The dual acts linearly on sums and sends grade $k$ to grade $n - k$ in an algebr
 z
 ```
 
-Taking the dual also flips orientation: the basis vector `x` is extrinsic, while `x.dual()` is intrinsic, an antivector of grade two in three dimensions. Both grade and orientation are tracked in the type ([Orientation in numga](../../orientation.md), [Why orientation](../../../articles/orientation.md)).
+Taking the dual also flips [orientation](../../../articles/orientation.md#orientation). The basis vector `x` is extrinsic, while `x.dual()` is an intrinsic antivector of grade two in three dimensions. The distinction matters under [reflection](16-reflections-and-rotations.md).
 
 The inverse dual returns to the starting element:
 
@@ -53,7 +53,7 @@ direction.dual_inverse() - x
 
 In a nondegenerate algebra, `.dual()` is the metric dual, carrying the metric's signs together with the blade complement. In the positive Euclidean signature used here, it agrees with the volume complement; in projective algebras with a degenerate metric, `.dual()` remains invertible as a blade complement without inverting the metric.
 
-Example: [a crystal's diffraction peaks under a deformation](../../../examples/optics/crystal_diffraction/crystal_diffraction.ipynb), where positions are intrinsic antivectors and wavevectors are extrinsic vectors, paired into phases.
+In [crystal diffraction](../../../examples/optics/crystal_diffraction/crystal_diffraction.ipynb), for example, a wavevector is an extrinsic vector and the position of an atom in spacetime is an intrinsic antivector. Their [regressive product](15-the-regressive-product.md) gives the phase of the wave at the atom.
 
 ---
 

@@ -1,15 +1,14 @@
-# 17. Further reading
+# 18. Further reading
 
 The [square of a unit vector](02-the-geometric-product.md) already determines how the order of two perpendicular vectors affects their product. Keeping both orders distinguishable gives rise to a rich algebra in which turns, reflections, areas, volumes and intersections all follow from one product. Its applications range from the geometry of a scene to the physics of spinning particles.
 
-The tutorial is an entry point, not an exhaustive treatment. It covers the operations that geometric constructions are built from, and leaves the constructions themselves to the literature. Natural topics to continue with are:
+Several further topics build on the geometric product and the [construction of rotations from reflections](16-reflections-and-rotations.md).
 
 1. The exponential of a bivector, which turns by any angle in the bivector's plane, much as the exponential of an imaginary number turns in the complex plane.
-2. The sandwich product, which multiplies an element by a versor on one side and by its inverse on the other, and so turns, reflects or moves points, lines, planes and every other element in the same way.
-3. Projective geometric algebra, which adds a basis vector that squares to zero, so that points, lines and planes anywhere in space, and the rigid motions between them, are elements of the algebra.
-4. Conformal geometric algebra, which adds two basis vectors, so that circles and spheres are elements as well.
-5. Geometric calculus, in which the derivative is a vector, and its geometric product with a field gives the divergence and the curl together.
-6. Extensors, linear maps written in the algebra, which the [extensor tutorial](../extensors/00-introduction.md) takes up from here.
+2. Projective geometric algebra, which adds a basis vector that squares to zero, so that points, lines and planes anywhere in space, and the rigid motions between them, are elements of the algebra.
+3. Conformal geometric algebra, which adds two basis vectors, so that circles and spheres are elements as well.
+4. Geometric calculus, in which the derivative is a vector, and its geometric product with a field gives the divergence and the curl together.
+5. Extensors, linear maps written in the algebra, which the [extensor tutorial](../extensors/00-introduction.md) takes up from here.
 
 The definitions numga uses for these operations, the regressive product and the dual among them, are collected in [Conventions](../../conventions.md), and [Orientation in numga](../../orientation.md) sets out how intrinsic and extrinsic orientations are typed and checked. The [conceptual articles](../../../articles/README.md) develop the motivation behind orientation, the regressive product and complementarity in depth.
 
@@ -33,4 +32,4 @@ The [index of examples](../../../examples/README.md) lists the rest. The books b
 
 ---
 
-Previous: [16. Signature](16-signature.md) · [Contents](00-introduction.md)
+Previous: [17. Signature](17-signature.md) · [Contents](00-introduction.md)

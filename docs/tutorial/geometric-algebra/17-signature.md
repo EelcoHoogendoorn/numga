@@ -1,4 +1,4 @@
-# 16. Signature
+# 17. Signature
 
 The multiplication rules of the geometric product as presented so far set the square of each basis vector to one. That is a choice as well, and not the only useful one: the square can instead be $-1$ or $0$, with the rule for two different basis vectors unchanged:
 
@@ -64,4 +64,4 @@ Example: [Koebe polyhedra](../../../examples/surfaces/koebe/koebe.ipynb), in an 
 
 ---
 
-Previous: [15. The regressive product](15-the-regressive-product.md) · [Contents](00-introduction.md) · Next: [17. Further reading](17-further-reading.md)
+Previous: [16. Reflections and rotations](16-reflections-and-rotations.md) · [Contents](00-introduction.md) · Next: [18. Further reading](18-further-reading.md)

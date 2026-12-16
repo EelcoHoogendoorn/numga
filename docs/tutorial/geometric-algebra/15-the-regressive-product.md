@@ -58,4 +58,4 @@ Example: [a pose from a point, a line and a plane](../../../examples/geometry/th
 
 ---
 
-Previous: [14. Duality](14-duality.md) · [Contents](00-introduction.md) · Next: [16. Signature](16-signature.md)
+Previous: [14. Duality](14-duality.md) · [Contents](00-introduction.md) · Next: [16. Reflections and rotations](16-reflections-and-rotations.md)
