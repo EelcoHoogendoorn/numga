@@ -18,9 +18,9 @@ The ten internal directions square to plus one and divide into two sets. Rotatio
 | Mass and weak interactions | `s+ a+ d+ e+` | Higgs field, weak isospin |
 | Colour and leptons | `r+ g+ b+ u+ v+ w+` | Quark colour, baryon number minus lepton number |
 
-A connection relates a step through spacetime to a rotation. In geometric algebra this relation can be expressed by an [extensor](../docs/extensors.md) mapping the step to a bivector, the generator of the rotation. The curvature of the connection measures the rotation around a small patch.
+A connection relates a step through spacetime to a rotation. In geometric algebra this relation can be expressed by an extensor ([article](multiple_lenses.md)) mapping the step to a bivector, the generator of the rotation. The curvature of the connection measures the rotation around a small patch.
 
-For example, the electromagnetic potential assigns a number to a step and the electromagnetic field assigns a number to a patch. In each case the [regressive product](regressive_product.md) pairs an [extrinsic](orientation.md) field with an intrinsic element of spacetime. The two numbers scale the same electric charge generator.
+For example, the electromagnetic potential assigns a number to a step and the electromagnetic field assigns a number to a patch. In each case the regressive product ([article](regressive_product.md)) pairs an extrinsic field ([article](orientation.md)) with an intrinsic element of spacetime. The two numbers scale the same electric charge generator.
 
 ```python
 connection_step = (potential & step) * electric_charge       # [] Bivector+
@@ -38,7 +38,7 @@ Internal rotations need not commute with each other. A charged weak interaction,
 
 <p align="center"><img src="https://media.numga.org/articles/particles_14d_bivector_atlas-a357d2b5.png" alt="Fourteen-by-fourteen bivector atlas of the joined spacetime, mass-weak, and colour-lepton algebra showing block structure in the upper triangle and active-generator basis-plane support with the four electric-charge planes in the lower triangle" width="803" /></p>
 
-*The upper triangle of the [atlas](../examples/standard_model/spectrometer/scenarios.py#L164) groups the basis planes by the two directions that span them. The lower triangle shows which planes contribute to each generator. Four planes contribute to [electric charge](#the-joined-fourteen-dimensional-algebra).*
+*The upper triangle of the atlas ([code](../examples/standard_model/spectrometer/scenarios.py#L164)) groups the basis planes by the two directions that span them. The lower triangle shows which planes contribute to each generator. Four planes contribute to electric charge ([section](#the-joined-fourteen-dimensional-algebra)).*
 
 Many calculations need only a few of these directions, as an electron of uniform mass uses only one direction for mass and a second for phase. Different configurations of the mass vector `mass_field` distinguish four of the models.
 
@@ -57,16 +57,16 @@ A relativistic electron in an electromagnetic field can be modelled in the six d
 (spacetime_gradient - charge * potential * sa) * electron + electron * (mass * s) == 0   # [] Odd+
 ```
 
-The spacetime gradient and the potential transform as vectors under a rotation or a boost. The electron transforms by left multiplication with the same rotor. Since the rotor commutes with both `s` and `sa`, every observer obtains the same equation. In particular, rotating the electron's spin leaves its [plane of electromagnetic phase](phase_and_rotation.md#an-internal-phase-plane) unchanged.
+The spacetime gradient and the potential transform as vectors under a rotation or a boost. The electron transforms by left multiplication with the same rotor. Since the rotor commutes with both `s` and `sa`, every observer obtains the same equation. In particular, rotating the electron's spin leaves its plane of electromagnetic phase ([article](phase_and_rotation.md#an-internal-phase-plane)) unchanged.
 
-An observer with unit time direction `t` can use this equation to [advance the wave in time](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb). Multiplication from the left by `t` separates the time derivative `rate` from the spatial part of the gradient.
+An observer with unit time direction `t` can use this equation to advance the wave in time ([code](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)). Multiplication from the left by `t` separates the time derivative `rate` from the spatial part of the gradient.
 
 ```python
 relative_gradient = t ^ spacetime_gradient                                                           # [] Bivector+
 rate = -(relative_gradient - charge * (t * potential) * sa) * electron - t * electron * (mass * s)   # [] Even+
 ```
 
-The same observer defines a probability density through a [duality map](complementarity.md) on even multivectors.
+The same observer defines a probability density through a duality map ([article](complementarity.md)) on even multivectors.
 
 ```python
 electron_duality = (t >> Even).dual_inverse()                        # [] Even- <- Even+
@@ -75,43 +75,43 @@ density = (electron_duality(electron) & electron).select[0]         # [] Scalar+
 
 This pairing is positive definite, and the generator of time evolution is skew-adjoint with respect to it, so total probability stays constant in a closed system. The associated current supplies the source for Maxwell's equations.
 
-The effect of the potential can be isolated even where the magnetic field vanishes. In an [Aharonov–Bohm experiment](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb) the two halves of an electron pulse pass on opposite sides of an inaccessible flux tube. They encounter no magnetic field along either path, yet the enclosed flux determines their relative phase when they meet.
+The effect of the potential can be isolated even where the magnetic field vanishes. In an Aharonov–Bohm experiment ([code](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)) the two halves of an electron pulse pass on opposite sides of an inaccessible flux tube. They encounter no magnetic field along either path, yet the enclosed flux determines their relative phase when they meet.
 
 <p align="center"><img src="https://media.numga.org/articles/aharonov_bohm-a7ba5c67.webp" alt="Two panels of an electron pulse splitting around a ring on a periodic cubical grid with the right panel mirrored so both meeting points face each other across the centre gap: a bright red constructive peak on the symmetry axis at zero flux on the left, shifting to a dark destructive null between red lobes at half a flux quantum on the right" width="528" /></p>
 
 *The two meeting points face each other across the centre gap. At zero flux the amplitudes add to give a bright peak on the left. At half a flux quantum they arrive in opposite phase, leaving the centre dark on the right.*
 
-The coupling also works in both directions. In [two charges and their field](../examples/standard_model/two_way_qed/two_way_qed.ipynb), two approaching pulses generate electromagnetic fields that deflect each other, and reversing one charge reverses the deflection.
+The coupling also works in both directions. For two charges and their field ([code](../examples/standard_model/two_way_qed/two_way_qed.ipynb)), two approaching pulses generate electromagnetic fields that deflect each other, and reversing one charge reverses the deflection.
 
 <p align="center"><img src="https://media.numga.org/articles/particles_two_way_qed_moller_scattering-262170c7.webp" alt="Two hexagonal chambers showing live two-way retarded electromagnetic scattering: two like-charge electron pulses deflecting away from each other on the left, and opposite-charge pulses bending toward each other on the right" width="530" /></p>
 
 *The dashed lines show the initial paths. Like charges deflect outwards on the left and opposite charges bend towards each other on the right.*
 
-In a uniform magnetic field, the circular motion of an electron quantizes into discrete Landau levels. In the [planar calculation](../examples/standard_model/compactified_mass/landau_levels.ipynb), the lowest level holds sixteen states and the next holds thirty-two, matching the multiplicity ratio of a spin factor `g = 2`. Because the spin splitting in squared energy then equals the orbital level spacing, opposite-spin states from neighbouring levels coincide and leave the lowest level unpaired.
+In a uniform magnetic field, the circular motion of an electron quantizes into discrete Landau levels. In the planar calculation ([code](../examples/standard_model/compactified_mass/landau_levels.ipynb)), the lowest level holds sixteen states and the next holds thirty-two, matching the multiplicity ratio of a spin factor `g = 2`. Because the spin splitting in squared energy then equals the orbital level spacing, opposite-spin states from neighbouring levels coincide and leave the lowest level unpaired.
 
-An electric well binds the electron even at zero magnetic field. In a [planar well](../examples/standard_model/fine_structure/fine_structure.ipynb) a weak magnetic field splits the level with aligned spin and orbital motion while barely splitting the opposing level.
+An electric well binds the electron even at zero magnetic field. In a planar well ([code](../examples/standard_model/fine_structure/fine_structure.ipynb)) a weak magnetic field splits the level with aligned spin and orbital motion while barely splitting the opposing level.
 
 In a three-dimensional Coulomb well, spin–orbit coupling already splits the `2p` levels at zero magnetic field, and a weak field splits each level further. The slopes against field strength give the bound-state Landé factors, and varying the nuclear charge tests how those factors depend on binding strength.
 
 Increasing the field drives the second shell from the anomalous Zeeman regime to the Paschen–Back regime. A `2p` electron prepared with spin up periodically loses much of its spin projection in the weak field. In the strong field its spin stays nearly aligned as the orbital motion decouples.
 
-In a [radiating atom](../examples/standard_model/two_way_qed/scenarios.py#L237) prepared in a superposition of `1s` and `2p` states, the populations remain constant when the electron radiates without experiencing its own radiation field. Including that feedback transfers population from `2p` to `1s`.
+In a radiating atom ([code](../examples/standard_model/two_way_qed/scenarios.py#L237)) prepared in a superposition of `1s` and `2p` states, the populations remain constant when the electron radiates without experiencing its own radiation field. Including that feedback transfers population from `2p` to `1s`.
 
-In [helium](../examples/standard_model/two_way_qed/scenarios.py#L426), each electron screens the nuclear charge felt by the other, spreading the orbital further from the nucleus than in the bare nuclear field.
+In helium ([code](../examples/standard_model/two_way_qed/scenarios.py#L426)), each electron screens the nuclear charge felt by the other, spreading the orbital further from the nucleus than in the bare nuclear field.
 
-Coupling a single bound electron back to its own dynamical field through the [two-way staggered scheme](discrete_geometric_waves.md#appendix-two-way-field-coupling) tests both the static and radiative consequences of the Maxwell–Dirac equations. When a bound electron in a harmonic well feels its own electrostatic field, self-repulsion weakens the binding and swells the `1s` orbital monotonically with coupling strength in both the [planar calculation](../examples/standard_model/self_field/self_field.ipynb) and the [three-dimensional well](../examples/standard_model/self_field/scenarios.py#L133). That electrostatic swelling is a known feature of classical Maxwell–Dirac self-interaction [[12]](#references). Unlike a non-relativistic spherical ground state, a stationary Dirac `1s` orbital also carries intrinsic spin circulation that sources a permanent magnetic dipole, whose magnetic-to-electric self-energy ratio grows linearly with `(v / c) ** 2`.
+Coupling a single bound electron back to its own dynamical field through the two-way staggered scheme ([article](discrete_geometric_waves.md#appendix-two-way-field-coupling)) tests both the static and radiative consequences of the Maxwell–Dirac equations. When a bound electron in a harmonic well feels its own electrostatic field, self-repulsion weakens the binding and swells the `1s` orbital monotonically with coupling strength in both the planar calculation ([code](../examples/standard_model/self_field/self_field.ipynb)) and the three-dimensional well ([code](../examples/standard_model/self_field/scenarios.py#L133)). That electrostatic swelling is a known feature of classical Maxwell–Dirac self-interaction (ref: [12](#references)). Unlike a non-relativistic spherical ground state, a stationary Dirac `1s` orbital also carries intrinsic spin circulation that sources a permanent magnetic dipole, whose magnetic-to-electric self-energy ratio grows linearly with `(v / c) ** 2`.
 
 A pure excited `2p` eigenstate has a time-independent charge density and static current, so it radiates nothing and remains balanced on an unstable stationary point. Adding a small ground-state amplitude or passing a weak resonant electromagnetic pulse across the atom creates an oscillating electric dipole whose radiation field acts back on the electron. In the two-state approximation, the squared dipole amplitude scales with `p * (1 - p)` for ground-state population `p`, so radiation reaction drives a logistic flow `dp / dt = gamma * p * (1 - p)`. That mechanism produces stationary endpoints at `p = 0` and `p = 1`, self-amplifying growth from a small seed, peak radiation near half transfer and exponential settling in the late-time tail.
 
 Inside an absorbing rim in three dimensions, both full self-field evolution and transverse-only feedback relax a `1s` and `2p` superposition toward `1s`. Isolating radiation reaction with transverse-only feedback tests how the rate `gamma` scales with coupling and frequency. Sweeping the coupling `alpha` increases the decay rate linearly, and sweeping the transition frequency across five relativistic speeds yields a fitted log-log slope of `2.95` against the cubic Larmor scaling `omega ** 3`.
 
-Those two scaling laws connect a simulation run at strong coupling over a handful of oscillations to the regime of physical atoms. Across those five frequencies, the dimensionless coefficient `gamma / (alpha * |d| ** 2 * omega ** 3)` ranges from `1.36` to `2.51`, compared with the continuum value `4 / 3`. Evaluated at the fine-structure constant and dipole moment of hydrogen, that range predicts `2.1` to `3.9` million optical oscillations per `2p` to `1s` lifetime against the measured `3.94` million cycles. Radiation reaction therefore fixes the decay rate once a dipole oscillates, whereas initiating decay from an unperturbed excited state requires a coherence seed or external trigger absent quantized vacuum fluctuations [[12]](#references).
+Those two scaling laws connect a simulation run at strong coupling over a handful of oscillations to the regime of physical atoms. Across those five frequencies, the dimensionless coefficient `gamma / (alpha * |d| ** 2 * omega ** 3)` ranges from `1.36` to `2.51`, compared with the continuum value `4 / 3`. Evaluated at the fine-structure constant and dipole moment of hydrogen, that range predicts `2.1` to `3.9` million optical oscillations per `2p` to `1s` lifetime against the measured `3.94` million cycles. Radiation reaction therefore fixes the decay rate once a dipole oscillates, whereas initiating decay from an unperturbed excited state requires a coherence seed or external trigger absent quantized vacuum fluctuations (ref: [12](#references)).
 
 <p align="center"><img src="https://media.numga.org/articles/self_field_larmor_scaling-6579f42f.png" alt="Three-panel three-dimensional self-field scaling chart showing transverse-only radiative decay rate divided by coupling and squared dipole against transition frequency with fitted log-log slope 2.95 beside the continuum cubic Larmor curve on the left, linear initial decay rate against coupling alpha in the centre, and permanent 1s spin magnetic-to-electric self-energy ratio linear in squared relativistic speed on the right" width="913" /></p>
 
-*On the left, the transverse-only radiative decay rate normalized by coupling and squared dipole yields a fitted log-log slope of `2.95` across five relativistic speeds beside the continuum `(4 / 3) * omega ** 3` curve ([Larmor sweep](../examples/standard_model/self_field/scenarios.py#L719)). In the centre, the initial decay rate grows linearly with `alpha`. On the right, the ratio of permanent `1s` spin magnetic self-energy to electric self-energy rises linearly with `(v / c) ** 2`.*
+*On the left, the transverse-only radiative decay rate normalized by coupling and squared dipole yields a fitted log-log slope of `2.95` across five relativistic speeds beside the continuum `(4 / 3) * omega ** 3` curve ([code](../examples/standard_model/self_field/scenarios.py#L719)). In the centre, the initial decay rate grows linearly with `alpha`. On the right, the ratio of permanent `1s` spin magnetic self-energy to electric self-energy rises linearly with `(v / c) ** 2`.*
 
-The [self-interacting electron appendix](#appendix-self-interacting-electron-tests) collects further three-dimensional tests of this coupled system, including logistic collapse across three orders of magnitude in initial admixture and resonant triggering from pure `2p`. It also examines Breit's bound `g`-factor reduction, helical emission in an external magnetic field, and radiative bonding and spin–spin coupling in a double well.
+Further three-dimensional tests of this coupled system ([appendix](#appendix-self-interacting-electron-tests)) cover logistic collapse across three orders of magnitude in initial admixture and resonant triggering from pure `2p`. They also examine Breit's bound `g`-factor reduction, helical emission in an external magnetic field, and radiative bonding and spin–spin coupling in a double well.
 
 | Physical effect | Comparison | Calculation |
 | --- | --- | --- |
@@ -139,9 +139,9 @@ In the electroweak model the mass of an electron depends on the value of the Hig
 
 The masses of the weak bosons depend on how their rotations displace this vacuum vector. Multiplication by the internal volume `sade` leaves three independent rotation generators unchanged and reverses the other three, forming two commuting triples. The weak interaction couples to one triple and the Higgs hypercharge to one generator of the other.
 
-The commutator of a generator with the vacuum vector gives the infinitesimal displacement. Its squared length measures the energy cost of the rotation, and pulling this measure back through the [adjugate](adjugate.md) gives a stiffness on the four gauge generators.
+The commutator of a generator with the vacuum vector gives the infinitesimal displacement. Its squared length measures the energy cost of the rotation, and pulling this measure back through the adjugate ([article](adjugate.md)) gives a stiffness on the four gauge generators.
 
-The weak and hypercharge couplings set the weights for this stiffness, giving an [eigenvalue problem](../examples/standard_model/electroweak_higgs/electroweak_higgs.ipynb) with one zero mode. A rotation in `de` leaves `s` fixed, so the photon stays massless. Two modes share one mass for the charged `W` bosons, and the fourth gives the heavier neutral `Z` boson.
+The weak and hypercharge couplings set the weights for this stiffness, giving an eigenvalue problem ([code](../examples/standard_model/electroweak_higgs/electroweak_higgs.ipynb)) with one zero mode. A rotation in `de` leaves `s` fixed, so the photon stays massless. Two modes share one mass for the charged `W` bosons, and the fourth gives the heavier neutral `Z` boson.
 
 <p align="center"><img src="https://media.numga.org/articles/electroweak_higgs_mass_waves-73c9b257.webp" alt="Four-lane live nonlinear gauge-Higgs wave animation showing a light-cone photon pulse beside massive Klein-Gordon wakes for W, Z, and the radial Higgs boson" width="560" /></p>
 
@@ -149,7 +149,7 @@ The weak and hypercharge couplings set the weights for this stiffness, giving an
 
 The different couplings of the two triples also distinguish a fermion from its mirror image. The charged weak generators mix the left-handed electron and neutrino. Reflecting either state in a spatial mirror gives a right-handed state on which these generators vanish.
 
-In a [mirror experiment](../examples/standard_model/electroweak_higgs/weak_handedness.ipynb), a wave packet and its mirror image cross the same region of charged weak field. The field converts the left-handed packet almost entirely into the other member of the doublet while its mirror image passes through unchanged. A neutral weak field deflects either packet while preserving its identity.
+In a mirror experiment ([code](../examples/standard_model/electroweak_higgs/weak_handedness.ipynb)), a wave packet and its mirror image cross the same region of charged weak field. The field converts the left-handed packet almost entirely into the other member of the doublet while its mirror image passes through unchanged. A neutral weak field deflects either packet while preserving its identity.
 
 | Physical effect | Comparison | Calculation |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ In group notation the two triples generate $\mathrm{SU}(2)_L$ and $\mathrm{SU}(2
 
 A quark can change colour under the strong interaction, yet three quarks together can form a colourless baryon. Requiring that colour state to remain unchanged identifies the generators of the strong interaction.
 
-Each colour has two real components, giving three pairs of directions `(r, u)`, `(g, v)` and `(b, w)`. The three pairs together define a common phase generator `colour_phase`. Pairing the join of three quarks with a [volume element](../examples/standard_model/colour_charge/eight_gluons.ipynb) gives one real component of their colourless amplitude.
+Each colour has two real components, giving three pairs of directions `(r, u)`, `(g, v)` and `(b, w)`. The three pairs together define a common phase generator `colour_phase`. Pairing the join of three quarks with a volume element ([code](../examples/standard_model/colour_charge/eight_gluons.ipynb)) gives one real component of their colourless amplitude.
 
 An infinitesimal rotation changes that volume element by its commutator with the generator. The map `stabilizer` gives this change for any bivector. Pairing the bivector with its image under `obstruction` gives the squared size of the change.
 
@@ -178,11 +178,11 @@ obstruction = stabilizer.adjugate()(stabilizer.dual())                          
 
 Of the fifteen independent generators in six dimensions, eight leave `baryon_volume` unchanged and form the eight gluon generators. All eight commute with `colour_phase`, though they need not commute with one another.
 
-This non-commutativity appears directly in a [collision of two gluon pulses](../examples/standard_model/qcd_dynamics/qcd_dynamics.ipynb). One pulse mixes red and green while the other mixes green and blue, so their commutator generates a red–blue wave where they overlap. Evolving the same pulses without the commutator leaves that third component empty.
+This non-commutativity appears directly in a collision of two gluon pulses ([code](../examples/standard_model/qcd_dynamics/qcd_dynamics.ipynb)). One pulse mixes red and green while the other mixes green and blue, so their commutator generates a red–blue wave where they overlap. Evolving the same pulses without the commutator leaves that third component empty.
 
-The same eight generators arise in a [fourth-colour model](../examples/standard_model/fourth_colour/fourth_colour.ipynb) where a lepton adds a fourth pair of directions `(l, p)`. Fifteen independent generators preserve the resulting four-particle volume. Eight also preserve the three-quark volume, six mix quarks with leptons and one measures baryon number minus lepton number, `B - L`.
+The same eight generators arise in a fourth-colour model ([code](../examples/standard_model/fourth_colour/fourth_colour.ipynb)) where a lepton adds a fourth pair of directions `(l, p)`. Fifteen independent generators preserve the resulting four-particle volume. Eight also preserve the three-quark volume, six mix quarks with leptons and one measures baryon number minus lepton number, `B - L`.
 
-Since `B - L` commutes with every colour rotation, it assigns the same phase rate to all three quark colours. Preserving the four-particle volume requires the four rates to sum to zero. Assigning the lepton a rate of `-1` therefore fixes each quark at `+1/3`, and combining half of `B - L` with weak isospin `+1/2` or `-1/2` yields the [quark charges](../examples/standard_model/fourth_colour/charge_thirds.ipynb) `+2/3` and `-1/3`.
+Since `B - L` commutes with every colour rotation, it assigns the same phase rate to all three quark colours. Preserving the four-particle volume requires the four rates to sum to zero. Assigning the lepton a rate of `-1` therefore fixes each quark at `+1/3`, and combining half of `B - L` with weak isospin `+1/2` or `-1/2` yields the quark charges `+2/3` and `-1/3` ([code](../examples/standard_model/fourth_colour/charge_thirds.ipynb)).
 
 Summing the cubes of `B - L` over left-handed states minus right-handed states vanishes only with the right-handed neutrino included, shifting to `-1` if it is omitted. Its omission leaves the hypercharge sums unchanged because the right-handed neutrino has zero hypercharge.
 
@@ -210,35 +210,35 @@ A quark moving in this background obeys the same wave equation as the electron, 
 (spacetime_gradient - charge * potential * sa) * quark + quark * (mass * mass_direction) == 0   # [] Odd+
 ```
 
-The mass term applies a pion rotation in opposite senses to the even and odd spacetime grades of the quark wave. Comparing [two mass fields](../examples/standard_model/compactified_mass/scenarios.py#L114) of constant length isolates the effect of winding. At every radius both vectors make the same angle with `s`, while only one turns across each spherical shell.
+The mass term applies a pion rotation in opposite senses to the even and odd spacetime grades of the quark wave. Comparing two mass fields of constant length ([code](../examples/standard_model/compactified_mass/scenarios.py#L114)) isolates the effect of winding. At every radius both vectors make the same angle with `s`, while only one turns across each spherical shell.
 
-With zero electric potential, increasing the [radius](../examples/standard_model/compactified_mass/scenarios.py#L458) brings the two quark levels nearest zero to exchange signs in the wound field. In the unwound field those levels stay wide apart.
+With zero electric potential, increasing the radius ([code](../examples/standard_model/compactified_mass/scenarios.py#L458)) brings the two quark levels nearest zero to exchange signs in the wound field. In the unwound field those levels stay wide apart.
 
-[Reflecting the wound field](../examples/standard_model/compactified_mass/mirror_baryon_scenarios.py#L326) flips the baryon number from `+1` to `-1` while leaving the pair of ordinary energies identical across all 21 sampled radii. Reading the phase rotation relative to handedness distinguishes the two windings through a single [chiral energy](../examples/standard_model/compactified_mass/core.py#L159) for each pair. As the radius increases, that chiral energy rises through zero for the baryon and falls through zero for its mirror image ([The direction of mass](direction_of_mass.md#bound-quark-states)).
+Reflecting the wound field ([code](../examples/standard_model/compactified_mass/mirror_baryon_scenarios.py#L326)) flips the baryon number from `+1` to `-1` while leaving the pair of ordinary energies identical across all 21 sampled radii. Reading the phase rotation relative to handedness distinguishes the two windings through a single chiral energy ([code](../examples/standard_model/compactified_mass/core.py#L159)) for each pair. As the radius increases, that chiral energy rises through zero for the baryon and falls through zero for its mirror image ([article](direction_of_mass.md#bound-quark-states)).
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_electron_to_baryon-778f6821.webp" alt="Side-by-side live animation showing a relativistic orbiting electron on the left, coloured by its wave components, beside a valence quark bound inside a toroidal Skyrmion baryon on the right, coloured by the local mass direction" width="604" /></p>
 
-*An electric potential binds an electron of uniform mass on the left, while a mass direction winding twice around the three-sphere binds a quark in a toroidal nucleus on the right ([compactified mass](../examples/standard_model/compactified_mass/compactified_mass.ipynb), [3D scene](../examples/standard_model/compactified_mass/scenarios.py#L505)). Colour shows the electron wave components on the left and the pion orientation on the right.*
+*An electric potential binds an electron of uniform mass on the left, while a mass direction winding twice around the three-sphere binds a quark in a toroidal nucleus on the right, using the compactified-mass model ([code](../examples/standard_model/compactified_mass/compactified_mass.ipynb)) and its three-dimensional scene ([code](../examples/standard_model/compactified_mass/scenarios.py#L505)). Colour shows the electron wave components on the left and the pion orientation on the right.*
 
-The shape of a nucleus can itself be calculated by minimizing the pion field energy at fixed winding. For example, two [nucleons](../examples/standard_model/nuclear_skyrmions/two_nucleons.ipynb) with aligned internal orientations repel, whereas turning one through half a turn in isospin space makes them attract and merge into a torus of equal winding.
+The shape of a nucleus can itself be calculated by minimizing the pion field energy at fixed winding. For example, two nucleons ([code](../examples/standard_model/nuclear_skyrmions/two_nucleons.ipynb)) with aligned internal orientations repel, whereas turning one through half a turn in isospin space makes them attract and merge into a torus of equal winding.
 
 <p align="center"><img src="https://media.numga.org/articles/nuclear_binding_polyhedra-679ea030.png" alt="Two-by-three gallery of relaxed topological nuclei coloured by pion orientation showing B equals 1 sphere, B equals 2 torus, and B equals 3 tetrahedron on the top row, and B equals 4 cube, B equals 7 hollow dodecahedron, and B equals 12 fullerene cage on the bottom row" width="776" /></p>
 
-*The [relaxed nuclei](../examples/standard_model/nuclear_skyrmions/nuclear_binding.ipynb) have baryon numbers `1`, `2` and `3` in the top row and `4`, `7` and `12` below, coloured by pion orientation, with energy per nucleon falling from the single nucleon to the cube at `B = 4`.*
+*The relaxed nuclei ([code](../examples/standard_model/nuclear_skyrmions/nuclear_binding.ipynb)) have baryon numbers `1`, `2` and `3` in the top row and `4`, `7` and `12` below, coloured by pion orientation, with energy per nucleon falling from the single nucleon to the cube at `B = 4`.*
 
 <p align="center"><img src="https://media.numga.org/articles/skyrmion_universe_li7-bb122266.webp" alt="Side-by-side periodic animation of a hollow lithium-7 dodecahedron Skyrmion nucleus vibrating through one period of its lowest bound normal mode: hard pion-coloured baryon isosurface with open pentagonal windows on the left beside signed blue-gold Derrick virial pressure on the right" width="644" /></p>
 
-*The hollow lithium-7 configuration on the left oscillates through one period of its lowest bound vibrational mode ([a struck nucleus](../examples/standard_model/nuclear_skyrmions/struck_nucleus.ipynb)). The pressure on the right shows inward tension in blue surrounding outward pressure in gold.*
+*The hollow lithium-7 configuration on the left oscillates through one period of its lowest bound vibrational mode ([code](../examples/standard_model/nuclear_skyrmions/struck_nucleus.ipynb)). The pressure on the right shows inward tension in blue surrounding outward pressure in gold.*
 
-Adding the third component of isospin to `B / 2` gives the electric charge of the nucleus, and the distribution of that charge matters even at fixed total charge. In a [model hydrogen atom](../examples/standard_model/atoms/atoms.ipynb), increasing the proton radius raises the `2s` level relative to the three `2p` levels, which stay degenerate.
+Adding the third component of isospin to `B / 2` gives the electric charge of the nucleus, and the distribution of that charge matters even at fixed total charge. In a model hydrogen atom ([code](../examples/standard_model/atoms/atoms.ipynb)), increasing the proton radius raises the `2s` level relative to the three `2p` levels, which stay degenerate.
 
-The [planar hydrogen molecular ion](../examples/standard_model/hydrogen_molecule/hydrogen_molecule.ipynb) illustrates how an electron shared by two protons binds them. In the symmetric orbital the two contributions add between the protons, whereas in the antisymmetric orbital they cancel along the bisecting line.
+The planar hydrogen molecular ion ([code](../examples/standard_model/hydrogen_molecule/hydrogen_molecule.ipynb)) illustrates how an electron shared by two protons binds them. In the symmetric orbital the two contributions add between the protons, whereas in the antisymmetric orbital they cancel along the bisecting line.
 
-In a [neutral three-dimensional hydrogen molecule](../examples/standard_model/hydrogen_molecule/scenarios.py#L324), both electrons occupy the same spatial orbital. Across five proton separations, only the symmetric orbital produces a bound energy minimum below two isolated hydrogen atoms, while the antisymmetric orbital stays repulsive.
+In a neutral three-dimensional hydrogen molecule ([code](../examples/standard_model/hydrogen_molecule/scenarios.py#L324)), both electrons occupy the same spatial orbital. Across five proton separations, only the symmetric orbital produces a bound energy minimum below two isolated hydrogen atoms, while the antisymmetric orbital stays repulsive.
 
 <p align="center"><img src="https://media.numga.org/articles/hydrogen_molecule_bonding_vs_antibonding-f56405bd.webp" alt="Side-by-side live three-dimensional simulation of two faintly visible grey topological Skyrmion protons coupled two-way to a volumetric electron cloud coloured by its wave components: on the left a symmetric bonding bridge pulls the two protons inward into a covalent well, while on the right an antisymmetric antibonding cloud opens a dark central nodal plane and pushes the protons apart" width="362" /></p>
 
-*Both pairs of protons start with the same inward speed ([covalent hydrogen molecule](../examples/standard_model/hydrogen_molecule/hydrogen_molecule.ipynb), [3D scene](../examples/standard_model/hydrogen_molecule/scenarios.py#L547)). On the left the protons draw together as electron density builds up between them, whereas on the right a nodal plane in the electron wave pushes them apart.*
+*Both pairs of protons start with the same inward speed in the hydrogen-molecule model ([code](../examples/standard_model/hydrogen_molecule/hydrogen_molecule.ipynb)) and its three-dimensional scene ([code](../examples/standard_model/hydrogen_molecule/scenarios.py#L547)). On the left the protons draw together as electron density builds up between them, whereas on the right a nodal plane in the electron wave pushes them apart.*
 
 | System | Comparison | Calculation |
 | --- | --- | --- |
@@ -255,7 +255,7 @@ In a [neutral three-dimensional hydrogen molecule](../examples/standard_model/hy
 
 ## The joined fourteen-dimensional algebra
 
-A wave in the joined algebra can carry a whole [generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) through spacetime. The electron and neutrino supply two states of each handedness while the up and down quarks add three colours each, giving sixteen matter states and sixteen antiparticles.
+A wave in the joined algebra can carry a whole generation of fermions ([code](../examples/standard_model/spectrometer/one_generation.ipynb)) through spacetime. The electron and neutrino supply two states of each handedness while the up and down quarks add three colours each, giving sixteen matter states and sixteen antiparticles.
 
 For an isolated electron the electric charge entered as a number multiplying a phase plane, whereas for the whole generation a single bivector acts on every state. It combines the third components of left and right weak isospin with half the difference between baryon and lepton number.
 
@@ -268,27 +268,27 @@ electric_charge = weak_isospin_left + weak_isospin_right + 0.5 * baryon_minus_le
 
 The two contributions in `sa` cancel, leaving `electric_charge = 0.5 * de - (ru + gv + bw) / 6`. One electromagnetic angle thus determines rotations in four mutually orthogonal planes. All four commute with the Higgs direction `s`, so multiplication by `s` pairs left and right states of equal charge.
 
-The plane `sa` still serves to [measure phase on each state](phase_and_rotation.md#electric-charge-across-a-generation) by multiplication from the right. On the electron the weak and colour terms each contribute `-1/2` in these units, giving `electric_charge * electron == -electron * sa`. On the neutrino the contributions are `+1/2` and `-1/2`, giving `electric_charge * neutrino == 0`.
+The plane `sa` still serves to measure phase on each state ([article](phase_and_rotation.md#electric-charge-across-a-generation)) by multiplication from the right. On the electron the weak and colour terms each contribute `-1/2` in these units, giving `electric_charge * electron == -electron * sa`. On the neutrino the contributions are `+1/2` and `-1/2`, giving `electric_charge * neutrino == 0`.
 
-In a [magnetic spectrometer](../examples/standard_model/spectrometer/spectrometer.ipynb) four wave packets enter the same magnetic field with equal momentum. The entry and exit points of each packet give the signed curvature of its path. Dividing by the magnitude of the electron's curvature gives a measurement of charge in elementary units. The up quark, neutrino, down quark and electron follow paths with relative curvatures close to `+2/3`, `0`, `-1/3` and `-1` respectively.
+In a magnetic spectrometer ([code](../examples/standard_model/spectrometer/spectrometer.ipynb)) four wave packets enter the same magnetic field with equal momentum. The entry and exit points of each packet give the signed curvature of its path. Dividing by the magnitude of the electron's curvature gives a measurement of charge in elementary units. The up quark, neutrino, down quark and electron follow paths with relative curvatures close to `+2/3`, `0`, `-1/3` and `-1` respectively.
 
 <p align="center"><img src="https://media.numga.org/articles/spectrometer_spectrometer-bb31e140.webp" alt="Three-panel live animation of the fourteen-dimensional magnetic spectrometer showing four-charge Lorentz fanning on the left, chiral weak-barrier conversion bending down quarks upward in the centre, and red-to-green gluon colour rotation leaving electrons unaffected on the right" width="796" /></p>
 
-*The four [particle tracks](../examples/standard_model/spectrometer/scenarios.py#L174) separate on the left. In the middle a weak field converts a left-handed down quark into an up quark, reversing its bend. On the right a gluon field turns a red quark green without changing its path.*
+*The four particle tracks ([code](../examples/standard_model/spectrometer/scenarios.py#L174)) separate on the left. In the middle a weak field converts a left-handed down quark into an up quark, reversing its bend. On the right a gluon field turns a red quark green without changing its path.*
 
 The difference between the two barriers follows from the commutators. All eight gluon generators commute with electric charge, so a change of colour preserves the curvature of a track. The charged weak generators connect states whose charges differ by one unit. The right-handed down quark is unaffected by the weak barrier and keeps bending in its original direction.
 
-A dynamical weak field can carry the compensating charge. In a [three-dimensional calculation](../examples/standard_model/toy_universe/electron_to_neutrino.ipynb) an electron wave partly converts into a neutrino wave. The combined charge of matter and field stays constant during the conversion.
+A dynamical weak field can carry the compensating charge. In a three-dimensional calculation ([code](../examples/standard_model/toy_universe/electron_to_neutrino.ipynb)) an electron wave partly converts into a neutrino wave. The combined charge of matter and field stays constant during the conversion.
 
 | Property | Comparison | Calculation |
 | --- | --- | --- |
 | Electric charge | Four charge values across sixteen matter states, opposite signs for their antiparticles | [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) |
-| [Internal symmetries](#appendix-relation-to-grand-unified-group-theory) | Twelve common generators, `Z_6` rotor identity, mixing ratio `3/8` for isotropic coupling | [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) |
+| Internal symmetries ([appendix](#appendix-relation-to-grand-unified-group-theory)) | Twelve common generators, `Z_6` rotor identity, mixing ratio `3/8` for isotropic coupling | [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) |
 | Handedness | Spacetime and internal chirality paired on all 32 states | [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) |
 | Magnetic spectrometer | Relative path curvatures, reversal after weak conversion, unchanged bend after colour rotation | [magnetic spectrometer](../examples/standard_model/spectrometer/spectrometer.ipynb) |
 | Dynamical weak and colour fields | Charge conservation in electron conversion, colour transfer beside a bound electron | [electron to neutrino](../examples/standard_model/toy_universe/electron_to_neutrino.ipynb), [atom with quark](../examples/standard_model/toy_universe/atom_with_quark.ipynb) |
 
-Because spacetime rotations commute with all ten internal directions, the spacetime half `lorentz_connection` sits beside `gauge_connection` inside the same `connection` map without mixing with internal gauge fields. In [coframe gravity](coframe_gravity.md#neighbour-mismatch-and-the-connection), the exterior derivative of the coframe determines `lorentz_connection` algebraically, and up to a boundary term the gravitational action is quadratic in this connection.
+Because spacetime rotations commute with all ten internal directions, the spacetime half `lorentz_connection` sits beside `gauge_connection` inside the same `connection` map without mixing with internal gauge fields. In coframe gravity ([article](coframe_gravity.md#neighbour-mismatch-and-the-connection)), the exterior derivative of the coframe determines `lorentz_connection` algebraically, and up to a boundary term the gravitational action is quadratic in this connection.
 
 ## Conclusion
 
@@ -298,23 +298,23 @@ Writing both the symmetry generators and the wave equations in one algebra also 
 
 ## Related work
 
-Hestenes expressed the Dirac equation in real spacetime algebra using right multiplication by a fixed timelike vector for mass and a fixed spatial plane for phase [[1]](#references). That eight-component equation represents a single electron, with left spacetime rotations commuting with the right phase action. Moving mass and [phase into internal directions](phase_and_rotation.md#a-spacetime-phase-plane) allows a common generator for charged and neutral particles, while the full even multivector of the six-dimensional electron model carries four equivalent copies.
+Expressing the Dirac equation in real spacetime algebra with right multiplication by a fixed timelike vector for mass and a fixed spatial plane for phase was developed by Hestenes (ref: [1](#references)). That eight-component equation represents a single electron, with left spacetime rotations commuting with the right phase action. Moving mass and phase into internal directions ([article](phase_and_rotation.md#a-spacetime-phase-plane)) allows a common generator for charged and neutral particles, while the full even multivector of the six-dimensional electron model carries four equivalent copies.
 
-Ivanenko, Landau and Kähler described relativistic fermions by inhomogeneous differential forms. Becher, Joos, Rabin and Catterall studied the corresponding lattice and simplicial equations [[2]](#references). The geometric derivative of [discrete differential geometric algebra](ddga.md) likewise acts across cell grades.
+Describing relativistic fermions by inhomogeneous differential forms goes back to Ivanenko, Landau and Kähler, and the corresponding lattice and simplicial equations are studied by Becher, Joos, Rabin and Catterall (ref: [2](#references)). The geometric derivative of discrete differential geometric algebra ([article](ddga.md)) likewise acts across cell grades.
 
-Doran, Hestenes, Sommen and Van Acker realized unitary algebras as bivectors preserving a symplectic two-form [[3]](#references). Clifford and division algebra descriptions of particle symmetries include work by Chisholm and Farwell, Trayling and Baylis, Furey and Lasenby [[4]](#references).
+Unitary Lie algebras can be realized as bivectors preserving a symplectic two-form inside real Clifford algebras, as shown by Doran, Hestenes, Sommen and Van Acker (ref: [3](#references)). Clifford and division algebra descriptions of particle symmetries include work by Chisholm and Farwell, Trayling and Baylis, Furey and Lasenby (ref: [4](#references)).
 
-The [group-theory appendix](#appendix-relation-to-grand-unified-group-theory) relates the internal rotations to the construction of Baez and Huerta [[8]](#references). Nesti and Percacci studied the inclusion of spacetime and internal rotations in a fourteen-dimensional spin group [[9]](#references). Other approaches to gravity through local rotations include those of Lasenby, Doran and Gull and of MacDowell and Mansouri [[9]](#references).
+The relation between the internal rotations and grand unified group theory ([appendix](#appendix-relation-to-grand-unified-group-theory)) connects directly to the five-bit construction of Baez and Huerta (ref: [8](#references)). Including both spacetime and internal rotations inside a fourteen-dimensional spin group is studied by Nesti and Percacci (ref: [9](#references)). Other approaches to gravity through local rotations include those of Lasenby, Doran and Gull and of MacDowell and Mansouri (ref: [9](#references)).
 
-Skyrme modelled baryons as solitons of a pion field. Atiyah and Manton constructed multi-Skyrmions from instanton holonomies, and Houghton, Manton and Sutcliffe studied their polyhedral shapes using rational maps [[5]](#references). Kahana, Ripka and Soni studied the contribution of bound valence quarks to baryon stability [[6]](#references).
+Modelling baryons as topological solitons of a pion field goes back to Skyrme, and multi-Skyrmions were constructed from instanton holonomies by Atiyah and Manton (ref: [5](#references)). Their polyhedral shapes are described through rational maps by Houghton, Manton and Sutcliffe (ref: [5](#references)). The contribution of bound valence quarks to baryon stability is studied by Kahana, Ripka and Soni (ref: [6](#references)).
 
-The distinction between intrinsic and extrinsic orientation and their regressive pairing follows Dorst and Gunn [[7]](#references).
+The distinction between intrinsic and extrinsic orientation and their regressive pairing follows Dorst and Gunn (ref: [7](#references)).
 
-Treating rest mass as momentum in an internal direction relates the electron equation to Kaluza–Klein theory. A compact circle admits a tower of harmonics, while on a [two-cell loop](discrete_geometric_waves.md#compact-directions) only the alternating mode acquires a mass. Related constructions include gauge–Higgs unification and the two-sheet geometry of Connes and collaborators [[10]](#references).
+Treating rest mass as momentum in an internal direction relates the electron equation to Kaluza–Klein theory. A compact circle admits a tower of harmonics, while on a two-cell loop ([article](discrete_geometric_waves.md#compact-directions)) only the alternating mode acquires a mass. Related constructions include gauge–Higgs unification and the two-sheet geometry of Connes and collaborators (ref: [10](#references)).
 
-A calculation of mass from [localization on separated walls](../examples/standard_model/domain_wall/mass_from_distance.ipynb) follows work by Kaplan and by Arkani-Hamed and Schmaltz [[11]](#references). A model of [three generations from magnetic flux through an internal torus](../examples/standard_model/three_generations/three_generations.ipynb) follows Cremades, Ibáñez and Marchesano [[11]](#references).
+A calculation of mass from localization on separated walls ([code](../examples/standard_model/domain_wall/mass_from_distance.ipynb)) follows work by Kaplan and by Arkani-Hamed and Schmaltz (ref: [11](#references)). A model of three generations from magnetic flux through an internal torus ([code](../examples/standard_model/three_generations/three_generations.ipynb)) follows Cremades, Ibáñez and Marchesano (ref: [11](#references)).
 
-Classical Maxwell–Dirac self-interaction, including electrostatic swelling and semiclassical radiation reaction without quantized vacuum fluctuations, is examined by Lv and collaborators and by Li and collaborators [[12]](#references).
+Classical Maxwell–Dirac self-interaction, including electrostatic swelling and semiclassical radiation reaction without quantized vacuum fluctuations, is examined by Lv and collaborators and by Li and collaborators (ref: [12](#references)).
 
 ## Companion documents
 
@@ -336,9 +336,9 @@ Two interactive WebGPU simulations run in the browser:
 
 ## Appendix: relation to grand unified group theory
 
-A generation of fermions admits a particularly economical description in terms of five bits. Baez and Huerta use the exterior algebra $\Lambda(\mathbb C^5)$, where each of five basis vectors is either present in a blade or absent [[8, §§1, 3]](#references). Two bits describe weak states and three describe colour, giving 32 possibilities for the sixteen matter states and their antiparticles.
+A generation of fermions admits a particularly economical description in terms of five bits. In the exterior algebra $\Lambda(\mathbb C^5)$, each of five basis vectors is either present in a blade or absent, a construction developed by Baez and Huerta (ref: [8, §§1, 3](#references)). Two bits describe weak states and three describe colour, giving 32 possibilities for the sixteen matter states and their antiparticles.
 
-The [same labels](../examples/standard_model/spectrometer/one_generation.ipynb) can be read from rotations in the ten internal directions. Joining these rotations to spacetime also allows a comparison with the fourteen-dimensional construction of Nesti and Percacci [[9]](#references).
+The same labels ([code](../examples/standard_model/spectrometer/one_generation.ipynb)) can be read from rotations in the ten internal directions. Joining these rotations to spacetime also allows a comparison with the fourteen-dimensional construction of Nesti and Percacci (ref: [9](#references)).
 
 ### Five commuting rotations
 
@@ -358,13 +358,13 @@ Right multiplication by `sa` pairs these dimensions into 32 phase planes. On a b
 | `g` (green) | `(g, v)` | `gv` | `-1/3` |
 | `b` (blue) | `(b, w)` | `bw` | `-1/3` |
 
-On the vacuum `4 * drgb * projector` all five signs are negative. Writing each sign as `2 * bit - 1` gives the charge assignments of [[8, Table 4]](#references). For example, with `colours = bit_r + bit_g + bit_b` the electric charge is `bit_u - colours / 3`. The third components of left and right isospin are `(bit_u - bit_d) / 2` and `(bit_u + bit_d - 1) / 2` respectively.
+On the vacuum `4 * drgb * projector` all five signs are negative. Writing each sign as `2 * bit - 1` gives the charge assignments of Baez and Huerta (ref: [8, Table 4](#references)). For example, with `colours = bit_r + bit_g + bit_b` the electric charge is `bit_u - colours / 3`. The third components of left and right isospin are `(bit_u - bit_d) / 2` and `(bit_u + bit_d - 1) / 2` respectively.
 
 Changing just the weak down bit interchanges the left and right states of a particle while preserving its electric charge. In the real algebra multiplication by the Higgs direction `s` anticommutes with `-sa` and commutes with the four other generators.
 
 ### Matter and handedness
 
-The five bits give two ways of dividing the states in half [[8, §4]](#references). The colour volume `rgbuvw` distinguishes matter from antimatter, while the full internal volume `sadergbuvw` distinguishes the two handednesses. In each case the sign is read relative to right multiplication by `sa`.
+The five bits give two ways of dividing the states in half (ref: [8, §4](#references)). The colour volume `rgbuvw` distinguishes matter from antimatter, while the full internal volume `sadergbuvw` distinguishes the two handednesses. In each case the sign is read relative to right multiplication by `sa`.
 
 Charge conjugation acts by right multiplication by `sdrgb`. This commutes with every left action but reverses the sense of the reference phase, so the eigenvalues of the diagonal charge generators reverse together.
 
@@ -374,17 +374,17 @@ These distinctions have consequences for proposed interactions that mix quarks a
 
 The 45 independent generators of $\mathrm{Spin}(10)$ can be tested for two symmetries. Of these, 25 preserve the sum `-sa + de + ru + gv + bw`, and removing that common phase leaves the 24 generators of $\mathrm{SU}(5)$. Independently, 21 preserve the volume `sade` and hence the division into four weak and six colour directions, forming the Pati–Salam algebra $\mathfrak{so}(4) \oplus \mathfrak{so}(6)$.
 
-Intersecting those two subspaces leaves a twelve-dimensional algebra that coincides with the Standard Model algebra $\mathfrak{u}(1)_Y \oplus \mathfrak{su}(2)_L \oplus \mathfrak{su}(3)_C$ [[8, Theorems 8–9]](#references). Projecting each basis onto the other in [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) verifies that the two spaces span the exact same twelve generators.
+Intersecting those two subspaces leaves a twelve-dimensional algebra that coincides with the Standard Model algebra $\mathfrak{u}(1)_Y \oplus \mathfrak{su}(2)_L \oplus \mathfrak{su}(3)_C$ (ref: [8, Theorems 8–9](#references)). Projecting each basis onto the other ([code](../examples/standard_model/spectrometer/one_generation.ipynb)) verifies that the two spaces span the exact same twelve generators.
 
-The common group also has a discrete identification. In [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb), a product of three rotors combines a hypercharge rotation with a weak and a colour rotation. Each differs from the identity, yet their product is the identity, representing a generator of the $\mathbb Z_6$ kernel in the quotient $G_{\mathrm{SM}}/\mathbb Z_6$ [[8, §3.1, Table 3]](#references).
+The common group also has a discrete identification. A product of three rotors ([code](../examples/standard_model/spectrometer/one_generation.ipynb)) combines a hypercharge rotation with a weak and a colour rotation. Each differs from the identity, yet their product is the identity, representing a generator of the $\mathbb Z_6$ kernel in the quotient $G_{\mathrm{SM}}/\mathbb Z_6$ (ref: [8, §3.1, Table 3](#references)).
 
 <p align="center"><img src="https://media.numga.org/articles/particles_14d_sectors_and_slices-ac538549.png" alt="Two-panel architectural map showing the forty-five-bivector Spin(10) intersection of SU(5) and Pati-Salam into the twelve-plane Standard Model on the left, and the active slice ladder from four to fourteen dimensions alongside three joined spacetime-by-internal crossings on the right" width="803" /></p>
 
-*On the left, twelve generators are common to both algebras, twelve belong only to the first, nine only to the second and twelve to neither. The [right panel](../examples/standard_model/spectrometer/scenarios.py#L164) shows which directions enter the individual calculations and how the internal and spacetime sectors interact.*
+*On the left, twelve generators are common to both algebras, twelve belong only to the first, nine only to the second and twelve to neither. The right panel ([code](../examples/standard_model/spectrometer/scenarios.py#L164)) shows which directions enter the individual calculations and how the internal and spacetime sectors interact.*
 
 ### Weak mixing angle
 
-A common normalization of all internal rotations gives a specific value for the weak mixing angle. In the convention `hypercharge = 2 * weak_isospin_right + baryon_minus_lepton`, electric charge is left isospin plus half the hypercharge. The [regressive pairing](regressive_product.md) of each bivector with its dual measures the relative weights of these terms.
+A common normalization of all internal rotations gives a specific value for the weak mixing angle. In the convention `hypercharge = 2 * weak_isospin_right + baryon_minus_lepton`, electric charge is left isospin plus half the hypercharge. The regressive pairing ([article](regressive_product.md)) of each bivector with its dual measures the relative weights of these terms.
 
 ```python
 internal_vacuum = InternalBivector.dual()                                       # [] Antibivector- <- Bivector+
@@ -397,15 +397,15 @@ The weak and hypercharge terms are orthogonal, so their weights `1/8` and `5/24`
 
 ### Spacetime handedness
 
-Nesti and Percacci investigate a common spin group for Lorentz transformations and internal $\mathrm{Spin}(10)$ rotations [[9]](#references). In the signature used here the spacetime volume `xyzt` and the internal volume `sadergbuvw` each square to minus one. Their product therefore squares to plus one.
+Lorentz transformations and internal $\mathrm{Spin}(10)$ rotations can be combined inside a single fourteen-dimensional spin group, as Nesti and Percacci investigate (ref: [9](#references)). In the signature used here the spacetime volume `xyzt` and the internal volume `sadergbuvw` each square to minus one. Their product therefore squares to plus one.
 
-Selecting the positive eigenspace of the product ties the two handednesses together. Wherever the internal volume acts as right multiplication by `sa`, the spacetime volume acts as right multiplication by `-sa`, and conversely. The [one generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) notebook checks this relation on every matter and antimatter state. A spatial reflection reverses the spacetime volume, relating the internal distinction between left and right to a physical mirror experiment.
+Selecting the positive eigenspace of the product ties the two handednesses together. Wherever the internal volume acts as right multiplication by `sa`, the spacetime volume acts as right multiplication by `-sa`, and conversely. The single-generation calculation ([code](../examples/standard_model/spectrometer/one_generation.ipynb)) checks this relation on every matter and antimatter state. A spatial reflection reverses the spacetime volume, relating the internal distinction between left and right to a physical mirror experiment.
 
 ## Appendix: self-interacting electron tests
 
 ### Logistic collapse across initial amplitudes
 
-Sweeping four initial `1s` admixtures `p_0` across three orders of magnitude (`1e-4` to `1e-1`) under transverse-only feedback tests the logistic relation `dp / dt = gamma * p * (1 - p)` directly in [the logistic sweep](../examples/standard_model/self_field/scenarios.py#L988). In a harmonic well the four trajectories collapse under time translation, yet equal level spacing lets the oscillating self-field pump roughly `32%` of the population upward into the next shell and flatten the curve near `p = 0.65`.
+Sweeping four initial `1s` admixtures `p_0` across three orders of magnitude (`1e-4` to `1e-1`) under transverse-only feedback tests the logistic relation `dp / dt = gamma * p * (1 - p)` directly in a logistic sweep ([code](../examples/standard_model/self_field/scenarios.py#L988)). In a harmonic well the four trajectories collapse under time translation, yet equal level spacing lets the oscillating self-field pump roughly `32%` of the population upward into the next shell and flatten the curve near `p = 0.65`.
 
 Replacing the harmonic well with an anharmonic softened Coulomb well detunes that upward channel and keeps higher-shell leakage near `10%`. After time translation, all four trajectories collapse onto one another (`RMS = 0.018`, climbing toward `p = 0.90`), and their half-transfer slope (`0.0035`) matches the independent radiated-power rate `4 * (-dE / dt) / omega_0` (`0.0034`). The half-transfer times still shift linearly with initial log-odds, though at a faster small-seed rate (`0.0090`) than the mid-transfer radiative slope, suggesting that finite-amplitude mixing or field dressing reduces the active dipole overlap once transfer is underway.
 
@@ -415,13 +415,13 @@ Replacing the harmonic well with an anharmonic softened Coulomb well detunes tha
 
 ### Resonant triggering and external magnetic field
 
-Because a pure `2p` eigenstate does not decay on its own, a weak multi-cycle transverse pulse can trigger the transition in [the triggered-decay calculation](../examples/standard_model/self_field/scenarios.py#L464). Under transverse-only feedback, a pulse tuned to the `2p - 1s` frequency seeds a `1s` admixture roughly `50` times larger than an off-resonant pulse, launching a self-sustained avalanche that continues after the incident pulse leaves the grid. The mid-transfer fall tracks the logistic shape before departing in the late-time tail, and the final ground-state population forms a broader plateau across frequencies once moderate seeds reach saturation.
+Because a pure `2p` eigenstate does not decay on its own, a weak multi-cycle transverse pulse can trigger the transition in a triggered-decay calculation ([code](../examples/standard_model/self_field/scenarios.py#L464)). Under transverse-only feedback, a pulse tuned to the `2p - 1s` frequency seeds a `1s` admixture roughly `50` times larger than an off-resonant pulse, launching a self-sustained avalanche that continues after the incident pulse leaves the grid. The mid-transfer fall tracks the logistic shape before departing in the late-time tail, and the final ground-state population forms a broader plateau across frequencies once moderate seeds reach saturation.
 
-Adding a uniform external magnetic field splits the `1s` spin doublet linearly in [the Zeeman dynamics calculation](../examples/standard_model/self_field/scenarios.py#L580). The measured bound `g`-factor falls monotonically with `(v / c) ** 2` in agreement with Breit's relativistic reduction, extrapolating toward `g = 1.85` at zero speed on the `20 x 20 x 20` lattice because of finite grid spacing. Under the same field, a circularly polarized `2p` transition radiates helical waves whose axial electric field traces a shrinking circle, whereas a linear `2p_x` transition oscillates along one axis.
+Adding a uniform external magnetic field splits the `1s` spin doublet linearly in a Zeeman dynamics calculation ([code](../examples/standard_model/self_field/scenarios.py#L580)). The measured bound `g`-factor falls monotonically with `(v / c) ** 2` in agreement with Breit's relativistic reduction, extrapolating toward `g = 1.85` at zero speed on the `20 x 20 x 20` lattice because of finite grid spacing. Under the same field, a circularly polarized `2p` transition radiates helical waves whose axial electric field traces a shrinking circle, whereas a linear `2p_x` transition oscillates along one axis.
 
 ### Double-well bonding and two-electron spins
 
-Placing the three-dimensional electron in a symmetric double harmonic well probes both single-electron radiative bonding and magnetic spin–spin coupling in [the double-well calculation](../examples/standard_model/self_field/scenarios.py#L857). For a single electron prepared in one well as an equal superposition of the bonding orbital `sigma_g` and the antibonding orbital `sigma_u*`, uncoupled evolution tunnels indefinitely between the two wells. Under transverse-only self-field coupling inside an absorbing rim, the oscillating dipole radiates its excess energy away, lowering the antibonding occupancy from `0.50` to `0.24` and shifting the tunneling frequency reactively as the electron relaxes toward `sigma_g`.
+Placing the three-dimensional electron in a symmetric double harmonic well probes both single-electron radiative bonding and magnetic spin–spin coupling in a double-well calculation ([code](../examples/standard_model/self_field/scenarios.py#L857)). For a single electron prepared in one well as an equal superposition of the bonding orbital `sigma_g` and the antibonding orbital `sigma_u*`, uncoupled evolution tunnels indefinitely between the two wells. Under transverse-only self-field coupling inside an absorbing rim, the oscillating dipole radiates its excess energy away, lowering the antibonding occupancy from `0.50` to `0.24` and shifting the tunneling frequency reactively as the electron relaxes toward `sigma_g`.
 
 A separate static sweep measures the magnetostatic cross-energy between two translated spin-polarized `1s` orbitals across separations `R = 2, 4, 6, 8` cells by summing the negative overlap of their magnetic fields over the grid. At overlapping cores (`R = 2`), parallel spins have negative cross-energy (attraction) and antiparallel spins have positive cross-energy (repulsion), matching the ferromagnetic Fermi-contact sign. Once the cores separate (`R = 4, 6, 8`), the sign reverses to side-by-side dipole–dipole repulsion for parallel spins and attraction for antiparallel spins, falling off as `1 / R ** 3`.
 

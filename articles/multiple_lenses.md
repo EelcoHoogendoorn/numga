@@ -6,7 +6,7 @@ From the perspective of computer science, extensors arise through partial applic
 
 ## 1. The computer science lens
 
-Defining a Python function and constructing an extensor can look very much alike. For example, a ray from a fixed light source through a point follows the projective [join](regressive_product.md#joins-of-points-and-directions) `light & point`.
+Defining a Python function and constructing an extensor can look very much alike. For example, a ray from a fixed light source through a point follows the projective join `light & point` ([article](regressive_product.md#joins-of-points-and-directions)).
 
 ```python
 def ray_fn(point: Point) -> Line:
@@ -15,9 +15,9 @@ def ray_fn(point: Point) -> Line:
 ray = light & Point                        # [] Antibivector- <- Antivector-
 ```
 
-In the function definition `Point` annotates the argument type, whereas in `light & Point` the same type enters the join as the identity map on points. Fixing the light source thus produces a callable of one point by [partial application](../docs/tutorial/extensors/02-binding.md). Both `ray_fn` and `ray` are first-class Python callables returning the same line for any point, yet that shared calling interface is where the resemblance ends.
+In the function definition `Point` annotates the argument type, whereas in `light & Point` the same type enters the join as the identity map on points. Fixing the light source thus produces a callable of one point by partial application ([tutorial](../docs/tutorial/extensors/02-binding.md)). Both `ray_fn` and `ray` are first-class Python callables returning the same line for any point, yet that shared calling interface is where the resemblance ends.
 
-Unlike an ordinary Python function, `ray` belongs to the geometric algebra itself, so further geometric products act on it directly before any point is supplied. Meeting `ray` with the ground plane yields a [shadow map](../examples/geometry/projection/projection.ipynb) in one outer product. Fixing the ground plane separately gives an intersection map on lines, so `intersection(ray)` constructs the same shadow by composition.
+Unlike an ordinary Python function, `ray` belongs to the geometric algebra itself, so further geometric products act on it directly before any point is supplied. Meeting `ray` with the ground plane yields a shadow map ([code](../examples/geometry/projection/projection.ipynb)) in one outer product. Fixing the ground plane separately gives an intersection map on lines, so `intersection(ray)` constructs the same shadow by composition.
 
 ```python
 shadow = ray ^ ground                      # [] Antivector- <- Antivector-
@@ -25,15 +25,15 @@ intersection = Line ^ ground               # [] Antivector- <- Antibivector-
 composed = intersection(ray)               # [] Antivector- <- Antivector-
 ```
 
-Ordinary Python callables can also be composed, so composition alone does not separate the two. What separates an extensor from an opaque callable is that it remains an element of the algebra across every operation. Beyond entering further geometric products such as `ray ^ ground`, extensors on matching spaces can be added and subtracted directly. Here `shadow - composed` yields the zero map over the whole space without supplying a single point. A linear extensor can likewise be solved or inverted ([Geometric linear algebra](geometric_linear_algebra.md)), or pull measurements back through its [adjugate](adjugate.md) even without an inverse.
+Ordinary Python callables can also be composed, so composition alone does not separate the two. What separates an extensor from an opaque callable is that it remains an element of the algebra across every operation. Beyond entering further geometric products such as `ray ^ ground`, extensors on matching spaces can be added and subtracted directly. Here `shadow - composed` yields the zero map over the whole space without supplying a single point. A linear extensor can likewise be solved or inverted ([article](geometric_linear_algebra.md)), or pull measurements back through its adjugate ([article](adjugate.md)) even without an inverse.
 
 ## 2. The geometric lens
 
 A geometric object or map depends on the scene itself, independent of any coordinate frame. Moving or reflecting the scene carries every geometric construction with it, moving the shadow map along with the light source and ground plane that define it. Rebuilding a map from its transformed ingredients therefore gives the same map as transforming the map directly on its inputs and output.
 
-In geometric algebra, that equivariance is built straight into the algebra. Reflections are planes and rigid motions are products of planes [[1, §§1.2.4–1.2.5]](#references), so transformations come from the same geometry as the objects they move. Their sandwich action `transformation >> x`, with inverse `transformation << x`, preserves every product of the algebra.
+In geometric algebra, that equivariance is built straight into the algebra. Reflections are planes and rigid motions are products of planes (ref: [1, §§1.2.4–1.2.5](#references)), so transformations come from the same geometry as the objects they move. Their sandwich action `transformation >> x`, with inverse `transformation << x`, preserves every product of the algebra.
 
-Versors in geometric algebra already act both as geometric objects and as transformations. Extensors extend that unity to arbitrary geometric maps, so one object transforms what passes through it in one expression and is transformed as an object in another. In a [scenegraph](../examples/geometry/scenegraph/scenegraph.ipynb) example, a robot arm carries a two-lens camera whose thin lenses bend incoming rays inward at the lens plane, focusing parallel rays at distance `focal`. At the same time, each lens is an object in the scene carried by a rigid motion `motor`. Undoing the motion on an incoming ray, applying the lens and carrying the outgoing ray forward matches building the lens from its moved centre and plane.
+Versors in geometric algebra already act both as geometric objects and as transformations. Extensors extend that unity to arbitrary geometric maps, so one object transforms what passes through it in one expression and is transformed as an object in another. In a scenegraph example ([code](../examples/geometry/scenegraph/scenegraph.ipynb)), a robot arm carries a two-lens camera whose thin lenses bend incoming rays inward at the lens plane, focusing parallel rays at distance `focal`. At the same time, each lens is an object in the scene carried by a rigid motion `motor`. Undoing the motion on an incoming ray, applying the lens and carrying the outgoing ray forward matches building the lens from its moved centre and plane.
 
 ```python
 lens = Line - (centre & (Line ^ plane)) / focal                          # [] Antibivector- <- Antibivector-
@@ -41,15 +41,15 @@ moved = motor >> lens(motor << Line)                                     # [] An
 rebuilt = Line - ((motor >> centre) & (Line ^ (motor >> plane))) / focal # [] Antibivector- <- Antibivector-
 ```
 
-Because the sandwich action distributes over every product and cancels its inverse on `Line`, `moved` and `rebuilt` are algebraically identical ([Lean proof](../lean/Equivariance.lean)). The same equality holds when a [reflection](orientation.md) `mirror` replaces `motor`. A lens built against a fixed coordinate plane in place of its own plane fails this test, because tilting the camera moves the lens while the coordinate plane stays behind. Fixing an ingredient during partial application still allows it to move with the scene.
+Because the sandwich action distributes over every product and cancels its inverse on `Line`, `moved` and `rebuilt` are algebraically identical ([lean](../lean/Equivariance.lean)). The same equality holds when a reflection `mirror` ([article](orientation.md)) replaces `motor`. A lens built against a fixed coordinate plane in place of its own plane fails this test, because tilting the camera moves the lens while the coordinate plane stays behind. Fixing an ingredient during partial application still allows it to move with the scene.
 
 Transforming the lens requires no separate transformation rule, because the sandwich action on its incoming and outgoing rays induces the action on the map itself. One sandwich action moves the ray, the lens and the motion itself, since every transformation comes from the same geometry as the scene.
 
-<p align="center"><a href="../docs/extensors.md#12-a-scenegraph-a-robot-arm-and-a-camera-as-one-map"><img src="../plots/scenegraph.gif" alt="A robot arm in 3D with a two-lens camera and sample sight ray on the left, and the rendered sensor image on the right" width="598" /></a></p>
+<p align="center"><a href="../examples/geometry/scenegraph/scenegraph.ipynb"><img src="../plots/scenegraph.gif" alt="A robot arm in 3D with a two-lens camera and sample sight ray on the left, and the rendered sensor image on the right" width="598" /></a></p>
 
-*The robot arm on the left carries a two-lens camera whose coloured rays from the gripper pass through both lenses onto the sensor, producing the rendered image on the right ([extensor gallery](../docs/extensors.md#12-a-scenegraph-a-robot-arm-and-a-camera-as-one-map), [notebook](../examples/geometry/scenegraph/scenegraph.ipynb)).*
+*The robot arm on the left carries a two-lens camera whose coloured rays from the gripper pass through both lenses onto the sensor, producing the rendered image on the right ([code](../examples/geometry/scenegraph/scenegraph.ipynb)).*
 
-One traditional definition characterizes a tensor as an array obeying a transformation law, such as $T' = R T R^{\mathsf T}$ under a rotation. The rotation used to state that law is itself a linear map on vectors and hence a tensor, yet the definition needs it before any tensor is defined. In geometric algebra the motion is built from the planes of the scene, and its action `motor >> Line` is an extensor just like the lens it moves. The transformation law therefore follows from the geometric construction, where the traditional definition takes it as the starting point ([Extensors and tensors](extensors_and_tensors.md#pedagogy)).
+One traditional definition characterizes a tensor as an array obeying a transformation law, such as $T' = R T R^{\mathsf T}$ under a rotation. The rotation used to state that law is itself a linear map on vectors and hence a tensor, yet the definition needs it before any tensor is defined. In geometric algebra the motion is built from the planes of the scene, and its action `motor >> Line` is an extensor just like the lens it moves. The transformation law therefore follows from the geometric construction, where the traditional definition takes it as the starting point ([article](extensors_and_tensors.md#pedagogy)).
 
 ## 3. The mathematical lens
 
@@ -57,9 +57,9 @@ An extensor is a map between multivector spaces, linear in each argument separat
 
 Because the products of geometric algebra are bilinear, multiplying two extensors builds a multilinear map in their independent arguments. Adding maps on the same input and output spaces instead binds them to a shared argument. In the expression for `lens`, for instance, `Line` appears twice, yet both terms act on the same incoming ray.
 
-Conversely, every multilinear map between finite-dimensional multivector spaces can be written as a sum of products in the algebra. The shadow map illustrates the construction directly, because four basis points suffice to reconstruct it across the whole space. In projective three-space, the four corners of a tetrahedron form a basis for weighted points, while each opposite face plane vanishes at its three corners. Scaling each face plane to give one at the remaining corner yields the four [simplex gradients](regressive_product.md#simplex-gradients).
+Conversely, every multilinear map between finite-dimensional multivector spaces can be written as a sum of products in the algebra. The shadow map illustrates the construction directly, because four basis points suffice to reconstruct it across the whole space. In projective three-space, the four corners of a tetrahedron form a basis for weighted points, while each opposite face plane vanishes at its three corners. Scaling each face plane to give one at the remaining corner yields the four simplex gradients ([article](regressive_product.md#simplex-gradients)).
 
-The same regressive product that joins two points also [evaluates a plane equation at a point](regressive_product.md#a-plane-evaluated-at-a-point). Pairing the four face planes with `Point` therefore yields four scalar readouts giving any point's coefficients in the corner basis. Because the shadow map is linear, weighting the four projected corner shadows by those readouts reconstructs the shadow of every point, keeping their homogeneous weights intact.
+The same regressive product that joins two points also evaluates a plane equation at a point ([article](regressive_product.md#a-plane-evaluated-at-a-point)). Pairing the four face planes with `Point` therefore yields four scalar readouts giving any point's coefficients in the corner basis. Because the shadow map is linear, weighting the four projected corner shadows by those readouts reconstructs the shadow of every point, keeping their homogeneous weights intact.
 
 ```python
 readouts = planes & Point                              # [4] Scalar+ <- Antivector-
@@ -76,11 +76,11 @@ pairs = readouts[:, None] * readouts[None, :]          # [4, 4] Scalar+ <- (Anti
 bilinear = (outputs * pairs).sum(axis=(0, 1))          # [] Antivector- <- (Antivector-, Antivector-)
 ```
 
-Each further argument multiplies in one more independent readout and sums over one more basis index. The [regressive product](regressive_product.md#complementary-grades-and-the-unit-volume) supplies those scalar readouts on every grade even when the metric is degenerate, and the same expansion extends to [mixtures of grades](extensors_and_tensors.md#rewriting-between-extensors-and-tensors).
+Each further argument multiplies in one more independent readout and sums over one more basis index. The regressive product ([article](regressive_product.md#complementary-grades-and-the-unit-volume)) supplies those scalar readouts on every grade even when the metric is degenerate, and the same expansion extends to mixtures of grades ([article](extensors_and_tensors.md#rewriting-between-extensors-and-tensors)).
 
 Once reconstructed from the four corner shadows, the shadow map is identical to `(light & Point) ^ ground` and supports the same transformations and algebraic operations. The geometric expression additionally identifies the ingredients that construct a new map when the light source moves independently of the ground.
 
-Evaluating a multilinear map on a basis and reconstructing it through complementary readouts are mutually inverse operations, so sums of products in the algebra reach every finite-dimensional multilinear map ([Lean proof](../lean/Completeness.lean)). The multilinear-map definition and the sum-of-products construction therefore describe the exact same space of extensors.
+Evaluating a multilinear map on a basis and reconstructing it through complementary readouts are mutually inverse operations, so sums of products in the algebra reach every finite-dimensional multilinear map ([lean](../lean/Completeness.lean)). The multilinear-map definition and the sum-of-products construction therefore describe the exact same space of extensors.
 
 ## Conclusion
 
@@ -103,7 +103,7 @@ The products are linear in each argument, and the resulting maps are therefore m
 - [Discrete differential geometric algebra](ddga.md): simplex gradients and calculus on simplicial topologies across grades and arities.
 - [Algebraic unification](frameworks.md): how linear algebra, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
 - [Extensors and common practice](common_practice.md): side-by-side comparisons on applied problems across geometry and physics.
-- `numga` documentation: [extensor gallery](../docs/extensors.md) and [tutorial](../docs/tutorial/extensors/00-introduction.md).
+- `numga` documentation: [extensor tutorial](../docs/tutorial/extensors/00-introduction.md).
 
 ## References
 

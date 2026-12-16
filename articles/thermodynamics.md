@@ -16,7 +16,7 @@ Each extension allows separate elements to be modelled as one, and laws that car
 | a projective dimension | a rotation and a translation, as one motion | Newton, Euler and Steiner, as one equation of motion with one inertia |
 | thermodynamic quantities | the electric field and the slopes of temperature, pressure and chemical potential, as one bivector | Ohm, Fourier, Fick and Darcy, with Seebeck, Peltier and the other effects between them, as one map |
 
-In spacetime, the electromagnetic field (F) is a bivector, the fall of the potential (A), minus the gradient wedged with it, and it acts on charge. A moving charge is a current, its velocity joined with its charge, and the field does work on the current at the rate given by their pairing, the power that heats a resistor ([moving charges](../docs/extensors.md#28-moving-charges), [eddy brake](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)):
+In spacetime, the electromagnetic field (F) is a bivector, the fall of the potential (A), minus the gradient wedged with it, and it acts on charge. A moving charge is a current, its velocity joined with its charge, and the field does work on the current at the rate given by their pairing, the power that heats a resistor, as in moving charges ([code](../examples/electromagnetism/moving_charge/moving_charge.ipynb)) or an eddy brake ([code](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)):
 
 ```python
 field = -gradient ^ potential   # [] Bivector+
@@ -28,7 +28,7 @@ Thermodynamics already pairs temperature with entropy as electromagnetism pairs 
 
 A thermocouple is a material in which the two parts of this drive act together. A temperature difference across the junction of two metals drives an electric current through it, and an electric current through the junction carries heat, because the electrons that carry the current hold entropy as well as charge.
 
-The term ***carrier*** here means anything that moves through a material and carries something along with it, such as an electron in a metal or a small piece of a flowing fluid. The term ***parcel*** here means a carrier's contents, modelled as a single element of the algebra, here the sum of its charge and its entropy. Because the parcel holds everything at once, the carrier's velocity joined with its parcel is the flux of all of it together, charge and entropy alike, and the drive does work on that flux at the rate given by their pairing ([thermocouple](../examples/thermodynamics/thermocouple/thermocouple.ipynb), [magnetotransport](../docs/extensors.md#19-charge-and-heat-in-a-magnetic-field)):
+The term ***carrier*** here means anything that moves through a material and carries something along with it, such as an electron in a metal or a small piece of a flowing fluid. The term ***parcel*** here means a carrier's contents, modelled as a single element of the algebra, here the sum of its charge and its entropy. Because the parcel holds everything at once, the carrier's velocity joined with its parcel is the flux of all of it together, charge and entropy alike, and the drive does work on that flux at the rate given by their pairing, as in a thermocouple ([code](../examples/thermodynamics/thermocouple/thermocouple.ipynb)) or magnetotransport ([code](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb)):
 
 ```python
 drive = -gradient ^ potentials   # [] Bivector+
@@ -36,7 +36,7 @@ flux = velocity & parcel         # [] Antibivector-
 power = drive & flux             # [] Scalar+
 ```
 
-The same kind of coupling occurs in equilibrium. A rubber band warms when it is stretched, and it pulls harder when it is warmed. In continuum mechanics, the forces on a material's points do work on their displacements. With entropy in the algebra, the band's temperature joins its forces in one element, its potentials, and a stretch together with a change of entropy is one change of its state. Their pairing is the work done on the band, heat included ([rubber band](https://numga.org/#rubber-band)):
+The same kind of coupling occurs in equilibrium. A rubber band warms when it is stretched, and it pulls harder when it is warmed. In continuum mechanics, the forces on a material's points do work on their displacements. With entropy in the algebra, the band's temperature joins its forces in one element, its potentials, and a stretch together with a change of entropy is one change of its state. Their pairing is the work done on the band, heat included ([code](../examples/thermodynamics/rubber_band/rubber_band.ipynb)):
 
 ```python
 work = potentials & change   # [] Scalar+
@@ -46,13 +46,13 @@ In both materials a change of one variable causes a response in another, and the
 
 ## Equilibrium
 
-A [rubber band](https://numga.org/#rubber-band) warms when stretched at fixed entropy and pulls harder when heated at fixed length. Both effects follow from the way the band stores energy.
+A rubber band ([code](../examples/thermodynamics/rubber_band/rubber_band.ipynb)) warms when stretched at fixed entropy and pulls harder when heated at fixed length. Both effects follow from the way the band stores energy.
 
-The positions of the points of the band and its entropy together specify its state. The forces required to hold those points in place and the temperature are the conjugate potentials. The state is [intrinsic](orientation.md) and the potentials [extrinsic](complementarity.md#claims). Their [regressive pairing](regressive_product.md) `potentials & change` gives the change in energy without requiring a metric that compares entropy with length.
+The positions of the points of the band and its entropy together specify its state. The forces required to hold those points in place and the temperature are the conjugate potentials. The state is intrinsic ([article](orientation.md)) and the potentials extrinsic ([article](complementarity.md#claims)). Their regressive pairing `potentials & change` ([article](regressive_product.md)) gives the change in energy without requiring a metric that compares entropy with length.
 
 Differentiating the energy with respect to the state gives the potentials. A second derivative gives the change of potentials caused by a change of state. The term ***material map*** here means this linear response, which in mechanics alone is the stiffness.
 
-Since the material map is the second derivative of a single smooth energy, exchanging the order of the two variations leaves the result unchanged. In the algebra the map equals its [adjugate](adjugate.md).
+Since the material map is the second derivative of a single smooth energy, exchanging the order of the two variations leaves the result unchanged. In the algebra the map equals its adjugate ([article](adjugate.md)).
 
 ```python
 material == material.adjugate()   # [] Vector+ <- Antivector-
@@ -67,17 +67,17 @@ For a uniform band the change of pull and the change of temperature each have tw
 
 The two off-diagonal entries are equal, so the change in pull per unit entropy at fixed length equals the change in temperature per unit length at fixed entropy. This equality is one of Maxwell's relations.
 
-<p align="center"><a href="https://numga.org/#rubber-band"><img src="../plots/rubber_band_lamp_and_pull.gif" alt="Two hanging rubber bands side by side: the left band warms under a lamp, contracts and lifts its weight; the right band warms slightly when pulled down and cools when released" width="300" /></a></p>
+<p align="center"><a href="../examples/thermodynamics/rubber_band/rubber_band.ipynb"><img src="../plots/rubber_band_lamp_and_pull.gif" alt="Two hanging rubber bands side by side: the left band warms under a lamp, contracts and lifts its weight; the right band warms slightly when pulled down and cools when released" width="300" /></a></p>
 
-*The two [rubber bands](../examples/thermodynamics/rubber_band/rubber_band.ipynb) are coloured by temperature. On the left a lamp heats the band, which contracts and lifts the weight. On the right a stretch at fixed entropy warms the unlit band. Releasing it cools the band again.*
+*The two rubber bands ([code](../examples/thermodynamics/rubber_band/rubber_band.ipynb)) are coloured by temperature. On the left a lamp heats the band, which contracts and lifts the weight. On the right a stretch at fixed entropy warms the unlit band. Releasing it cools the band again.*
 
-The same symmetry applies when the state combines several grades. In a [paramagnetic salt](../examples/thermodynamics/paramagnetic_salt/paramagnetic_salt.ipynb), magnetization is an intrinsic patch in a spin plane, while entropy is the dual of its basis vector. Their potentials are the magnetic field and the temperature.
+The same symmetry applies when the state combines several grades. In a paramagnetic salt ([code](../examples/thermodynamics/paramagnetic_salt/paramagnetic_salt.ipynb)), magnetization is an intrinsic patch in a spin plane, while entropy is the dual of its basis vector. Their potentials are the magnetic field and the temperature.
 
 Magnetizing the isolated salt warms it and removing the field cools it. Inverting the mixed-grade material map gives the changes in magnetization and entropy for prescribed changes in field and temperature.
 
 ## Transport
 
-In a [thermocouple](../examples/thermodynamics/thermocouple/thermocouple.ipynb) the two effects are linked through the motion of the carriers. An electric field acts on an electron's charge and a temperature gradient acts on its entropy. Whichever sets the electron in motion, both charge and entropy travel with it.
+In a thermocouple ([code](../examples/thermodynamics/thermocouple/thermocouple.ipynb)) the two effects are linked through the motion of the carriers. An electric field acts on an electron's charge and a temperature gradient acts on its entropy. Whichever sets the electron in motion, both charge and entropy travel with it.
 
 In fluid dynamics advection is the transport of a quantity by a moving fluid. The term ***advection*** here means the map from a carrier's velocity to its flux, formed by joining the velocity with the parcel. Its adjugate takes the drive back to the force on the carrier while preserving the power.
 
@@ -96,7 +96,7 @@ flux = response(drive)                                 # [] Antibivector-
 dissipation = drive & flux                             # [] Scalar+
 ```
 
-Because the dissipation equals `force & mobility(force)`, a positive mobility guarantees nonnegative dissipation. Conversely, nonnegative dissipation across all drives constrains the mobility precisely on the forces those drives can exert on the carrier ([Lean proof](../lean/Transport.lean)). A drive whose electric and thermal forces cancel produces zero force and therefore no drift of that carrier.
+Because the dissipation equals `force & mobility(force)`, a positive mobility guarantees nonnegative dissipation. Conversely, nonnegative dissipation across all drives constrains the mobility precisely on the forces those drives can exert on the carrier ([lean](../lean/Transport.lean)). A drive whose electric and thermal forces cancel produces zero force and therefore no drift of that carrier.
 
 Taking the adjugate of the response leaves advection and its adjugate in place, replacing only the mobility by its adjugate. For a symmetric mobility this gives `response == response.adjugate()`, equating the entropy flux per unit electric drive with the charge flux per unit thermal drive along the same direction. Symmetries of this kind are Onsager's reciprocal relations.
 
@@ -120,9 +120,9 @@ volume = v.dual()       # [] Antivector-
 entropy = s.dual()      # [] Antivector-
 ```
 
-A parcel is a sum of these units weighted by the amounts carried. The [regressive product](regressive_product.md) reads the component along `time` as readily as those along the null directions.[^current-worldsheet] For a piece of material represented by `place + parcel`, w reads the projective weight of the place. The entropy is `s & parcel` and the density is `(m & parcel) / (v & parcel)`.
+A parcel is a sum of these units weighted by the amounts carried. The regressive product ([article](regressive_product.md)) reads the component along `time` as readily as those along the null directions.[^current-worldsheet] For a piece of material represented by `place + parcel`, w reads the projective weight of the place. The entropy is `s & parcel` and the density is `(m & parcel) / (v & parcel)`.
 
-Two distinct classifications coincide for the state variables and their potentials. Doubling a system doubles its extensive amounts and leaves its intensive potentials unchanged. [Orientation](orientation.md) describes how each transforms under reflection. The amounts travel with the material as intrinsic elements, while the potentials measure the energy per unit amount as extrinsic elements.
+Two distinct classifications coincide for the state variables and their potentials. Doubling a system doubles its extensive amounts and leaves its intensive potentials unchanged. Orientation ([article](orientation.md)) describes how each transforms under reflection. The amounts travel with the material as intrinsic elements, while the potentials measure the energy per unit amount as extrinsic elements.
 
 Other quantities separate the two classifications. Doubling a system doubles the total power `drive & flux`, yet power is an extrinsic scalar unchanged by a mirror. The parcel of a single electron stays the same when the system doubles, yet it is intrinsic.
 
@@ -130,25 +130,25 @@ Other quantities separate the two classifications. Doubling a system doubles the
 
 Within the quantity sector all basis vectors are null and mutually orthogonal. Their geometric product therefore reduces to the outer product. The resulting exterior algebra already describes equilibrium states in the absence of spatial geometry.
 
-For example, the heat capacity of a gas depends on whether it is held at fixed volume or fixed pressure. In the entropy and volume plane `s0 v0`, either [constraint](../examples/thermodynamics/state_space/state_space.ipynb) restricts the allowed changes of state by `constraint & step == 0`. At fixed volume the constraint reads the volume change, whereas at fixed pressure it reads the pressure change given by the equation of state.
+For example, the heat capacity of a gas depends on whether it is held at fixed volume or fixed pressure. In the entropy and volume plane `s0 v0`, either constraint ([code](../examples/thermodynamics/state_space/state_space.ipynb)) restricts the allowed changes of state by `constraint & step == 0`. At fixed volume the constraint reads the volume change, whereas at fixed pressure it reads the pressure change given by the equation of state.
 
-A [heat cycle](../examples/thermodynamics/heat_cycles/heat_cycles.ipynb) encloses an oriented patch in the same plane. The bivectors `temperature_slope ^ s` and `pressure_slope ^ v` measure the net heat absorbed and work done around its boundary. Temperature and minus pressure are derivatives of one internal energy, so the two bivectors coincide. The net heat absorbed equals the net work done by the gas.
+A heat cycle ([code](../examples/thermodynamics/heat_cycles/heat_cycles.ipynb)) encloses an oriented patch in the same plane. The bivectors `temperature_slope ^ s` and `pressure_slope ^ v` measure the net heat absorbed and work done around its boundary. Temperature and minus pressure are derivatives of one internal energy, so the two bivectors coincide. The net heat absorbed equals the net work done by the gas.
 
-Allowing the state and its potentials to vary independently gives a [symplectic description](complementarity.md#state-changes-and-conjugate-potentials) of the same reciprocity. For two variations, each change of potential measures the other change of state. The difference of the readings, `(potential_b & state_a) - (potential_a & state_b)`, is the symplectic two-form.
+Allowing the state and its potentials to vary independently gives a symplectic description ([article](complementarity.md#state-changes-and-conjugate-potentials)) of the same reciprocity. For two variations, each change of potential measures the other change of state. The difference of the readings, `(potential_b & state_a) - (potential_a & state_b)`, is the symplectic two-form.
 
 On the equilibrium surface each change of potential follows from its change of state through the material map. The difference therefore vanishes precisely when `material == material.adjugate()`. The average of the two readings[^symmetric-affine] then gives `material(state_a) & state_b`.
 
-Stability imposes a further condition, requiring a convex energy to give a nonnegative result when the same variation enters both arguments. In the entropy representation the negative entropy Hessian gives a fluctuation cost `metric(variation) & variation`. In a [model of a liquid–gas transition](../examples/thermodynamics/ruppeiner/ruppeiner.ipynb) the scalar curvature of this metric diverges at the critical point.
+Stability imposes a further condition, requiring a convex energy to give a nonnegative result when the same variation enters both arguments. In the entropy representation the negative entropy Hessian gives a fluctuation cost `metric(variation) & variation`. In a model of a liquid–gas transition ([code](../examples/thermodynamics/ruppeiner/ruppeiner.ipynb)) the scalar curvature of this metric diverges at the critical point.
 
 Including internal energy as another coordinate gives the contact space `u0 s0 v0 t0 p0`. Along the equilibrium surface, the change in internal energy equals the heat absorbed less the work done. The contact plane `u - temperature * s + pressure * v` therefore reads zero on every tangent step.
 
-A [Legendre transformation](../examples/thermodynamics/contact_geometry/contact_geometry.ipynb) to Helmholtz free energy replaces internal energy by `energy - temperature * entropy` and exchanges the roles of entropy and temperature with a change of sign. The adjugate of the tangent map pulls the transformed contact plane back to the original one. In [damping by friction](../examples/thermodynamics/generic/generic.ipynb) reversible motion and irreversible heating act on the same state.
+A Legendre transformation ([code](../examples/thermodynamics/contact_geometry/contact_geometry.ipynb)) to Helmholtz free energy replaces internal energy by `energy - temperature * entropy` and exchanges the roles of entropy and temperature with a change of sign. The adjugate of the tangent map pulls the transformed contact plane back to the original one. In damping by friction ([code](../examples/thermodynamics/generic/generic.ipynb)) reversible motion and irreversible heating act on the same state.
 
-A reaction converts some quantities into others. In the quantity sector the conversion specifies a direction, and a conserved quantity pairs to zero with that direction. For example, `energy & reaction == 0` expresses energy conservation in [burning](../examples/thermodynamics/flame/flame.ipynb) and [freezing](../examples/thermodynamics/snowflake/snowflake.ipynb).
+A reaction converts some quantities into others. In the quantity sector the conversion specifies a direction, and a conserved quantity pairs to zero with that direction. For example, `energy & reaction == 0` expresses energy conservation in burning ([code](../examples/thermodynamics/flame/flame.ipynb)) and freezing ([code](../examples/thermodynamics/snowflake/snowflake.ipynb)).
 
-<p align="center"><a href="https://numga.org/#snowflake"><img src="../plots/snowflake.gif" alt="A seed of ice in undercooled water growing into a six-armed dendrite, its latent heat glowing into the cold water around it" width="300" /></a></p>
+<p align="center"><a href="../examples/thermodynamics/snowflake/snowflake.ipynb"><img src="../plots/snowflake.gif" alt="A seed of ice in undercooled water growing into a six-armed dendrite, its latent heat glowing into the cold water around it" width="300" /></a></p>
 
-*A [seed of ice](../examples/thermodynamics/snowflake/snowflake.ipynb) grows in undercooled water. The glow around the tips shows where freezing releases latent heat into the liquid.*
+*A seed of ice grows in undercooled water ([code](../examples/thermodynamics/snowflake/snowflake.ipynb)). The glow around the tips shows where freezing releases latent heat into the liquid.*
 
 ### Planes of the joined algebra
 
@@ -164,9 +164,9 @@ The geometric sector already pairs a magnetic field with a magnetic moment. The 
 
 ## Coupled transport
 
-In the carrier model a drive on one quantity can directly transport another when a carrier carries both. In [electrokinetics](../examples/fluids/electrokinetics/electrokinetics.ipynb), for example, the fluid near a charged wall carries both charge and volume. Pressure pushes on its volume and an electric field pushes on its charge. The dissolved ions in this model carry charge and no volume, so pressure exerts no direct force on them.
+In the carrier model a drive on one quantity can directly transport another when a carrier carries both. In electrokinetics ([code](../examples/fluids/electrokinetics/electrokinetics.ipynb)), for example, the fluid near a charged wall carries both charge and volume. Pressure pushes on its volume and an electric field pushes on its charge. The dissolved ions in this model carry charge and no volume, so pressure exerts no direct force on them.
 
-In [superfluid helium](../examples/fluids/superfluid/superfluid.ipynb) the [two components](../docs/extensors.md#18-two-fluid-hydrodynamics-of-superfluid-helium) differ in their entropy content. The normal component carries entropy and the superfluid component carries none. A temperature gradient therefore acts directly on the normal component. A relative motion of the two components carries a temperature wave known as second sound.
+In superfluid helium ([code](../examples/fluids/superfluid/superfluid.ipynb)) the two components differ in their entropy content. The normal component carries entropy and the superfluid component carries none. A temperature gradient therefore acts directly on the normal component. A relative motion of the two components carries a temperature wave known as second sound.
 
 Each entry `row & response(column)` gives the flux of the quantity in the row per unit drive on the quantity in the column. The electric field drives charge. The falls in pressure, gravitational potential, temperature and chemical potential drive volume, mass, entropy and the amount of a species, respectively.
 
@@ -178,7 +178,7 @@ Each entry `row & response(column)` gives the flux of the quantity in the row pe
 | **flux of entropy** | Peltier, Ettingshausen | mechanocaloric effect | heat carried by settling | Fourier, Righi–Leduc | Dufour |
 | **flux of a species** | electromigration | reverse osmosis | sedimentation | Soret | Fick |
 
-The diagonal gives each quantity's own response, while the [entries mirrored across it](#appendix-the-effects-of-coupled-transport) describe a common coupling in opposite directions. For example, the Seebeck and Peltier effects couple charge and entropy, and both entries for Archimedes' principle couple volume and mass.
+The diagonal gives each quantity's own response, while the entries mirrored across it ([appendix](#appendix-the-effects-of-coupled-transport)) describe a common coupling in opposite directions. For example, the Seebeck and Peltier effects couple charge and entropy, and both entries for Archimedes' principle couple volume and mass.
 
 With symmetric mobility the two readings of a pair agree when the drive and measurement directions are interchanged. A magnetic field deflects moving charges and gives a transverse response, such as the Hall effect alongside Ohm's law. In this case the reciprocal reading requires reversing the magnetic field as well.
 
@@ -186,7 +186,7 @@ The names locate families of effects, since a measured coefficient generally dep
 
 ## A conductor in a magnetic field
 
-In a [planar conductor](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb) electrons and holes carry opposite charges and both carry entropy. An electric field pushes them in opposite directions, whereas a temperature gradient pushes both towards the cooler contact.
+In a planar conductor ([code](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb)) electrons and holes carry opposite charges and both carry entropy. An electric field pushes them in opposite directions, whereas a temperature gradient pushes both towards the cooler contact.
 
 The electric drives lie in the planes x∧t and y∧t and the thermal drives in x∧s and y∧s. The response is linear in these drives at a given magnetic field. The field turns a moving carrier without doing work, so it enters the mobility.
 
@@ -198,7 +198,7 @@ push_and_power = (magnetic + drive).commutator(parcel + valence * velocity)   # 
 
 The spatial part gives the total push and the temporal part gives the electrical power. In steady drift the drag from collisions balances the push. In the plane the balance can be solved by inverting the sum of a scalar and a bivector.
 
-Each carrier species transports its own parcel at its drift velocity. The [response of the conductor](../docs/extensors.md#19-charge-and-heat-in-a-magnetic-field) sums their contributions weighted by density and adds conduction through the lattice.
+Each carrier species transports its own parcel at its drift velocity. The response of the conductor ([code](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb)) sums their contributions weighted by density and adds conduction through the lattice.
 
 ```python
 parcels = valences * (time + entropies_per_charge * entropy)                      # [kinds] Antivector-
@@ -219,15 +219,15 @@ The inverse turns the zero-field drift through the Hall angle and reduces its ma
 
 The upper left block gives the electrical response, the lower right block gives the thermal response, and the other two give the couplings between them. Within each block the diagonal records transport along the drive and the off-diagonal entries record transport across it.
 
-Reversing the magnetic field takes each carrier's mobility to its adjugate and therefore takes the response to its adjugate, giving the Onsager–Casimir relations for this model [[1, §I]](#references). The odd part of the response is antisymmetric and dissipates no power, while the even part is symmetric and accounts for all of the power ([Lean proof](../lean/Transport.lean)). The sign of that power still depends on the material, because a negative scalar mobility obeys reciprocity while supplying power.
+Reversing the magnetic field takes each carrier's mobility to its adjugate and therefore takes the response to its adjugate, giving the Onsager–Casimir relations for this model (ref: [1, §I](#references)). The odd part of the response is antisymmetric and dissipates no power, while the even part is symmetric and accounts for all of the power ([lean](../lean/Transport.lean)). The sign of that power still depends on the material, because a negative scalar mobility obeys reciprocity while supplying power.
 
 The boundary conditions determine which combinations of these entries a measurement probes. In a Hall bar the insulating sides allow a transverse voltage to build up until the net current through them vanishes. In a Corbino ring the current can circulate around the hole.
 
-Far from the contacts of a long uniform bar, the [transport coefficients](../examples/thermodynamics/magnetotransport/magnetotransport_one_place.ipynb) follow from the response at one point. For equal electron and hole mobilities and equal entropy per carrier, the Hall resistance vanishes when their densities match. The transverse voltage per unit temperature gradient, the Nernst signal, peaks at that same balance.
+Far from the contacts of a long uniform bar, the transport coefficients ([code](../examples/thermodynamics/magnetotransport/magnetotransport_one_place.ipynb)) follow from the response at one point. For equal electron and hole mobilities and equal entropy per carrier, the Hall resistance vanishes when their densities match. The transverse voltage per unit temperature gradient, the Nernst signal, peaks at that same balance.
 
-<p align="center"><a href="../docs/extensors.md#19-charge-and-heat-in-a-magnetic-field"><img src="../plots/magnetotransport.gif" alt="A bar and a Corbino ring warmed at one contact in a perpendicular magnetic field as their carrier balance sweeps from electrons only to holes only" width="375" /></a></p>
+<p align="center"><a href="../examples/thermodynamics/magnetotransport/magnetotransport.ipynb"><img src="../plots/magnetotransport.gif" alt="A bar and a Corbino ring warmed at one contact in a perpendicular magnetic field as their carrier balance sweeps from electrons only to holes only" width="375" /></a></p>
 
-*A [Hall bar and a Corbino ring](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb) are heated at one gold contact as the carrier balance shifts from electrons to holes. Colour shows temperature, dark lines follow the electrochemical equipotentials and white and black streaks show the two carrier drifts.*
+*A Hall bar and a Corbino ring ([code](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb)) are heated at one gold contact as the carrier balance shifts from electrons to holes. Colour shows temperature, dark lines follow the electrochemical equipotentials and white and black streaks show the two carrier drifts.*
 
 ## Conclusion
 
@@ -237,25 +237,25 @@ For the rubber band, the pull and the temperature are derivatives of a single st
 
 For the thermocouple, a carrier moves charge and entropy together, so the same parcel determines both the force from a drive and the flux from a velocity. Because these two operations are adjugates, a symmetric mobility in ordinary space passes its symmetry directly on to the coupled response.
 
-The [regressive pairing](complementarity.md#conclusion) makes both constructions possible by giving material maps an adjugate even along the null directions of the quantities. The spatial metric enters the transport calculation only through the mobility.
+The regressive pairing ([article](complementarity.md#conclusion)) makes both constructions possible by giving material maps an adjugate even along the null directions of the quantities. The spatial metric enters the transport calculation only through the mobility.
 
-The reciprocity also survives assembly over a whole body. In [discrete differential geometric algebra](ddga.md) the negative simplex gradient wedged with the potentials gives the drive on each simplex. For this gradient map the pullback `gradient.adjugate()(response(gradient))` preserves symmetry and nonnegative dissipation. The [thermocouple](../examples/thermodynamics/thermocouple/thermocouple.ipynb) therefore exhibits reciprocity between measurements made at its junction and at its terminals.
+The reciprocity also survives assembly over a whole body. In discrete differential geometric algebra ([article](ddga.md)) the negative simplex gradient wedged with the potentials gives the drive on each simplex. For this gradient map the pullback `gradient.adjugate()(response(gradient))` preserves symmetry and nonnegative dissipation. The thermocouple ([code](../examples/thermodynamics/thermocouple/thermocouple.ipynb)) therefore exhibits reciprocity between measurements made at its junction and at its terminals.
 
 ## Related work
 
-Equilibrium state spaces have established exterior, symplectic and contact formulations. On the cotangent space of states and conjugate potentials, the canonical symplectic two-form vanishes on the half-dimensional graph of a one-form if and only if that one-form is closed, so potentials generated by an internal energy define a Lagrangian submanifold whose tangent symmetry is Maxwell's relation [[2, §§2.2–2.3, 3.2]](#references). Adjoining the thermodynamic potential itself gives an odd-dimensional contact manifold on which equilibrium states form Legendre submanifolds preserved by Legendre transformations [[3, §2]](#references), while in extensive coordinates the negative entropy Hessian defines a Riemannian line element for equilibrium fluctuations [[4, §3.1]](#references). Here the exterior algebra of those null thermodynamic directions is embedded directly as a subalgebra alongside space and time, so the same regressive pairing and map adjugate act on state-space potentials and spatial transport alike.
+Equilibrium state spaces have established exterior, symplectic and contact formulations. On the cotangent space of states and conjugate potentials, the canonical symplectic two-form vanishes on the half-dimensional graph of a one-form if and only if that one-form is closed, so potentials generated by an internal energy define a Lagrangian submanifold whose tangent symmetry is Maxwell's relation (ref: [2, §§2.2–2.3, 3.2](#references)). Adjoining the thermodynamic potential itself gives an odd-dimensional contact manifold on which equilibrium states form Legendre submanifolds preserved by Legendre transformations (ref: [3, §2](#references)), while in extensive coordinates the negative entropy Hessian defines a Riemannian line element for equilibrium fluctuations (ref: [4, §3.1](#references)). Here the exterior algebra of those null thermodynamic directions is embedded directly as a subalgebra alongside space and time, so the same regressive pairing and map adjugate act on state-space potentials and spatial transport alike.
 
-Carter's variational formalism for relativistic fluids treats entropy as one constituent among others, with a current of its own and a conjugate momentum whose negative projection along a chosen observer velocity is the temperature. For a conserved constituent, the force density is its current contracted with the exterior derivative of its momentum, and the electromagnetic potential enters by shifting that momentum [[5, §§14.3, 15.3, 16.6–16.7]](#references). The force `advection.adjugate()(drive)` defined in this document has that form. Those constituents are separate fields on spacetime, one current and one momentum for each, and the symmetry of the dissipative coefficients is taken there from microscopic reversibility.
+In relativistic multi-constituent fluid theory, entropy enters as one constituent among others, carrying a current of its own and a conjugate momentum whose negative projection along a chosen observer velocity is the temperature. For a conserved constituent, the force density is its current contracted with the exterior derivative of its momentum, and the electromagnetic potential shifts that momentum, as in Carter's variational formalism reviewed by Andersson and Comer (ref: [5, §§14.3, 15.3, 16.6–16.7](#references)). The force `advection.adjugate()(drive)` defined in this document has that form. Those constituents are separate fields on spacetime, one current and one momentum for each, and the symmetry of the dissipative coefficients is taken there from microscopic reversibility.
 
-In thermoelectricity it is standard to read the Seebeck coefficient as the entropy that the carriers take along for each unit of charge, with the Peltier coefficient at zero magnetic field equal to the temperature times it [[6]](#references), whose thermodynamic origin in Callen's formulation is reviewed in [[7]](#references). A parcel extends that reading to everything that a carrier takes along.
+In thermoelectricity it is standard to read the Seebeck coefficient as the entropy that the carriers take along for each unit of charge, with the Peltier coefficient at zero magnetic field equal to the temperature times it (ref: [6](#references)), whose thermodynamic origin in Callen's formulation is reviewed by Behnia (ref: [7](#references)). A parcel extends that reading to everything that a carrier takes along.
 
-Following Luttinger, thermal vector-potential theory represents a rotationless thermal force by a vector potential coupled to the energy current alongside the electromagnetic potential as a separate field [[8]](#references). In semiclassical transport, the relaxation-time approximation to the Boltzmann equation derives the same magnetic conductivity inverse and antisymmetric Hall entries [[9, slides 8–9]](#references).
+Thermal vector-potential theory represents a rotationless thermal force by a vector potential coupled to the energy current alongside the electromagnetic potential as a separate field, following Luttinger in the formulation of Tatara (ref: [8](#references)). In semiclassical transport, the relaxation-time approximation to the Boltzmann equation derives the same magnetic conductivity inverse and antisymmetric Hall entries (ref: [9, slides 8–9](#references)).
 
-Other frameworks lay a condition on the coefficients of dissipation. The GENERIC formalism requires its friction operator to be Onsager–Casimir symmetric and positive semidefinite [[10]](#references). Port-Hamiltonian formulations pair flows with efforts, impose nonnegative dissipation, and model the thermodynamic state space through contact geometry [[3]](#references). Differential-form formulations of dissipative fluids take the advected quantities as differential forms, pair their thermodynamic affinities with fluxes by the wedge product, and state reciprocity through the wedge-product adjoints of the operators that couple the variables [[11]](#references).
+Other frameworks lay a condition on the coefficients of dissipation. The GENERIC formalism requires its friction operator to be Onsager–Casimir symmetric and positive semidefinite (ref: [10](#references)). Port-Hamiltonian formulations pair flows with efforts, impose nonnegative dissipation, and model the thermodynamic state space through contact geometry (ref: [3](#references)). Differential-form formulations of dissipative fluids take the advected quantities as differential forms, pair their thermodynamic affinities with fluxes by the wedge product, and state reciprocity through the wedge-product adjoints of the operators that couple the variables (ref: [11](#references)).
 
 In this document the thermodynamic variables are directions in one algebra with space and time, so that the electric field and the slope of temperature are parts of one drive. For carriers, the reciprocal relations between two variables follow from the force and the flux being one map and its adjugate, and what is assumed is the symmetry of a mobility in space.
 
-Spacetime formulations of particle mechanics and electromagnetism in geometric algebra are developed in [[12, §§IV–VII]](#references), and the projective formulation of Euclidean geometry and rigid-body kinematics is outlined in [[13, §6]](#references).
+Spacetime formulations of particle mechanics and electromagnetism in geometric algebra are developed by Hestenes (ref: [12, §§IV–VII](#references)), and the projective formulation of Euclidean geometry and rigid-body kinematics is outlined by Gunn (ref: [13, §6](#references)).
 
 ## Companion documents
 
@@ -268,13 +268,13 @@ Spacetime formulations of particle mechanics and electromagnetism in geometric a
 
 ## Appendix: the effects of coupled transport
 
-In the [table of coupled transport](#coupled-transport), each diagonal cell is the response in which the drive on a variable moves that variable itself. For charge this is Ohm's law, for entropy Fourier's law of heat conduction, and for a species Fick's law of diffusion. For volume it is Darcy's law in a porous material and Poiseuille's law in a tube, and for mass it is the settling of a particle against Stokes' drag.
+In the table of coupled transport ([section](#coupled-transport)), each diagonal cell is the response in which the drive on a variable moves that variable itself. For charge this is Ohm's law, for entropy Fourier's law of heat conduction, and for a species Fick's law of diffusion. For volume it is Darcy's law in a porous material and Poiseuille's law in a tube, and for mass it is the settling of a particle against Stokes' drag.
 
 The off-diagonal couplings involving charge pair an electric drive with fluid flow, particle settling, heat or ion motion. Beside a charged wall a liquid carries a net charge, so an electric field drives fluid flow (electro-osmosis) while a slope of pressure moves that charge (the streaming current). A charged particle in a liquid moves in an electric field (electrophoresis), and when such particles settle under gravity their charge builds up a sedimentation potential. Charge and entropy give the thermocouple's Seebeck and Peltier effects, while charged ions move under an electric field (electromigration) and carry charge as they diffuse down a concentration slope (the diffusion potential).
 
 Couplings among volume, mass, entropy and chemical species follow the same symmetry. For volume and mass, a pressure slope pushes a body's volume to move its mass while gravity pushes its mass to move its volume, and the two pushes balance at Archimedes' principle. For volume and entropy, a temperature slope across a membrane or fine channel drives fluid flow (thermo-osmosis, or the fountain effect in superfluid helium), while pressure-driven flow carries heat (the mechanocaloric effect). Across a semipermeable membrane, a solute concentration slope drives solvent flow (osmosis) while pressure reverses that flow (reverse osmosis). Small particles move down a temperature slope (thermophoresis), mirrored by the unnamed heat carried by settling matter. Gravity or rotation moves a massive species (sedimentation and centrifugation) while diffusing species carry their mass along, and in mixtures a temperature slope moves a species (the Soret effect) while a concentration slope carries heat (the Dufour effect).
 
-A magnetic field turns the motion of a charged carrier, and each cell that charged carriers make gains a second reading for the flux across the drive beside the flux along it. In the table these are the Hall effect beside Ohm's law, the Nernst effect beside Seebeck, the Ettingshausen effect beside Peltier, and the Righi–Leduc effect beside Fourier, while the field also alters the longitudinal flux in magnetoresistance and its thermal counterpart. These four pairs are the blocks computed for [a conductor in a magnetic field](#a-conductor-in-a-magnetic-field). A magnetized conductor adds the anomalous Hall effect as a reading of the same kind, a conducting liquid in a magnetic field couples charge and volume in the electromagnetic pump and flowmeter, and in a turning frame the Coriolis effect turns the motion of a settling mass in the same way.
+A magnetic field turns the motion of a charged carrier, and each cell that charged carriers make gains a second reading for the flux across the drive beside the flux along it. In the table these are the Hall effect beside Ohm's law, the Nernst effect beside Seebeck, the Ettingshausen effect beside Peltier, and the Righi–Leduc effect beside Fourier, while the field also alters the longitudinal flux in magnetoresistance and its thermal counterpart. These four pairs are the blocks computed for a conductor in a magnetic field ([section](#a-conductor-in-a-magnetic-field)). A magnetized conductor adds the anomalous Hall effect as a reading of the same kind, a conducting liquid in a magnetic field couples charge and volume in the electromagnetic pump and flowmeter, and in a turning frame the Coriolis effect turns the motion of a settling mass in the same way.
 
 ## References
 
@@ -293,5 +293,5 @@ A magnetic field turns the motion of a charged carrier, and each cell that charg
 13. [*Projective geometric algebra: A new framework for doing euclidean geometry*](https://arxiv.org/pdf/1901.05873) (Charles Gunn, 2019).
 
 [^volume]: A model can treat a material's volume as a thermodynamic variable, with pressure as its potential, the way an equation of state does. That is a choice, and it does not always apply: the volume can also be taken from the geometry, as the space spanned by the material's points.
-[^current-worldsheet]: Whereas relativistic electrodynamics ([The regressive product](regressive_product.md)) combines charge density and drift into a spacetime four-current (`Antivector-`), joining a spatial drift `velocity` (`Antivector-`) with rest-frame charge along `time` forms the spatial current worldsheet `velocity & charge` (`Antibivector-`), which pairs directly with `field` (`Bivector+`) into scalar heating power.
+[^current-worldsheet]: Whereas relativistic electrodynamics ([article](regressive_product.md)) combines charge density and drift into a spacetime four-current (`Antivector-`), joining a spatial drift `velocity` (`Antivector-`) with rest-frame charge along `time` forms the spatial current worldsheet `velocity & charge` (`Antibivector-`), which pairs directly with `field` (`Bivector+`) into scalar heating power.
 [^symmetric-affine]: Extending the symmetric average off the critical points onto a general curved state manifold requires a choice of connection to compare potentials at nearby states, whereas the canonical symplectic two-form is defined without a connection.

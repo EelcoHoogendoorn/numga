@@ -12,7 +12,7 @@ An electric–magnetic duality rotation shifts the phases of the two circular po
 
 Four rotations in the physics of light and matter can each be expressed in terms of a quarter-turn that squares to minus one. Their behaviour in a mirror depends on the directions involved in the turn.
 
-In spacetime `x+ y+ z+ t-` a [mirror perpendicular to x](orientation.md) reverses `x` while leaving `y`, `z`, the time direction `t` and all internal directions unchanged. The table gives the effect of this mirror on the four generators in a model with two internal directions `s` and `a`. A product such as `sa` denotes the oriented plane that the two directions span.
+In spacetime `x+ y+ z+ t-` a mirror perpendicular to x ([article](orientation.md)) reverses `x` while leaving `y`, `z`, the time direction `t` and all internal directions unchanged. The table gives the effect of this mirror on the four generators in a model with two internal directions `s` and `a`. A product such as `sa` denotes the oriented plane that the two directions span.
 
 | Rotation | Generator | Under the mirror `x >>` |
 | --- | --- | --- |
@@ -25,19 +25,19 @@ The oscillation at rest and the electromagnetic phase rotation both survive ever
 
 ## Rest oscillation and spatial spin
 
-A [free massive wave](../examples/standard_model/compactified_mass/compactified_mass.ipynb) needs only one internal direction `s` to oscillate at rest in this model. At rest the spacetime gradient reduces to a time derivative along `t`, so isolating the time rate multiplies `psi` by `t` on the left and `s` on the right. With `t * t == -1` and `s * s == +1` this operation gives a quarter-turn.
+A free massive wave ([code](../examples/standard_model/compactified_mass/compactified_mass.ipynb)) needs only one internal direction `s` to oscillate at rest in this model. At rest the spacetime gradient reduces to a time derivative along `t`, so isolating the time rate multiplies `psi` by `t` on the left and `s` on the right. With `t * t == -1` and `s * s == +1` this operation gives a quarter-turn.
 
 ```python
 rest_turn = t * psi * s                      # [] Even+
 ```
 
-The scalar component, for instance, turns into the component in the plane `ts` and back again with opposite sign, since `t * ts * s == -1`. The two components [oscillate into one another](../examples/standard_model/compactified_mass/zitterbewegung.ipynb) at an angular frequency equal to the mass in units where the speed of light and Planck's reduced constant are one.
+The scalar component, for instance, turns into the component in the plane `ts` and back again with opposite sign, since `t * ts * s == -1`. The two components oscillate into one another ([code](../examples/standard_model/compactified_mass/zitterbewegung.ipynb)) at an angular frequency equal to the mass in units where the speed of light and Planck's reduced constant are one.
 
-A [spatial rotation](../examples/relativity/dirac/dirac.ipynb) acts on the spin plane by the same sandwich product `rotor >> spin` as on any other spatial plane. For example, the rotor `(-0.5 * angle * xy).exp()` turns `x` towards `y` and carries the plane `zx` towards `zy` while preserving `xy` itself. Since `xy` and `yz` anticommute, successive rotations in these two planes generally depend on their order.
+A spatial rotation ([code](../examples/relativity/dirac/dirac.ipynb)) acts on the spin plane by the same sandwich product `rotor >> spin` as on any other spatial plane. For example, the rotor `(-0.5 * angle * xy).exp()` turns `x` towards `y` and carries the plane `zx` towards `zy` while preserving `xy` itself. Since `xy` and `yz` anticommute, successive rotations in these two planes generally depend on their order.
 
 ## Electric–magnetic duality in vacuum
 
-An electromagnetic wave admits a rotation that exchanges its electric and magnetic fields. In a [spacetime description](../examples/electromagnetism/constitutive/constitutive.ipynb) the electric planes contain the observer's time direction and the magnetic planes are spatial. Multiplication by the spacetime pseudoscalar `xyzt` exchanges complementary planes, as in `xt * xyzt == yz` and `yz * xyzt == -xt`.
+An electromagnetic wave admits a rotation that exchanges its electric and magnetic fields. In a spacetime description ([code](../examples/electromagnetism/constitutive/constitutive.ipynb)) the electric planes contain the observer's time direction and the magnetic planes are spatial. Multiplication by the spacetime pseudoscalar `xyzt` exchanges complementary planes, as in `xt * xyzt == yz` and `yz * xyzt == -xt`.
 
 A duality rotation through a constant angle acts on the field derived from the electromagnetic potential.
 
@@ -53,9 +53,9 @@ In a linearly polarized plane wave the two circular polarizations have equal amp
 
 ## A spacetime phase plane
 
-The Hestenes–Dirac equation gives electromagnetic phase a geometric interpretation in spacetime. The plane of the phase rotation serves as the reference plane for the electron's spin [[1, §VII]](#references), [[4, §3.3]](#references).
+The Hestenes–Dirac equation gives electromagnetic phase a geometric interpretation in spacetime. The plane of the phase rotation serves as the reference plane for the electron's spin.
 
-In this equation an electron is modelled as an even multivector of spacetime `x+ y+ z+ t-`. For a state of nonzero proper density its eight real components describe a density, a duality angle and a [moving frame](../examples/relativity/dirac/dirac.ipynb). Three parameters specify the boost to the rest frame and two angles specify the spin axis within it. One angle remains for a rotation of the frame about the spin axis.
+In this equation an electron is modelled as an even multivector of spacetime `x+ y+ z+ t-`. For a state of nonzero proper density its eight real components describe a density, a duality angle and a moving frame ([code](../examples/relativity/dirac/dirac.ipynb)). Three parameters specify the boost to the rest frame and two angles specify the spin axis within it. One angle remains for a rotation of the frame about the spin axis.
 
 Changing this last angle turns the two reference directions `y` and `x` into one another while preserving their plane. In the wave equation both the reference plane `yx` and the time direction `t` multiply the electron from the right.
 
@@ -73,7 +73,7 @@ In complex matrix notation the four complex components of a Dirac spinor carry t
 
 ## An internal phase plane
 
-The mass direction `s` already allows a wave to oscillate at rest. A second internal direction `a`, also of positive square, gives a plane `sa` in which the electromagnetic phase can turn. With both directions orthogonal to spacetime the [electron equation](standard_model.md#an-electron) in `x+ y+ z+ t- s+ a+` contains no fixed spacetime vector or plane.
+The mass direction `s` already allows a wave to oscillate at rest. A second internal direction `a`, also of positive square, gives a plane `sa` in which the electromagnetic phase can turn. With both directions orthogonal to spacetime the electron equation ([article](standard_model.md#an-electron)) in `x+ y+ z+ t- s+ a+` contains no fixed spacetime vector or plane.
 
 ```python
 (spacetime_gradient - charge * potential * sa) * electron + electron * (mass * s) == 0   # [] Odd+
@@ -83,15 +83,15 @@ The phase rotor `(angle * sa).exp()` commutes with every spacetime vector, so it
 
 For a constant mass the 32 real components of an even multivector in six dimensions describe four uncoupled copies of the Dirac electron. On one such copy the action of `sa` from the left agrees with the action of `yx` from the right, `sa * electron == electron * yx`. On a grid the choice of plane determines which components have to be stored together.
 
-A [staggered lattice](discrete_geometric_waves.md#rotors-on-the-edges) holds each component of `electron` on the cell its blade spans. Its symplectic alternating time step admits two kinds of term. One takes a difference between neighbouring cells, as the gradient does, and the other acts on a cell in place. Right multiplication by `yx` or by `t` does neither. It shifts a component half a step along `x` and `y`, or half a step in time, so the terms of the Hestenes–Dirac equation land on different cells and the staggered step has no place for them. Multiplication by `s` and `sa` shifts nothing, so the equation above steps as it stands and its gauge turn stays local to each cell. The same holds where `s` and `a` are compact directions of the lattice in their own right, since their plane stays orthogonal to spacetime and commutes with every spacetime vector.
+A staggered lattice ([article](discrete_geometric_waves.md#rotors-on-the-edges)) holds each component of `electron` on the cell its blade spans. Its symplectic alternating time step admits two kinds of term. One takes a difference between neighbouring cells, as the gradient does, and the other acts on a cell in place. Right multiplication by `yx` or by `t` does neither. It shifts a component half a step along `x` and `y`, or half a step in time, so the terms of the Hestenes–Dirac equation land on different cells and the staggered step has no place for them. Multiplication by `s` and `sa` shifts nothing, so the equation above steps as it stands and its gauge turn stays local to each cell. The same holds where `s` and `a` are compact directions of the lattice in their own right, since their plane stays orthogonal to spacetime and commutes with every spacetime vector.
 
-In a [simulation of an electron bound to two fixed nuclei](../examples/standard_model/molecular_orbitals/molecular_orbitals.ipynb), each orbital evolves by a rotation in `sa` whose rate is set by the bound state's energy.
+In a simulation of an electron bound to two fixed nuclei ([code](../examples/standard_model/molecular_orbitals/molecular_orbitals.ipynb)), each orbital evolves by a rotation in `sa` whose rate is set by the bound state's energy.
 
 <p align="center"><img src="https://media.numga.org/articles/molecular_orbitals_2p_gallery-f69f1f5d.webp" alt="Two-by-two animation of four bound relativistic Born-Oppenheimer molecular orbitals evolving under internal phase rotation: 1s sigma_g bonding orbital top left, 2p sigma_g top right, circulating 2p pi_u ring bottom left, and 2p pi_g* cloverleaf bottom right" width="322" /></p>
 
 *Three components of the electron wave give the colours of four relativistic Born–Oppenheimer states. The upper pair shows the bonding ground state and an axial excitation. The lower pair shows a circulating ring and a four-lobed orbital. The colours change as the phase turns while the probability density of each state stays fixed.*
 
-A phase difference becomes measurable when two waves meet. In an [Aharonov–Bohm calculation](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb) an electron pulse splits around a ring enclosing magnetic flux. Each edge of the grid transports the wave by a rotor in `sa`. A change of gauge alters the phase reference at each end of an edge, so those changes cancel around a closed path.
+A phase difference becomes measurable when two waves meet. In an Aharonov–Bohm calculation ([code](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)) an electron pulse splits around a ring enclosing magnetic flux. Each edge of the grid transports the wave by a rotor in `sa`. A change of gauge alters the phase reference at each end of an edge, so those changes cancel around a closed path.
 
 Every face accessible to the electron encloses zero flux, yet the path out along one arm and back along the other encircles the flux tube. The product of the edge rotors around this loop determines the relative phase when the two waves meet.
 
@@ -105,7 +105,7 @@ The Dirac and Hestenes–Dirac equations predict the same interference. In eithe
 
 ## Electric charge across a generation
 
-A charged weak interaction can turn part of an electron wave into a neutrino wave. In a [simulation of a bound electron](../examples/standard_model/toy_universe/electron_to_neutrino.ipynb), a pulse of the weak field reaches the atom and a neutrino wave escapes. As the electron cloud loses charge the weak field gains it, so their combined charge stays constant.
+A charged weak interaction can turn part of an electron wave into a neutrino wave. In a simulation of a bound electron ([code](../examples/standard_model/toy_universe/electron_to_neutrino.ipynb)), a pulse of the weak field reaches the atom and a neutrino wave escapes. As the electron cloud loses charge the weak field gains it, so their combined charge stays constant.
 
 The generator of electromagnetic phase must turn the electron component of the wave and vanish on the neutrino component. Multiplication by `sa` fails this test for the same reason as multiplication by `yx` or by the imaginary unit. Applying any of these quarter-turns twice gives the negative of the original wave. If the first turn gave zero on a neutrino, so would the second.
 
@@ -113,9 +113,9 @@ Setting `charge` to zero works for a neutrino on its own. In a field containing 
 
 In complex matrix notation the generator $iQ$ makes the distinction through a charge matrix $Q$. On an electron–neutrino pair its diagonal entries are $-1$ and $0$ in units of the elementary charge.
 
-One bivector can act on a [whole generation of fermions](../examples/standard_model/spectrometer/one_generation.ipynb) by combining rotations in several internal planes. In a fourteen-dimensional algebra four internal directions `s`, `a`, `d` and `e` describe mass and weak interactions. Three more pairs `(r, u)`, `(g, v)` and `(b, w)` describe quark colour and its relation to leptons.
+One bivector can act on a whole generation of fermions ([code](../examples/standard_model/spectrometer/one_generation.ipynb)) by combining rotations in several internal planes. In a fourteen-dimensional algebra four internal directions `s`, `a`, `d` and `e` describe mass and weak interactions. Three more pairs `(r, u)`, `(g, v)` and `(b, w)` describe quark colour and its relation to leptons.
 
-In this model electric charge combines the third components of left and right weak isospin with half the difference between baryon and lepton number, `B - L`. In the sum of the [two weak generators](standard_model.md#the-joined-fourteen-dimensional-algebra) the contributions in `sa` cancel, leaving `0.5 * de`. The contribution from `B - L` turns all three colour planes at the same rate.
+In this model electric charge combines the third components of left and right weak isospin with half the difference between baryon and lepton number, `B - L`. In the sum of the two weak generators ([article](standard_model.md#the-joined-fourteen-dimensional-algebra)) the contributions in `sa` cancel, leaving `0.5 * de`. The contribution from `B - L` turns all three colour planes at the same rate.
 
 ```python
 electric_charge = 0.5 * de - (1 / 6) * (ru + gv + bw)   # [] Bivector+
@@ -127,7 +127,7 @@ On a neutrino each of `de`, `ru`, `gv` and `bw` acting from the left gives the s
 
 The left-handed electron and neutrino in this representation are related by `electron = sd * neutrino`. Because `sd` anticommutes with `de` while commuting with the three colour planes, the weak contribution reverses sign and the colour contribution stays the same. Both terms then give `-1/2` on the electron and add to `electric_charge * electron == -electron * sa`.
 
-The weight `1/6` in the generator reflects the treatment of a lepton as a [fourth colour](standard_model.md#quark-colour-and-the-electron-beside-it). The generator of `B - L` commutes with every colour rotation, so it assigns equal phase rates to the three quark colours. Preserving the four-particle volume requires the four rates to sum to zero. A rate of `-1` for the lepton fixes each quark rate at `+1/3`, of which [half enters the electric charge](../examples/standard_model/fourth_colour/charge_thirds.ipynb).
+The weight `1/6` in the generator reflects the treatment of a lepton as a fourth colour ([article](standard_model.md#quark-colour-and-the-electron-beside-it)). The generator of `B - L` commutes with every colour rotation, so it assigns equal phase rates to the three quark colours. Preserving the four-particle volume requires the four rates to sum to zero. A rate of `-1` for the lepton fixes each quark rate at `+1/3`, of which half enters the electric charge ([code](../examples/standard_model/fourth_colour/charge_thirds.ipynb)).
 
 The same thirds appear directly in the blades. Multiplying the left-handed neutrino by `gb`, for instance, gives a red up quark. Because `gb` reverses the contributions of `gv` and `bw` while preserving `ru`, the three colour contributions add to `+1/6`.
 
@@ -142,9 +142,9 @@ The table gives the two contributions for each particle in units of the elementa
 
 ## Charge in a magnetic field
 
-A [magnetic spectrometer](../examples/standard_model/spectrometer/spectrometer.ipynb) gives a second way of reading the four charges. In this simulation four wave packets enter the chamber with equal momentum. Each packet has a phase that varies along its direction of travel, given by a rotor in `sa` multiplying the particle state from the right. The neutrino has this phase just as the electron does.
+A magnetic spectrometer ([code](../examples/standard_model/spectrometer/spectrometer.ipynb)) gives a second way of reading the four charges. In this simulation four wave packets enter the chamber with equal momentum. Each packet has a phase that varies along its direction of travel, given by a rotor in `sa` multiplying the particle state from the right. The neutrino has this phase just as the electron does.
 
-The magnetic field enters the wave equation through rotations acting from the left. The potential determines the rotation along an edge and the field determines the rotation around a face. In each case a [regressive product](regressive_product.md) with a spacetime step or patch gives a number multiplying `electric_charge`.
+The magnetic field enters the wave equation through rotations acting from the left. The potential determines the rotation along an edge and the field determines the rotation around a face. In each case a regressive product ([article](regressive_product.md)) with a spacetime step or patch gives a number multiplying `electric_charge`.
 
 ```python
 connection_step = (potential & step) * electric_charge       # [] Bivector+
@@ -173,11 +173,11 @@ A neutrino has a wave phase of its own yet acquires no electromagnetic phase, a 
 
 ## Related work
 
-The geometric interpretation of the Dirac electron in spacetime, including the use of one reference plane for spin and phase, follows Hestenes [[1, §VII]](#references). Lasenby, Doran and Gull distinguish the right action of this plane from the left action of Lorentz rotors [[4, §3.3]](#references). A [real representation of a Clifford algebra](../examples/math/extensor_representations/extensor_representations.ipynb) can express multiplication by an algebra element as a linear map on a smaller space of states.
+The geometric interpretation of the Dirac electron in spacetime, including the use of one reference plane for spin and phase, follows Hestenes (ref: [1, §VII](#references)). Distinguishing the right action of this plane from the left action of Lorentz rotors carries the phase structure into gauge theory gravity, as Lasenby, Doran and Gull show (ref: [4, §3.3](#references)). A real representation of a Clifford algebra ([code](../examples/math/extensor_representations/extensor_representations.ipynb)) can express multiplication by an algebra element as a linear map on a smaller space of states.
 
-Premetric electrodynamics separates charge and flux conservation from the constitutive relation in vacuum [[2, §2]](#references). The treatment of [orientation](orientation.md) under spatial reflections draws on projective geometric algebra [[5]](#references), [[6]](#references).
+Premetric electrodynamics separates charge and flux conservation from the constitutive relation in vacuum, as presented by Hehl, Itin and Obukhov (ref: [2, §2](#references)). The treatment of orientation ([article](orientation.md)) under spatial reflections draws on projective geometric algebra: intrinsic and extrinsic orientations and their behaviour under projective duality are developed by Dorst (ref: [5](#references)), while plane-based homogeneous geometry and its complementary pairings are developed by Gunn (ref: [6](#references)).
 
-The representation of unitary Lie algebras by bivectors in real Clifford algebras follows [[3, §§2–3]](#references). The relation of the charge assignments to the Pati–Salam and Spin(10) representations is developed in [[7, §§1, 3–4]](#references). Joining Lorentz spacetime and internal Spin(10) in a fourteen-dimensional spin group is examined in [[8]](#references).
+The representation of unitary Lie algebras by bivectors in real Clifford algebras follows Doran, Hestenes, Sommen and Van Acker (ref: [3, §§2–3](#references)). The relation of the charge assignments to the Pati–Salam and Spin(10) representations is developed by Baez and Huerta (ref: [7, §§1, 3–4](#references)). Joining Lorentz spacetime and internal Spin(10) in a fourteen-dimensional spin group is examined by Nesti and Percacci (ref: [8](#references)).
 
 ## Companion documents
 

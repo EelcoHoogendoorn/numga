@@ -1,8 +1,8 @@
 # Fields and field maps
 
-This document examines how linear and multilinear maps in geometric algebra extend from individual objects to collections. A linear map between two collections can itself be expressed as an array of [extensors](multiple_lenses.md).
+This document examines how linear and multilinear maps in geometric algebra extend from individual objects to collections. A linear map between two collections can itself be expressed as an array of extensors ([article](multiple_lenses.md)).
 
-Summing over an array axis requires only addition, so the geometric operation that produces each contribution can be chosen independently. The same separation applies to maps of any number of arguments, and for linear maps it determines both how they compose and how their [adjugates](adjugate.md) act.
+Summing over an array axis requires only addition, so the geometric operation that produces each contribution can be chosen independently. The same separation applies to maps of any number of arguments, and for linear maps it determines both how they compose and how their adjugates ([article](adjugate.md)) act.
 
 ## Summing arrays of multivectors
 
@@ -37,7 +37,7 @@ net = turns(directions).sum(axis=1)                 # [n] Antivector-
 
 Adding the linear maps for `R` and `-R` now gives twice the same map even though the rotors themselves sum to zero. An array of multivectors leaves the choice of product open until use, whereas an array of linear maps binds that action into its entries.
 
-In matrix notation, real and complex matrices fuse summation over an axis with a single fixed multiplication, so an array of numbers fixes one action by convention ([matrix representations](#appendix-matrix-representations)).
+In matrix notation, real and complex matrices fuse summation over an axis with a single fixed multiplication, so an array of numbers fixes one action by convention ([appendix](#appendix-matrix-representations)).
 
 ## Batches, fields and field maps
 
@@ -66,7 +66,7 @@ When two linear field maps compose, each intermediate site provides one path fro
 
 Any linear map between the geometric objects at two sites can occupy a cell of a field map. Conversely, a linear map on the whole field determines its cells through the response to one input site at a time.
 
-In a model of an [articulated humanoid](../examples/mechanics/articulated/articulated.ipynb), each hinge axis is a bivector in projective geometric algebra. At a given pose, multiplying that axis by a scalar hinge speed gives the joint's contribution to a link's spatial velocity.
+In a model of an articulated humanoid ([code](../examples/mechanics/articulated/articulated.ipynb)), each hinge axis is a bivector in projective geometric algebra. At a given pose, multiplying that axis by a scalar hinge speed gives the joint's contribution to a link's spatial velocity.
 
 With the torso held fixed, turning the right elbow alone moves the forearm, whereas turning the right shoulder moves both arm segments. The response of every link to one hinge fills a column of the field map `joint_rates`. Summing along a row gives the spatial velocity of one link due to all hinges.
 
@@ -80,9 +80,9 @@ Any field splits into a sum of fields supported at individual sites, and by line
 
 The arity of a field map counts its arguments. In a bilinear field map, each contribution to an output site comes from a pair of sites, one from each input field. Each cell therefore takes two arguments, and the sum runs over both input axes.
 
-A [fluid flowing over a surface](../examples/fluids/eigen_fluids/eigen_fluids.ipynb) can be expressed as a superposition of modes, where the stream function sets the fluid velocity and vorticity measures local rotation. The flow from one stream-function mode transports vorticity in a second mode to excite a third.
+A fluid flowing over a surface ([code](../examples/fluids/eigen_fluids/eigen_fluids.ipynb)) can be expressed as a superposition of modes, where the stream function sets the fluid velocity and vorticity measures local rotation. The flow from one stream-function mode transports vorticity in a second mode to excite a third.
 
-Here the modes serve as sites, with one [interaction coefficient](../docs/extensors.md#20-laplacian-eigenfunction-fluids) for each triple of modes on the surface. Each cell of the bilinear map `structure` multiplies its coefficient by the corresponding stream-function and vorticity amplitudes. Summing over both input axes gives the advection rate of each output mode.
+Here the modes serve as sites, with one interaction coefficient ([code](../examples/fluids/eigen_fluids/eigen_fluids.ipynb)) for each triple of modes on the surface. Each cell of the bilinear map `structure` multiplies its coefficient by the corresponding stream-function and vorticity amplitudes. Summing over both input axes gives the advection rate of each output mode.
 
 ```python
 structure = (coefficients * Scalar * Scalar).field(0, 1, 2)   # Scalar+[modes] <- (Scalar+[modes], Scalar+[modes])
@@ -115,7 +115,7 @@ differences = d * potential                         # Scalar+[edges]
 edges = d * positions                               # Antivector-[edges]
 ```
 
-Promoting a scalar incidence array with geometric elements yields a multivector-celled operator that still leaves the product open. On a triangulation, placing each corner's [simplex gradient](ddga.md#the-gradient-of-a-simplex) plane in the row for its triangle and the column for its vertex builds an array `gradients`.
+Promoting a scalar incidence array with geometric elements yields a multivector-celled operator that still leaves the product open. On a triangulation, placing each corner's simplex gradient plane ([article](ddga.md#the-gradient-of-a-simplex)) in the row for its triangle and the column for its vertex builds an array `gradients`.
 
 Multiplying each plane by its vertex potential and summing gives the potential gradient on each triangle. Pairing the same planes with vertex velocities by the regressive product gives the divergence, with both sums running over the same three vertices per triangle.
 
@@ -124,15 +124,15 @@ slope = gradients * potential                       # Vector+[faces]
 divergence = gradients & velocities                 # Scalar+[faces]
 ```
 
-The local operation on each triangle can also take two arguments. In [fluid advection](ddga.md#out-along-the-arity-axis), a moving parcel's velocity determines how quickly each corner's weight changes, and multiplying those rates by the corner velocities gives the convective acceleration.
+The local operation on each triangle can also take two arguments. In fluid advection ([article](ddga.md#out-along-the-arity-axis)), a moving parcel's velocity determines how quickly each corner's weight changes, and multiplying those rates by the corner velocities gives the convective acceleration.
 
 ## The adjugate across sites and cells
 
-Two fields of [complementary quantities](complementarity.md) pair by taking the [regressive product](regressive_product.md) at each site and summing the resulting scalars. Moving a linear field map across this pairing reverses the direction of every contribution.
+Two fields of complementary quantities ([article](complementarity.md)) pair by taking the regressive product ([article](regressive_product.md)) at each site and summing the resulting scalars. Moving a linear field map across this pairing reverses the direction of every contribution.
 
-On the humanoid, external loads on the links do work as the hinges turn. An intrinsic [forque](adjugate.md#pullbacks-symmetry-and-congruences) represents the combined force and torque on a link, so pairing a link's spatial velocity with its forque gives the power delivered to it.
+On the humanoid, external loads on the links do work as the hinges turn. An intrinsic forque ([article](adjugate.md#pullbacks-symmetry-and-congruences)) represents the combined force and torque on a link, so pairing a link's spatial velocity with its forque gives the power delivered to it.
 
-A single hinge contributes its speed times the torque exerted on it by the load. The [adjugate](adjugate.md) of the cell mapping hinge speed to link velocity therefore maps that link's forque to a torque at the hinge.
+A single hinge contributes its speed times the torque exerted on it by the load. The adjugate ([article](adjugate.md)) of the cell mapping hinge speed to link velocity therefore maps that link's forque to a torque at the hinge.
 
 Total power can be summed by link or by hinge. The row for the forearm collects contributions from the shoulder and elbow to its motion. In reverse, the column for a shoulder hinge collects loads on both the upper arm and the forearm, each mapped through its own cell's adjugate.
 
@@ -141,7 +141,7 @@ joint_torques = joint_rates.adjugate()(forques)                         # Antisc
 (rates & forques).sites.sum() == (speeds & joint_torques).sites.sum()   # [] Scalar+
 ```
 
-Both sums give the same total power for every choice of hinge speeds and link loads, and that [equality](#appendix-the-pairing-over-sites) fixes the adjugate of the entire field map.
+Both sums give the same total power for every choice of hinge speeds and link loads, and that equality fixes the adjugate of the entire field map ([appendix](#appendix-the-pairing-over-sites)).
 
 Taking the adjugate of a linear field map transposes its array of cells and takes the adjugate of each cell. A coboundary therefore becomes a boundary, and a map copying one value to every site becomes a sum over those sites. Algebraic operations such as reversion and grade selection instead act inside each cell and leave site indices in place.
 
@@ -166,7 +166,7 @@ stiffness = gradient.adjugate()(material(gradient))          # Antiscalar-[verti
 
 Each triangle shared by two vertices contributes a term to their stiffness, just as each link moved by two hinges contributes a term to their joint inertia. These contributions can still vanish for geometric reasons. For instance, the endpoints of the diagonal of a square divided into two right triangles share both triangles, yet have zero stiffness coupling for an isotropic material. The corresponding gradients are perpendicular in each triangle.
 
-Because pulling back through the adjugate preserves symmetry, a symmetric material yields a symmetric stiffness. The same construction applies to the [residual energy of a spin transformation](#spin-transformations) and to [coupled transport](thermodynamics.md).
+Because pulling back through the adjugate preserves symmetry, a symmetric material yields a symmetric stiffness. The same construction applies to the residual energy of a spin transformation ([appendix](#spin-transformations)) and to coupled transport ([article](thermodynamics.md)).
 
 ## Conclusion
 
@@ -176,7 +176,7 @@ Summation over sites is independent of the geometric operation producing each co
 
 ## Appendix: the pairing over sites
 
-A [linear map and its adjugate](adjugate.md#definition-and-algebraic-properties) give equal scalar readings on opposite sides of the regressive pairing. When a linear field map `M` sends a field `x` of intrinsic elements to another intrinsic field, a complementary extrinsic field `co_field` measures its output with one scalar contribution per site.
+A linear map and its adjugate ([article](adjugate.md#definition-and-algebraic-properties)) give equal scalar readings on opposite sides of the regressive pairing. When a linear field map `M` sends a field `x` of intrinsic elements to another intrinsic field, a complementary extrinsic field `co_field` measures its output with one scalar contribution per site.
 
 ```python
 (M.adjugate()(co_field) & x).sites.sum() == (co_field & M(x)).sites.sum()   # [] Scalar+
@@ -210,7 +210,7 @@ For a uniform operation $B$ at every coupling of a scalar matrix $P$, the block 
 
 ### Spin transformations
 
-In a [spin transformation](../examples/surfaces/spin_transformations/spin_transformations.ipynb) of a triangulated surface, each vertex carries a scaled rotor representing a turn and a change of scale. A shifted Dirac operator `residual` measures on each triangle how closely the rotors realize a prescribed change of curvature. Each triangle receives a contribution from each of its corners by multiplication from the left.
+In a spin transformation ([code](../examples/surfaces/spin_transformations/spin_transformations.ipynb)) of a triangulated surface, each vertex carries a scaled rotor representing a turn and a change of scale. A shifted Dirac operator `residual` measures on each triangle how closely the rotors realize a prescribed change of curvature. Each triangle receives a contribution from each of its corners by multiplication from the left.
 
 The squared size of each residual contributes to the energy in proportion to the area of its triangle. The Euclidean dual supplies the local measurement of size, and the adjugate pulls that measurement back to the vertices.
 
@@ -218,17 +218,17 @@ The squared size of each residual contributes to the energy in proportion to the
 energy = residual.adjugate()(face_areas * residual.dual())    # Odd-[vertices] <- Even+[vertices]
 ```
 
-In quaternionic matrix notation the corresponding energy operator reads $A^H M_F A$, where $A$ is the shifted Dirac operator and $M_F$ contains the face areas. The conjugate transpose combines reversal of the couplings with conjugation of the entries. In the geometric expression the [metric-free adjugate](adjugate.md#other-map-reversals) reverses the map across the regressive pairing, while the Euclidean metric enters through the dual.
+In quaternionic matrix notation the corresponding energy operator reads $A^H M_F A$, where $A$ is the shifted Dirac operator and $M_F$ contains the face areas. The conjugate transpose combines reversal of the couplings with conjugation of the entries. In the geometric expression the metric-free adjugate ([article](adjugate.md#other-map-reversals)) reverses the map across the regressive pairing, while the Euclidean metric enters through the dual.
 
 ## Appendix: sparsity and solver layout
 
 A field map is sparse when only a small fraction of its cells are nonzero. On a coboundary from vertices to edges, each row holds just two entries for the endpoints. Storing only the nonzero entries and their site indices leaves every operation on the field unchanged.
 
-The [sparse implementation](../docs/fields.md#sparse-storage-sparse-and-sparseextensor) currently applies maps with one input field, while dense field maps support independently indexed inputs of arbitrary arity.
+The sparse implementation ([docs](../docs/fields.md#sparse-storage-sparse-and-sparseextensor)) currently applies maps with one input field, while dense field maps support independently indexed inputs of arbitrary arity.
 
 Many numerical solvers take a matrix of real numbers. A field with `n` sites and `k` blade coefficients at each site supplies a vector of length `n * k`. Each cell of a linear field map supplies a block with one row per output blade and one column per input blade.
 
-A [linear solve](geometric_linear_algebra.md) uses the assembled matrix in dense or sparse storage. The coefficients of the solution return to the sites, grades and [orientations](orientation.md) of the input field.
+A linear solve ([article](geometric_linear_algebra.md)) uses the assembled matrix in dense or sparse storage. The coefficients of the solution return to the sites, grades and orientations ([article](orientation.md)) of the input field.
 
 ## Companion documents
 

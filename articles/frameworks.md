@@ -8,7 +8,7 @@ This document explores how far that unification extends when the algebra also in
 
 Complex numbers and quaternions are often introduced as separate number systems, each with its own rules of multiplication. In geometry they serve much the same purpose, since multiplying unit complex numbers composes rotations in a plane and multiplying unit quaternions composes rotations in space.
 
-Both rules follow from the geometric product of vectors [[2]](#references). In a Euclidean plane, perpendicular unit vectors x and y each square to one and reversing their order in a product changes its sign. The square of xy is therefore minus one, so xy can serve as the imaginary unit.
+Both rules follow from the geometric product of vectors (ref: [2](#references)). In a Euclidean plane, perpendicular unit vectors x and y each square to one and reversing their order in a product changes its sign. The square of xy is therefore minus one, so xy can serve as the imaginary unit.
 
 Adding a third perpendicular unit vector z gives two more planes with imaginary units of their own, yz and zx. Each coordinate plane has a copy of the complex numbers, and all three share the same real axis.
 
@@ -16,47 +16,47 @@ The multiplication of imaginary units from different planes follows just as read
 
 Together with the scalars, these three bivectors span the quaternion algebra. Quaternion multiplication allows rotations in different planes to be composed, while still reducing to complex multiplication within any one plane.
 
-Even in two dimensions a change of [signature](representations.md) gives a different number system. Replacing y by a perpendicular time direction t of square minus one makes xt square to plus one, giving the split-complex numbers.
+Even in two dimensions a change of signature ([article](representations.md)) gives a different number system. Replacing y by a perpendicular time direction t of square minus one makes xt square to plus one, giving the split-complex numbers.
 
-These examples illustrate the programme of unification advocated by Hestenes [[4]](#references). A single rule for multiplying vectors supplies the multiplication tables of a variety of familiar algebras.
+These examples illustrate the programme of unification advocated by Hestenes (ref: [4](#references)). A single rule for multiplying vectors supplies the multiplication tables of a variety of familiar algebras.
 
 | Mathematical system | Representation by multivectors | Further reading |
 | --- | --- | --- |
-| Exterior algebra | Multivectors of all grades with the outer product | [Appendix](#forms-and-exterior-algebra) |
-| Complex, split-complex and dual numbers | Even subalgebras of `x+ y+`, `x+ t-` and `x+ w0`, respectively | [[12]](#references) |
-| Quaternions and biquaternions | Even subalgebras of `x+ y+ z+` and `x+ y+ z+ t-`, respectively | [[13]](#references) |
-| Pauli algebra | Algebra of three-dimensional space, also the even subalgebra of spacetime | [[19]](#references) |
-| Dual quaternions | Even subalgebra of `w0 x+ y+ z+`, with unit motors for rigid motions | [[14]](#references) |
-| Lie algebras of rotations and boosts | Bivectors under the commutator | [[15]](#references) |
+| Exterior algebra | Multivectors of all grades with the outer product | [appendix](#forms-and-exterior-algebra) |
+| Complex, split-complex and dual numbers | Even subalgebras of `x+ y+`, `x+ t-` and `x+ w0`, respectively | ref: [12](#references) |
+| Quaternions and biquaternions | Even subalgebras of `x+ y+ z+` and `x+ y+ z+ t-`, respectively | ref: [13](#references) |
+| Pauli algebra | Algebra of three-dimensional space, also the even subalgebra of spacetime | ref: [19](#references) |
+| Dual quaternions | Even subalgebra of `w0 x+ y+ z+`, with unit motors for rigid motions | ref: [14](#references) |
+| Lie algebras of rotations and boosts | Bivectors under the commutator | ref: [15](#references) |
 
 Multivectors also provide a natural representation for the objects of more specialized geometries. In three-dimensional projective geometry, for instance, the six Plücker coordinates of a line are the coefficients of the join of two points on it, up to scale.
 
 | Specialized geometry | Representation by multivectors | Further reading |
 | --- | --- | --- |
-| Plücker line geometry | Projective lines given by meets of planes or joins of points | [Article](regressive_product.md) · [[14]](#references) |
-| Cayley–Klein geometries | Projective spaces of different metric signatures | [[16]](#references) |
-| Conformal geometry | Points on the null cone and versors acting on them | [[17]](#references) |
-| Lie sphere geometry | Null directions representing oriented spheres and null two-planes representing contact | [[18]](#references) |
+| Plücker line geometry | Projective lines given by meets of planes or joins of points | [article](regressive_product.md) · ref: [14](#references) |
+| Cayley–Klein geometries | Projective spaces of different metric signatures | ref: [16](#references) |
+| Conformal geometry | Points on the null cone and versors acting on them | ref: [17](#references) |
+| Lie sphere geometry | Null directions representing oriented spheres and null two-planes representing contact | ref: [18](#references) |
 
 ## Multilinear maps
 
-The quaternions used to compose rotations can themselves be the unknowns of a linear algebra problem. When a [bar bends](../docs/extensors.md#13-as-rigid-as-possible), for example, one end may turn through a right angle while the other remains clamped. Comparing the surface of the bar before and after bending gives an estimate of how much each part has turned.
+The quaternions used to compose rotations can themselves be the unknowns of a linear algebra problem. When a bar bends ([code](../examples/surfaces/arap/arap.ipynb)), for example, one end may turn through a right angle while the other remains clamped. Comparing the surface of the bar before and after bending gives an estimate of how much each part has turned.
 
-On a triangulated surface the edges meeting at a vertex give a local picture of the deformation. If the neighbourhood moves rigidly, a single rotation aligns all the original edges with their new directions. Where the angles between edges change, a rotation can still be fitted to the edges collectively [[5]](#references).
+On a triangulated surface the edges meeting at a vertex give a local picture of the deformation. If the neighbourhood moves rigidly, a single rotation aligns all the original edges with their new directions. Where the angles between edges change, a rotation can still be fitted to the edges collectively (ref: [5](#references)).
 
 The inner product of a rotated edge with its deformed counterpart measures how well the two align. Rotating the edge involves multiplying it on one side by a unit quaternion, the rotor, and on the other by its reverse. The alignment therefore depends quadratically on the rotor.
 
 Multiplying on one side by a first quaternion and on the other by the reverse of a second gives a symmetric bilinear map, linear in each quaternion separately. Supplying the same quaternion to both arguments recovers the alignment score.
 
-Each edge contributes a map on the same four-dimensional space, so the maps can be added before any rotation has been chosen. Maximizing the resulting quadratic form over the unit quaternions is an [eigenvalue problem](geometric_linear_algebra.md#proper-rotations-on-a-rotor-subspace). Its leading eigenvector gives the [best-fitting rotation](../examples/surfaces/arap/arap.ipynb) directly.
+Each edge contributes a map on the same four-dimensional space, so the maps can be added before any rotation has been chosen. Maximizing the resulting quadratic form over the unit quaternions is an eigenvalue problem ([article](geometric_linear_algebra.md#proper-rotations-on-a-rotor-subspace)). Its leading eigenvector gives the best-fitting rotation directly ([code](../examples/surfaces/arap/arap.ipynb)).
 
-Multilinear maps between subspaces of the algebra are [extensors](multiple_lenses.md). The products of the algebra are themselves multilinear, and remain so when some of their arguments are fixed. In finite dimensions, sums of such products suffice to construct [every multilinear map](multiple_lenses.md#3-the-mathematical-lens) between these spaces.
+Multilinear maps between subspaces of the algebra are extensors ([article](multiple_lenses.md)). The products of the algebra are themselves multilinear, and remain so when some of their arguments are fixed. In finite dimensions, sums of such products suffice to construct every multilinear map between these spaces ([article](multiple_lenses.md#3-the-mathematical-lens)).
 
 ## Forms and measurements
 
 In fitting a rotation, the edges are given and the quaternion varies. The edges themselves can just as readily be the arguments of a map. For example, two displacements along adjacent sides of a parallelogram determine an oriented area.
 
-A uniform magnetic field measures the flux through the parallelogram as a linear function of that area. Expressing the area as the [join of the two displacements](regressive_product.md#electrodynamics) makes the flux linear in each displacement separately. Exchanging them reverses the orientation of the area and hence the sign of the flux.
+A uniform magnetic field measures the flux through the parallelogram as a linear function of that area. Expressing the area as the join of the two displacements ([article](regressive_product.md#electrodynamics)) makes the flux linear in each displacement separately. Exchanging them reverses the orientation of the area and hence the sign of the flux.
 
 In exterior calculus such an alternating bilinear measurement is a two-form. Its alternating character follows from the construction of the area, independently of the field used to measure it.
 
@@ -66,42 +66,42 @@ The freedom to choose the arguments of a map from any subspace of the algebra th
 
 | Mathematical framework | Representation by extensors | Further reading |
 | --- | --- | --- |
-| Linear algebra | Maps of one argument between chosen multivector spaces | [Appendix](#matrices-and-linear-algebra) |
-| Tensor algebra | Multilinear maps on vectors and their duals, with products and contractions | [Appendix](#tensors-and-tensor-algebra) |
-| Forms | Scalar-valued multilinear maps and fields of such maps | [Appendix](#forms-and-exterior-algebra) |
-| Octonions | A bilinear multiplication involving a fixed trivector and a projection | [Appendix](#octonion-multiplication) · [[21]](#references) |
-| Discrete exterior calculus | Coboundary maps on cochains | [Article](ddga.md) · [[26]](#references) |
+| Linear algebra | Maps of one argument between chosen multivector spaces | [appendix](#matrices-and-linear-algebra) |
+| Tensor algebra | Multilinear maps on vectors and their duals, with products and contractions | [appendix](#tensors-and-tensor-algebra) |
+| Forms | Scalar-valued multilinear maps and fields of such maps | [appendix](#forms-and-exterior-algebra) |
+| Octonions | A bilinear multiplication involving a fixed trivector and a projection | [appendix](#octonion-multiplication) · ref: [21](#references) |
+| Discrete exterior calculus | Coboundary maps on cochains | [article](ddga.md) · ref: [26](#references) |
 
 ## Specialized languages
 
 Specialized algebraic languages often arise from the need to combine several related calculations. A gripper bending one end of the bar, for example, moves that end through space as it turns it. Both the force and the torque exerted by the gripper contribute to the power supplied to the bar.
 
-Featherstone's spatial vector algebra combines the two contributions to power in a single product [[31]](#references). A spatial velocity combines angular and linear velocity, while a spatial force combines torque and force.
+Featherstone's spatial vector algebra combines the two contributions to power in a single product (ref: [31](#references)). A spatial velocity combines angular and linear velocity, while a spatial force combines torque and force.
 
 The distinction between the two spaces is already visible in the geometry of a line. A rotation about the line and a force along it can have the same six Plücker coordinates up to scale, yet a mirror containing the line reverses the rotation and leaves the force unchanged.
 
-The [two orientations of a line](orientation.md#what-a-physical-mirror-does) give the motion and force spaces of spatial vector algebra, and the regressive product gives their power pairing. The [inertia of a rigid body](extensors_and_tensors.md#from-momentum-to-inertia) is a linear extensor between these spaces, mapping its velocity to its momentum.
+The two orientations of a line ([article](orientation.md#a-line-in-a-mirror)) give the motion and force spaces of spatial vector algebra, and the regressive product gives their power pairing. The inertia of a rigid body ([article](extensors_and_tensors.md#from-momentum-to-inertia)) is a linear extensor between these spaces, mapping its velocity to its momentum.
 
 | Specialized language | Representation by extensors | Further reading |
 | --- | --- | --- |
-| Spatial vector algebra | Inertia as a map from motions to momenta, both spatial cross products as commutators | [Notebook](../examples/mechanics/articulated/articulated.ipynb) · [[31]](#references) |
-| Spinor representations of Clifford algebras | Pauli and Dirac matrices as left multiplication on spinors | [Notebook](../examples/math/extensor_representations/extensor_representations.ipynb) · [[19]](#references) |
-| Twistor theory | Bilinear maps for incidence with an event and recovery of a light ray from its twistor | [Notebook](../examples/relativity/twistors/twistors.ipynb) · [[20]](#references) |
-| Pauli transfer matrix formalism | Qubit channels as linear maps on weighted points in the Bloch ball | [Appendix](#states-and-measurements) · [[22]](#references) |
-| Dirac–Kähler calculus | A geometric derivative coupling neighbouring grades of a field on triangles or a cubical grid | [Notebook](../examples/surfaces/dirac_kahler/dirac_kahler.ipynb) · [Grid article](discrete_geometric_waves.md#appendix-operators-on-the-grid) · [Electron model](standard_model.md#an-electron) |
-| GENERIC for nonequilibrium dynamics | Maps from energy and entropy gradients to rates of change | [Notebook](../examples/thermodynamics/generic/generic.ipynb) · [[27]](#references) |
+| Spatial vector algebra | Inertia as a map from motions to momenta, both spatial cross products as commutators | [code](../examples/mechanics/articulated/articulated.ipynb) · ref: [31](#references) |
+| Spinor representations of Clifford algebras | Pauli and Dirac matrices as left multiplication on spinors | [code](../examples/math/extensor_representations/extensor_representations.ipynb) · ref: [19](#references) |
+| Twistor theory | Bilinear maps for incidence with an event and recovery of a light ray from its twistor | [code](../examples/relativity/twistors/twistors.ipynb) · ref: [20](#references) |
+| Pauli transfer matrix formalism | Qubit channels as linear maps on weighted points in the Bloch ball | [appendix](#states-and-measurements) · ref: [22](#references) |
+| Dirac–Kähler calculus | A geometric derivative coupling neighbouring grades of a field on triangles or a cubical grid | [code](../examples/surfaces/dirac_kahler/dirac_kahler.ipynb) · grid ([article](discrete_geometric_waves.md#appendix-operators-on-the-grid)) · electron ([article](standard_model.md#an-electron)) |
+| GENERIC for nonequilibrium dynamics | Maps from energy and entropy gradients to rates of change | [code](../examples/thermodynamics/generic/generic.ipynb) · ref: [27](#references) |
 
 ## Shared foundations
 
 By the time quaternions first come up by name, a student of geometric algebra may have had considerable practice multiplying them. Someone who has also learnt to work with extensors may even have solved an eigenvalue problem on quaternions in the course of bending a bar.
 
-The same familiarity can extend across apparently unrelated subjects. In computer vision, for example, pulling the equation of an ellipse on a camera sensor back through the camera gives the cone of rays through that ellipse. In general relativity the same operation gives the spacetime metric by pulling the squared interval back through a local frame ([Appendix on quadratic measurements](#quadratic-measurements)).
+The same familiarity can extend across apparently unrelated subjects. In computer vision, for example, pulling the equation of an ellipse on a camera sensor back through the camera gives the cone of rays through that ellipse. In general relativity the same operation gives the spacetime metric by pulling the squared interval back through a local frame ([appendix](#quadratic-measurements)).
 
-How much of the mathematics of a new subject comes for free depends in part on what counts as elementary geometry. A [triangle in space](orientation.md#orientation) can be oriented by ordering its corners or by choosing a positive side of its plane. A vertical mirror reverses the winding of a horizontal triangle while leaving its upper side uppermost.
+How much of the mathematics of a new subject comes for free depends in part on what counts as elementary geometry. A triangle in space ([article](orientation.md#orientation)) can be oriented by ordering its corners or by choosing a positive side of its plane. A vertical mirror reverses the winding of a horizontal triangle while leaving its upper side uppermost.
 
-These same choices govern the integration of differential forms. For example, magnetic flux through the triangle is the integral of an ordinary two-form and takes its sign from the order of the corners. Electric current through it is the integral of a twisted two-form and takes its sign from the chosen side ([Appendix on ordinary and twisted forms](#ordinary-and-twisted-forms)).
+These same choices govern the integration of differential forms. For example, magnetic flux through the triangle is the integral of an ordinary two-form and takes its sign from the order of the corners. Electric current through it is the integral of a twisted two-form and takes its sign from the chosen side ([appendix](#ordinary-and-twisted-forms)).
 
-Some of the apparent sophistication of advanced mathematics stems from an impoverished conception of elementary mathematics. In developing a [common mathematical language](language.md), the applications themselves help determine which distinctions belong in its foundations. A distinction brought to light by the study of electromagnetism can then be taught as part of the geometry of a triangle.
+Some of the apparent sophistication of advanced mathematics stems from an impoverished conception of elementary mathematics. In developing a common mathematical language ([article](language.md)), the applications themselves help determine which distinctions belong in its foundations. A distinction brought to light by the study of electromagnetism can then be taught as part of the geometry of a triangle.
 
 ## Conclusion
 
@@ -115,9 +115,9 @@ Because geometric objects and the maps between them share one algebra, technique
 
 ### Forms and exterior algebra
 
-A multilinear form is an extensor with scalar output [[3, §9B]](#references). A constant force, for example, defines a one-form on displacements. Each force specifies a different measurement of work, while the [pairing](regressive_product.md#electrodynamics) `force & displacement` is the same for every force and requires no metric.
+A multilinear form is an extensor with scalar output (ref: [3, §9B](#references)). A constant force, for example, defines a one-form on displacements. Each force specifies a different measurement of work, while the pairing `force & displacement` ([article](regressive_product.md#electrodynamics)) is the same for every force and requires no metric.
 
-A two-form on displacements is a linear measurement on oriented areas. For example, a uniform magnetic field `field` measures the flux through the parallelogram spanned by `u` and `v`. Exchanging the displacements reverses their [join](regressive_product.md#electrodynamics) and hence the sign of the flux.
+A two-form on displacements is a linear measurement on oriented areas. For example, a uniform magnetic field `field` measures the flux through the parallelogram spanned by `u` and `v`. Exchanging the displacements reverses their join ([article](regressive_product.md#electrodynamics)) and hence the sign of the flux.
 
 ```python
 patch = u & v                       # [] Antibivector-
@@ -127,50 +127,50 @@ field & patch == reading & v        # [] Scalar+
 
 Contracting the two-form with `u` gives a one-form on the remaining displacement `v`. Because the same regressive product constructs the patch, contracts the field and evaluates the measurement, the two calculations agree by associativity.
 
-A k-form is determined by its readings on a basis of oriented k-dimensional elements. Each [basis blade has a complement](regressive_product.md#complementary-grades-and-the-unit-volume), so these readings are the coefficients of a single multivector. The outer product multiplies lower-grade forms into higher-grade ones, such as two one-forms into a two-form.
+A k-form is determined by its readings on a basis of oriented k-dimensional elements. Each basis blade has a complement ([article](regressive_product.md#complementary-grades-and-the-unit-volume)), so these readings are the coefficients of a single multivector. The outer product multiplies lower-grade forms into higher-grade ones, such as two one-forms into a two-form.
 
-Scalar-valued forms are one case of an extensor alongside maps that return other multivectors. A magnetic two-form assigns a scalar to an oriented area. The curvature of a metric connection assigns a generator of rotation to an oriented area ([Appendix on tensors](#tensors-and-tensor-algebra)). Both are linear extensors on the same kind of geometric argument.
+Scalar-valued forms are one case of an extensor alongside maps that return other multivectors. A magnetic two-form assigns a scalar to an oriented area. The curvature of a metric connection assigns a generator of rotation to an oriented area ([appendix](#tensors-and-tensor-algebra)). Both are linear extensors on the same kind of geometric argument.
 
 ### Differential forms and flux
 
-A differential form assigns an exterior form to the tangent space at each point, varying smoothly across the space [[8, §1]](#references). For a [magnetic field](../examples/electromagnetism/beltrami_fields/beltrami_fields.ipynb) this means that the same oriented patch placed at different locations can give different readings. The flux through a surface is the integral of the local measurements.
+A differential form assigns an exterior form to the tangent space at each point, varying smoothly across the space (ref: [8, §1](#references)). For a magnetic field ([code](../examples/electromagnetism/beltrami_fields/beltrami_fields.ipynb)), this means that the same oriented patch placed at different locations can give different readings. The flux through a surface is the integral of the local measurements.
 
-When a surface deforms, a measurement on the deformed surface can be taken back to the original one. If `areas` maps each patch to its new oriented area, the [adjugate](adjugate.md) pulls the flux measurement back across that map.
+When a surface deforms, a measurement on the deformed surface can be taken back to the original one. If `areas` maps each patch to its new oriented area, the adjugate ([article](adjugate.md)) pulls the flux measurement back across that map.
 
 ```python
 pulled_back = areas.adjugate()(field)             # [] Bivector+
 pulled_back & patch == field & areas(patch)       # [] Scalar+
 ```
 
-For example, [flattening space onto a horizontal plane](../examples/mechanics/area_transport/area_transport.ipynb) preserves a horizontal patch and collapses a vertical patch to a line. The pulled-back form vanishes on vertical patches because their projected area is zero. The pullback needs neither an inverse nor a metric.
+For example, flattening space onto a horizontal plane ([code](../examples/mechanics/area_transport/area_transport.ipynb)) preserves a horizontal patch and collapses a vertical patch to a line. The pulled-back form vanishes on vertical patches because their projected area is zero. The pullback needs neither an inverse nor a metric.
 
 The same flux can also be measured along the boundary. The magnetic field is locally the exterior derivative of a one-form, the vector potential. The magnetic flux through a patch equals the circulation of the potential around its boundary.
 
-On a [triangulated surface](../examples/surfaces/whitney_forms/whitney_forms.ipynb) the edge circulations form a cochain. Their oriented sum around each triangle gives its flux. Taking these sums over all faces is the [coboundary](ddga.md#the-derivative-one-degree-up) [[26]](#references). When neighbouring faces are consistently oriented, their shared edge cancels from the total.
+On a triangulated surface ([code](../examples/surfaces/whitney_forms/whitney_forms.ipynb)), the edge circulations form a cochain. Their oriented sum around each triangle gives its flux. Taking these sums over all faces is the coboundary ([article](ddga.md#the-derivative-one-degree-up)) of discrete exterior calculus (ref: [26](#references)). When neighbouring faces are consistently oriented, their shared edge cancels from the total.
 
 ### Ordinary and twisted forms
 
-A line segment in a plane admits two kinds of [orientation](orientation.md#inner-and-outer-orientation). On a conducting sheet, for example, the sign of a voltage along the segment depends on which endpoint comes first. The sign of a current across it depends on which side counts as positive.
+A line segment in a plane admits two kinds of orientation ([article](orientation.md#inner-and-outer-orientation)). On a conducting sheet, for example, the sign of a voltage along the segment depends on which endpoint comes first. The sign of a current across it depends on which side counts as positive.
 
 A reflection in the line through the endpoints fixes both of them and exchanges the two sides. Inferring a positive side from the order of the endpoints requires a choice of handedness for the sheet.
 
-In exterior calculus integrating an ordinary one-form over the segment gives the voltage along it. Integrating a twisted one-form over the same segment gives the current across it [[9, §§4, 7]](#references).
+In exterior calculus integrating an ordinary one-form over the segment gives the voltage along it. Integrating a twisted one-form over the same segment gives the current across it (ref: [9, §§4, 7](#references)).
 
-In the oriented algebra the distinction already arises in the [construction of the line](orientation.md#orientation). The join of the endpoints gives a direction along it, while the sign of a line equation distinguishes its two sides.
+In the oriented algebra the distinction already arises in the construction of the line ([article](orientation.md#orientation)). The join of the endpoints gives a direction along it, while the sign of a line equation distinguishes its two sides.
 
-A twisted differential form takes values in the orientation line of the ambient space at each point [[30, §9.7]](#references). Once the sheet has a chosen handedness, an ordinary one-form can represent the current. Reversing the handedness negates this one-form. For a fixed crossing direction it also reverses the order in which the segment is traversed, so the two signs cancel in the measured current.
+A twisted differential form takes values in the orientation line of the ambient space at each point (ref: [30, §9.7](#references)). Once the sheet has a chosen handedness, an ordinary one-form can represent the current. Reversing the handedness negates this one-form. For a fixed crossing direction it also reverses the order in which the segment is traversed, so the two signs cancel in the measured current.
 
-With the [regressive pairing](regressive_product.md#complementary-grades-and-the-unit-volume), extrinsic elements represent ordinary forms and intrinsic elements represent twisted forms. Each intrinsic factor in an [outer product](orientation.md#orientation-across-products) contributes an extra minus sign under reflection. Two such signs cancel, giving the familiar rule that the exterior product of two twisted forms is an ordinary form [[9, §12.2]](#references).
+With the regressive pairing ([article](regressive_product.md#complementary-grades-and-the-unit-volume)), extrinsic elements represent ordinary forms and intrinsic elements represent twisted forms. Each intrinsic factor in an outer product ([article](orientation.md#orientation-across-products)) contributes an extra minus sign under reflection. Two such signs cancel, giving the familiar rule that the exterior product of two twisted forms is an ordinary form (ref: [9, §12.2](#references)).
 
-In [spacetime electrodynamics](complementarity.md#electrodynamics-and-crystal-optics) the field strength is an ordinary two-form and the excitation a twisted two-form. The field strength already measures fluxes and voltages without a metric. The constitutive law mapping it to the excitation brings in the spacetime metric in vacuum [[10, §2]](#references) and the [response of the medium](../examples/electromagnetism/fresnel/fresnel.ipynb) in matter.
+In spacetime electrodynamics ([article](complementarity.md#electrodynamics-and-crystal-optics)), the field strength is an ordinary two-form and the excitation a twisted two-form. The field strength already measures fluxes and voltages without a metric. The constitutive law mapping it to the excitation brings in the spacetime metric in vacuum (ref: [10, §2](#references)) and the response of the medium ([code](../examples/electromagnetism/fresnel/fresnel.ipynb)) in matter.
 
 ### Bilinear forms and physical responses
 
-A material response can be measured by a bilinear form. In [linear elasticity](../examples/mechanics/stress/stress.ipynb), for example, a stiffness maps strain to stress [[29]](#references). Pairing the resulting stress with a second strain gives a scalar. For a stiffness derived from elastic energy the two strains can be exchanged freely. The same stiffness determines the speeds of [elastic waves](../examples/mechanics/crystal_waves/crystal_waves.ipynb).
+A material response can be measured by a bilinear form. In linear elasticity ([code](../examples/mechanics/stress/stress.ipynb)), for example, a stiffness maps strain to stress (ref: [29](#references)). Pairing the resulting stress with a second strain gives a scalar. For a stiffness derived from elastic energy the two strains can be exchanged freely. The same stiffness determines the speeds of elastic waves ([code](../examples/mechanics/crystal_waves/crystal_waves.ipynb)).
 
-On a [space of positions and momenta](complementarity.md#state-changes-and-conjugate-potentials), the symplectic form measures an oriented area spanned by two changes of state, so exchanging the changes reverses the sign. Both symmetry and antisymmetry can be expressed by comparing a map with its [adjugate](adjugate.md#pullbacks-symmetry-and-congruences).
+On a space of positions and momenta ([article](complementarity.md#state-changes-and-conjugate-potentials)), the symplectic form measures an oriented area spanned by two changes of state, so exchanging the changes reverses the sign. Both symmetry and antisymmetry can be expressed by comparing a map with its adjugate ([article](adjugate.md#pullbacks-symmetry-and-congruences)).
 
-In [coupled transport](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb), for example, an electric field and a temperature gradient can each drive both a charge current and a heat current. In a carrier model with positive mobilities the symmetric part of the response gives nonnegative dissipation. Reversing the magnetic field takes the response to its adjugate for these equal-parity transport processes [[28, §I]](#references).
+In coupled transport ([code](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb)), for example, an electric field and a temperature gradient can each drive both a charge current and a heat current. In a carrier model with positive mobilities the symmetric part of the response gives nonnegative dissipation. Reversing the magnetic field takes the response to its adjugate for these equal-parity transport processes (ref: [28, §I](#references)).
 
 ### Matrices and linear algebra
 
@@ -180,41 +180,41 @@ A linear map can be assembled from measurements on its input space and elements 
 dyad = direction * (plane & Point)                    # [] Antivector- <- Antivector-
 ```
 
-Choosing an independent measurement for each basis element allows the image of each to be specified separately. Sums of these maps give every linear map between the two spaces. Products of independent measurements on several arguments extend the [construction to multilinear maps](multiple_lenses.md#3-the-mathematical-lens).
+Choosing an independent measurement for each basis element allows the image of each to be specified separately. Sums of these maps give every linear map between the two spaces. Products of independent measurements on several arguments extend the construction to multilinear maps ([article](multiple_lenses.md#3-the-mathematical-lens)).
 
-The [reciprocity of screws](common_practice.md#motion-and-force-in-robot-control) is another example of a linear measurement [[11, Ch. 2, §5.3]](#references). A twist combines angular and linear velocity, and a forque combines torque and force. Their regressive product gives the instantaneous power, which vanishes for a reciprocal pair.
+The reciprocity of screws ([article](common_practice.md#motion-and-force-in-robot-control)) is another example of a linear measurement (ref: [11, Ch. 2, §5.3](#references)). A twist combines angular and linear velocity, and a forque combines torque and force. Their regressive product gives the instantaneous power, which vanishes for a reciprocal pair.
 
-The dual map takes a linear measurement on the output back to a measurement on the input by composition [[3, §3F]](#references). Represented by complementary elements this pullback is the [adjugate](adjugate.md), whereas the adjoint transfers a map across inner products [[3, §7A]](#references). In paired orthonormal Euclidean bases both operations give the same transpose.
+The dual map takes a linear measurement on the output back to a measurement on the input by composition (ref: [3, §3F](#references)). Represented by complementary elements this pullback is the adjugate ([article](adjugate.md)), whereas the adjoint transfers a map across inner products (ref: [3, §7A](#references)). In paired orthonormal Euclidean bases both operations give the same transpose.
 
-A linear map on vectors extends to other grades by acting on each factor of an exterior product. This extension, the outermorphism, describes how oriented elements move under the map [[1, §2]](#references). On the top grade of a space mapped to itself it gives the determinant. On the grade immediately below, it gives the transport of oriented facets, including [area transport through a collapse](../examples/mechanics/area_transport/area_transport.ipynb).
+A linear map on vectors extends to other grades by acting on each factor of an exterior product. This extension, the outermorphism, describes how oriented elements move under the map (ref: [1, §2](#references)). On the top grade of a space mapped to itself it gives the determinant. On the grade immediately below, it gives the transport of oriented facets, including area transport through a collapse ([code](../examples/mechanics/area_transport/area_transport.ipynb)).
 
-A general linear extensor can also change grade. A [spacetime metric](coframe_gravity.md#rulers-clocks-and-the-coframe) in four dimensions, for example, maps a grade-three displacement to a grade-one measurement. In [vibration analysis](geometric_linear_algebra.md#normal-modes-of-a-suspended-plate), stiffness and inertia can be compared because both act between the same two spaces.
+A general linear extensor can also change grade. A spacetime metric ([article](coframe_gravity.md#rulers-clocks-and-the-coframe)) in four dimensions, for example, maps a grade-three displacement to a grade-one measurement. In vibration analysis ([article](geometric_linear_algebra.md#normal-modes-of-a-suspended-plate)), stiffness and inertia can be compared because both act between the same two spaces.
 
 ### Tensors and tensor algebra
 
-A tensor on a finite-dimensional vector space can be specified by its multilinear action on vectors and dual vectors. In geometric algebra these arguments can be represented by grade-one elements and their [complements](regressive_product.md#linear-maps-and-dual-pullbacks). Multiplying scalar readings on independent arguments gives a tensor product. Contracting an argument with one of the complementary kind takes a trace.
+A tensor on a finite-dimensional vector space can be specified by its multilinear action on vectors and dual vectors. In geometric algebra these arguments can be represented by grade-one elements and their complements ([article](regressive_product.md#linear-maps-and-dual-pullbacks)). Multiplying scalar readings on independent arguments gives a tensor product. Contracting an argument with one of the complementary kind takes a trace.
 
-An additional output can be supplied as an input of the complementary kind. A vector is uniquely determined by the collection of all linear measurements on it, so supplying that measurement as an extra argument preserves the full result. [Extensors and tensors](extensors_and_tensors.md#appendix-finite-dimensional-equivalence-and-single-output-maps) develops this correspondence in both directions.
+An additional output can be supplied as an input of the complementary kind. A vector is uniquely determined by the collection of all linear measurements on it, so supplying that measurement as an extra argument preserves the full result. This correspondence is developed in both directions alongside the comparison with tensors ([article](extensors_and_tensors.md#appendix-finite-dimensional-equivalence-and-single-output-maps)).
 
-The same multilinear construction applies to other grades and to sums of grades [[4]](#references). For instance, an antisymmetric pair of arguments can be combined into a single oriented area. The Riemann curvature of a torsion-free metric connection then assigns a generator of infinitesimal rotation to each area [[6]](#references). The exchange symmetry between the two pairs of arguments remains a property of the map.
+The same multilinear construction applies to other grades and to sums of grades (ref: [4](#references)). For instance, an antisymmetric pair of arguments can be combined into a single oriented area. The Riemann curvature of a torsion-free metric connection then assigns a generator of infinitesimal rotation to each area (ref: [6](#references)). The exchange symmetry between the two pairs of arguments remains a property of the map.
 
-In the [surface deformation](#multilinear-maps) fit, the rotor lives in the mixed-grade even subalgebra `Even+` of three-dimensional space, so the alignment score defines a symmetric bilinear extensor on two mixed-grade arguments.
+In the surface deformation fit ([section](#multilinear-maps)), the rotor lives in the mixed-grade even subalgebra `Even+` of three-dimensional space, so the alignment score defines a symmetric bilinear extensor on two mixed-grade arguments.
 
 ```python
 alignment = edges.dot(Rotor >> rest_edges)            # [edges] Scalar+ <- (Even+, Even+)
 ```
 
-Summing the weighted scores of the incident edges gives one quadratic form per vertex on `Even+`, whose leading unit eigenvector gives a [best-fitting rotation](geometric_linear_algebra.md#proper-rotations-on-a-rotor-subspace) directly [[5]](#references).
+Summing the weighted scores of the incident edges gives one quadratic form per vertex on `Even+` (ref: [5](#references)), whose leading unit eigenvector gives a best-fitting rotation directly ([article](geometric_linear_algebra.md#proper-rotations-on-a-rotor-subspace)).
 
 ### Quadratic measurements
 
-A quadratic form assigns a scalar to an element by supplying it to both arguments of a symmetric bilinear map. In [camera alignment](../examples/estimation/multiview/multiview_reconstruction.ipynb), for example, an ellipse on the sensor describes the uncertainty in a measured image position. Its quadratic equation in homogeneous coordinates defines a conic.
+A quadratic form assigns a scalar to an element by supplying it to both arguments of a symmetric bilinear map. In camera alignment ([code](../examples/estimation/multiview/multiview_reconstruction.ipynb)), for example, an ellipse on the sensor describes the uncertainty in a measured image position. Its quadratic equation in homogeneous coordinates defines a conic.
 
 The rays through the ellipse trace out a cone in the scene. Before dividing by image weight, the cone's quadratic equation gives the same reading on a weighted scene point as the ellipse gives on its image.
 
-In [general relativity](coframe_gravity.md#rulers-clocks-and-the-coframe), a coframe converts coordinate steps into displacements measured by local rulers and clocks. The spacetime metric gives the same squared interval on a coordinate step as the local Lorentzian metric gives on the corresponding displacement.
+In general relativity ([article](coframe_gravity.md#rulers-clocks-and-the-coframe)), a coframe converts coordinate steps into displacements measured by local rulers and clocks. The spacetime metric gives the same squared interval on a coordinate step as the local Lorentzian metric gives on the corresponding displacement.
 
-In both calculations a quadratic measurement pulls back along a linear map acting on both arguments. Moving one occurrence across the pairing gives its [adjugate](adjugate.md#pullbacks-symmetry-and-congruences).
+In both calculations a quadratic measurement pulls back along a linear map acting on both arguments. Moving one occurrence across the pairing gives its adjugate ([article](adjugate.md#pullbacks-symmetry-and-congruences)).
 
 ```python
 cone = camera.adjugate()(conic(camera))             # [] Vector+ <- Antivector-
@@ -223,31 +223,31 @@ metric = coframe.adjugate()(coframe.dual_inverse()) # [] Vector+ <- Antivector-
 
 The coframe is invertible, while a camera loses a dimension. The same construction works for both because pulling a measurement back requires only the forward map.
 
-The dual construction also occurs in camera calibration. For example, projecting the dual absolute quadric gives the dual image of the absolute conic in each view [[25, §3.3]](#references).
+The dual construction also occurs in camera calibration. For example, projecting the dual absolute quadric gives the dual image of the absolute conic in each view (ref: [25, §3.3](#references)).
 
 ### Reference and physical metrics
 
-The geometric product uses a metric on the generating vector space, whereas a physical metric can vary from point to point within the same algebra. In the [Kerr geometry](../examples/relativity/kerr/kerr_metric.ipynb), for instance, the metric at each event maps a displacement to a linear measurement of displacements.
+The geometric product uses a metric on the generating vector space, whereas a physical metric can vary from point to point within the same algebra. In the Kerr geometry ([code](../examples/relativity/kerr/kerr_metric.ipynb)), for instance, the metric at each event maps a displacement to a linear measurement of displacements.
 
-A [coframe](coframe_gravity.md#rulers-clocks-and-the-coframe) gives the same pairing by converting each displacement to the frame of a local observer. In [gauge theory gravity](../examples/relativity/kerr/kerr.ipynb) a position gauge field relates the two frames [[7, §5.3]](#references). A [comparison of the three formulations](../examples/relativity/kerr/kerr_comparison.ipynb) gives the same rays and the same polarization images around a spinning black hole.
+A coframe ([article](coframe_gravity.md#rulers-clocks-and-the-coframe)) gives the same pairing by converting each displacement to the frame of a local observer. In gauge theory gravity ([code](../examples/relativity/kerr/kerr.ipynb)), a position gauge field relates the two frames (ref: [7, §5.3](#references)). A comparison of the three formulations ([code](../examples/relativity/kerr/kerr_comparison.ipynb)) gives the same rays and the same polarization images around a spinning black hole.
 
-The equality of intervals leaves room for a difference in the information retained. Reversing one local ruler changes the sign of the [coframe determinant](representations.md#the-coframe-and-the-metric) and preserves the metric. The sign of an oriented volume therefore requires a choice of orientation when only the metric is given.
+The equality of intervals leaves room for a difference in the information retained. Reversing one local ruler changes the sign of the coframe determinant ([article](representations.md#the-coframe-and-the-metric)) and preserves the metric. The sign of an oriented volume therefore requires a choice of orientation when only the metric is given.
 
 ### States and measurements
 
-A linear map can represent a measurement on a state or a change of state. For instance, a [polarization calculation](../examples/relativity/kerr/kerr.ipynb) represents the polarization of light by a coherency map on the observer's screen [[23]](#references). Pairing an analyzer direction with its image under the map gives the transmitted intensity.
+A linear map can represent a measurement on a state or a change of state. For instance, a polarization calculation ([code](../examples/relativity/kerr/kerr.ipynb)) represents the polarization of light by a coherency map on the observer's screen (ref: [23](#references)). Pairing an analyzer direction with its image under the map gives the transmitted intensity.
 
-In [quantum process tomography](../examples/quantum/process_tomography/process_tomography.ipynb), a state in the Bloch ball is represented by a point of unit weight. A plane reads the probability of an outcome on that point, and a channel maps the point to another state [[22]](#references).
+In quantum process tomography ([code](../examples/quantum/process_tomography/process_tomography.ipynb)), a state in the Bloch ball is represented by a point of unit weight. A plane reads the probability of an outcome on that point, and a channel maps the point to another state (ref: [22](#references)).
 
-On a [quantum register](../examples/quantum/two_spins/two_spins.ipynb) several compatible measurements can specify a subspace of states. In a [stabilizer code](../examples/quantum/stabilizer/stabilizer.ipynb), commuting operators specify a common eigenspace [[24]](#references). Multiplying their commuting projectors gives the projector onto the code space.
+On a quantum register ([code](../examples/quantum/two_spins/two_spins.ipynb)), several compatible measurements can specify a subspace of states. In a stabilizer code ([code](../examples/quantum/stabilizer/stabilizer.ipynb)), commuting operators specify a common eigenspace (ref: [24](#references)). Multiplying their commuting projectors gives the projector onto the code space.
 
 ### Octonion multiplication
 
-A multiplication rule for a number system can itself be represented by an extensor. Octonion multiplication is nonassociative [[21]](#references), so the octonions cannot occur as a subalgebra under the geometric product.
+A multiplication rule for a number system can itself be represented by an extensor. Octonion multiplication is nonassociative (ref: [21](#references)), so the octonions cannot occur as a subalgebra under the geometric product.
 
-In an [octonion construction](../examples/math/octonions/octonions.ipynb), an octonion is represented by a scalar and a vector in seven dimensions whose basis vectors square to minus one. A trivector records the seven oriented triples of imaginary units that specify their multiplication table. The geometric product of the inputs is multiplied by one minus this trivector. Its scalar and vector parts together give the octonion product.
+In an octonion construction ([code](../examples/math/octonions/octonions.ipynb)), an octonion is represented by a scalar and a vector in seven dimensions whose basis vectors square to minus one. A trivector records the seven oriented triples of imaginary units that specify their multiplication table. The geometric product of the inputs is multiplied by one minus this trivector. Its scalar and vector parts together give the octonion product.
 
-Fixing one argument gives a linear map on the eight-dimensional space. Composing two such maps need not give multiplication by the product of the two fixed arguments. The rotations that preserve the multiplication table form the group [G₂](../examples/math/g2_rolling/g2_rolling.ipynb). Allowing distinct rotations of the two inputs and the output leads to [triality](../examples/math/triality/triality.ipynb).
+Fixing one argument gives a linear map on the eight-dimensional space. Composing two such maps need not give multiplication by the product of the two fixed arguments. The rotations that preserve the multiplication table form the group G₂ ([code](../examples/math/g2_rolling/g2_rolling.ipynb)). Allowing distinct rotations of the two inputs and the output leads to triality ([code](../examples/math/triality/triality.ipynb)).
 
 ## Companion documents
 
