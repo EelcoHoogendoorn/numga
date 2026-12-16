@@ -20,7 +20,7 @@ For example, the power supplied to a wheel is `rate & torque`, the pairing of it
 
 A [quadric](#projective-quadrics-and-non-euclidean-distance) is an example of a duality map in the opposite direction, taking an intrinsic point to its extrinsic polar plane. The point lies on the surface precisely when `quadric(point) & point` vanishes.
 
-The difference between the two orientations is particularly clear [on adding a dimension](orientation.md#from-the-plane-to-space) [[6, §§1.3, 2.10.1]](#references). A rotation of the plane about a point mass fixes only the point occupied by the mass. Extending the same rotation to three dimensions leaves an entire line fixed, the axis of rotation, while the mass still occupies a single point.
+The difference between the two orientations is particularly clear [on adding a dimension](orientation.md#from-the-plane-to-space). A rotation of the plane about a point mass fixes only the point occupied by the mass. Extending the same rotation to three dimensions leaves an entire line fixed, the axis of rotation, while the mass still occupies a single point.
 
 The extrinsic [generator of the rotation](orientation.md#generators-and-carried-objects) keeps its grade because the centre in the plane and the axis in space both have codimension two, whereas the intrinsic point keeps its geometric dimension. In the [projective plane](representations.md#testing-a-representation) the generator and the point both have grade two, and on passing to projective three-space only the point rises to grade three.
 
@@ -70,11 +70,7 @@ A mirror perpendicular to the plane of the wheel reverses the sense of rotation,
 
 *The wheel on the left turns beside its image in the dashed mirror. The coloured arrows give the velocities of the masses and the dark arrow gives the push ([notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)).*
 
-In three-dimensional vector mechanics the right-hand rule assigns an arrow along the axle to the rate of rotation. Rotational kinetic energy and power then take the forms $K=\tfrac12\boldsymbol{\omega}\cdot(I\boldsymbol{\omega})$ and $P=(\mathbf r\times\mathbf F)\cdot\boldsymbol{\omega}$ [[1, §52-5]](#references), [[2, Ch. 4–5]](#references). A strictly planar calculation uses signed scalars for the turning rate and torque.
-
-The power formula shows why the transformation law of the arrow matters. Reflecting the position, force and angular velocity by the same matrix $M$ would change the power supplied to the wheel from 4.5 to −4.5. The axial-vector rule $\boldsymbol{\omega}'=\det(M)M\boldsymbol{\omega}$ supplies the extra sign that keeps the power positive [[1, §52-5]](#references).
-
-Screw theory pairs a motion twist with an applied wrench to give mechanical power without a metric [[3, Ch. 2 §5, Ch. 4]](#references). Because its conventional setting on $\mathrm{SE}(3)$ covers only proper rigid motions in three dimensions, reflecting the apparatus requires a rule outside that group. Projective geometric algebra separates the axis of rotation from the line of momentum by orientation, so the same mirror acts on both [[4, §§2.2, 6]](#references), [[5, Ch. 9]](#references), [[6, §2.7]](#references), [[7, §8.6.1]](#references).
+An arrow drawn along the axle still points the same way in the mirror. If the rate of rotation behaved like that arrow, the torque alone would reverse and the [power supplied to the wheel](#rigid-body-mechanics-and-inertia) would change from 4.5 to −4.5. Yet the push in the mirror still helps the wheel turn.
 
 ## Wave phase under a deformation
 
@@ -96,11 +92,7 @@ A projection that flattens a volume onto a plane has no inverse, yet its adjugat
 
 *The top row shows a square layer of atoms before deformation, after a stretch along x and after a stretch, shear and rotation. Below each layer the circles mark the predicted reciprocal lattice peaks on the scattered intensity ([notebook](../examples/optics/crystal_diffraction/crystal_diffraction.ipynb)).*
 
-In wave optics, the expression $\delta\phi=\mathbf k\cdot\delta\mathbf r$ [[8, §34-7]](#references) gives the wavevector and displacement the appearance of two ordinary vectors. Rotating both together preserves their dot product, whereas stretching both by a factor of two along their common direction turns one cycle into four.
-
-Crystallography distinguishes direct and reciprocal bases by requiring $\mathbf a_i\cdot\mathbf b_j=2\pi\delta_{ij}$ [[9, Ch. 5]](#references). The familiar formula $\mathbf b_1=2\pi(\mathbf a_2\times\mathbf a_3)/[\mathbf a_1\cdot(\mathbf a_2\times\mathbf a_3)]$ works only in three dimensions, so applying it to a sheet of graphene requires supplying a third direction even though the two in-plane lattice vectors already determine the reciprocal lattice.
-
-In relativity the phase change between nearby events is often written as a Minkowski inner product. Raising the wave covector to a four-vector introduces the inverse metric, which the inner product immediately cancels. A wave one-form acting directly on the displacement gives the same phase change [[10, Ch. 2]](#references).
+Take two atoms one wavelength apart along x. If the x component of the wavevector doubled as the spacing doubled, the wave would go through four cycles between the atoms. In the [diffraction pattern](#wave-phase-and-crystal-diffraction) the peaks instead move closer together along x as the atoms move apart. One cycle still fits between the atoms.
 
 ## One perspective across languages
 
@@ -108,15 +100,13 @@ Under a proper rotation of three-dimensional Euclidean space, a displacement and
 
 Leaving that narrow setting separates the two transformation laws again. A stretch exposes the difference on a crystal, and a mirror exposes it on a wheel. The same separation appears under singular projections, indefinite or degenerate metrics, state variables with incompatible units and changes of dimension. In every case the [construction of the quantity](representations.md#space-grade-and-orientation) fixes how it transforms before it enters the scalar measurement.
 
-Outside geometric algebra, many fields have arrived at parts of this separation independently. Examples include direct and reciprocal lattices in crystallography, twists and wrenches in mechanics, and untwisted and twisted differential forms in electrodynamics [[11, §28]](#references), [[52]](#references). Each specialist remedy typically addresses one slice of the problem. Areas such as spin precession and chiral couplings lack a single metric-free, reflection-safe formulation, while methods such as principal component analysis silently supply a coordinate-dependent metric where an explicit comparison metric is needed.
+A physical law can supply one of the quantities in a complementary pair. In [mechanics](#rigid-body-mechanics-and-inertia), for instance, inertia maps a rate of motion to a momentum. In [electrodynamics](#electrodynamics-and-crystal-optics), a constitutive law maps a field to an excitation.
 
-Within geometric algebra, projective geometric algebra made this complementary structure common practice because its pseudoscalar squares to zero, preventing conversion between grades by dividing by the pseudoscalar. Despite their differences in approach, Gunn's axes and spears [[7]](#references), Dorst's projective dual algebras with intrinsic and extrinsic orientations [[12]](#references) and the antiproduct of Lengyel's Projective Geometric Algebra [[13]](#references) agree that a degenerate algebra needs elements of complementary grades side by side, paired by the regressive product alongside the outer product.
+A linear response gives a quadratic expression when paired with its input. Combining two complementary pairings gives the alternating and symmetric forms on a [space of states and potentials](#state-changes-and-conjugate-potentials) ([Forms and exterior algebra](frameworks.md#forms-and-exterior-algebra)).
 
-Carrying that shared structure into Euclidean, spacetime and extended algebras pairs both kinds of quantity through one regressive product, with a duality map supplying one factor in any quadratic expression. The alternating and symmetric forms on a [space of states and potentials](#state-changes-and-conjugate-potentials) arise by combining two such pairings ([Forms and exterior algebra](frameworks.md#forms-and-exterior-algebra)).
+Each pair in the table gives a scalar measurement. The links lead to the corresponding [domain examples](#appendix-domains).
 
-The table gives an established pair in each domain and an example of a scalar measurement. Each domain links to its comparison in the [appendix](#appendix-domains).
-
-| Domain | Established dual pair | Complementary reading |
+| Domain | Dual pair | Complementary reading |
 | --- | --- | --- |
 | [Surface normals and area](#surface-normals-and-area-transport) | Cutting plane and area element | `flux & areas(patch)` |
 | [Projective cameras](#projective-cameras-and-multiview-geometry) | Projective space and dual space | `cones(point) & point` |
@@ -137,25 +127,25 @@ The table gives an established pair in each domain and an example of a scalar me
 | [Thermodynamics](#thermodynamics-and-heat-transport) | Intensive affinities and state variations | `entropy_gradient & mobility(entropy_gradient)` |
 | [Quantum measurements](#quantum-states-and-measurements) | POVM effects and density operators | `effect & state` |
 
-Across a full corpus of runnable models, this departure from standard textbook practice proves widespread. In [an audit of 252 `numga` example notebooks](#appendix-complementarity-across-numga-examples), complementary pairings enter 207 notebooks (82%), and 168 replace median-textbook coordinate inner products or matrix transposes. Of those 168 cases, 141 replace unambiguous inner-product or transpose prescriptions, while 27 sit in fields where a metric-free specialist tradition exists alongside the standard textbook form. Another 34 notebooks use the same machinery to express genuine Hilbert, Dirac, Killing or Lorentz inner products explicitly. Among the remaining 173 models with a metric-free pairing, 168 (97%) depart from median textbook practice, and only 5 stay metric-free in standard textbooks.
+Complementary pairings appear in 207 of the [252 example notebooks examined](#appendix-complementarity-across-numga-examples). In 173 of those notebooks the pairing is metric-free. In the other 34 a duality map supplies the metric.
 
 ## Conclusion
 
-Testing this ansatz across eighteen application domains has yielded no counterexamples. That breadth leaves the claim an ansatz rather than a theorem, while supporting complementarity as a general geometric pattern across disciplines. In degenerate algebras, a vanishing pseudoscalar square prevents converting between grades by dividing by the pseudoscalar, making complementary grades and the regressive product necessary. The same form applies equally in Euclidean and indefinite algebras, where scalar observables take the form `extrinsic & intrinsic` and quadratic readings take the form `extrinsic & duality(extrinsic)` or `duality(intrinsic) & intrinsic`.
+Testing the ansatz across eighteen application domains has yielded no counterexamples. The same regressive product pairs quantities of complementary grades and opposite orientations in Euclidean, indefinite and degenerate algebras. An ordinary scalar measurement takes the form `extrinsic & intrinsic`. In a quadratic expression a duality map supplies one factor, giving `extrinsic & duality(extrinsic)` or `duality(intrinsic) & intrinsic`.
 
 The predictive force of the ansatz lies in how each factor is fixed beforehand. A quantity's space, grade and orientation are determined independently of any scalar measurement by its geometric construction and by how it behaves under reflections and changes of dimension. Finding that independently established representations consistently carry complementary grades and opposite orientations when paired rules out reading the ansatz as a mere relabelling of scalar products.
 
 The ansatz presupposes faithful geometric representations. When a model encodes quantities in a way that collapses grades or orientations, or discards frame information, the oriented pairing can break down even though the encoding works inside a narrow setting. That breakdown points to a flaw in the representation rather than in the complementarity structure, because the same collapsed choices fail independent tests, such as a change of dimension, a reflection, a shear, a change of observer or an extension to further degrees of freedom ([Representations](representations.md)).
 
-Single-space inner products agree with the complementary pairing inside orthonormal Euclidean coordinates under proper rotations. Outside that setting, scaling, shear, reflection, singular maps, indefinite or degenerate metrics, incompatible units and changes of dimension separate the two transformation laws. Conventional treatments then need special coordinate or sign rules to keep scalar readings invariant.
+Single-space inner products agree with the complementary pairing inside orthonormal Euclidean coordinates under proper rotations. Outside that setting, scaling, shear, reflection, singular maps, indefinite or degenerate metrics, incompatible units and changes of dimension separate the two transformation laws.
 
 Representing duality maps as extensors fixes the direction of each transformation and lets any linear map cross the pairing through its adjugate without an inverse. Pullbacks `T.adjugate()(duality(T))` and pushforwards `T(duality(T.adjugate()))` follow the same algebraic rule across all grades and preserve symmetry even when `T` is singular.
 
-Complementarity also separates metric-free pairing from metric-dependent optimization. Evaluating a complementary pairing requires no metric beyond whatever geometric structure enters the construction of its factors, whereas ranking directions by magnitude or choosing a minimum-norm update genuinely requires an explicit comparison metric. Standard unweighted eigenproblems and pseudoinverses silently insert a coordinate-dependent unit metric where the problem asks for a physical choice.
+Complementarity also separates metric-free pairing from metric-dependent optimization. Evaluating a complementary pairing requires no metric beyond whatever geometric structure enters the construction of its factors, whereas ranking directions by magnitude or choosing a minimum-norm update genuinely requires an explicit comparison metric. Choosing the unit metric in a set of coordinates gives those coordinates equal weight, even when they measure quantities in different units.
 
 Because the pairing relies only on complementary grades and opposite orientations, adjoining new basis directions or pulling a local metric back through a frame map extends the same algebraic structure to new physical degrees of freedom without introducing a separate formalism.
 
-The geometric-algebra framework applied throughout this document did not originate in physics. Assigning quantities to complementary types by how they behave under reflections and changes of dimension, and pairing them through the regressive product, grew out of work in projective geometry and rigid-body mechanics by Charles Gunn [[4, 5, 7]](#references), Leo Dorst [[6, 12]](#references) and Steven De Keninck [[6]](#references). Because a degenerate metric does not permit accidental metric formulations, the machinery was worked out for geometry itself. Carrying that essentially pure geometry unchanged across the domains examined here shows how far geometric insight still reaches across modern mathematical physics.
+Physical theories differ in the laws that relate a quantity to its response. The geometry of the measurement already determines how the two must transform to give an invariant reading. That common geometry explains why the same pairing can recur across otherwise unrelated domains of mathematical physics.
 
 ## Companion documents
 
@@ -215,9 +205,9 @@ flux_through_patch = flux & areas(patch)         # [] Scalar+
 
 For example, [flattening space onto the horizontal plane](../docs/extensors.md#35-area-transport-through-a-collapse) preserves a horizontal patch and collapses a vertical one to a line, so the flux through the vertical patch vanishes. In both cases `areas.adjugate()(flux) & patch` gives the same reading on the original patch even though the collapse has no inverse.
 
-In computer graphics the inverse transpose $F^{-\mathsf T}$ keeps a normal perpendicular to the transformed tangents [[14, §3.10.3]](#references). Reusing it as an area element fails even under uniform scaling, where doubling every length halves the normal yet multiplies the area by four. When the deformation collapses a dimension, the inverse transpose ceases to exist altogether.
+In computer graphics the inverse transpose $F^{-\mathsf T}$ keeps a normal perpendicular to the transformed tangents [[Pharr et al., §3.10.3]](#ref-rendering). Reusing it as an area element fails even under uniform scaling, where doubling every length halves the normal yet multiplies the area by four. When the deformation collapses a dimension, the inverse transpose ceases to exist altogether.
 
-In continuum mechanics, Nanson's formula transports the oriented area by $\det(F)F^{-\mathsf T}$ [[15, §1.7]](#references), whose cofactor matrix of signed two-by-two minors remains defined through the collapse. Twisted and untwisted differential forms distinguish the two orientations in any dimension [[11, §28]](#references), while in geometric algebra the same mirror that reflects the corners of the triangle also acts on both kinds of normal.
+In continuum mechanics, Nanson's formula transports the oriented area by $\det(F)F^{-\mathsf T}$ [[Marsden and Hughes, §1.7]](#ref-elasticity-kinematics), whose cofactor matrix of signed two-by-two minors remains defined through the collapse. Twisted and untwisted differential forms distinguish the two orientations in any dimension [[Burke, §28]](#ref-applied-differential-geometry), while in geometric algebra the same mirror that reflects the corners of the triangle also acts on both kinds of normal.
 
 #### Projective cameras and multiview geometry
 
@@ -230,9 +220,9 @@ scene_cost = cones(Point) & Point                # [] Scalar+ <- (Antivector-, A
 
 The [polar line](#projective-quadrics-and-non-euclidean-distance) of a projected point with respect to the boundary of the disc pulls back to a plane through the pinhole. Pairing that plane with the scene point gives the same quadratic reading as testing the projected point on the sensor.
 
-In camera calibration a common error measure is the weighted squared distance between an observed pixel and the projected scene point [[16, §4.3]](#references). Computing pixel coordinates divides by the homogeneous image weight, so the pixel error becomes undefined on the plane through the pinhole parallel to the sensor. The homogeneous cone equation still tests incidence there, although its value has a different normalization from squared pixel error.
+In camera calibration a common error measure is the weighted squared distance between an observed pixel and the projected scene point [[Triggs et al., §4.3]](#ref-bundle-adjustment). Computing pixel coordinates divides by the homogeneous image weight, so the pixel error becomes undefined on the plane through the pinhole parallel to the sensor. The homogeneous cone equation still tests incidence there, although its value has a different normalization from squared pixel error.
 
-Projective computer vision writes the back-projection of an image conic $D$ as $P^{\mathsf T}DP$ [[17, Ch. 2–3, 8–9]](#references), where the transpose of the rectangular camera matrix $P$ takes image lines to scene planes without an inverse.
+Projective computer vision writes the back-projection of an image conic $D$ as $P^{\mathsf T}DP$ [[Hartley and Zisserman, Ch. 2–3, 8–9]](#ref-multiple-view-geometry), where the transpose of the rectangular camera matrix $P$ takes image lines to scene planes without an inverse.
 
 An unoriented image point still identifies opposite rays through the pinhole, so deciding whether a scene point lies in front of the camera requires keeping the depth sign separately. Transporting spatial lines also introduces a separate representation such as four-by-four Plücker matrices, whereas in projective geometric algebra the same map that carries two points forward carries their join by its outermorphism.
 
@@ -247,15 +237,15 @@ tangent_test = plane & envelope(plane)           # [] Scalar+: 0 when tangent
 
 The two descriptions transform in opposite directions. A camera maps points in the scene to image points and pulls image lines back to planes through the pinhole. An image line touches the outline of an ellipsoid precisely when the corresponding plane touches the ellipsoid. Testing image lines this way pushes the tangent envelope forward, whereas testing scene points against a conic on the sensor pulls the point locus back.
 
-In Euclidean linear algebra an ellipsoid is written as $\langle x,Ax\rangle=1$ with a self-adjoint operator $A$ [[18, §7A]](#references), using the inner product to identify the linear measurement at $x$ with the vector $Ax$. Treating the coefficients of a quadratic form as those of a self-map then gives the wrong change of coordinates. For example, if the new x coordinate is twice the old one, the coefficient of $x^2$ in a unit circle must fall to a quarter, whereas transforming the identity operator by similarity leaves it unchanged with unit radius in both coordinates. The missing factor belongs to the metric implicit in the inner product.
+In Euclidean linear algebra an ellipsoid is written as $\langle x,Ax\rangle=1$ with a self-adjoint operator $A$ [[Axler, §7A]](#ref-linear-algebra), using the inner product to identify the linear measurement at $x$ with the vector $Ax$. Treating the coefficients of a quadratic form as those of a self-map then gives the wrong change of coordinates. For example, if the new x coordinate is twice the old one, the coefficient of $x^2$ in a unit circle must fall to a quarter, whereas transforming the identity operator by similarity leaves it unchanged with unit radius in both coordinates. The missing factor belongs to the metric implicit in the inner product.
 
-Classical projective geometry makes the distinction explicit through a polarity between point space and its dual [[19, Ch. 3, 8, 20]](#references). In [Cayley–Klein geometry](../examples/quadrics/cayley_klein/cayley_klein.ipynb) a reference quadric supplies the metric, so changing that quadric alters distances while leaving point–plane incidence intact. That polarity alone gives no operation for reflecting a point in a plane, whereas in geometric algebra the same plane tests incidence and generates the reflection.
+Classical projective geometry makes the distinction explicit through a polarity between point space and its dual [[Richter-Gebert, Ch. 3, 8, 20]](#ref-projective-geometry). In [Cayley–Klein geometry](../examples/quadrics/cayley_klein/cayley_klein.ipynb) a reference quadric supplies the metric, so changing that quadric alters distances while leaving point–plane incidence intact. That polarity alone gives no operation for reflecting a point in a plane, whereas in geometric algebra the same plane tests incidence and generates the reflection.
 
 ### Mechanics
 
 #### Rigid-body mechanics and inertia
 
-A rigid body in pure translation carries kinetic energy even when its angular velocity is zero. In projective space a single extrinsic bivector generates both translations and rotations, and joining each mass point with its mass-weighted velocity sums to the body's intrinsic momentum. Read as a function of the motion rate, that sum gives the inertia.
+A rigid body in pure translation carries kinetic energy even when its angular velocity is zero. In projective geometric algebra a single bivector can generate a translation, a rotation or a combination of both [[Gunn, Ch. 9]](#ref-cayley-klein). Joining each mass point with its mass-weighted velocity and summing gives the body's intrinsic momentum. As a function of the motion rate, this sum gives the inertia [[Dorst and De Keninck, §2.7]](#ref-pga-dynamics).
 
 ```python
 inertia = points.regressive(points.commutator(Rate) * masses).sum()  # [] Antibivector- <- Bivector+
@@ -264,13 +254,19 @@ kinetic_energy = (rate & inertia(rate)) / 2                          # [] Scalar
 
 The generator of a pure translation contains the null direction of the projective algebra, so its metric square vanishes. Pairing that generator with the momentum of the translating body still gives twice its kinetic energy.
 
+In projective geometric algebra division by the pseudoscalar is impossible because its square is zero. Complementary grades can still be paired directly by the regressive product. In one formulation the regressive product arises from the geometric antiproduct just as the outer product arises from the geometric product [[Lengyel]](#ref-projective-geometric-algebra).
+
 On [reflecting the body](../examples/orientation/mirror_energy/mirror_energy.ipynb), the reflected momentum must agree with the momentum rebuilt from the reflected masses and velocities. Applying the same grade-involuted reflection sandwich to both the rate and the momentum gives the opposite sign for the momentum and makes the kinetic energy negative.
 
-In classical mechanics, separating out the motion of the centre of mass gives a translational term $\tfrac12 m\|\mathbf v\|^2$ and a rotational term $\tfrac12\boldsymbol{\omega}\cdot I\boldsymbol{\omega}$ [[1, §52-5]](#references), [[2, Ch. 4–5]](#references). Under reflection the angular velocity acquires an extra sign because the right-hand rule encodes the turning plane as an arrow along the axle.
+In classical mechanics, separating out the motion of the centre of mass gives a translational term $\tfrac12 m\|\mathbf v\|^2$ and a rotational term $\tfrac12\boldsymbol{\omega}\cdot I\boldsymbol{\omega}$ [[Feynman et al., §52-5]](#ref-feynman-symmetry), [[Goldstein et al., Ch. 4–5]](#ref-classical-mechanics). Under reflection the angular velocity acquires an extra sign because the right-hand rule encodes the turning plane as an arrow along the axle. A planar calculation uses signed scalars for the turning rate and torque.
 
-Screw theory combines translation and rotation into a twist in $\mathfrak{se}(3)$ and pairs it with a wrench in the dual space to give [mechanical power](../examples/orientation/mechanical_work/mechanical_work.ipynb) without a metric [[3, Ch. 2 §5, Ch. 4]](#references). A reflection lies outside the group of proper rigid motions $\mathrm{SE}(3)$ used in this formulation.
+In three-dimensional vector mechanics the power of a push on the rim is $P=(\mathbf r\times\mathbf F)\cdot\boldsymbol{\omega}$. Reflecting the position, force and angular velocity by the same matrix $M$ reverses the sign of the power because the cross product acquires an extra sign. The axial-vector rule $\boldsymbol{\omega}'=\det(M)M\boldsymbol{\omega}$ gives the angular velocity the same extra sign [[Feynman et al., §52-5]](#ref-feynman-symmetry).
 
-Projective geometric algebra distinguishes two orientations on the same line across Cayley–Klein spaces [[4, §§2.2, 6]](#references), [[5, Ch. 9]](#references), [[6, §2.7]](#references). A rotation about the line gives it an extrinsic orientation and a mass moving along it gives it an intrinsic orientation, so a mirror containing the line reverses the turn while preserving the direction of motion [[7, §8.6.1]](#references), [[12]](#references).
+Screw theory combines translation and rotation into a twist in $\mathfrak{se}(3)$ and pairs it with a wrench in the dual space to give [mechanical power](../examples/orientation/mechanical_work/mechanical_work.ipynb) without a metric [[Murray et al., Ch. 2 §5, Ch. 4]](#ref-robotic-manipulation). A reflection lies outside the group of proper rigid motions $\mathrm{SE}(3)$ used in this formulation.
+
+A line in projective geometry admits two kinds of orientation [[Gunn, §§2.2, 6]](#ref-homogeneous-model). A turn around a line orients it as an axis, while the motion of a mass along the line orients it as a spear [[Gunn, §8.6.1]](#ref-a-bit-better). A mirror containing the line reverses the turn and preserves the direction of motion. Projective duality accounts for precisely this difference in reflection behaviour [[Dorst]](#ref-projective-duality).
+
+A change of dimension can also distinguish an axis of rotation from a mass point [[Dorst and De Keninck, §§1.3, 2.10.1]](#ref-pga-dynamics). The centre of a planar rotation extends to an axis in space, while a mass at the centre remains a point. The generator of the rotation keeps grade two, while the point gains a grade. Each contribution to the momentum is a join of a point with its mass-weighted velocity, so the momentum also gains one grade and remains complementary to the rate.
 
 #### Articulated mechanics and virtual work
 
@@ -285,7 +281,7 @@ joint_inertia = joint_rates.adjugate()(link_inertias(joint_rates))    # (Antisca
 
 For example, a force along a fully extended [robot arm](../examples/mechanics/manipulability/manipulability.ipynb) exerts zero torque about every hinge. No choice of hinge speeds moves the hand along the applied force to first order, so the force supplies zero power. The joint torques remain uniquely determined even at this singular configuration.
 
-In matrix robotics the pullbacks $\tau=J^{\mathsf T}F$ and $M=J^{\mathsf T}\mathcal I J$ require no inverse [[2, Ch. 1–2]](#references), [[3, Ch. 4]](#references). The inverse problem of choosing joint speeds for a prescribed hand velocity exposes a hidden choice. The unweighted pseudoinverse minimizes the sum of the squares of the numerical joint speeds, so changing the units of one joint can change the commanded motion.
+In matrix robotics the pullbacks $\tau=J^{\mathsf T}F$ and $M=J^{\mathsf T}\mathcal I J$ require no inverse [[Goldstein et al., Ch. 1–2]](#ref-classical-mechanics), [[Murray et al., Ch. 4]](#ref-robotic-manipulation). The inverse problem of choosing joint speeds for a prescribed hand velocity exposes a hidden choice. The unweighted pseudoinverse minimizes the sum of the squares of the numerical joint speeds, so changing the units of one joint can change the commanded motion.
 
 For example, a sliding joint moves the hand along the tangent to the arc swept out by a hinge with a one-metre lever arm. At that instant one metre per second on the slider and one radian per second on the hinge give equal hand velocities. With speeds in those units the minimum assigns half the motion to each joint.
 
@@ -306,9 +302,9 @@ Finding the planes of greatest and least normal stress requires a rule for compa
 
 The [seismic moment of a fault slip](../examples/mechanics/earthquake/earthquake.ipynb) acts in the opposite direction. It maps an intrinsic direction to an extrinsic plane, so the sign of `moment(direction) & direction` tells whether the first longitudinal motion along that direction is a push or a pull.
 
-In Cartesian elasticity and seismology, the principal stress equation $\det(\sigma-\lambda I)=0$ assumes orthonormal axes [[20, Ch. 3–4]](#references). Keeping the identity matrix for the squared length of a plane normal in oblique coordinates changes the predicted principal stresses, so even an isotropic pressure can appear to have preferred directions.
+In Cartesian elasticity and seismology, the principal stress equation $\det(\sigma-\lambda I)=0$ assumes orthonormal axes [[Aki and Richards, Ch. 3–4]](#ref-seismology). Keeping the identity matrix for the squared length of a plane normal in oblique coordinates changes the predicted principal stresses, so even an isotropic pressure can appear to have preferred directions.
 
-Covariant continuum mechanics distinguishes covariant strain acting on displacements from contravariant stress acting on cuts [[15, §1.3]](#references), [[21, §2.3]](#references), where $\det(\sigma^{ij}-\lambda g^{ij})=0$ gives equal principal stresses for isotropic pressure in any basis. When integrating traction over a surface, an oriented area element must also distinguish the chosen side of the cut from the winding of its edges, a distinction incorporated by twisted forms in the flux of momentum [[11, §28]](#references).
+Covariant continuum mechanics distinguishes covariant strain acting on displacements from contravariant stress acting on cuts [[Marsden and Hughes, §1.3]](#ref-elasticity-kinematics), [[Marsden and Hughes, §2.3]](#ref-elasticity-balance), where $\det(\sigma^{ij}-\lambda g^{ij})=0$ gives equal principal stresses for isotropic pressure in any basis. When integrating traction over a surface, an oriented area element must also distinguish the chosen side of the cut from the winding of its edges, a distinction incorporated by twisted forms in the flux of momentum [[Burke, §28]](#ref-applied-differential-geometry).
 
 #### Simplicial topologies and finite elements
 
@@ -321,11 +317,13 @@ conductance = gradient.adjugate()((areas * conductivity)(gradient))  # Antiscala
 
 In a [conducting sheet](../examples/surfaces/whitney_forms/whitney_forms.ipynb), the assembled gradient takes vertex potentials to slopes on triangles. The conductivity converts those slopes into fluxes and the adjugate gathers their contributions at the vertices. A symmetric material response therefore gives a symmetric conductance.
 
-In finite element notation the element integral is $\int \nabla N_a\cdot(\kappa\nabla N_b)\,\mathrm dA$ [[22, Ch. 1–3]](#references), [[23, Ch. 1–3]](#references). Because the vector gradient combines the differential of a shape function with the inverse metric, even the elementary change in weight along an edge uses the metric twice.
+In finite element notation the element integral is $\int \nabla N_a\cdot(\kappa\nabla N_b)\,\mathrm dA$ [[Hughes, Ch. 1–3]](#ref-finite-element-method), [[Strang, Ch. 1–3]](#ref-applied-mathematics). Because the vector gradient combines the differential of a shape function with the inverse metric, even the elementary change in weight along an edge uses the metric twice.
 
 For example, on a right triangle with unit legs, the weight at the right angle falls from one to zero along either leg. Doubling the length of one leg halves the corresponding component of the gradient vector, only for the dot product with the edge to multiply it by two again. In general coordinates the cancellation reads $(g^{-1}\mathrm dN_a)^{\mathsf T}g\,e=\mathrm dN_a(e)$, so the edge reading is still −1 even though stretching the sheet can change its conductance.
 
-Finite element exterior calculus separates the exterior derivative from the inner products that define its metric adjoint [[24, §§1.3, 5]](#references), and discrete exterior calculus separates the coboundary from the Hodge star [[25, §6]](#references). Computational electromagnetism likewise distinguishes the orientation of a voltage along an edge from that of a current through a dual face [[26, Ch. 5]](#references). In geometric algebra the same simplex gradient that reads an edge displacement also acts directly on a field of [rotations](ddga.md).
+In finite element exterior calculus the exterior derivative is independent of the inner products that define its adjoint [[Arnold, Falk and Winther, §§1.3, 5]](#ref-finite-element-exterior-calculus). Discrete exterior calculus makes the separation explicit in a calculation. The coboundary records which oriented faces bound a cell, while the Hodge star supplies the metric information [[Desbrun et al., §6]](#ref-discrete-exterior-calculus).
+
+In computational electromagnetism, for example, an edge carries a voltage along it and a dual face carries a current through it [[Bossavit, Ch. 5]](#ref-computational-electromagnetism). Stretching a cell can change the relation between voltage and current while leaving the signs in the boundary sums intact. In geometric algebra the same simplex gradient that reads an edge displacement also acts directly on a field of [rotations](ddga.md).
 
 #### Fluid vorticity and circulation
 
@@ -337,13 +335,13 @@ circulation = vorticity & patch                  # [] Scalar+
 
 In a planar flow a patch has a single signed area component, whereas in space a tilted patch has three projected areas. The same pairing applies to both, including the individual triangles of a fluid film on a [curved surface](../examples/fluids/eigen_fluids/eigen_fluids.ipynb).
 
-In three-dimensional vector calculus, Stokes' theorem writes the surface contribution as $(\nabla\times\mathbf u)\cdot\mathbf n\,\mathrm dA$ [[27, §5.3]](#references). Applying that formula to a planar flow introduces a normal outside the plane, and reversing the chosen normal requires reversing the direction of traversal around the boundary.
+In three-dimensional vector calculus, Stokes' theorem writes the surface contribution as $(\nabla\times\mathbf u)\cdot\mathbf n\,\mathrm dA$ [[Batchelor, §5.3]](#ref-fluid-dynamics). Applying that formula to a planar flow introduces a normal outside the plane, and reversing the chosen normal requires reversing the direction of traversal around the boundary.
 
 The same normal appears in surface advection of a quantity $q$ by a tangent flow $\nabla\psi\times\mathbf n$ with stream function $\psi$, whose integral over a triangle of area $A$ is $A(\nabla\psi\times\mathbf n)\cdot\nabla q$. For example, on a right triangle with unit legs, the linear weights that equal one at each acute corner and zero elsewhere have perpendicular unit gradients. Taking one weight as the stream function and the other as the carried quantity gives an integrated advection of magnitude one half. Doubling one leg at fixed corner values halves its gradient while doubling the area, leaving the integral unchanged.
 
 On any triangle that integral depends only on the two fields' changes along two edges, with edge lengths, angles and the unit normal all cancelling out. In the fluid film model, meeting the stream function's simplex gradient with the patch gives the area-weighted flow directly, and `grad_q & (grad_psi ^ patch)` gives the integrated advection with the same sign and no metric at all.
 
-Geometric hydrodynamics expresses circulation as the integral of a momentum one-form around the boundary [[28, §6]](#references). Its exterior derivative is the vorticity two-form that pairs directly with the oriented patch. The metric relates velocity to momentum per unit mass and determines the eigenmodes of the surface Laplacian. Once the modes are given, their integrated advection on each triangle requires no further metric.
+Geometric hydrodynamics expresses circulation as the integral of a momentum one-form around the boundary [[Holm et al., §6]](#ref-euler-poincare). Its exterior derivative is the vorticity two-form that pairs directly with the oriented patch. The metric relates velocity to momentum per unit mass and determines the eigenmodes of the surface Laplacian. Once the modes are given, their integrated advection on each triangle requires no further metric.
 
 ### Fields
 
@@ -356,15 +354,17 @@ phase = wavevector & displacement                        # [] Scalar+
 moved_wavevector = stretch.adjugate().solve(wavevector)  # [] Vector+
 ```
 
-In the textbook expression $\Delta\phi=\mathbf k\cdot\Delta\mathbf r$ [[8, §34-7]](#references), the wavevector and displacement look like vectors in the same metric space. A rigid rotation applied to both preserves their dot product, whereas applying a twofold stretch to both along their common direction turns one cycle into four. Solving through the adjugate of the stretch gives the inverse transformation the wavevector requires.
+In the textbook expression $\Delta\phi=\mathbf k\cdot\Delta\mathbf r$ [[Feynman et al., §34-7]](#ref-feynman-radiation), the wavevector and displacement look like vectors in the same metric space. A rigid rotation applied to both preserves their dot product, whereas applying a twofold stretch to both along their common direction turns one cycle into four. Solving through the adjugate of the stretch gives the inverse transformation the wavevector requires.
 
-Crystallography separates the two transformation laws through the defining relation $\mathbf a_i\cdot\mathbf b_j=2\pi\delta_{ij}$ [[9, Ch. 5]](#references). The usual cross-product formula for a reciprocal basis requires three lattice vectors, whereas a sheet of [graphene](../examples/quantum/graphene/graphene.ipynb) supplies only two, which already suffice to solve the defining relation in the plane.
+Crystallography separates the two transformation laws through the defining relation $\mathbf a_i\cdot\mathbf b_j=2\pi\delta_{ij}$ [[Ashcroft and Mermin, Ch. 5]](#ref-solid-state-physics). The cross-product formula $\mathbf b_1=2\pi(\mathbf a_2\times\mathbf a_3)/[\mathbf a_1\cdot(\mathbf a_2\times\mathbf a_3)]$ requires three lattice vectors. A sheet of [graphene](../examples/quantum/graphene/graphene.ipynb) supplies two independent lattice vectors, which suffice to solve the defining relation in the plane.
 
-In geometric treatments of relativity the differential of the phase is a one-form acting on the displacement between events [[10, Ch. 2]](#references). Converting that one-form to a vector uses an inverse metric which the ensuing inner product cancels.
+In geometric treatments of relativity the differential of the phase is a one-form acting on the displacement between events [[Misner et al., Ch. 2]](#ref-gravitation). In flat spacetime, raising the one-form to a four-vector introduces the inverse metric, which the Minkowski inner product immediately cancels.
 
 #### Electrodynamics and crystal optics
 
-A surface can serve as a probe of both magnetic flux and electric current [[52, Remark 7.2, §9]](#references). For a circular disc the direction chosen around the rim fixes the sign of the magnetic flux. For electric current the sign depends on which crossing direction counts as positive.
+A measurement of a field depends on the geometry of the probe. In exterior calculus an oriented collection of elements, a *chain*, represents the probe [[Bossavit, Remark 7.2]](#ref-electromagnetic-probes). For a surface assembled from small oriented faces, for example, the field reading on the whole surface is the sum of the readings on its faces.
+
+A single disc can serve as a probe of both magnetic flux and electric current [[Bossavit, §9]](#ref-electromagnetic-probes). A choice of direction around the rim fixes the sign of the magnetic flux, while a choice of crossing direction through the disc fixes the sign of the current.
 
 A reflection in the plane of the disc preserves the winding around the rim and exchanges the two sides. In the flux measurement the disc carries the intrinsic orientation and the magnetic field the extrinsic one. In the current measurement the disc carries the extrinsic orientation and the current density the intrinsic one. Reflecting the field and the probe together preserves the reading in either case.
 
@@ -378,9 +378,9 @@ negative_lagrangian = (field & excitation) / 2  # [] Scalar+
 
 In vacuum the constitutive law uses the spacetime metric, whereas in a [birefringent crystal](../examples/electromagnetism/fresnel/fresnel.ipynb) the response also depends on the orientation of the field relative to the crystal axes. Both media use the same pairing of field and excitation.
 
-In textbook electrodynamics the electric contribution to the vacuum energy density is $\tfrac12\varepsilon_0\mathbf E\cdot\mathbf E$ [[29, §§2.4, 8.1]](#references), [[30]](#references). The distinction between the two occurrences of the electric field becomes apparent in a linear nondispersive reciprocal dielectric, where the expression is $\tfrac12\mathbf E\cdot\mathbf D$. When the field points between two principal axes of different permittivity, no scalar multiple of the field gives the electric displacement.
+In textbook electrodynamics the electric contribution to the vacuum energy density is $\tfrac12\varepsilon_0\mathbf E\cdot\mathbf E$ [[Griffiths, §§2.4, 8.1]](#ref-electrodynamics), [[Feynman et al.]](#ref-field-energy). The distinction between the two occurrences of the electric field becomes apparent in a linear nondispersive reciprocal dielectric, where the expression is $\tfrac12\mathbf E\cdot\mathbf D$. When the field points between two principal axes of different permittivity, no scalar multiple of the field gives the electric displacement.
 
-Premetric electrodynamics distinguishes the untwisted field strength $F$ from the twisted excitation $H$ even in vacuum, confining metric dependence to the constitutive relation $H=\kappa(F)$ [[31, §§2, 6]](#references), [[11, §28]](#references). Spacetime algebra combines electric and magnetic fields into one bivector on which Lorentz rotors act [[32]](#references), though without assigning a distinct orientation to the excitation. Giving the field and its excitation complementary orientations retains both the rotor action and the distinction between the two fields under reflection.
+Premetric electrodynamics distinguishes the untwisted field strength $F$ from the twisted excitation $H$ even in vacuum, confining metric dependence to the constitutive relation $H=\kappa(F)$ [[Hehl, Itin and Obukhov, §§2, 6]](#ref-premetric-electrodynamics), [[Burke, §28]](#ref-applied-differential-geometry). Spacetime algebra combines electric and magnetic fields into one bivector on which Lorentz rotors act [[Hestenes]](#ref-spacetime-physics), though without assigning a distinct orientation to the excitation. Giving the field and its excitation complementary orientations retains both the rotor action and the distinction between the two fields under reflection.
 
 #### Spin precession and chiral media
 
@@ -395,9 +395,9 @@ emission_rate = 1 + asymmetry * (spin & direction)  # [] Scalar+
 
 The emission direction and the spin are both intrinsic, so `spin & direction` changes sign in a mirror and multiplying by the handed coefficient gives an ordinary scalar rate. Rebuilding the apparatus in mirror image reverses the geometry while leaving the weak interaction unchanged, so the emission preference reverses relative to the optical mirror image.
 
-In vector notation the Zeeman energy $-\boldsymbol{\mu}\cdot\mathbf B$ pairs two axial vectors [[33, §4.4]](#references), whereas the spin–direction correlation looks like the same dot product yet pairs an axial vector with a polar one. The two expressions therefore have opposite parity, a distinction essential to interpreting weak decay [[34, Part II]](#references) that the dot product alone leaves unmarked.
+In vector notation the Zeeman energy $-\boldsymbol{\mu}\cdot\mathbf B$ pairs two axial vectors [[Griffiths and Schroeter, §4.4]](#ref-quantum-mechanics), whereas the spin–direction correlation looks like the same dot product yet pairs an axial vector with a polar one. The two expressions therefore have opposite parity, a distinction essential to interpreting weak decay [[Yang, Part II]](#ref-parity) that the dot product alone leaves unmarked.
 
-In four-dimensional spacetime algebra the magnetic field and the spin plane can both be represented by bivectors [[32, §VII.D]](#references), since a plane and its complementary patch have the same grade. Restricting [magnetic resonance](../examples/quantum/magnetic_resonance/magnetic_resonance.ipynb) to three spatial dimensions separates them, keeping the generator at grade two while moving the spin patch to grade one.
+In four-dimensional spacetime algebra the magnetic field and the spin plane can both be represented by bivectors [[Hestenes, §VII.D]](#ref-spacetime-physics), since a plane and its complementary patch have the same grade. Restricting [magnetic resonance](../examples/quantum/magnetic_resonance/magnetic_resonance.ipynb) to three spatial dimensions separates them, keeping the generator at grade two while moving the spin patch to grade one.
 
 Treating field and spin as two copies of the same unoriented bivector also fails a [shear](representations.md#spin) test. For example, a unit field in the x∧y plane reads 1 on a unit patch in that plane, and the volume-preserving shear taking x to x + 0.5z leaves the projected area on x∧y unchanged so the pulled-back field still reads 1.
 
@@ -418,11 +418,11 @@ For two steps `a` and `b`, symmetry means `metric(a) & b == metric(b) & a`. Beca
 
 The pullback also discards information. [Reflecting one local ruler](representations.md#the-coframe-and-the-metric) with the coordinates and clock fixed reverses the sign of the coframe determinant while leaving every interval unchanged. The metric therefore fixes the magnitude of the local volume element without fixing its orientation.
 
-In tensor notation $g_{\mu\nu}v^\mu v^\nu$ already distinguishes a displacement from its dual, and the tetrad expression $g_{\mu\nu}=e^a{}_\mu\eta_{ab}e^b{}_\nu$ displays the same pullback with separate indices for the coordinate and local frames [[10, Ch. 1]](#references), [[35]](#references). Because its determinant gives $\det g=-(\det e)^2$ in four-dimensional spacetime, the familiar factor $\sqrt{-\det g}$ recovers only $|\det e|$.
+In tensor notation $g_{\mu\nu}v^\mu v^\nu$ already distinguishes a displacement from its dual, and the tetrad expression $g_{\mu\nu}=e^a{}_\mu\eta_{ab}e^b{}_\nu$ displays the same pullback with separate indices for the coordinate and local frames [[Misner et al., Ch. 1]](#ref-gravitation), [[Kibble, Hehl et al.]](#ref-tetrads). Because its determinant gives $\det g=-(\det e)^2$ in four-dimensional spacetime, the familiar factor $\sqrt{-\det g}$ recovers only $|\det e|$.
 
-A perturbation of the metric has the same two arguments as the metric itself. For example, in transverse traceless coordinates a weak gravitational wave changes the squared length of a short detector arm by $h_{ij}L^iL^j$ to first order [[36, §3]](#references).
+A perturbation of the metric has the same two arguments as the metric itself. For example, in transverse traceless coordinates a weak gravitational wave changes the squared length of a short detector arm by $h_{ij}L^iL^j$ to first order [[Flanagan and Hughes, §3]](#ref-gravitational-wave-theory).
 
-In the spacetime algebra formulation of gauge theory gravity, the adjoint of a linear map is defined through the flat spacetime inner product [[37, Eq. 2.46]](#references), which requires a metric on both the source and the target. In the coframe calculation the Lorentzian metric enters only in the local frame, and the metric-free adjugate carries local measurements back to the coordinate steps on which they act.
+In the spacetime algebra formulation of gauge theory gravity, the adjoint of a linear map is defined through the flat spacetime inner product [[Lasenby, Doran and Gull, Eq. 2.46]](#ref-gauge-theory-gravity), which requires a metric on both the source and the target. In the coframe calculation the Lorentzian metric enters only in the local frame, and the metric-free adjugate carries local measurements back to the coordinate steps on which they act.
 
 #### Relativistic matter and gauge fields
 
@@ -435,7 +435,7 @@ probability = (electron & electron_duality(electron)).select[0]  # [] Scalar+
 
 Because the electron state spans several grades, selecting the scalar part sums the complementary pairings grade by grade. Reflecting the experiment in a spatial mirror leaves the density unchanged, although a change of observer can change it.
 
-In Dirac notation, inserting the observer's time direction between the Dirac adjoint and the state changes the Lorentz scalar $\bar\psi\psi$ into the probability density $\bar\psi\gamma^0\psi=\psi^\dagger\psi$, which relies on a complex Hermitian adjoint. Spacetime algebra makes the observer dependence explicit by resolving the real current $\psi\gamma_0\tilde\psi$ along the observer's time axis [[32, §VII]](#references).
+In Dirac notation, inserting the observer's time direction between the Dirac adjoint and the state changes the Lorentz scalar $\bar\psi\psi$ into the probability density $\bar\psi\gamma^0\psi=\psi^\dagger\psi$, which relies on a complex Hermitian adjoint. Spacetime algebra makes the observer dependence explicit by resolving the real current $\psi\gamma_0\tilde\psi$ along the observer's time axis [[Hestenes, §VII]](#ref-spacetime-physics).
 
 Extending that spacetime model to electric charge and neutral species introduces [internal directions](representations.md#matter-waves-and-internal-directions) alongside spacetime ([Phase and rotation](phase_and_rotation.md#a-spacetime-phase-plane)). Measurements confined to those internal directions use the same complementary pairing. In a [colour model](../examples/standard_model/colour_charge/eight_gluons.ipynb), three intrinsic quark directions `first`, `second` and `third` span an oriented volume, and colour rotations preserve the extrinsic volume `baryon_volume` that pairs with their join to give a colour singlet.
 
@@ -443,7 +443,7 @@ Extending that spacetime model to electric charge and neutral species introduces
 singlet = baryon_volume & (first & second & third)               # [] Scalar+
 ```
 
-In complex gauge notation the corresponding invariant is the determinant $\varepsilon_{ijk}q^i_1 q^j_2 q^k_3$ on $\mathbb C^3$ [[38]](#references). Its real and imaginary parts correspond to two real volume readings, one of which is shown above. The same regressive product pairs the electron with its observer-dependent dual and the three-quark join with a colour volume.
+In complex gauge notation the corresponding invariant is the determinant $\varepsilon_{ijk}q^i_1 q^j_2 q^k_3$ on $\mathbb C^3$ [[Baez and Huerta]](#ref-grand-unification). Its real and imaginary parts correspond to two real volume readings, one of which is shown above. The same regressive product pairs the electron with its observer-dependent dual and the three-quark join with a colour volume.
 
 ### State spaces
 
@@ -462,9 +462,9 @@ symmetric = ((potential_b & state_a) + (potential_a & state_b)) / 2  # [] Scalar
 
 On the equilibrium surface each change of state determines a change of potentials through the material response. Symmetry of that response makes `omega` vanish and reduces `symmetric` to `material(state_a) & state_b`, the Hessian of the energy. The additional condition of convexity makes that Hessian positive semidefinite.
 
-In thermodynamic notation the energy differential is $\mathrm dU=T\,\mathrm dS+f\,\mathrm d\ell$ [[39, Ch. 2, 8]](#references). Writing this as a dot product of two lists conceals their opposite changes of units. Switching from metres to centimetres multiplies the numerical stretch by a hundred and divides the tension in joules per unit length by a hundred. Transforming both lists alike would multiply the mechanical work by 10,000.
+In thermodynamic notation the energy differential is $\mathrm dU=T\,\mathrm dS+f\,\mathrm d\ell$ [[Callen, Ch. 2, 8]](#ref-thermodynamics). Writing this as a dot product of two lists conceals their opposite changes of units. Switching from metres to centimetres multiplies the numerical stretch by a hundred and divides the tension in joules per unit length by a hundred. Transforming both lists alike would multiply the mechanical work by 10,000.
 
-Symplectic geometry expresses reciprocity through the vanishing of the canonical two-form on the graph of an energy differential [[40, §§2.2–2.3, 3.2]](#references), and contact geometry includes the energy itself to describe [Legendre transformations](../examples/thermodynamics/contact_geometry/contact_geometry.ipynb) on the extended space [[41, Appendix 4]](#references). On the equilibrium surface the difference of cross-pairings vanishes while their average still measures the curvature of the energy. The regressive pairing supplies both readings even when all extensive directions have zero metric square.
+Symplectic geometry expresses reciprocity through the vanishing of the canonical two-form on the graph of an energy differential [[Cannas da Silva, §§2.2–2.3, 3.2]](#ref-symplectic-geometry), and contact geometry includes the energy itself to describe [Legendre transformations](../examples/thermodynamics/contact_geometry/contact_geometry.ipynb) on the extended space [[Arnold, Appendix 4]](#ref-mathematical-mechanics). On the equilibrium surface the difference of cross-pairings vanishes while their average still measures the curvature of the energy. The regressive pairing supplies both readings even when all extensive directions have zero metric square.
 
 [^symmetric-affine]: The symmetric expression uses the affine structure of the chosen state coordinates, because comparing potentials at nearby states on a curved state manifold requires a connection. The canonical symplectic form requires none.
 
@@ -484,9 +484,9 @@ feedback = -control_cost.solve(value(dynamics, actuation))  # [] Antibivector- <
 
 The derivative of the remaining cost is a costate, which measures the change in cost for each small variation of the pose. Since the dynamics carry variations forward, their adjugate carries costates back. Pulling back both arguments of `value` gives the corresponding quadratic term in the Riccati recursion.
 
-In linear-quadratic control a state penalty takes the form $x^{\mathsf T}Qx$ and a step of the dynamics contributes $A^{\mathsf T}PA$ to the present cost [[42, Ch. 2]](#references). Setting $Q=I$ makes a metre of translation as costly as a radian of rotation, so keeping the identity after switching to centimetres makes the same translation 10,000 times as costly. Constructing the penalty from displacements on the hull ties that trade-off to the geometry of the vessel and the chosen tracking weights.
+In linear-quadratic control a state penalty takes the form $x^{\mathsf T}Qx$ and a step of the dynamics contributes $A^{\mathsf T}PA$ to the present cost [[Anderson and Moore, Ch. 2]](#ref-optimal-control). Setting $Q=I$ makes a metre of translation as costly as a radian of rotation, so keeping the identity after switching to centimetres makes the same translation 10,000 times as costly. Constructing the penalty from displacements on the hull ties that trade-off to the geometry of the vessel and the chosen tracking weights.
 
-Pontryagin's formulation distinguishes variations of state in the tangent space from costates in the cotangent space [[43, Ch. 4, 6]](#references). The abstract cotangent space alone says little about the shape of the vessel. In the docking problem the terminal costate is a weighted sum of the tracking lines on the hull, an intrinsic forque whose pairing with the twist gives the first-order change in cost.
+Pontryagin's formulation distinguishes variations of state in the tangent space from costates in the cotangent space [[Liberzon, Ch. 4, 6]](#ref-calculus-of-variations). The abstract cotangent space alone says little about the shape of the vessel. In the docking problem the terminal costate is a weighted sum of the tracking lines on the hull, an intrinsic forque whose pairing with the twist gives the first-order change in cost.
 
 #### Uncertainty, principal components and gradient descent
 
@@ -500,7 +500,7 @@ moved_covariance = shift(pose_covariance(shift.adjugate()))  # [] Antivector- <-
 
 For example, in a [Kalman filter](../examples/estimation/kalman/kalman.ipynb) that estimates the pose of a vehicle, a measurement at the front responds to both a translation and a turn. Pulling a lateral readout back through the motion of that point gives a readout on the pose, so uncertainty in heading contributes to the lateral variance.
 
-Principal component analysis asks which readout has the greatest variance. Doubling a readout quadruples its variance, so the question requires a rule for comparing readouts of equal size. The ordinary eigenproblem for the covariance matrix assigns unit Euclidean norm to the readouts [[44, Ch. 2–3]](#references).
+Principal component analysis asks which readout has the greatest variance. Doubling a readout quadruples its variance, so the question requires a rule for comparing readouts of equal size. The ordinary eigenproblem for the covariance matrix assigns unit Euclidean norm to the readouts [[Jolliffe, Ch. 2–3]](#ref-principal-components).
 
 For example, a cloud with uncorrelated coordinates and standard deviations of two metres along x and one metre along y has its first principal axis along x. Expressing y in centimetres raises its numerical standard deviation to a hundred, so the same unweighted eigenproblem now selects y even though the covariance still gives the correct variance for every specified physical measurement.
 
@@ -510,9 +510,9 @@ Covariance alone supplies no preferred scale for comparing readouts. Preserving 
 
 Gradient descent makes a related choice when turning a differential into a step. Expressing just y in centimetres divides the derivative with respect to its numerical coordinate by a hundred, so at a fixed numerical learning rate the y step is a hundredth as large and is taken in centimetres. The physical step along y therefore shrinks by a factor of 10,000, changing the direction of descent whenever both components are nonzero.
 
-Information geometry supplies an explicit comparison of steps through the Fisher metric, applying its inverse to the differential to form the natural gradient [[45, §4.1.2]](#references). The differential alone already measures the first-order change in cost along any proposed step.
+Information geometry supplies an explicit comparison of steps through the Fisher metric, applying its inverse to the differential to form the natural gradient [[Nielsen, §4.1.2]](#ref-information-geometry). The differential alone already measures the first-order change in cost along any proposed step.
 
-In robotics the covariance propagation rule $FPF^{\mathsf T}$ [[46, §7.3.5]](#references) carries pose uncertainty forward to the measured point. Its transpose first pulls a position readout back to the pose, the same operation that takes an image line back to a plane through a [camera](#projective-cameras-and-multiview-geometry), requiring neither an inverse nor a choice of unit readout.
+In robotics the covariance propagation rule $FPF^{\mathsf T}$ [[Barfoot, §7.3.5]](#ref-state-estimation) carries pose uncertainty forward to the measured point. Its transpose first pulls a position readout back to the pose, the same operation that takes an image line back to a plane through a [camera](#projective-cameras-and-multiview-geometry), requiring neither an inverse nor a choice of unit readout.
 
 #### Thermodynamics and heat transport
 
@@ -527,11 +527,11 @@ fluctuation_cost = metric(variation) & variation                    # [] Scalar+
 
 In a [magnetotransport](../examples/thermodynamics/magnetotransport/magnetotransport.ipynb) example the antisymmetric part of the response contributes to the current and drops out of the dissipation. Reversing the field in the ordinary Hall effect replaces the response by `response.adjugate()`, reversing the transverse current while keeping the dissipation unchanged for a given drive.
 
-In irreversible thermodynamics the textbook equations are $\dot S=\mathbf J\cdot\mathbf X$ and $\mathbf J=L\mathbf X$ [[39, Ch. 14]](#references), [[47, §1]](#references). Because a change of units transforming the fluxes by $A$ must transform the conjugate forces by $A^{-\mathsf T}$ to preserve entropy production, the mobility transforms by congruence as $ALA^{\mathsf T}$.
+In irreversible thermodynamics the textbook equations are $\dot S=\mathbf J\cdot\mathbf X$ and $\mathbf J=L\mathbf X$ [[Callen, Ch. 14]](#ref-thermodynamics), [[Onsager, §1]](#ref-reciprocal-relations). Because a change of units transforming the fluxes by $A$ must transform the conjugate forces by $A^{-\mathsf T}$ to preserve entropy production, the mobility transforms by congruence as $ALA^{\mathsf T}$.
 
 For example, doubling the numerical scale of one flux doubles both the corresponding row and the corresponding column of the mobility, keeping equal cross-coefficients equal. Treating the mobility as an operator on a single space would transform it by similarity as $ALA^{-1}$, doubling one cross-coefficient and halving the other so that a change of units alone would appear to violate Onsager reciprocity.
 
-Fluctuation geometry defines the Ruppeiner metric in extensive coordinates as the negative entropy Hessian [[48, §3.1]](#references). Because this metric acts on state variations while mobility acts on thermodynamic forces, both can be symmetric without either being the inverse of the other. Adjoining null directions for the extensive variables places both maps in the same algebra as the magnetic field that acts on the moving carriers.
+Fluctuation geometry defines the Ruppeiner metric in extensive coordinates as the negative entropy Hessian [[Ruppeiner, §3.1]](#ref-thermodynamic-curvature). Because this metric acts on state variations while mobility acts on thermodynamic forces, both can be symmetric without either being the inverse of the other. Adjoining null directions for the extensive variables places both maps in the same algebra as the magnetic field that acts on the moving carriers.
 
 #### Quantum states and measurements
 
@@ -544,9 +544,9 @@ pulled_effect = device.adjugate()(effect)   # [] Vector+
 
 For example, a device that resets every input to spin up has no inverse. A subsequent spin-up measurement succeeds with probability one for every input, so its pulled-back effect is the plane that reads the weight of the input point. Even though the device has erased all information about the input spin, the outcome probability determines that plane uniquely.
 
-In [three-component Bloch coordinates](../examples/quantum/process_tomography/process_tomography_bloch.ipynb), a non-unital channel acts by $\mathbf r\mapsto M\mathbf r+\mathbf c$ [[49, §§2.2.6, 8.3.2]](#references). For a complete reset to spin up, $M=0$ and $c_z=1$. Transposing the linear block alone therefore leaves only the constant half of $(1+r_z)/2$, so the affine shift must supply the other half separately.
+In [three-component Bloch coordinates](../examples/quantum/process_tomography/process_tomography_bloch.ipynb), a non-unital channel acts by $\mathbf r\mapsto M\mathbf r+\mathbf c$ [[Nielsen and Chuang, §§2.2.6, 8.3.2]](#ref-quantum-computation). For a complete reset to spin up, $M=0$ and $c_z=1$. Transposing the linear block alone therefore leaves only the constant half of $(1+r_z)/2$, so the affine shift must supply the other half separately.
 
-Gate-set tomography retains the trace coordinate in a four-by-four Pauli transfer matrix [[50, §§2.1.3, 2.2]](#references). Its first column carries the reset shift, so transposing the full matrix gives the correct effect in one operation. Operational theories generalize the construction by pairing a cone of states with its dual cone of effects [[51, §II.A]](#references). In projective geometric algebra the same point and plane that describe a preparation and an effect also transform directly under rotations of the Bloch ball.
+Gate-set tomography retains the trace coordinate in a four-by-four Pauli transfer matrix [[Greenbaum, §§2.1.3, 2.2]](#ref-gate-set-tomography). Its first column carries the reset shift, so transposing the full matrix gives the correct effect in one operation. Operational theories generalize the construction by pairing a cone of states with its dual cone of effects [[Barrett, §II.A]](#ref-probabilistic-theories). In projective geometric algebra the same point and plane that describe a preparation and an effect also transform directly under rotations of the Bloch ball.
 
 ## Appendix: complementarity across `numga` examples
 
@@ -586,55 +586,55 @@ The 27 cases with a recognized metric-free minority tradition beside the median 
 
 ## References
 
-1. [*The Feynman Lectures on Physics*, Vol. I, Chapter 52: Symmetry in Physical Laws](https://www.feynmanlectures.caltech.edu/I_52.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1963).
-2. *Classical Mechanics*, 3rd ed. (Herbert Goldstein, Charles Poole and John Safko, Addison-Wesley, 2002).
-3. [*A Mathematical Introduction to Robotic Manipulation*](https://www.cds.caltech.edu/~murray/books/MLS/pdf/mls94-complete.pdf) (Richard M. Murray, Zexiang Li and S. Shankar Sastry, CRC Press, 1994).
-4. [*On the Homogeneous Model of Euclidean Geometry*](https://arxiv.org/pdf/1101.4542) (Charles Gunn, in *Guide to Geometric Algebra in Practice*, Leo Dorst and Joan Lasenby, eds., Springer, 2011; extended preprint of AGACSE 2010).
-5. [*Geometry, Kinematics, and Rigid Body Mechanics in Cayley–Klein Geometries*](https://depositonce.tu-berlin.de/bitstreams/5a02e6fc-d9c3-4e6f-a5ab-f4a970e81209/download) (Charles Gunn, Doctoral Dissertation, Technische Universität Berlin, 2011; DOI `10.14279/depositonce-3058`).
-6. [*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
-7. [*A Bit Better: Variants of Duality in Geometric Algebras with Degenerate Metrics*](https://arxiv.org/pdf/2206.02459) (Charles Gunn, 2022).
-8. [*The Feynman Lectures on Physics*, Vol. I, Chapter 34: Relativistic Effects in Radiation](https://www.feynmanlectures.caltech.edu/I_34.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1963).
-9. *Solid State Physics* (Neil W. Ashcroft and N. David Mermin, Holt, Rinehart and Winston, 1976).
-10. *Gravitation* (Charles W. Misner, Kip S. Thorne and John Archibald Wheeler, W. H. Freeman, 1973; Princeton University Press, 2017).
-11. [*Applied Differential Geometry*](https://doi.org/10.1017/CBO9781139171786) (William L. Burke, Cambridge University Press, 1985).
-12. [*Projective Duality Encodes Complementary Orientations in Geometric Algebras*](https://pure.uva.nl/ws/files/189200508/Projective_duality_encodes_complementary_orientations_in_geometric_algebras.pdf) (Leo Dorst, *Mathematical Methods in the Applied Sciences*, 2024).
-13. [*Projective Geometric Algebra*](https://projectivegeometricalgebra.org/) (Eric Lengyel).
-14. [*Physically Based Rendering: From Theory to Implementation*, 4th ed.](https://pbr-book.org/4ed/Geometry_and_Transformations/Applying_Transformations) (Matt Pharr, Wenzel Jakob and Greg Humphreys, MIT Press, 2023).
-15. [*Mathematical Foundations of Elasticity*, Chapter 1: Geometry and Kinematics of Bodies](https://authors.library.caltech.edu/records/s9jhk-sn323/files/MFE_Chapter_1.pdf) (Jerrold E. Marsden and Thomas J. R. Hughes, 1983; Dover ed., 1994).
-16. [*Bundle Adjustment — A Modern Synthesis*](https://www.cs.jhu.edu/~misha/ReadingSeminar/Papers/Triggs00.pdf) (Bill Triggs, Philip F. McLauchlan, Richard I. Hartley and Andrew W. Fitzgibbon, in *Vision Algorithms: Theory and Practice*, Springer, 2000).
-17. [*Multiple View Geometry in Computer Vision*, 2nd ed.](https://doi.org/10.1017/CBO9780511811685) (Richard Hartley and Andrew Zisserman, Cambridge University Press, 2004).
-18. [*Linear Algebra Done Right*, 4th ed.](https://linear.axler.net/LADR4e.pdf) (Sheldon Axler, Springer, 2024).
-19. [*Perspectives on Projective Geometry: A Guided Tour Through Real and Complex Geometry*](https://doi.org/10.1007/978-3-642-17286-1) (Jürgen Richter-Gebert, Springer, 2011).
-20. *Quantitative Seismology*, 2nd ed. (Keiiti Aki and Paul G. Richards, University Science Books, 2002).
-21. [*Mathematical Foundations of Elasticity*, Chapter 2: Balance Principles](https://authors.library.caltech.edu/records/s9jhk-sn323/files/MFE_Chapter_2.pdf) (Jerrold E. Marsden and Thomas J. R. Hughes, 1983; Dover ed., 1994).
-22. *The Finite Element Method: Linear Static and Dynamic Finite Element Analysis* (Thomas J. R. Hughes, Prentice-Hall, 1987; Dover ed., 2000).
-23. [*Introduction to Applied Mathematics*](https://math.mit.edu/~gs/iam/) (Gilbert Strang, Wellesley-Cambridge Press, 1986).
-24. [*Finite element exterior calculus: from Hodge theory to numerical stability*](https://arxiv.org/pdf/0906.4325) (Douglas N. Arnold, Richard S. Falk and Ragnar Winther, *Bulletin of the American Mathematical Society*, 2010).
-25. [*Discrete Exterior Calculus*](https://arxiv.org/pdf/math/0508341) (Mathieu Desbrun, Anil N. Hirani, Melvin Leok and Jerrold E. Marsden, 2005).
-26. [*Computational Electromagnetism: Variational Formulations, Complementarity, Edge Elements*](https://www.sciencedirect.com/book/9780121187101/computational-electromagnetism) (Alain Bossavit, Academic Press, 1998).
-27. [*An Introduction to Fluid Dynamics*](https://doi.org/10.1017/CBO9780511800955) (G. K. Batchelor, Cambridge University Press, 1967).
-28. [*The Euler–Poincaré Equations and Semidirect Products with Applications to Continuum Theories*](https://arxiv.org/pdf/chao-dyn/9801015) (Darryl D. Holm, Jerrold E. Marsden and Tudor S. Ratiu, *Advances in Mathematics*, 1998).
-29. [*Introduction to Electrodynamics*, 4th ed.](https://doi.org/10.1017/9781108333511) (David J. Griffiths, Cambridge University Press, 2017).
-30. [*The Feynman Lectures on Physics*, Vol. II, Chapter 27: Field Energy and Field Momentum](https://www.feynmanlectures.caltech.edu/II_27.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1964).
-31. [*Recent developments in premetric classical electrodynamics*](https://arxiv.org/pdf/physics/0610221) (Friedrich W. Hehl, Yakov Itin and Yuri N. Obukhov, 2006).
-32. [*Spacetime Physics with Geometric Algebra*](https://davidhestenes.net/geocalc/pdf/SpacetimePhysics.pdf) (David Hestenes, *American Journal of Physics*, 2003).
-33. [*Introduction to Quantum Mechanics*, 3rd ed.](https://doi.org/10.1017/9781316995433) (David J. Griffiths and Darrell F. Schroeter, Cambridge University Press, 2018).
-34. [*The law of parity conservation and other symmetry laws of physics*](https://www.nobelprize.org/uploads/2018/06/yang-lecture.pdf) (Chen Ning Yang, Nobel Lecture, 1957).
-35. [*Lorentz Invariance and the Gravitational Field*](https://doi.org/10.1063/1.1703702) (T. W. B. Kibble, *Journal of Mathematical Physics*, Vol. 2, pp. 212–221, 1961), and [*General relativity with spin and torsion: Foundations and prospects*](https://doi.org/10.1103/RevModPhys.48.393) (Friedrich W. Hehl, Paul von der Heyde, G. David Kerlick and James M. Nester, *Reviews of Modern Physics*, Vol. 48, pp. 393–416, 1976).
-36. [*The basics of gravitational wave theory*](https://arxiv.org/pdf/gr-qc/0501041) (Éanna É. Flanagan and Scott A. Hughes, *New Journal of Physics*, 2005).
-37. [*Gravity, Gauge Theories and Geometric Algebra*](https://arxiv.org/pdf/gr-qc/0405033) (Anthony Lasenby, Chris Doran and Stephen Gull, *Philosophical Transactions of the Royal Society of London A*, Vol. 356, pp. 487–582, 1998; `gr-qc/0405033`), and *Geometric Algebra for Physicists* (Chris Doran and Anthony Lasenby, Cambridge University Press, 2003).
-38. [*The Algebra of Grand Unified Theories*](https://arxiv.org/pdf/0904.1556) (John C. Baez and John Huerta, *Bulletin of the American Mathematical Society*, Vol. 47, No. 3, pp. 483–552, 2010; `arXiv:0904.1556v2`).
-39. *Thermodynamics and an Introduction to Thermostatistics*, 2nd ed. (Herbert B. Callen, John Wiley & Sons, 1985).
-40. [*Lectures on Symplectic Geometry*](https://people.math.ethz.ch/~acannas/Papers/lsg.pdf) (Ana Cannas da Silva, Springer, 2001; corrected lecture notes, 2006).
-41. [*Mathematical Methods of Classical Mechanics*, 2nd ed.](https://doi.org/10.1007/978-1-4757-2063-1) (V. I. Arnold, Springer, 1989).
-42. *Optimal Control: Linear Quadratic Methods* (Brian D. O. Anderson and John B. Moore, Prentice-Hall, 1990; Dover ed., 2007).
-43. *Calculus of Variations and Optimal Control Theory: A Concise Introduction* (Daniel Liberzon, Princeton University Press, 2012).
-44. [*Principal Component Analysis*, 2nd ed.](https://doi.org/10.1007/b98835) (I. T. Jolliffe, Springer, 2002).
-45. [*An elementary introduction to information geometry*](https://arxiv.org/pdf/1808.08271) (Frank Nielsen, *Entropy*, 2020).
-46. [*State Estimation for Robotics*](https://asrl.utias.utoronto.ca/~tdb/bib/barfoot_ser17.pdf) (Timothy D. Barfoot, Cambridge University Press, 2017).
-47. [*Reciprocal Relations in Irreversible Processes. I.*](https://users.jyu.fi/~veapaja/Statistical_Physics_B/onsager_reciprocal.relations.PhysRev.37.405.1931.pdf) (Lars Onsager, *Physical Review*, 1931).
-48. [*Thermodynamic curvature and phase transitions in Kerr–Newman black holes*](https://arxiv.org/pdf/0802.1326) (George Ruppeiner, *Physical Review D*, 2008).
-49. [*Quantum Computation and Quantum Information*](https://doi.org/10.1017/CBO9780511976667) (Michael A. Nielsen and Isaac L. Chuang, Cambridge University Press, 2000).
-50. [*Introduction to Quantum Gate Set Tomography*](https://arxiv.org/pdf/1509.02921) (Daniel Greenbaum, 2015).
-51. [*Information processing in generalized probabilistic theories*](https://arxiv.org/pdf/quant-ph/0508211) (Jonathan Barrett, *Physical Review A*, 2007).
-52. [*Discretization of Electromagnetic Problems: The “Generalized Finite Differences” Approach*](https://people.math.ethz.ch/~hiptmair/Courses/CEM/BOS05c.pdf) (Alain Bossavit, *Handbook of Numerical Analysis*, 2005).
+1. <a id="ref-feynman-symmetry"></a>[*The Feynman Lectures on Physics*, Vol. I, Chapter 52: Symmetry in Physical Laws](https://www.feynmanlectures.caltech.edu/I_52.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1963).
+2. <a id="ref-classical-mechanics"></a>*Classical Mechanics*, 3rd ed. (Herbert Goldstein, Charles Poole and John Safko, Addison-Wesley, 2002).
+3. <a id="ref-robotic-manipulation"></a>[*A Mathematical Introduction to Robotic Manipulation*](https://www.cds.caltech.edu/~murray/books/MLS/pdf/mls94-complete.pdf) (Richard M. Murray, Zexiang Li and S. Shankar Sastry, CRC Press, 1994).
+4. <a id="ref-homogeneous-model"></a>[*On the Homogeneous Model of Euclidean Geometry*](https://arxiv.org/pdf/1101.4542) (Charles Gunn, in *Guide to Geometric Algebra in Practice*, Leo Dorst and Joan Lasenby, eds., Springer, 2011; extended preprint of AGACSE 2010).
+5. <a id="ref-cayley-klein"></a>[*Geometry, Kinematics, and Rigid Body Mechanics in Cayley–Klein Geometries*](https://depositonce.tu-berlin.de/bitstreams/5a02e6fc-d9c3-4e6f-a5ab-f4a970e81209/download) (Charles Gunn, Doctoral Dissertation, Technische Universität Berlin, 2011; DOI `10.14279/depositonce-3058`).
+6. <a id="ref-pga-dynamics"></a>[*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
+7. <a id="ref-a-bit-better"></a>[*A Bit Better: Variants of Duality in Geometric Algebras with Degenerate Metrics*](https://arxiv.org/pdf/2206.02459) (Charles Gunn, 2022).
+8. <a id="ref-feynman-radiation"></a>[*The Feynman Lectures on Physics*, Vol. I, Chapter 34: Relativistic Effects in Radiation](https://www.feynmanlectures.caltech.edu/I_34.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1963).
+9. <a id="ref-solid-state-physics"></a>*Solid State Physics* (Neil W. Ashcroft and N. David Mermin, Holt, Rinehart and Winston, 1976).
+10. <a id="ref-gravitation"></a>*Gravitation* (Charles W. Misner, Kip S. Thorne and John Archibald Wheeler, W. H. Freeman, 1973; Princeton University Press, 2017).
+11. <a id="ref-applied-differential-geometry"></a>[*Applied Differential Geometry*](https://doi.org/10.1017/CBO9781139171786) (William L. Burke, Cambridge University Press, 1985).
+12. <a id="ref-projective-duality"></a>[*Projective Duality Encodes Complementary Orientations in Geometric Algebras*](https://pure.uva.nl/ws/files/189200508/Projective_duality_encodes_complementary_orientations_in_geometric_algebras.pdf) (Leo Dorst, *Mathematical Methods in the Applied Sciences*, 2024).
+13. <a id="ref-projective-geometric-algebra"></a>[*Projective Geometric Algebra*](https://projectivegeometricalgebra.org/) (Eric Lengyel).
+14. <a id="ref-rendering"></a>[*Physically Based Rendering: From Theory to Implementation*, 4th ed.](https://pbr-book.org/4ed/Geometry_and_Transformations/Applying_Transformations) (Matt Pharr, Wenzel Jakob and Greg Humphreys, MIT Press, 2023).
+15. <a id="ref-elasticity-kinematics"></a>[*Mathematical Foundations of Elasticity*, Chapter 1: Geometry and Kinematics of Bodies](https://authors.library.caltech.edu/records/s9jhk-sn323/files/MFE_Chapter_1.pdf) (Jerrold E. Marsden and Thomas J. R. Hughes, 1983; Dover ed., 1994).
+16. <a id="ref-bundle-adjustment"></a>[*Bundle Adjustment — A Modern Synthesis*](https://www.cs.jhu.edu/~misha/ReadingSeminar/Papers/Triggs00.pdf) (Bill Triggs, Philip F. McLauchlan, Richard I. Hartley and Andrew W. Fitzgibbon, in *Vision Algorithms: Theory and Practice*, Springer, 2000).
+17. <a id="ref-multiple-view-geometry"></a>[*Multiple View Geometry in Computer Vision*, 2nd ed.](https://doi.org/10.1017/CBO9780511811685) (Richard Hartley and Andrew Zisserman, Cambridge University Press, 2004).
+18. <a id="ref-linear-algebra"></a>[*Linear Algebra Done Right*, 4th ed.](https://linear.axler.net/LADR4e.pdf) (Sheldon Axler, Springer, 2024).
+19. <a id="ref-projective-geometry"></a>[*Perspectives on Projective Geometry: A Guided Tour Through Real and Complex Geometry*](https://doi.org/10.1007/978-3-642-17286-1) (Jürgen Richter-Gebert, Springer, 2011).
+20. <a id="ref-seismology"></a>*Quantitative Seismology*, 2nd ed. (Keiiti Aki and Paul G. Richards, University Science Books, 2002).
+21. <a id="ref-elasticity-balance"></a>[*Mathematical Foundations of Elasticity*, Chapter 2: Balance Principles](https://authors.library.caltech.edu/records/s9jhk-sn323/files/MFE_Chapter_2.pdf) (Jerrold E. Marsden and Thomas J. R. Hughes, 1983; Dover ed., 1994).
+22. <a id="ref-finite-element-method"></a>*The Finite Element Method: Linear Static and Dynamic Finite Element Analysis* (Thomas J. R. Hughes, Prentice-Hall, 1987; Dover ed., 2000).
+23. <a id="ref-applied-mathematics"></a>[*Introduction to Applied Mathematics*](https://math.mit.edu/~gs/iam/) (Gilbert Strang, Wellesley-Cambridge Press, 1986).
+24. <a id="ref-finite-element-exterior-calculus"></a>[*Finite element exterior calculus: from Hodge theory to numerical stability*](https://arxiv.org/pdf/0906.4325) (Douglas N. Arnold, Richard S. Falk and Ragnar Winther, *Bulletin of the American Mathematical Society*, 2010).
+25. <a id="ref-discrete-exterior-calculus"></a>[*Discrete Exterior Calculus*](https://arxiv.org/pdf/math/0508341) (Mathieu Desbrun, Anil N. Hirani, Melvin Leok and Jerrold E. Marsden, 2005).
+26. <a id="ref-computational-electromagnetism"></a>[*Computational Electromagnetism: Variational Formulations, Complementarity, Edge Elements*](https://www.sciencedirect.com/book/9780121187101/computational-electromagnetism) (Alain Bossavit, Academic Press, 1998).
+27. <a id="ref-fluid-dynamics"></a>[*An Introduction to Fluid Dynamics*](https://doi.org/10.1017/CBO9780511800955) (G. K. Batchelor, Cambridge University Press, 1967).
+28. <a id="ref-euler-poincare"></a>[*The Euler–Poincaré Equations and Semidirect Products with Applications to Continuum Theories*](https://arxiv.org/pdf/chao-dyn/9801015) (Darryl D. Holm, Jerrold E. Marsden and Tudor S. Ratiu, *Advances in Mathematics*, 1998).
+29. <a id="ref-electrodynamics"></a>[*Introduction to Electrodynamics*, 4th ed.](https://doi.org/10.1017/9781108333511) (David J. Griffiths, Cambridge University Press, 2017).
+30. <a id="ref-field-energy"></a>[*The Feynman Lectures on Physics*, Vol. II, Chapter 27: Field Energy and Field Momentum](https://www.feynmanlectures.caltech.edu/II_27.html) (Richard P. Feynman, Robert B. Leighton and Matthew Sands, 1964).
+31. <a id="ref-premetric-electrodynamics"></a>[*Recent developments in premetric classical electrodynamics*](https://arxiv.org/pdf/physics/0610221) (Friedrich W. Hehl, Yakov Itin and Yuri N. Obukhov, 2006).
+32. <a id="ref-spacetime-physics"></a>[*Spacetime Physics with Geometric Algebra*](https://davidhestenes.net/geocalc/pdf/SpacetimePhysics.pdf) (David Hestenes, *American Journal of Physics*, 2003).
+33. <a id="ref-quantum-mechanics"></a>[*Introduction to Quantum Mechanics*, 3rd ed.](https://doi.org/10.1017/9781316995433) (David J. Griffiths and Darrell F. Schroeter, Cambridge University Press, 2018).
+34. <a id="ref-parity"></a>[*The law of parity conservation and other symmetry laws of physics*](https://www.nobelprize.org/uploads/2018/06/yang-lecture.pdf) (Chen Ning Yang, Nobel Lecture, 1957).
+35. <a id="ref-tetrads"></a>[*Lorentz Invariance and the Gravitational Field*](https://doi.org/10.1063/1.1703702) (T. W. B. Kibble, *Journal of Mathematical Physics*, Vol. 2, pp. 212–221, 1961), and [*General relativity with spin and torsion: Foundations and prospects*](https://doi.org/10.1103/RevModPhys.48.393) (Friedrich W. Hehl, Paul von der Heyde, G. David Kerlick and James M. Nester, *Reviews of Modern Physics*, Vol. 48, pp. 393–416, 1976).
+36. <a id="ref-gravitational-wave-theory"></a>[*The basics of gravitational wave theory*](https://arxiv.org/pdf/gr-qc/0501041) (Éanna É. Flanagan and Scott A. Hughes, *New Journal of Physics*, 2005).
+37. <a id="ref-gauge-theory-gravity"></a>[*Gravity, Gauge Theories and Geometric Algebra*](https://arxiv.org/pdf/gr-qc/0405033) (Anthony Lasenby, Chris Doran and Stephen Gull, *Philosophical Transactions of the Royal Society of London A*, Vol. 356, pp. 487–582, 1998; `gr-qc/0405033`), and *Geometric Algebra for Physicists* (Chris Doran and Anthony Lasenby, Cambridge University Press, 2003).
+38. <a id="ref-grand-unification"></a>[*The Algebra of Grand Unified Theories*](https://arxiv.org/pdf/0904.1556) (John C. Baez and John Huerta, *Bulletin of the American Mathematical Society*, Vol. 47, No. 3, pp. 483–552, 2010; `arXiv:0904.1556v2`).
+39. <a id="ref-thermodynamics"></a>*Thermodynamics and an Introduction to Thermostatistics*, 2nd ed. (Herbert B. Callen, John Wiley & Sons, 1985).
+40. <a id="ref-symplectic-geometry"></a>[*Lectures on Symplectic Geometry*](https://people.math.ethz.ch/~acannas/Papers/lsg.pdf) (Ana Cannas da Silva, Springer, 2001; corrected lecture notes, 2006).
+41. <a id="ref-mathematical-mechanics"></a>[*Mathematical Methods of Classical Mechanics*, 2nd ed.](https://doi.org/10.1007/978-1-4757-2063-1) (V. I. Arnold, Springer, 1989).
+42. <a id="ref-optimal-control"></a>*Optimal Control: Linear Quadratic Methods* (Brian D. O. Anderson and John B. Moore, Prentice-Hall, 1990; Dover ed., 2007).
+43. <a id="ref-calculus-of-variations"></a>*Calculus of Variations and Optimal Control Theory: A Concise Introduction* (Daniel Liberzon, Princeton University Press, 2012).
+44. <a id="ref-principal-components"></a>[*Principal Component Analysis*, 2nd ed.](https://doi.org/10.1007/b98835) (I. T. Jolliffe, Springer, 2002).
+45. <a id="ref-information-geometry"></a>[*An elementary introduction to information geometry*](https://arxiv.org/pdf/1808.08271) (Frank Nielsen, *Entropy*, 2020).
+46. <a id="ref-state-estimation"></a>[*State Estimation for Robotics*](https://asrl.utias.utoronto.ca/~tdb/bib/barfoot_ser17.pdf) (Timothy D. Barfoot, Cambridge University Press, 2017).
+47. <a id="ref-reciprocal-relations"></a>[*Reciprocal Relations in Irreversible Processes. I.*](https://users.jyu.fi/~veapaja/Statistical_Physics_B/onsager_reciprocal.relations.PhysRev.37.405.1931.pdf) (Lars Onsager, *Physical Review*, 1931).
+48. <a id="ref-thermodynamic-curvature"></a>[*Thermodynamic curvature and phase transitions in Kerr–Newman black holes*](https://arxiv.org/pdf/0802.1326) (George Ruppeiner, *Physical Review D*, 2008).
+49. <a id="ref-quantum-computation"></a>[*Quantum Computation and Quantum Information*](https://doi.org/10.1017/CBO9780511976667) (Michael A. Nielsen and Isaac L. Chuang, Cambridge University Press, 2000).
+50. <a id="ref-gate-set-tomography"></a>[*Introduction to Quantum Gate Set Tomography*](https://arxiv.org/pdf/1509.02921) (Daniel Greenbaum, 2015).
+51. <a id="ref-probabilistic-theories"></a>[*Information processing in generalized probabilistic theories*](https://arxiv.org/pdf/quant-ph/0508211) (Jonathan Barrett, *Physical Review A*, 2007).
+52. <a id="ref-electromagnetic-probes"></a>[*Discretization of Electromagnetic Problems: The “Generalized Finite Differences” Approach*](https://people.math.ethz.ch/~hiptmair/Courses/CEM/BOS05c.pdf) (Alain Bossavit, *Handbook of Numerical Analysis*, 2005).

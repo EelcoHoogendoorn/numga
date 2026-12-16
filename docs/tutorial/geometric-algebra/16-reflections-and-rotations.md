@@ -4,9 +4,9 @@ Two surface normals that point the same way can point in opposite directions aft
 
 <p align="center"><a href="../../../examples/orientation/normals/normals.ipynb"><img src="../../../plots/normal_orientation.png" alt="A vertical mirror preserves the upper side of a horizontal triangle and reverses the winding of its corners as seen from above" width="603" /></a></p>
 
-The teal normal marks the upper side of a horizontal plane, and the orange normal records the order of the corners of a triangle in that plane by a right-hand rule. In a vertical mirror the upper side stays uppermost, whereas the winding of the triangle reverses as seen from above.
+The teal arrow marks the upper side of a horizontal triangle. When the fingers of a right hand curl around the triangle in the order of its corners, the thumb points along the orange arrow. In a vertical mirror the upper side stays uppermost, while the order of the corners reverses as seen from above.
 
-Choosing a side orients a plane [extrinsically](../../../articles/orientation.md#orientation), while choosing a winding orients it intrinsically. For a triangle with edges $x$ and $y$ issuing from one corner, taking the [dual](14-duality.md) of the bivector $x \wedge y$ gives the normal for that winding and flips its orientation to intrinsic. Both normals therefore point along $z$, with opposite orientations recorded in their types.
+A choice of side orients a plane [extrinsically](../../../articles/orientation.md#orientation). A winding around a triangle in the plane orients it intrinsically. For example, the outer product $x \wedge y$ of two edges drawn from the same corner records their order. Its [dual](14-duality.md) gives the orange normal, which points along $z$ just like the teal one.
 
 ```python
 side = z
@@ -15,18 +15,20 @@ winding = (x ^ y).dual()
 
 ## Reflection in a plane
 
-A reflection in a mirror through the origin with unit normal $m$ is determined by two extreme positions. In the vertical mirror in the picture, $m = x$ is perpendicular to the triangle's normal $z$, so the upper side stays fixed while the winding reverses. In a horizontal mirror lying in the plane of the triangle itself, $m = z$ fixes every corner and keeps the winding unchanged. The two sides of the mirror exchange places, so the normal marking the upper side points down.
+A reflection exchanges the two sides of a mirror and fixes every point on it. In the vertical mirror in the picture, the winding reverses while the upper side stays uppermost. In a horizontal mirror lying in the plane of the triangle, all three corners stay in place. The winding then stays the same, while the normal marking the upper side points down.
 
-The geometric product supplies both behaviours through the *sandwich product* $m a m$. When $a$ coincides with $m$, $m m m = m$ because $m^2 = 1$. When $a$ is perpendicular to $m$, the two vectors [anticommute](02-the-geometric-product.md), so $m a m = -a m m = -a$.
+For a mirror through the origin with unit normal $m$, multiplying a vector $a$ on both sides by $m$ gives the *sandwich product* $m a m$. In the horizontal mirror $m = z$, the sandwich gives $z z z = z$ because $z^2 = 1$. This preserves the winding, while exchanging the sides requires the opposite sign, $-z z z = -z$.
 
-Every vector splits into a component along $m$ and a component in the mirror plane. Because $m a m$ preserves the first component and reverses the second, it gives the reflection of the winding normal in every direction. Negating it to $-m a m$ reverses only the component perpendicular to the mirror, giving the reflection of a chosen side or an edge vector.
+The vertical mirror has unit normal $m = x$. Since $x$ and $z$ are perpendicular they [anticommute](02-the-geometric-product.md), giving $x z x = -z x x = -z$. In both mirrors the sandwich gives the reflected winding normal and its negative gives the normal marking the reflected side.
 
 | Mirror | Chosen side $-m a m$ | Winding $m a m$ |
 | --- | --- | --- |
 | Horizontal, $m = z$ | $-z$ | $z$ |
 | Vertical, $m = x$ | $z$ | $-z$ |
 
-In numga, `m >> a` applies the appropriate sign from the orientation of `a`, reflecting `a` in the mirror with unit normal `m`. For example, a horizontal mirror sends the two normals in opposite directions.
+For any mirror, its unit normal $m$ and two perpendicular unit vectors in the mirror form a basis. The first calculation uses only $m^2 = 1$, and the second applies to either of the other two basis vectors. Since both formulas are linear in $a$, they hold for a triangle at any angle to the mirror.
+
+In numga, `side` and `winding` have the same coefficients. Their types record their different orientations, so `m >> a` gives each normal the appropriate sign. For example, the horizontal mirror reverses only the normal marking the chosen side.
 
 ```python
 z >> side
@@ -44,23 +46,25 @@ z >> winding
 z
 ```
 
-Reflecting the edges of the triangle and then computing the winding normal must agree with reflecting the winding normal directly. In the vertical mirror with normal $x$, the formula $-m a m$ reverses the edge $x$ and leaves $y$ fixed. Their outer product therefore becomes $-x \wedge y$, whose dual is $-z$, matching the picture.
+A direct check comes from reflecting the triangle first and reconstructing its winding. The vertical mirror reverses the edge $x$ and leaves $y$ fixed. Their outer product is $(-x) \wedge y$, whose dual is $-z$. Reflecting the winding normal directly gives the same result.
 
-The same sign rule extends to higher grades when vectors are multiplied. Multiplying two reflected extrinsic vectors gives
+The reflection of a bivector follows from the product of two reflected edge vectors $a$ and $b$.
 
 $$(-m a m)(-m b m) = m a m^2 b m = m (a b) m$$
 
-The two minus signs and the two adjacent copies of $m$ both cancel, and the same cancellation holds for the bivector part $a \wedge b$. More generally, each extrinsic vector in an outer product contributes one minus sign, so only odd grades carry a minus sign. Intrinsic orientation contributes one additional minus sign, which for an intrinsic vector cancels the sign from grade one and recovers $m a m$ ([the reflection rules](../../../articles/orientation.md#reflections-in-geometric-algebra)).
+The two minus signs cancel and the adjacent copies of $m$ multiply to one. Taking the bivector part gives $m (a \wedge b) m$ for the reflected winding of the triangle.
+
+Each further vector in an outer product contributes one more minus sign. For an extrinsic element the sandwich therefore takes a minus sign at odd grades. An [intrinsic element](../../../articles/orientation.md#an-orientation-aware-reflection) contributes one additional minus sign. For the winding normal that sign cancels the grade-one sign, giving $m a m$.
 
 ## Rotation about a line
 
-Two successive reflections apply the signs for grade and orientation twice, so both signs cancel. Reflecting first in a mirror with unit normal $m$ and then in one with unit normal $n$ therefore gives the same sandwich for either orientation.
+A second reflection brings the two normals back together. Each sign due to grade or orientation occurs twice, so reflecting first in a mirror with unit normal $m$ and then in one with unit normal $n$ gives both normals the same transformation.
 
 $$n(m a m)n = (n m)\,a\,(m n)$$
 
 The product $R = n m$ is a *rotor*. Since both unit normals square to one, its [reverse](12-the-reverse.md) $m n$ is also its [inverse](13-inverses.md), so the rotation of $a$ is $R a R^{-1}$.
 
-For example, normalizing $z + x$ gives the unit normal of a second mirror meeting the horizontal mirror $z$ at $45^\circ$.
+For example, normalizing $z + x$ gives the unit normal of a second mirror meeting the horizontal mirror at $45^\circ$. After the first reflection the side normal points along $-z$ and the winding normal along $z$. The second reflection sends both to $x$.
 
 ```python
 tilted = (z + x).normalized()
@@ -80,7 +84,7 @@ rotor >> winding
 x
 ```
 
-Both normals turn together from $z$ to $x$ through $90^\circ$. More generally, [two intersecting mirrors](../../../examples/math/reflections/kaleidoscope.ipynb) produce a rotation through twice the angle between them. Every point on their intersection stays fixed under both reflections, so that line is the axis of rotation.
+Together the two reflections turn both normals through $90^\circ$. More generally, [two intersecting mirrors](../../../examples/math/reflections/kaleidoscope.ipynb) produce a rotation through twice the angle between them. Every point on their intersection stays fixed under both reflections, so that line is the axis of rotation.
 
 ---
 
