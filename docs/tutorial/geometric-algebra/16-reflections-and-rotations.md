@@ -6,7 +6,7 @@ Two surface normals that point the same way can point in opposite directions aft
 
 The teal arrow marks the upper side of a horizontal triangle. When the fingers of a right hand curl around the triangle in the order of its corners, the thumb points along the orange arrow. In a vertical mirror the upper side stays uppermost, while the order of the corners reverses as seen from above.
 
-A choice of side orients a plane [extrinsically](../../../articles/orientation.md#orientation). A winding around a triangle in the plane orients it intrinsically. For example, the outer product $x \wedge y$ of two edges drawn from the same corner records their order. Its [dual](14-duality.md) gives the orange normal, which points along $z$ just like the teal one.
+A choice of side orients a plane [extrinsically](../../../articles/orientation.md#orientation), while a winding around a triangle in the plane orients it intrinsically. For example, the outer product $x \wedge y$ of two edges drawn from the same corner records their order. Taking its [dual](14-duality.md) flips orientation to intrinsic and gives the orange normal, which points along $z$ just like the teal one.
 
 ```python
 side = z
@@ -26,7 +26,7 @@ The vertical mirror has unit normal $m = x$. Since $x$ and $z$ are perpendicular
 | Horizontal, $m = z$ | $-z$ | $z$ |
 | Vertical, $m = x$ | $z$ | $-z$ |
 
-For any mirror, its unit normal $m$ and two perpendicular unit vectors in the mirror form a basis. The first calculation uses only $m^2 = 1$, and the second applies to either of the other two basis vectors. Since both formulas are linear in $a$, they hold for a triangle at any angle to the mirror.
+For any mirror, its unit normal $m$ and two perpendicular unit vectors in the mirror form a basis. The first calculation uses only $m^2 = 1$, and the second applies to either of the other two basis vectors. Since both formulas are linear in $a$, they hold for any vector at any angle to the mirror.
 
 In numga, `side` and `winding` have the same coefficients. Their types record their different orientations, so `m >> a` gives each normal the appropriate sign. For example, the horizontal mirror reverses only the normal marking the chosen side.
 
@@ -52,7 +52,7 @@ The reflection of a bivector follows from the product of two reflected edge vect
 
 $$(-m a m)(-m b m) = m a m^2 b m = m (a b) m$$
 
-The two minus signs cancel and the adjacent copies of $m$ multiply to one. Taking the bivector part gives $m (a \wedge b) m$ for the reflected winding of the triangle.
+The two minus signs cancel and the adjacent copies of $m$ multiply to one. Taking the bivector part gives $m (a \wedge b) m$ for the reflected bivector.
 
 Each further vector in an outer product contributes one more minus sign. For an extrinsic element the sandwich therefore takes a minus sign at odd grades. An [intrinsic element](../../../articles/orientation.md#an-orientation-aware-reflection) contributes one additional minus sign. For the winding normal that sign cancels the grade-one sign, giving $m a m$.
 

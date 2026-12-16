@@ -22,7 +22,7 @@ A right-hand rule associates a direction along the line with a sense of rotation
 
 ## Orientation
 
-The terms ***intrinsic orientation*** and ***extrinsic orientation*** distinguish an orientation within an element from one in the space around it. Along a line, an intrinsic orientation runs between points within the line itself. An extrinsic orientation is a [turn in the plane perpendicular to it](#appendix-representing-orientation).
+The terms ***intrinsic orientation*** and ***extrinsic orientation*** distinguish an orientation within an element from one in the space around it. Along a line, an intrinsic orientation runs between points within the line itself. An extrinsic orientation is a turn in the plane perpendicular to it.
 
 The same distinction applies to a plane. A triangle, for instance, orients its plane intrinsically by the order in which its corners are visited, while a choice of positive side orients it extrinsically.
 
@@ -72,7 +72,7 @@ A turn around a line can be specified by two planes `p` and `q` with chosen posi
 
 Each further plane in an outer product contributes another minus sign. For extrinsic elements this leaves a minus sign at odd grades only. Negating the odd grades of `x` is the grade involution `x.involute()`.
 
-In projective three-space the meet of two planes and the join of two points both have grade two. When they describe the same line their coefficients agree up to scale. A single sandwich with a sign determined by grade therefore treats both lines alike. For example, `reflect` below applies this rule in the mirror x = 0.
+In projective three-space the meet of two planes and the join of two points both have grade two. When they describe the same line their coefficients agree up to scale. A single sandwich with a sign determined by grade therefore treats both lines alike. For example, `reflect` applies this rule in the mirror x = 0.
 
 ```python
 mirror = mv.x                                          # [] Vector+
@@ -201,9 +201,9 @@ The requirement that reflections preserve geometric constructions determines how
 
 ## Appendix: grade and dimension
 
-Adding a dimension can distinguish objects that coincide in a drawing [[Dorst, §8]](#ref-projective-duality). An intrinsically oriented object keeps its dimension, while an extrinsically oriented object keeps its codimension [[Dorst and De Keninck, §§1.3, 2.10.1]](#ref-pga-dynamics).
+Adding a dimension can distinguish objects that coincide in a drawing, as Dorst notes [[1, §8]](#references). An intrinsically oriented object keeps its dimension while an extrinsically oriented object keeps its codimension, a principle developed for projective dynamics by Dorst and De Keninck [[7, §§1.3, 2.10.1]](#references).
 
-A line in a floor plan, for example, can represent a wall that extends to a plane in space. A line between two hinges of a robot arm remains a line in space [[De Keninck]](#ref-dimension-independence).
+A line in a floor plan, for example, can represent a wall that extends to a plane in space. By contrast, a line between two hinges of a robot arm remains a line in space, an illustration from De Keninck [[8]](#references).
 
 On a [spinning wheel](../examples/orientation/spinning_wheel/spinning_wheel.ipynb), a pivot and a hub mass share the blade `xy` until a third spatial direction `z` separates them.
 
@@ -238,7 +238,7 @@ In a projective algebra of dimension n the physical space has dimension n − 1.
 
 In a plan view of a [tricycle](../examples/mechanics/tricycle/tricycle.ipynb), a single line does two jobs. It joins the rear wheels' points of contact with the road and it constrains the centre of the turn. Since each wheel rolls at right angles to its axle, the turning centre must lie on the axle line.
 
-Adding a dimension separates the line of contact points from the constraint on the turn. The line joining the points stays on the road, while the constraint extends to a vertical plane through the rear axle [[De Keninck]](#ref-tricycle). The corresponding plane through the steered front axle meets it along the axis of the turn. The same expression `rear ^ front` gives the turning centre in the plane and the turning axis in space [[Dorst and De Keninck, §2.10.1]](#ref-pga-dynamics).
+Adding a dimension separates the line of contact points from the constraint on the turn. The line joining the points stays on the road, while the constraint extends to a vertical plane through the rear axle, as in De Keninck's spatial tricycle construction [[9]](#references). The corresponding plane through the steered front axle meets it along the axis of the turn, so the same expression `rear ^ front` gives the turning centre in the plane and the turning axis in space [[7, §2.10.1]](#references).
 
 In three-space there are also two ways of measuring the offset between a point and a plane. A plane with a positive side can be evaluated at a point of unit weight. Equally, a point carrying a choice of handedness can be paired with the winding of a triangle.
 
@@ -251,27 +251,27 @@ above & winding                                              # [] Scalar+
 
 A vertical mirror reverses both the handedness of the point and the winding of the [horizontal triangle](../examples/orientation/normals/normals.ipynb), so the two reversals cancel and leave the measured offset unchanged.
 
-The distinction extends to curved objects. In conformal geometry, for instance, three ordered points determine a circle with an orientation along it [[Dorst, Fontijne and Mann, §1.1]](#ref-ga4cs). The intersection of an oriented plane and sphere can give the [same circle](../examples/orientation/conformal_circle/conformal_circle.ipynb) with an orientation around it. Reflection in the plane of the circle preserves the order of the points and reverses the orientation of the intersection.
+The distinction extends to curved objects. In conformal geometry, for instance, three ordered points determine a circle with an orientation along it [[2, §1.1]](#references). The intersection of an oriented plane and sphere can give the [same circle](../examples/orientation/conformal_circle/conformal_circle.ipynb) with an orientation around it. Reflection in the plane of the circle preserves the order of the points and reverses the orientation of the intersection.
 
 ## Appendix: representing orientation
 
-A line joining two points can coincide with the intersection of two planes. The direction along the line is intrinsic and the turn around it is extrinsic [[Dorst, §2]](#ref-projective-duality). A mirror containing the line preserves the direction and reverses the turn. A representation must retain enough information to tell which of these behaviours a construction requires.
+A line joining two points can coincide with the intersection of two planes. The direction along the line is intrinsic and the turn around it is extrinsic, in Dorst's terminology [[1, §2]](#references). A mirror containing the line preserves the direction and reverses the turn, so a representation must retain enough information to tell which of these behaviours a construction requires.
 
 ### Points and planes in two algebras
 
-In projective three-space a line can be specified by the points on it or by the planes passing through it [[Gunn, §2.2]](#ref-homogeneous-model). A line directed along its points is a *spear* in Study's terminology, while a line oriented by the planes through it is an *axis* [[Gunn, §8.6.1]](#ref-a-bit-better).
+In projective three-space a line can be specified by the points on it or by the planes passing through it, a duality Gunn develops through paired point-based and plane-based algebras [[4, §2.2]](#references). A line directed along its points is a *spear* in Study's terminology, while a line oriented by the planes through it is an *axis* [[5, §8.6.1]](#references).
 
 An outer product can construct either kind of line if points and planes each have their own algebra. In a point-based algebra the outer product of two points gives a spear. In a plane-based algebra the outer product of two planes gives an axis. Projective duality relates the two descriptions.
 
-A single bit on each multivector records which algebra it belongs to [[Gunn, §9]](#ref-a-bit-better). Dualization flips the bit. Multiplying two elements of the same algebra gives another element of that algebra. A product with one factor from each algebra can be left undefined, or one factor can be converted to the other algebra before multiplication.
+A single bit on each multivector can record which algebra it belongs to, as Gunn proposes [[5, §9]](#references). Dualization flips the bit, and multiplying two elements of the same algebra gives another element of that algebra. A product with one factor from each algebra can be left undefined, or one factor can be converted to the other algebra before multiplication.
 
 ### Orientation and projective duality
 
-Projective duality exchanges intrinsic and extrinsic orientation in every dimension [[Dorst, §5]](#ref-projective-duality). The volume used in dualizing reverses under reflection. This accounts for the difference in sign between a direction along a line and a turn around it.
+Projective duality exchanges intrinsic and extrinsic orientation in every dimension, as Dorst shows [[1, §5]](#references). The volume used in dualizing reverses under reflection, which accounts for the difference in sign between a direction along a line and a turn around it.
 
 Even a point admits both orientations. Intersecting three ordered planes in projective three-space gives a grade-three point carrying the handedness of the planes. Its projective dual in the point-based algebra is a grade-one point at the same location, carrying a weight. A reflection reverses the handedness and preserves the weight.
 
-The point-based and plane-based algebras can share storage. A single bit can then record both which algebra an element belongs to and how it reflects [[Dorst, §8]](#ref-projective-duality).
+The point-based and plane-based algebras can share storage, so a single bit can record both which algebra an element belongs to and how it reflects, as Dorst observes [[1, §8]](#references).
 
 ### Orientation in one algebra
 
@@ -281,9 +281,9 @@ Multiplying two intrinsically oriented elements shows where the meanings of the 
 
 ### A plane through three points
 
-Three *intrinsic* points determine a plane oriented by the order of its corners. In a point-based algebra their outer product gives the winding of the triangle [[Dorst, §6.3]](#ref-projective-duality). In a plane-based algebra their [regressive product](regressive_product.md#joins-of-points-and-directions) gives the same winding [[Dorst and De Keninck, §3.3.3]](#ref-pga-guide).
+Three *intrinsic* points determine a plane oriented by the order of its corners. In a point-based algebra their outer product gives the winding of the triangle [[1, §6.3]](#references), while in a plane-based algebra their [regressive product](regressive_product.md#joins-of-points-and-directions) gives the same winding, as in Dorst and De Keninck [[6, §3.3.3]](#references).
 
-For two *extrinsic* points the *dual-join* takes the outer product of their duals, giving an intrinsic line. The line and a third extrinsic point then belong to different algebras, so the binary operation cannot be repeated. Dualizing all three points together and taking their outer product gives an intrinsic plane [[Dorst, §§6.3–6.4]](#ref-projective-duality).
+For two *extrinsic* points, Dorst's *dual-join* takes the outer product of their duals, giving an intrinsic line. The line and a third extrinsic point then belong to different algebras, so the binary operation cannot be repeated; dualizing all three points together and taking their outer product gives an intrinsic plane [[1, §§6.3–6.4]](#references).
 
 Here the first two extrinsic points likewise give an intrinsic line. Because the [regressive product accepts mixed orientations](regressive_product.md#orientation-under-reflection), that line combines directly with the third extrinsic point to give an *extrinsic* plane, regardless of grouping.
 
@@ -299,20 +299,20 @@ In matrix notation an invertible linear transformation acts on a plane equation 
 
 ### Inner and outer orientation
 
-In exterior calculus a winding around the rim gives a triangle an *inner orientation*, while a direction of crossing the triangle gives it an *outer orientation* [[Bossavit]](#ref-bossavit). These correspond to intrinsic and extrinsic orientation here.
+In exterior calculus a winding around the rim gives a triangle an *inner orientation*, while a direction of crossing the triangle gives it an *outer orientation* [[3]](#references). These correspond to intrinsic and extrinsic orientation here.
 
-A winding and a crossing direction can each be chosen independently of any handedness of the surrounding space. Together they determine that handedness [[Bossavit, §2]](#ref-bossavit). With a thumb pointing in the chosen crossing direction, the winding determines which hand has its fingers curling along the rim.
+Neither a winding nor a crossing direction requires choosing a handedness beforehand. A winding and a crossing direction together determine a handedness for the surrounding space, as Bossavit notes [[3, §2]](#references). With a thumb pointing in the chosen crossing direction, the winding determines which hand has its fingers curling along the rim.
 
-An ordinary two-form is integrated over a triangle with an inner orientation and a twisted two-form over a triangle with an outer orientation. The distinction extends to the multivectors representing the surface itself [[Bossavit, §§1–2]](#ref-bossavit). An ordinary bivector can record the winding of the triangle, while a twisted bivector can record which way to cross it.
+An ordinary two-form is integrated over a triangle with an inner orientation and a twisted two-form over a triangle with an outer orientation. The distinction extends to the multivectors representing the surface itself [[3, §§1–2]](#references). An ordinary bivector can record the winding of the triangle, while a twisted bivector can record which way to cross it.
 
 ## References
 
-1. <a id="ref-projective-duality"></a>[*Projective Duality Encodes Complementary Orientations in Geometric Algebras*](https://pure.uva.nl/ws/files/189200508/Projective_duality_encodes_complementary_orientations_in_geometric_algebras.pdf) (Leo Dorst, *Mathematical Methods in the Applied Sciences*, 2024).
-2. <a id="ref-ga4cs"></a>[*Geometric Algebra for Computer Science: An Object-Oriented Approach to Geometry*](https://geometricalgebra.org/downloads/ga4cs_chapter1.pdf) (Leo Dorst, Daniel Fontijne and Stephen Mann, Morgan Kaufmann, 2007; open Chapter 1).
-3. <a id="ref-bossavit"></a>[*Applied Differential Geometry (A compendium)*](https://people.math.ethz.ch/~hiptmair/Courses/CEM/BOS02c.pdf) (Alain Bossavit, 2002).
-4. <a id="ref-homogeneous-model"></a>[*On the Homogeneous Model of Euclidean Geometry*](https://arxiv.org/pdf/1101.4542) (Charles Gunn, in *Guide to Geometric Algebra in Practice*, Leo Dorst and Joan Lasenby, eds., Springer, 2011; extended preprint of AGACSE 2010).
-5. <a id="ref-a-bit-better"></a>[*A Bit Better: Variants of Duality in Geometric Algebras with Degenerate Metrics*](https://arxiv.org/pdf/2206.02459) (Charles Gunn, 2022).
-6. <a id="ref-pga-guide"></a>[*A Guided Tour to the Plane-Based Geometric Algebra PGA*](https://bivector.net/PGA4CS.pdf) (Leo Dorst and Steven De Keninck, 2022).
-7. <a id="ref-pga-dynamics"></a>[*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
-8. <a id="ref-dimension-independence"></a>[*Duality and dimension independence*](https://slides.com/enkimute/game23_dekeninck#/4/7) (Steven De Keninck, SIBGRAPI 2021 slides in *Clean up your mesh!*).
-9. <a id="ref-tricycle"></a>[*Tricycle*](https://github.com/enkimute/ganja.js/blob/master/examples/example_chapter11_tricycle.html#L70-L76) (Steven De Keninck, ganja.js, 2020).
+1. [*Projective Duality Encodes Complementary Orientations in Geometric Algebras*](https://pure.uva.nl/ws/files/189200508/Projective_duality_encodes_complementary_orientations_in_geometric_algebras.pdf) (Leo Dorst, *Mathematical Methods in the Applied Sciences*, 2024).
+2. [*Geometric Algebra for Computer Science: An Object-Oriented Approach to Geometry*](https://geometricalgebra.org/downloads/ga4cs_chapter1.pdf) (Leo Dorst, Daniel Fontijne and Stephen Mann, Morgan Kaufmann, 2007; open Chapter 1).
+3. [*Applied Differential Geometry (A compendium)*](https://people.math.ethz.ch/~hiptmair/Courses/CEM/BOS02c.pdf) (Alain Bossavit, 2002).
+4. [*On the Homogeneous Model of Euclidean Geometry*](https://arxiv.org/pdf/1101.4542) (Charles Gunn, in *Guide to Geometric Algebra in Practice*, Leo Dorst and Joan Lasenby, eds., Springer, 2011; extended preprint of AGACSE 2010).
+5. [*A Bit Better: Variants of Duality in Geometric Algebras with Degenerate Metrics*](https://arxiv.org/pdf/2206.02459) (Charles Gunn, 2022).
+6. [*A Guided Tour to the Plane-Based Geometric Algebra PGA*](https://bivector.net/PGA4CS.pdf) (Leo Dorst and Steven De Keninck, 2022).
+7. [*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
+8. [*Duality and dimension independence*](https://slides.com/enkimute/game23_dekeninck#/4/7) (Steven De Keninck, SIBGRAPI 2021 slides in *Clean up your mesh!*).
+9. [*Tricycle*](https://github.com/enkimute/ganja.js/blob/master/examples/example_chapter11_tricycle.html#L70-L76) (Steven De Keninck, ganja.js, 2020).
