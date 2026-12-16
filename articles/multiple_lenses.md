@@ -15,7 +15,7 @@ def ray_fn(point: Point) -> Line:
 ray = light & Point                        # [] Antibivector- <- Antivector-
 ```
 
-In the function definition `Point` annotates the argument type, whereas in `light & Point` the same type enters the join as the identity map on points. Fixing the light source thus produces a callable of one point by partial application ([tutorial](../docs/tutorial/extensors/02-binding.md)). Both `ray_fn` and `ray` are first-class Python callables returning the same line for any point, yet that shared calling interface is where the resemblance ends.
+In the function definition `Point` annotates the argument type, whereas in `light & Point` the same type enters the join as the identity map on points. Fixing the light source thus produces a callable of one point by partial application ([tutorial](../tutorial/extensors/02-binding.md)). Both `ray_fn` and `ray` are first-class Python callables returning the same line for any point, yet that shared calling interface is where the resemblance ends.
 
 Unlike an ordinary Python function, `ray` belongs to the geometric algebra itself, so further geometric products act on it directly before any point is supplied. Meeting `ray` with the ground plane yields a shadow map ([code](../examples/geometry/projection/projection.ipynb)) in one outer product. Fixing the ground plane separately gives an intersection map on lines, so `intersection(ray)` constructs the same shadow by composition.
 
@@ -103,7 +103,7 @@ The products are linear in each argument, and the resulting maps are therefore m
 - [Discrete differential geometric algebra](ddga.md): simplex gradients and calculus on simplicial topologies across grades and arities.
 - [Algebraic unification](frameworks.md): how linear algebra, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
 - [Extensors and common practice](common_practice.md): side-by-side comparisons on applied problems across geometry and physics.
-- `numga` documentation: [extensor tutorial](../docs/tutorial/extensors/00-introduction.md).
+- `numga` documentation: [extensor tutorial](../tutorial/extensors/00-introduction.md).
 
 ## References
 

@@ -62,9 +62,9 @@ In plane-based projective geometric algebra, vectors represent planes and antive
 
 A plane with a chosen side and a plane with a winding both have grade one, yet a reflection can reverse either orientation separately. A mirror lying in the plane of the triangle exchanges the sides and fixes every corner, so the winding stays the same.
 
-For a unit mirror `m`, the sandwich product `m * a * m` ([tutorial](../docs/tutorial/geometric-algebra/16-reflections-and-rotations.md#reflection-in-a-plane)) leaves a coincident plane `a` unchanged because `m * m = 1`. It therefore gives the reflection of the winding. Exchanging the sides requires the opposite sign, `-m * a * m`.
+For a unit mirror `m`, the sandwich product `m * a * m` ([tutorial](../tutorial/geometric-algebra/16-reflections-and-rotations.md#reflection-in-a-plane)) leaves a coincident plane `a` unchanged because `m * m = 1`. It therefore gives the reflection of the winding. Exchanging the sides requires the opposite sign, `-m * a * m`.
 
-In the picture of the horizontal triangle ([section](#orientation)) the mirror stands perpendicular to the plane. The vectors `m` and `a` anticommute ([tutorial](../docs/tutorial/geometric-algebra/02-the-geometric-product.md)), so `m * a * m` gives `-a` and `-m * a * m` gives `a`. The winding reverses while the upper side stays uppermost.
+In the picture of the horizontal triangle ([section](#orientation)) the mirror stands perpendicular to the plane. The vectors `m` and `a` anticommute ([tutorial](../tutorial/geometric-algebra/02-the-geometric-product.md)), so `m * a * m` gives `-a` and `-m * a * m` gives `a`. The winding reverses while the upper side stays uppermost.
 
 ### The unoriented sandwich
 
@@ -110,7 +110,7 @@ mirror >> (start & finish)                             # [] Antibivector-
 mirror >> (red ^ blue)                                 # [] Bivector+
 ```
 
-For a plane carrying a winding, the intrinsic sign cancels the grade-one sign and gives `m * a * m`. A second reflection ([tutorial](../docs/tutorial/geometric-algebra/16-reflections-and-rotations.md#rotation-about-a-line)) applies both signs again. In a rotation the signs therefore cancel, which makes the difference between the two kinds of orientation easy to miss.
+For a plane carrying a winding, the intrinsic sign cancels the grade-one sign and gives `m * a * m`. A second reflection ([tutorial](../tutorial/geometric-algebra/16-reflections-and-rotations.md#rotation-about-a-line)) applies both signs again. In a rotation the signs therefore cancel, which makes the difference between the two kinds of orientation easy to miss.
 
 ### Kinetic energy in a mirror
 

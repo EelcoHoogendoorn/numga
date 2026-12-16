@@ -10,7 +10,7 @@ Geometric relationships are first-class objects alongside the objects they relat
 
 ## Further reading
 
-* [Tutorials](tutorial/extensors/00-introduction.md): step-by-step introduction to [geometric algebra](tutorial/geometric-algebra/00-introduction.md) and [extensors](tutorial/extensors/00-introduction.md).
+* [Tutorials](../tutorial/extensors/00-introduction.md): step-by-step introduction to [geometric algebra](../tutorial/geometric-algebra/00-introduction.md) and [extensors](../tutorial/extensors/00-introduction.md).
 * [Multiple lenses](../articles/multiple_lenses.md): the three perspectives developed in detail, from maps built from expressions to their geometric meaning and multilinear structure.
 * [Extensor syntax and methods](extensor_syntax.md): syntax and extension methods as a reference sheet.
 * [Internals](internals.md): what the library builds from an expression, and what runs when values are supplied.

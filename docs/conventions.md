@@ -1,6 +1,6 @@
 # Conventions
 
-This document collects the identities that define numga's operations. The [geometric algebra](tutorial/geometric-algebra/00-introduction.md) and [extensor](tutorial/extensors/00-introduction.md) tutorials motivate them, while [Orientation in numga](orientation.md) and [Extensor syntax and methods](extensor_syntax.md) give the full rules and interface.
+This document collects the identities that define numga's operations. The [geometric algebra](../tutorial/geometric-algebra/00-introduction.md) and [extensor](../tutorial/extensors/00-introduction.md) tutorials motivate them, while [Orientation in numga](orientation.md) and [Extensor syntax and methods](extensor_syntax.md) give the full rules and interface.
 
 ## Orientation
 

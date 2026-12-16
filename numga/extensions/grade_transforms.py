@@ -6,7 +6,7 @@ grade in the operand's output subspace carries `+1` under the transform, the ope
 unchanged without copying or kernel work. Otherwise a diagonal sign operator and output `GAType`
 are built once per input `GAType` and composed onto the output axis, leaving input subspaces and
 orientations untouched. Grade-sign conventions and the reverse are introduced in `docs/conventions.md`
-and `docs/tutorial/geometric-algebra/12-the-reverse.md`.
+and `tutorial/geometric-algebra/12-the-reverse.md`.
 """
 
 from __future__ import annotations

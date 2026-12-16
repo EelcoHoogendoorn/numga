@@ -23,7 +23,7 @@ blades and their metric reciprocals and refusing spaces that contain null blades
 against an input on the same space cancels the metric against its inverse and again yields the matrix
 trace for any metric, matching `(Vector | f).contract() == f.contract()` whenever `Vector`'s metric
 is invertible. Trace and contraction are developed in `docs/conventions.md` and
-`docs/tutorial/extensors/12-trace-and-contraction.md`.
+`tutorial/extensors/12-trace-and-contraction.md`.
 """
 
 from __future__ import annotations

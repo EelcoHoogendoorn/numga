@@ -4,7 +4,7 @@ This collection gives formal proofs of selected results in geometric algebra and
 
 | Proof file | Selected results | Related reading |
 | --- | --- | --- |
-| [Products of vectors](VectorProducts.lean) | [The two orders](VectorProducts.lean#L41-L58), [the extra assumption of symmetry](VectorProducts.lean#L60-L68), [strict inclusion](VectorProducts.lean#L94-L111) | [The geometric product of vectors](../docs/tutorial/geometric-algebra/02-the-geometric-product.md), [recovering the scalar product](../docs/tutorial/geometric-algebra/03-the-scalar-product-within-the-geometric-product.md) |
+| [Products of vectors](VectorProducts.lean) | [The two orders](VectorProducts.lean#L41-L58), [the extra assumption of symmetry](VectorProducts.lean#L60-L68), [strict inclusion](VectorProducts.lean#L94-L111) | [The geometric product of vectors](../tutorial/geometric-algebra/02-the-geometric-product.md), [recovering the scalar product](../tutorial/geometric-algebra/03-the-scalar-product-within-the-geometric-product.md) |
 | [Extensor completeness](Completeness.lean) | [Coefficient extraction](Completeness.lean#L121-L123), [reconstruction](Completeness.lean#L163-L189) | [Extensors through multiple lenses](../articles/multiple_lenses.md#3-the-mathematical-lens) |
 | [Mixed grades](MixedGrades.lean) | [Scalar projection](MixedGrades.lean#L74-L95) | [Extensors and tensors](../articles/extensors_and_tensors.md#rewriting-between-extensors-and-tensors) |
 | [Orientation](Orientation.lean) | [Determinant factor](Orientation.lean#L138-L143), [reflection](Orientation.lean#L220-L231) | [Why orientation](../articles/orientation.md#the-unoriented-sandwich), [The regressive product](../articles/regressive_product.md#complementary-grades-and-the-unit-volume) |

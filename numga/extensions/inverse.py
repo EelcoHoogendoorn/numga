@@ -14,7 +14,7 @@ When no static scalar reduction applies, general inversion solves left multiplic
 inside the minimal blade-generated subalgebra on numerical backends. `inverse_shirokov` and
 `inverse_hitzer` expose explicit characteristic-polynomial and Hitzer factor formulas for direct
 comparison. Inversion dispatch and minimal-subalgebra fallback are described in `docs/internals.md`
-and `docs/tutorial/geometric-algebra/13-inverses.md`.
+and `tutorial/geometric-algebra/13-inverses.md`.
 """
 
 from __future__ import annotations

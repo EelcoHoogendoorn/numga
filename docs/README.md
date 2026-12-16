@@ -5,8 +5,8 @@ This directory holds the tutorials, user guides and reference pages for numga. F
 ## Overview and tutorials
 
 * [An introduction to extensors](extensors.md): an illustrated tour of extensors across geometry, estimation, mechanics, optics, electromagnetism, relativity, quantum physics and thermodynamics.
-* [Geometric algebra tutorial](tutorial/geometric-algebra/00-introduction.md): a step-by-step primer for readers new to geometric algebra.
-* [Extensors tutorial](tutorial/extensors/00-introduction.md): a step-by-step primer building multilinear maps, adjoints, adjugates and solvers from algebraic products.
+* [Geometric algebra tutorial](../tutorial/geometric-algebra/00-introduction.md): a step-by-step primer for readers new to geometric algebra.
+* [Extensors tutorial](../tutorial/extensors/00-introduction.md): a step-by-step primer building multilinear maps, adjoints, adjugates and solvers from algebraic products.
 
 ## Guides and reference
 

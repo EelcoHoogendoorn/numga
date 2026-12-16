@@ -38,7 +38,7 @@ values, modes = (Bivector & stiffness).eigh(Bivector & inertia)
 - [Video gallery (numga.org)](https://numga.org/): 18 simulations paired with the code that computes each one, live WebGPU scenes and Colab links.
 - [Extensor gallery](docs/extensors.md): 36 illustrated examples introducing extensors across geometry, mechanics, fluids, optics, electromagnetism, relativity, quantum physics and thermodynamics.
 - [Examples](examples/README.md): over 200 runnable notebooks.
-- [Tutorials and reference](docs/README.md): primers on [geometric algebra](docs/tutorial/geometric-algebra/00-introduction.md) and [extensors](docs/tutorial/extensors/00-introduction.md), and guides on [syntax](docs/extensor_syntax.md), [orientation](docs/orientation.md), [fields](docs/fields.md), [simplicial topologies](docs/topology.md), [WebGPU rendering](docs/rendering.md), [conventions](docs/conventions.md) and [internals](docs/internals.md).
+- [Tutorials and reference](docs/README.md): primers on [geometric algebra](tutorial/geometric-algebra/00-introduction.md) and [extensors](tutorial/extensors/00-introduction.md), and guides on [syntax](docs/extensor_syntax.md), [orientation](docs/orientation.md), [fields](docs/fields.md), [simplicial topologies](docs/topology.md), [WebGPU rendering](docs/rendering.md), [conventions](docs/conventions.md) and [internals](docs/internals.md).
 - [Articles](articles/README.md): conceptual documents on extensors, orientation, the regressive product, complementarity, discrete differential geometric algebra and coupled thermodynamics.
 - [Lean proofs](lean/README.md): formal proofs of selected results in geometric algebra and mathematical physics.
 

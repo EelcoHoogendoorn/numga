@@ -20,7 +20,7 @@ and `2` simultaneously, forming an equality group on `BindingPlan` that preserve
 traits; passing a map as the versor composes it into both outer slots, ordering result inputs as
 left-versor inputs, passenger inputs, and right-versor inputs. Products as maps, partial
 application, and staged table execution are developed in `docs/extensor_syntax.md`,
-`docs/tutorial/extensors/01-products-as-maps.md`, and `docs/internals.md`.
+`tutorial/extensors/01-products-as-maps.md`, and `docs/internals.md`.
 """
 
 from __future__ import annotations

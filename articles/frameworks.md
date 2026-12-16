@@ -266,7 +266,7 @@ Fixing one argument gives a linear map on the eight-dimensional space. Composing
 - [Extensors and common practice](common_practice.md): practical comparisons between conventional coordinate formulations and typed extensor constructions.
 - [Geometry and quantities](thermodynamics.md): equilibrium and transport thermodynamics in algebras extended with null directions for extensive quantities.
 - [Coframe gravity](coframe_gravity.md): general relativity modelled through a linear coframe map and its Cartan connection.
-- `numga` documentation: [extensor syntax](../docs/extensor_syntax.md), [conventions](../docs/conventions.md), [moving maps](../docs/tutorial/extensors/08-moving-maps.md) and [the adjugate](../docs/tutorial/extensors/10-the-adjugate.md).
+- `numga` documentation: [extensor syntax](../docs/extensor_syntax.md), [conventions](../docs/conventions.md), [moving maps](../tutorial/extensors/08-moving-maps.md) and [the adjugate](../tutorial/extensors/10-the-adjugate.md).
 
 ## References
 
