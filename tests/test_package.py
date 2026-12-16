@@ -1,11 +1,22 @@
 """PyPI distributions stage `numga` without `examples` and resolve relative README links against the release ref."""
 
+import importlib.util
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("setuptools")
 
 import numga
-from tools.package import build_distributions, resolve_readme_links
+
+_package_spec = importlib.util.spec_from_file_location(
+    "_numga_package_script",
+    Path(__file__).resolve().parents[1] / ".github" / "scripts" / "package.py",
+)
+_package = importlib.util.module_from_spec(_package_spec)
+_package_spec.loader.exec_module(_package)
+build_distributions = _package.build_distributions
+resolve_readme_links = _package.resolve_readme_links
 
 
 def test_build_distributions_excludes_examples_and_checks_tag(tmp_path):

@@ -1,13 +1,10 @@
-"""Shared execution routing, figure output directories, and algebra-generic module instantiation for
-the examples suite.
+"""Figure output directories and algebra-generic module instantiation for the examples suite.
 
-When an example module is invoked directly with `python -m examples.<...>`, the package re-executes
-the command inside the workspace resource pool (`tools/pool.py`) when available so concurrent runs
-stay within CPU and memory budgets. Picture output separates latest named files (`PLOT_DIR`,
-overridden by `NUMGA_PLOTS`), append-only numbered development history (`DUMP_DIRS` from
-`NUMGA_PLOTS_DUMP`), and repository-tracked gallery figures (`PINNED_DIR`). `instantiate` loads
-algebra-generic modules (`ga: Algebra`, `ctx: Context`) into isolated instances keyed by
-`(module, ga, context)` so multiple algebras and backends can coexist in one process.
+Picture output separates latest named files (`PLOT_DIR`, overridden by `NUMGA_PLOTS`), append-only
+numbered development history (`DUMP_DIRS` from `NUMGA_PLOTS_DUMP`), and repository-tracked gallery
+figures (`PINNED_DIR`). `instantiate` loads algebra-generic modules (`ga: Algebra`, `ctx: Context`)
+into isolated instances keyed by `(module, ga, context)` so multiple algebras and backends can
+coexist in one process.
 """
 
 from __future__ import annotations
@@ -15,18 +12,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import re
-import sys
 from pathlib import Path
-
-# Direct `python -m examples.<...>` invocations re-exec under `tools/pool.py` when present,
-# reserving one core and 4 GB by default and recording peak memory for future runs.
-_arguments = getattr(sys, "orig_argv", [])
-_module = _arguments[_arguments.index("-m") + 1] if "-m" in _arguments[:-1] else ""
-_pool = Path(__file__).resolve().parents[1] / "tools" / "pool.py"
-if _module.startswith("examples.") and _pool.exists() and "NUMGA_POOL_JOB" not in os.environ:
-    _program = f"python {' '.join(_arguments[_arguments.index('-m'):])} in {_pool.parents[1].name}"
-    os.execv(sys.executable, [sys.executable, "-I", str(_pool), "run", "--what", _program, "--learn", _module, "--",
-                              sys.executable, *_arguments[1:]])
 
 import numpy as np
 from types import ModuleType

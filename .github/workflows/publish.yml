@@ -18,9 +18,9 @@ jobs:
       - name: Build numga wheel and sdist
         run: |
           if [[ "${{ github.event_name }}" == "release" ]]; then
-            python -m tools.package --tag "${{ github.ref_name }}" --outdir dist
+            python .github/scripts/package.py --tag "${{ github.ref_name }}" --outdir dist
           else
-            python -m tools.package --outdir dist
+            python .github/scripts/package.py --outdir dist
           fi
       - name: Check metadata and README rendering
         run: python -m twine check --strict dist/*

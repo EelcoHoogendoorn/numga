@@ -5,8 +5,8 @@ the repository's root `pyproject.toml` and install `numga` and `examples` togeth
 `.gitattributes` omits `plots/` from the tarball. PyPI releases run this module to stage `numga`, `LICENSE`, a
 link-resolved `README.md` and a `numga`-only `pyproject.toml`, then build and verify both archives in `dist/`.
 
-    python -m tools.package
-    python -m tools.package --tag v2.0.0 --outdir dist
+    python .github/scripts/package.py
+    python .github/scripts/package.py --tag v2.0.0 --outdir dist
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 
 from setuptools import build_meta
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 REPOSITORY = "EelcoHoogendoorn/numga"
 
 

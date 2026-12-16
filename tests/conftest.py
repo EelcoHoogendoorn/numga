@@ -1,16 +1,18 @@
 """Test configuration: double precision for JAX, headless plotting, a guard that keeps a run to the tests a change
-could break, and the machine's pool for heavy runs (`tools/pool.py`, where the checkout has it), in which a test run
+could break, and the machine's pool for heavy runs (`.github/scripts/pool.py`, where the checkout has it), in which a test run
 is one job. The whole suite runs once, just before a push to main, declared as `pytest tests --full-sweep=push-to-main`:
 every test file then runs as a job of its own, as many at once as the pool admits."""
 
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 import os
 import re
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -31,7 +33,19 @@ MAX_TESTS = 200
 TEST_ROOT = Path(__file__).parent.resolve()
 # The machine's pool for heavy runs, development tooling beside the package, which a checkout has and an installed
 # copy of the tests does not.
-POOL = TEST_ROOT.parent / "tools" / "pool.py"
+POOL = TEST_ROOT.parent / ".github" / "scripts" / "pool.py"
+_pool_module: ModuleType | None = None
+
+
+def _load_pool() -> ModuleType:
+    """Load the repository's pool script without exposing a top-level package."""
+    global _pool_module
+    if _pool_module is None:
+        spec = importlib.util.spec_from_file_location("_numga_pool", POOL)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _pool_module = module
+    return _pool_module
 TARGETED = ("Run the tests the change could break, by file or test function "
             "(e.g. 'pytest tests/examples/electromagnetism/test_constitutive.py'); "
             "the whole suite runs only once, just before a push to main.")
@@ -74,7 +88,7 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
             raise pytest.UsageError(f"'{target}' holds the whole suite, with or without -k or -m. {TARGETED}")
     if not POOL.exists():
         return None
-    from tools import pool
+    pool = _load_pool()
     if not pool.active():
         return None
     ignored = [(here / path).resolve() for path in (config.getoption("--ignore", None) or ())]
@@ -108,7 +122,7 @@ def sweep(files: list[Path]) -> int:
     then the output of every file that failed, the files that needed more memory than a job's own, those that
     reserve at least twice what they used, and the counts. The exit status counts failures only: a file the pool ran
     again with more memory has not failed."""
-    from tools import pool
+    pool = _load_pool()
     checkout = TEST_ROOT.parent
     recorded = json.loads(DURATIONS.read_text()) if DURATIONS.exists() else {}
     seconds = {}

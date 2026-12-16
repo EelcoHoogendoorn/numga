@@ -29,7 +29,7 @@ jobs:
       - run: sudo apt-get -qq update && sudo apt-get -qq install -y mesa-vulkan-drivers
       # The CPU wheel of torch; the default index serves the much larger CUDA build.
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      # psutil enables tools/pool.py so each test file runs in its own isolated subprocess across runner cores.
+      # psutil enables .github/scripts/pool.py so each test file runs in its own isolated subprocess across runner cores.
       - run: python -m pip install -e ".[linalg,jax,examples,test]" psutil
       # The suite guard in tests/conftest.py blocks whole-suite runs by default; CI runs everything.
       - run: python -m pytest --full-sweep=push-to-main
