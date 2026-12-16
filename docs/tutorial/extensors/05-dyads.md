@@ -1,6 +1,6 @@
 # 5. Dyads
 
-A linear map is determined by its outputs on a basis. The scalar map `x | Vector` picks out the coefficient of `x`; multiplying it by a chosen output assigns that output to `x`. For example:
+A linear map is determined by its outputs on a basis. For example, the inner product of `x` with Vectors picks out the coefficient along `x`. Scaling a fixed vector `a` by this coefficient sends `x` to `a`.
 
 ```python
 a = 1 * x + 2 * y + 3 * z
@@ -14,7 +14,7 @@ y  2  0  0
 z  3  0  0
 ```
 
-The map sends `x` to `a`, and `y` and `z` to zero. Adding contributions for `y` and `z` assigns their outputs independently:
+The other two basis vectors give zero. Adding contributions for `y` and `z` assigns their outputs independently.
 
 ```python
 b = 4 * x + 5 * y + 6 * z

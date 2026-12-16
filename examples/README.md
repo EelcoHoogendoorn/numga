@@ -1,5 +1,7 @@
 # Examples
 
+The [tutorial notebooks](tutorial/) cover geometric algebra and extensors one chapter at a time, starting with the product of two vectors.
+
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how examples and notebooks are organized.
 
 ## Geometry

@@ -1,6 +1,6 @@
 # 11. Eigenvalues and singular values
 
-The map `a ^ Vector` forms an oriented area with `a`. An input parallel to `a` gives zero:
+The outer product of `a` with Vectors gives oriented areas. An input parallel to `a` gives zero.
 
 ```python
 a = 1 * x + 2 * y + 3 * z

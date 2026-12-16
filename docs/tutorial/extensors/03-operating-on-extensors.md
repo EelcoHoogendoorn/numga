@@ -1,8 +1,6 @@
 # 3. Operating on extensors
 
-A map has the type of its output, so the operations of the algebra act on that output. A product of two maps takes their arguments independently and multiplies their outputs.
-
-For example, taking the dual of the map `a ^ Vector` complements its bivector output to grade one, with intrinsic orientation:
+Algebraic operations on an extensor act on its output. For example, the outer product of `a` with Vectors gives oriented areas. In three dimensions taking the dual of each area gives a normal to its plane. The resulting map takes the same inputs and returns intrinsically oriented vectors.
 
 ```python
 a = 1 * x + 2 * y + 3 * z
@@ -16,7 +14,7 @@ y   3   0  -1
 z  -2   1   0
 ```
 
-Taking the outer product of the map `a ^ Vector` with a further vector `b` gives a map from vectors to trivectors:
+A further outer product with a vector `b` takes the area to a volume. The resulting map still takes a vector as its input.
 
 ```python
 b = 4 * x + 5 * y + 6 * z
@@ -28,7 +26,7 @@ b = 4 * x + 5 * y + 6 * z
 xyz  3  -6  3
 ```
 
-Bound to a vector `c`, it gives the same as the outer product written out:
+For an input `c`, the three vectors occur in the order `a`, `c`, `b`.
 
 ```python
 c = 7 * x + 8 * y + 10 * z
@@ -47,7 +45,7 @@ a ^ c ^ b
 3 xyz
 ```
 
-The product of the map `a ^ Vector` with itself takes two vector arguments. Evaluating it on `c` twice gives the square of `a ^ c`:
+Multiplying two maps gives each its own arguments and multiplies their outputs. Even the product of `a ^ Vector` with itself takes two vector arguments. Supplying `c` for both gives the square of `a ^ c`.
 
 ```python
 ((a ^ Vector) * (a ^ Vector))(c, c)

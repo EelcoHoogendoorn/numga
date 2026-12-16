@@ -4,7 +4,7 @@ The multiplication rules of the geometric product as presented so far set the sq
 
 $$e_i e_i = s_i \in \{1, -1, 0\}, \qquad e_i e_j + e_j e_i = 0 \quad \text{for } i \neq j$$
 
-The list of squares is the signature of the algebra. With $x$ squaring to $1$, $y$ to $-1$ and $z$ to $0$, written `x+y-z0` in numga:
+Together these squares specify the signature of the algebra. In numga, `x+y-z0` assigns squares $1$, $-1$ and $0$ to $x$, $y$ and $z$ respectively. All three basis vectors still have extrinsic [orientation](14-duality.md), indicated by the `+` in `Vector+`.
 
 ```python
 y * y

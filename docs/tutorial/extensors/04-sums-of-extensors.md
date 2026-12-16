@@ -1,6 +1,6 @@
 # 4. Sums of extensors
 
-Extensors with matching argument types add as multivectors do: their sum evaluates to the sum of their outputs. For example:
+A sum of maps adds their outputs for a common input. For example, the oriented areas `a ^ v` and `b ^ v` add up to `(a + b) ^ v` for every vector `v`.
 
 ```python
 a = 1 * x + 2 * y + 3 * z
@@ -15,9 +15,11 @@ zx  0  0  0
 xy  0  0  0
 ```
 
-Maps from separate parts, such as several springs or masses, add directly into one combined map.
+For a linear map `A`, the sum `A + A` takes one argument `v` and gives twice `A(v)`. The product `A * A` takes two arguments `u` and `v` and gives `A(u) * A(v)`.
 
-The type `Vector` on its own is the identity map, and adds to other maps from vectors to vectors:
+For example, several springs in parallel undergo the same displacement. Adding their stiffness maps gives the total force as a function of that displacement.
+
+In a sum of maps on vectors, `Vector` acts as the identity. Adding it to a map adds the input vector to the result.
 
 ```python
 Vector + (Vector | (x ^ y))
@@ -30,7 +32,7 @@ y  1   1  0
 z  0   0  1
 ```
 
-Outputs of different grades add into their joint space, as with multivectors. The bilinear maps `Vector | Vector` and `Vector ^ Vector` add up to the geometric product `Vector * Vector`:
+Maps with outputs of different grades add just as multivectors do. On pairs of vectors the sum of the inner and outer products gives the geometric product `Vector * Vector`.
 
 ```python
 (Vector | Vector) + (Vector ^ Vector)

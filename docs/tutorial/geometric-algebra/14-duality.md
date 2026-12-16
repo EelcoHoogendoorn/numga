@@ -28,7 +28,9 @@ y ^ y.dual()
 xyz
 ```
 
-The dual acts linearly on sums and sends grade $k$ to grade $n - k$ in an algebra of dimension $n$. For $xy$, the complementary blade is $z$:
+In the order $yz$, $zx$, $xy$, the complements line up with the axes $x$, $y$, $z$. A vector and its dual then have the same three coefficients. In the [multiplication table](08-the-multiplication-table-of-three-dimensional-space.md) the bivectors appear in the order $xy$, $xz$, $yz$, so the complement of $y$ reads $-xz$. The expression `y.dual()` gives the same result with either convention.
+
+Duality acts linearly on sums and sends grade $k$ to grade $n - k$ in $n$ dimensions. For $xy$, the complementary blade is $z$.
 
 ```python
 (x ^ y).dual()
@@ -38,7 +40,7 @@ The dual acts linearly on sums and sends grade $k$ to grade $n - k$ in an algebr
 z
 ```
 
-Taking the dual also flips [orientation](../../../articles/orientation.md#orientation). The basis vector `x` is extrinsic, while `x.dual()` is an intrinsic antivector of grade two in three dimensions. The distinction matters under [reflection](16-reflections-and-rotations.md).
+Taking the dual also flips [orientation](../../../articles/orientation.md#orientation). An extrinsic vector such as `x` has an intrinsic antivector as its dual. In numga the signs in `Vector+` and `Antivector-` record these two orientations, which behave differently under [reflection](16-reflections-and-rotations.md).
 
 The inverse dual returns to the starting element:
 

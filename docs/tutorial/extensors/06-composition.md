@@ -24,7 +24,7 @@ a ^ (b ^ Vector)
 xyz  -3  6  -3
 ```
 
-The map `b ^ Vector` produces bivectors, which `a ^ Bivector` maps to trivectors. Their composition gives the same result:
+The outer product of `b` with Vectors gives bivectors, and the outer product of `a` with Bivectors gives trivectors. In numga, supplying the first map as the argument of the second composes the two.
 
 ```python
 composition = (a ^ Bivector)(b ^ Vector)
@@ -35,9 +35,9 @@ composition(c)
 -3 xyz
 ```
 
-Composition supplies the output of one map as the input of another. The intermediate types must match; the result carries the input type of the first map and the output type of the second.
+Composition supplies the output of one map as the input of another. The intermediate types must match, and the result carries the input type of the first map and the output type of the second. For each input `c`, the bivector `b ^ c` represents an oriented area, and taking the outer product of `a` with that area gives the oriented volume spanned by the three vectors.
 
-When two maps can be composed in either order, the results may differ. For example:
+When two maps can be composed in either order, the results may differ. Follow `z` through both compositions.
 
 ```python
 turn_xy = Vector | (x ^ y)
@@ -57,7 +57,7 @@ turn_yz(turn_xy)(z)
 0
 ```
 
-The first sequence sends `z` to `y` and then to `x`. The second sends `z` to zero at its first step.
+In the first composition `z` goes to `-y` and then to `x`. In the second, `turn_xy` sends `z` straight to zero.
 
 In matrix notation, feeding $B$ into $A$ reads as $A B$, with the output index of $B$ summed against the input index of $A$.
 

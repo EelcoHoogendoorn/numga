@@ -1,8 +1,8 @@
 # 9. The adjoint
 
-Taking the inner product of a fixed vector `c` with the output of a dyad gives a scalar. For a dyad `a * (b | Vector)`, that scalar is the inner product with `b`, multiplied by `c | a`. It is therefore also the inner product of the input with the vector `(c | a) * b`.
+The inner product of `b` with Vectors gives a scalar measurement. The dyad `a * (b | Vector)` scales a fixed vector `a` by that measurement.
 
-For example:
+Taking the inner product of `c` with the output multiplies that measurement by `c | a`. By linearity, taking the inner product of `(c | a) * b` with the input gives the same scalar.
 
 ```python
 a = 1 * x + 2 * y + 3 * z
@@ -20,7 +20,7 @@ input_vector = (c | a) * b
 
 The two scalar-valued maps agree for every input. Each vector `c` on the output side has a corresponding vector on the input side that gives the same inner products. Adding dyads adds those corresponding vectors, so the construction extends to every linear map on vectors.
 
-The corresponding vector can also be found by solving. The bilinear form `Vector | Vector` associates each vector with its inner-product map. Solving it against `c | A` finds the vector giving those scalars. For the dyad of the example:
+The inner product on pairs of vectors associates each vector with its scalar measurement. Solving `Vector | Vector` against `c | A` recovers the vector that gives this measurement on the input.
 
 ```python
 (Vector | Vector).solve(c | A) - input_vector
@@ -47,7 +47,9 @@ z  0  0  0
 
 The construction gives `adjoint(c) | v == c | A(v)` for every input vector `v` and every vector `c` in the output space.
 
-Only the inner product is solved, not `A` itself: the dyad `A` collapses all of space onto a single line, yet its adjoint exists. A rotation keeps inner products unchanged, so the adjoint of a rotation is its inverse. When a direction squares to zero, the inner product cannot be solved; the [adjugate](10-the-adjugate.md), which needs no metric, covers that case.
+The dyad `A` collapses all of space onto a single line, yet its adjoint exists because the solve uses the inner product. A rotation keeps inner products unchanged, so the adjoint of a rotation is its inverse.
+
+In spacetime a nonzero vector can have zero inner product with itself and still be determined by its inner products with other vectors. The solve loses uniqueness if a nonzero vector has zero inner product with *every* vector. Adding any multiple of it to a solution then leaves all the measurements unchanged. Such a metric is *degenerate*. The [adjugate](10-the-adjugate.md) works even in that case.
 
 In the notation of Hestenes and Sobczyk, which writes the adjoint with an overbar, the identity reads as $\bar{A}(c) \cdot v = c \cdot A(v)$.
 

@@ -4,13 +4,13 @@ The square of $xy$ follows from the multiplication rules of the geometric produc
 
 $$(xy)(xy) = x\, y\, x\, y = -x\, x\, y\, y = -1$$
 
-The square of a bivector is a scalar, $-1$, and the squares of $xz$ and $yz$ come out the same. The product of two different bivectors, such as $xy$ and $yz$, follows from the same multiplication rules:
+Each of the three basis bivectors $xy$, $xz$ and $yz$ squares to $-1$. Any two distinct members of this basis share one axis. Compare the middle two factors in $(xy)(xy)$ and $(xy)(yz)$. In the second product the two copies of $y$ are already adjacent.
 
 $$(xy)(yz) = x\, y\, y\, z = x z$$
 
-The product of two different bivectors is a bivector.
+Cancelling the common axis leaves the third basis bivector up to sign. Interchanging the two factors reverses that sign.
 
-The same in numga:
+In numga, `*` denotes the geometric product. Both expressions use the basis vectors directly.
 
 ```python
 (x * y) * (x * y)

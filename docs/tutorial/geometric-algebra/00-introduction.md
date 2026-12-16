@@ -4,9 +4,11 @@ This tutorial is for readers who know vectors and the scalar product and want a 
 
 Geometric algebra multiplies vectors with a single product, the geometric product, and finds turns, reflections, areas, volumes and intersections all inside that one product. Complex numbers and quaternions turn up inside it too, as parts of the algebra of ordinary space.
 
-The starting point is that every unit vector squares to one, however the axes are chosen. The tutorial follows the consequences of this rule one short chapter at a time, in ordinary three-dimensional space. Each chapter states its idea in mathematics, then shows it in small pieces of numga code, each followed by the value it computes, and most chapters end with links to runnable examples that use it.
+Every unit vector in ordinary three-dimensional space squares to one, however the axes are chosen. This tutorial follows the consequences of that rule one short chapter at a time.
 
-It is a primer, not a treatise: an entry point that sketches each idea and leaves the full treatment to the literature. The [closing chapter](18-further-reading.md) points onwards, to the applications, the topics left out and further reading. The companion [extensor tutorial](../extensors/00-introduction.md) builds on this one.
+Short expressions in numga illustrate the mathematics, with each result written as a sum of terms. The [companion notebooks](../../../examples/tutorial/README.md#geometric-algebra) run the same calculations with editable inputs and display each coefficient under its basis element. Links at the end of most chapters lead to larger applications.
+
+The [closing chapter](18-further-reading.md) lists further reading. A companion [extensor tutorial](../extensors/00-introduction.md) builds on this one.
 
 ## Chapters
 

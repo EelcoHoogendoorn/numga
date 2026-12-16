@@ -266,8 +266,20 @@ class Extensor:
         from numga.operator.format import formula
         return formula(self)
 
+    def pretty(self) -> str:
+        """Display blade-labelled coefficient tables with `x.pretty()` in a notebook or
+        `print(x.pretty())` in a script."""
+        from numga.operator.format import DisplayText
+        return DisplayText(self.coefficient_table())
+
+    def blade_sum(self) -> str:
+        """Write a single multivector as a sum of its nonzero blade terms."""
+        from numga.operator.format import blade_sum
+        return blade_sum(self)
+
     def coefficient_table(self) -> str:
-        """Unbatched multivectors and linear maps format as a blade-labelled table of coefficients."""
+        """Label the coefficient axes by blade, fixing all but the last input for each table
+        of a multilinear map."""
         from numga.operator.format import coefficient_table
         return coefficient_table(self)
 
@@ -792,7 +804,8 @@ class Extensor:
             raise GATypeError("Extensor GATypes differ")
 
     def __repr__(self) -> str:
-        return f"Extensor({self.gatype.signature}, shape={self.shape})"
+        from numga.operator.format import display
+        return display(self)
 
 
 class _AtIndexer:

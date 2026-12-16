@@ -1,8 +1,8 @@
 # 10. The adjugate
 
-Pairing a fixed vector `c` with the output of a dyad on antivectors through the regressive product gives a scalar. For a dyad `p * (b & Antivector)` with an antivector `p`, that scalar is `b & Antivector` multiplied by `c & p`. It is therefore also the regressive product of the input with the vector `(c & p) * b`.
+The regressive product of `b` with Antivectors gives a scalar measurement. The dyad `p * (b & Antivector)` scales a fixed antivector `p` by that measurement.
 
-For example:
+Taking the regressive product of `c` with the output multiplies that measurement by `c & p`. By linearity, taking the regressive product of `(c & p) * b` with the input gives the same scalar.
 
 ```python
 a = 1 * x + 2 * y + 3 * z
@@ -21,7 +21,7 @@ input_vector = (c & p) * b
 
 The two scalar-valued maps agree for every input antivector. Each vector `c` paired with the output side has a corresponding vector on the input side giving the same regressive pairing. Adding dyads adds those corresponding vectors, so the construction extends to every linear map on antivectors.
 
-The corresponding vector can also be found by solving. The pairing `Vector & Antivector` identifies each vector with its scalar measurement on antivectors, so solving it against `c & A` recovers `input_vector`:
+The regressive product of Vectors with Antivectors associates each vector with its scalar measurement. Solving `Vector & Antivector` against `c & A` recovers the vector that gives this measurement on the input.
 
 ```python
 (Vector & Antivector).solve(c & A) - input_vector

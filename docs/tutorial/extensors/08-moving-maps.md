@@ -1,6 +1,6 @@
 # 8. Moving maps
 
-A map built from geometric elements can be moved by rotating those elements. For example, a map built from two vectors, and the same construction with both vectors rotated:
+A map built from geometric elements can be moved by rotating those elements. For example, the inner product of Vectors with the bivector `a ^ b` gives a map on vectors. Rotating `a` and `b` together rotates the plane in which the map acts.
 
 ```python
 a = 1 * x + 2 * y + 3 * z

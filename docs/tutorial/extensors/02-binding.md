@@ -1,21 +1,14 @@
 # 2. Binding
 
-Applying a map evaluates it on its argument. For example, applying `a | Vector` to `b` gives the inner product `a | b`:
+A linear map is determined by its values on the basis vectors. Binding a vector to the map combines those values with the coefficients of the vector. In a multilinear map the same rule applies to each argument separately.
+
+For example, `Vector | Vector` constructs the inner product on pairs of vectors. Binding `a` to its first argument weights the three blocks by the coefficients of `a` and adds them.
 
 ```python
+inner = Vector | Vector
 a = 1 * x + 2 * y + 3 * z
-b = 4 * x + 5 * y + 6 * z
-(a | Vector)(b)
-```
-
-```text
-32
-```
-
-Binding the first argument of a bilinear map gives a linear map. For the inner product, binding `a` gives `a | Vector`:
-
-```python
-(Vector | Vector)(a)
+measurement = inner(a)
+measurement
 ```
 
 ```text
@@ -23,17 +16,32 @@ Binding the first argument of a bilinear map gives a linear map. For the inner p
 1  1  2  3
 ```
 
-Evaluating the form on `a` and `b` gives their scalar inner product:
+The resulting linear map is `a | Vector`. Binding a second vector `b` weights the entries of this row by the coefficients of `b`, giving the scalar
+
+$$4 \times 1 + 5 \times 2 + 6 \times 3 = 32$$
 
 ```python
-(Vector | Vector)(a, b)
+b = 4 * x + 5 * y + 6 * z
+measurement(b)
 ```
 
 ```text
 32
 ```
 
-Either argument of a bilinear map can be bound independently. Binding `b` as the second argument of `Vector ^ Vector` gives the map taking `v` to `v ^ b`. `Vector` is the identity map on its first argument:
+Binding both vectors at once gives the same scalar.
+
+```python
+inner(a, b)
+```
+
+```text
+32
+```
+
+Even for `a | b`, numga constructs the multiplication table for `Vector | Vector` and binds the coefficients of both vectors to it. Only the product and the types of its factors determine the table, so numga can reuse it as the coefficients of `a` and `b` vary.
+
+Either argument of a bilinear map can be bound independently. For example, `b ^ Vector` takes the outer product of `b` with Vectors, while `Vector ^ b` takes the outer product of Vectors with `b`. Reversing the order reverses the sign. When `b` is bound to the second argument of `Vector ^ Vector`, `Vector` acts as the identity on the first.
 
 ```python
 (Vector ^ Vector)(Vector, b)

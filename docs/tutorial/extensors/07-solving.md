@@ -53,7 +53,7 @@ The inverse is the solve precomputed for every output: binding an output into it
 
 The solve also accepts a map: `A.solve(B)` maps each argument of `B` to the input of `A` whose output equals `B` applied to that argument.
 
-For example, with a second map `B`, from bivectors to vectors, `A.solve(A(B))` recovers `B`:
+For example, the inner product of `b` with Bivectors defines a map `B`. Its outputs are vectors, so `A` can act on them. Solving `A` against the composition `A(B)` recovers `B`.
 
 ```python
 B = b | Bivector
