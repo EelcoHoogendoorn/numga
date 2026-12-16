@@ -53,7 +53,7 @@ direction.dual_inverse() - x
 
 In a nondegenerate algebra, `.dual()` is the metric dual, carrying the metric's signs together with the blade complement. In the positive Euclidean signature used here, it agrees with the volume complement; in projective algebras with a degenerate metric, `.dual()` remains invertible as a blade complement without inverting the metric.
 
-In [crystal diffraction](../../../examples/optics/crystal_diffraction/crystal_diffraction.ipynb), for example, a wavevector is an extrinsic vector and the position of an atom in spacetime is an intrinsic antivector. Their [regressive product](15-the-regressive-product.md) gives the phase of the wave at the atom.
+Example: [crystal diffraction](../../../examples/optics/crystal_diffraction/crystal_diffraction.ipynb), where a wavevector is an extrinsic vector, the position of an atom in spacetime is an intrinsic antivector, and their [regressive product](15-the-regressive-product.md) gives the phase of the wave at the atom.
 
 ---
 

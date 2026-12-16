@@ -4,7 +4,7 @@ A geometric object can carry an orientation within itself or in the space around
 
 Reflecting the ingredients of a geometric construction and then carrying it out should give the same result as reflecting the completed construction. Reflecting an experiment together with its measuring apparatus should also preserve ordinary scalar readings such as kinetic energy and power.
 
-<a name="what-a-physical-mirror-does"></a>
+<a id="what-a-physical-mirror-does"></a>
 
 ## A line in a mirror
 
@@ -58,19 +58,17 @@ Likewise, a mirror line in the sheet extends to a mirror plane in the room, whil
 
 A reflection must preserve the geometric relations between objects. For the line in the mirror, reflecting the join of the two points must give the join of their reflections. Reflecting the intersection of the planes must likewise give the intersection of the reflected planes. That requirement is the same [equivariance](multiple_lenses.md#2-the-geometric-lens) that lets a geometric map move with its ingredients.
 
-In plane-based projective geometric algebra, vectors represent planes and antivectors represent weighted points. The outer product of two planes gives their intersection, or meet, while the [regressive product](regressive_product.md#joins-of-points-and-directions) of two points gives their join.
+In plane-based projective geometric algebra, vectors represent planes and antivectors represent weighted points. The outer product of two planes gives their intersection, or meet, while the [regressive product](regressive_product.md#joins-of-points-and-directions) of two points gives their join. In projective three-space, joining three ordered points likewise produces a grade-one element representing the triangle's plane and winding.
 
-Reflecting a mirror in its own plane explains the sign in the [reflection formula](../docs/tutorial/geometric-algebra/16-reflections-and-rotations.md). Every point on the mirror stays put, so a triangle drawn on it keeps its winding. The two sides of the mirror exchange places.
+A reflection of a grade-one plane `a` in a unit mirror `m` is fixed by two extreme positions, as in the [reflection formula](../docs/tutorial/geometric-algebra/16-reflections-and-rotations.md). When `a` coincides with the mirror, every point on the mirror stays put so a triangle drawn on it keeps its winding, while the two sides of the mirror exchange places. Because a unit plane squares to one, the sandwich product `m * a * m` returns `m` and preserves the winding, whereas exchanging the two sides requires `-m * a * m`.
 
-For a unit mirror `m` and a plane `a`, the sandwich product is `m * a * m`. When the two planes coincide, `m * m * m` gives back `m`, since a unit plane squares to one. The sandwich therefore preserves the winding, while exchanging the two sides requires the opposite sign, `-m * a * m`.
-
-When the plane is perpendicular to the mirror, the two vectors [anticommute](../docs/tutorial/geometric-algebra/02-the-geometric-product.md), so `m * a * m` gives `-a`. This is the case of the [horizontal triangle beside a vertical mirror](#orientation). Its winding reverses and its upper side stays uppermost.
+When the plane `a` is perpendicular to the mirror, the two vectors [anticommute](../docs/tutorial/geometric-algebra/02-the-geometric-product.md), so `m * a * m` gives `-a` and `-m * a * m` leaves `a` unchanged. That matches the [horizontal triangle beside a vertical mirror](#orientation), whose winding reverses while its upper side stays uppermost.
 
 ### The unoriented sandwich
 
-Intersecting two planes with chosen positive sides gives a line oriented by a turn. In the geometric product of the reflected planes the two minus signs cancel, as do the two adjacent copies of the unit mirror. The same cancellation holds in the bivector part, their intersection. More generally, each extrinsic vector in an outer product contributes one minus sign, so only the odd grades change sign before the sandwich. This change of sign is the grade involution `x.involute()`.
+Intersecting two planes `p` and `q` with chosen positive sides gives a line oriented by a turn. Multiplying their reflections gives `(-m * p * m) * (-m * q * m) = m * p * q * m`, where the two minus signs and the two adjacent copies of the unit mirror both cancel. Because the sandwich preserves grade, the same cancellation holds for their bivector meet `p ^ q`. Each extrinsic vector in an outer product therefore contributes one minus sign, so only odd grades change sign before the sandwich. Applying that sign by grade is the grade involution `x.involute()`.
 
-In projective three-space, intersecting two planes and joining two points both give a line of grade two. For [a line in a mirror](#a-line-in-a-mirror) the meet and the join agree in coefficients up to scale. The function `reflect` uses only the grade involution to determine the sign for reflection in the plane x = 0.
+In projective three-space, intersecting two planes and joining two points both give a line of grade two, and for [a line in a mirror](#a-line-in-a-mirror) the meet and the join agree in coefficients up to scale. Because an unoriented reflection sees only those coefficients and their grade, the function `reflect` applies the same grade involution to both constructions for reflection in the plane x = 0.
 
 ```python
 mirror = mv.x                                          # [] Vector+
@@ -95,9 +93,9 @@ Every nonzero multivector can carry either orientation with identical coefficien
 
 A single [orientation bit](#appendix-representing-orientation) distinguishes a direction along a line from a turn around it. One bit per value suffices for expressions built from outer and regressive products, scalar multiples and sums of elements of like orientation ([Lean proof](../lean/Equivariance.lean)).
 
-Here the type of each element records its orientation alongside its grade, with `+` denoting extrinsic orientation and `-` intrinsic orientation in the type comments. Reversing the order of two points negates the coefficients of their join while leaving its orientation type intrinsic.
+Here the type of each element records its orientation alongside its grade, with `+` denoting extrinsic orientation and `-` intrinsic orientation in the type comments. Because orientation belongs to the type rather than to the sign of the coefficients, reversing the order of two points negates their join while leaving its orientation intrinsic.
 
-The operation `mirror >> x` applies `reflect(x)` to an extrinsic element and `-reflect(x)` to an intrinsic one. For a plane the intrinsic sign cancels the minus sign from grade one. For a line in three-dimensional space the grade is even, so the intrinsic sign supplies the minus sign that preserves the direction between the points.
+The operation `mirror >> x` applies `reflect(x)` to an extrinsic element and `-reflect(x)` to an intrinsic one. For an intrinsic plane, that extra sign cancels the minus sign from grade one and recovers `m * a * m`. For an intrinsic line in three-dimensional space the grade is even, so the intrinsic sign supplies the negation that preserves the direction between the points.
 
 ```python
 # The direction from the first point to the second stays the same.
