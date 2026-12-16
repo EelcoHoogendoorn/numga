@@ -6,7 +6,7 @@ Two surface normals that point the same way can point in opposite directions aft
 
 The teal arrow marks the upper side of a horizontal triangle. When the fingers of a right hand curl around the triangle in the order of its corners, the thumb points along the orange arrow. In a vertical mirror the upper side stays uppermost, while the order of the corners reverses as seen from above.
 
-A choice of side orients a plane [extrinsically](../../../articles/orientation.md#orientation), while a winding around a triangle in the plane orients it intrinsically. For example, the outer product $x \wedge y$ of two edges drawn from the same corner records their order. Taking its [dual](14-duality.md) flips orientation to intrinsic and gives the orange normal, which points along $z$ just like the teal one.
+A choice of side orients a plane [extrinsically](../../../articles/orientation.md#orientation), while a winding around a triangle in the plane orients it intrinsically. In this algebra the basis vectors `x` and `y` are extrinsic, so the outer product $x \wedge y$ of two edges drawn from the same corner is an extrinsic bivector recording their order. Taking its [dual](14-duality.md) replaces that bivector with the orange normal along $z$ and flips its orientation to intrinsic, so the normal carries the orientation of the winding rather than the chosen side.
 
 ```python
 side = z

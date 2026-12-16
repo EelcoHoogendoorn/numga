@@ -147,7 +147,7 @@ Because the pairing relies only on complementary grades and opposite orientation
 
 Physical theories differ in the laws that relate a quantity to its response. The geometry of the measurement already determines how the two must transform to give an invariant reading. That common geometry explains why the same pairing can recur across otherwise unrelated domains of mathematical physics.
 
-The algebraic machinery applied across these domains did not originate in physics. Because a degenerate projective metric rules out accidental inner-product formulations, pairing complementary grades of opposite orientation through the regressive product was worked out for pure geometry itself. Carrying that geometry unchanged across eighteen domains of mathematical physics shows how far geometric insight still reaches.
+Pure geometry already requires this algebraic machinery before any physical law enters. Because a degenerate projective metric rules out accidental inner-product formulations, pairing complementary grades of opposite orientation through the regressive product is forced by projective geometry itself. Carrying that geometry unchanged across eighteen domains of mathematical physics shows how far geometric insight still reaches.
 
 ## Companion documents
 
