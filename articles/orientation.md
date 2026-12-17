@@ -18,6 +18,8 @@ In the top row the line joins two points, in order from red to blue. Both points
 
 In the bottom row two oriented planes intersect along the same line, each at 45 degrees to the mirror. Taking the two planes in order from red to blue defines a quarter turn around the line, from the red plane's positive side to the blue plane's. Reflection maps each plane onto the other, so the turn goes the other way.
 
+A mirror perpendicular to the line would reverse the direction along it and preserve the sense of rotation around it.
+
 A right-hand rule associates a direction along the line with a sense of rotation around it. The choice of hand supplies precisely the information that the points on the line leave open.
 
 ## Orientation
@@ -40,7 +42,7 @@ A mirror can reverse the sense of a motion while preserving the energy of that m
 
 *Three masses turn together on a sphere beside their mirror image. Colours identify corresponding masses, the areas of the markers indicate their masses and the arrows show their velocities ([code](../examples/orientation/mirror_energy/mirror_energy.ipynb)).*
 
-For rotation about a fixed centre the same energy can be calculated from the rate of rotation and the angular momentum about that centre. Requiring the two calculations to agree on both sides of the mirror gives a physical test of how the rate and momentum must transform.
+The kinetic energy of the body as a whole can also be calculated from its rate of rotation and momentum. Requiring agreement with the sum over the particles on both sides of the mirror gives a physical test of how the rate and momentum transform.
 
 Some scalar quantities do carry a handedness, such as the signed volume of a tetrahedron formed by four ordered points, which reverses under reflection. A calculation that gives kinetic energy the same behaviour would assign a negative energy to the reflected body.
 
@@ -72,7 +74,7 @@ A turn around a line can be specified by two planes `p` and `q` with chosen posi
 
 Each further plane in an outer product contributes another minus sign. For extrinsic elements this leaves a minus sign at odd grades only. Negating the odd grades of `x` is the grade involution `x.involute()`.
 
-In projective three-space the meet of two planes and the join of two points both have grade two. When they describe the same line their coefficients agree up to scale. A single sandwich with a sign determined by grade therefore treats both lines alike. For example, `reflect` applies this rule in the mirror x = 0.
+In projective three-space the meet of two planes and the join of two points both have grade two. When they describe the same line their coefficients agree up to scale. A single sandwich with a sign determined by grade therefore treats both lines alike. The function `reflect` applies this rule to the two constructions in the opening picture.
 
 ```python
 mirror = mv.x                                          # [] Vector+
@@ -114,28 +116,28 @@ For a plane carrying a winding, the intrinsic sign cancels the grade-one sign an
 
 ### Kinetic energy in a mirror
 
-The rate of rotation of a body specifies a turn around its axis and is therefore extrinsic. The position and linear momentum of each particle are intrinsic, so their join gives each particle's intrinsic contribution to the angular momentum of the body.
+Three masses turn together about the line where the red and blue planes meet ([section](#a-line-in-a-mirror)). Reflection exchanges the two planes, reversing the sense of rotation. Each mass retains its speed, so the kinetic energy remains unchanged.
 
-For rotation about an axis through the origin, half the regressive product of the rate and angular momentum gives the kinetic energy. In projective three-space both factors have grade two, just like the two lines in the mirror.
-
-As a numerical example in this geometry, three masses turn about an axis tilted away from the vertical.
+Normalizing the meet `red ^ blue` sets the angular speed to one radian per unit time. Each mass then moves at a speed numerically equal to its distance from the axis. For masses of 2, 3 and 4 at distances of 1, 2 and 3, the kinetic energies add up to 1 + 6 + 18 = 25.
 
 ```python
-points = mv.point([[1, 0, 0], [0, 1, 0.5], [-0.5, 0, 1]])  # [3] Antivector-
-masses = np.array([1, 1.5, 0.5])                           # [3] Scalar+
-rate = mv.xy + 0.3 * mv.yz                                 # [] Bivector+
+rate = (red ^ blue).normalized()                           # [] Bivector+
+points = mv.point([[1, 0, 0], [0, 2, 0.5], [-3, 0, 1]])    # [3] Antivector-
+masses = np.array([2, 3, 4])                               # [3] Scalar+
 velocities = points.commutator(rate)                       # [3] Antivector-
 momentum = (points & (velocities * masses)).sum()          # [] Antibivector-
 ```
 
-The masses and speeds give a kinetic energy of 1.494 to three decimal places. Reflecting the rate and momentum according to their orientations reproduces this positive energy, whereas applying the same uniform sandwich to both factors turns the kinetic energy negative.
+Like the two lines in the opening picture, the rate and momentum both have grade two in projective three-space. The rate carries the extrinsic orientation of the turn around the line. The body's momentum is a sum of three joins, one for each particle. Each join combines two intrinsic elements, the particle's position and its linear momentum, so the sum is intrinsic as well.
+
+Half the regressive product of the rate and momentum gives the kinetic energy (ref: [7](#references)). Reflecting each factor according to its orientation gives 25 on both sides of the mirror. Applying the same sandwich to both assigns the reflected body a kinetic energy of −25.
 
 ```python
-# Original body, 1.494
+# Original body, 25
 (rate & momentum) / 2                                      # [] Scalar+
-# Reflected body, 1.494
+# Reflected body, 25
 ((mirror >> rate) & (mirror >> momentum)) / 2              # [] Scalar+
-# Uniform sandwich on both factors, -1.494
+# Uniform sandwich on both factors, -25
 (reflect(rate) & reflect(momentum)) / 2                    # [] Scalar+
 ```
 
@@ -214,16 +216,16 @@ point_2d = plane_mv.point([0, 0])                          # [] Antivector-
 point_3d = space_mv.point([0, 0, 0])                       # [] Antivector-
 ```
 
-The planes x and y meet along the entire z-axis, so xy describes the same turn in every sheet parallel to the original one. The point mass remains at the origin and its blade becomes xyz. Keeping xy for the intrinsic element would give a directed line along the new axis.
+In space the planes `x` and `y` meet along the axis of the wheel, so `xy` describes the same turn in every sheet parallel to the wheel. The mass at the hub still occupies a single point, now represented by `xyz`. Keeping `xy` for the intrinsic element would give a directed line along the axis.
 
-An extrinsic point at the origin requires a third plane to cut the axis. The turn in the original sheet leaves the choice of positive side of that plane open.
+The plane of the wheel cuts the axis at the hub. An extrinsic orientation of this point requires a choice of positive side for that plane. The sense of rotation alone leaves that choice open.
 
 ```python
 extrinsic_point = axis ^ space_mv.z                        # [] Trivector+
 opposite_point = axis ^ (-space_mv.z)                      # [] Trivector+
 ```
 
-The two points coincide and carry opposite handedness. A mass at the origin needs no such choice, since its weight is independent of which side of the sheet faces up.
+The two choices give opposite handedness to the same point. The weight of the mass at the hub is the same either way.
 
 In a projective algebra of dimension n the physical space has dimension n − 1. Each column below gives the grade and geometric interpretation of the indicated construction in that space. The letters a, b and c denote hyperplanes and p, q and r denote points, each set in general position.
 
