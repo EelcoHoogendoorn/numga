@@ -6,7 +6,7 @@ Multiplying the field by a vector of discrete partial derivatives gives a symple
 
 <p align="center"><img src="https://media.numga.org/articles/molecular_orbitals_2p_gallery-f69f1f5d.webp" alt="Four three-dimensional relativistic bound states evolving in real time on a periodic cubical grid, coloured by their geometric components" width="322" /></p>
 
-*Figure: four three-dimensional relativistic bound states evolving in real time on a periodic cubical grid, coloured by their geometric components ([code](../examples/standard_model/molecular_orbitals/molecular_orbitals.ipynb)).*
+*Figure: four three-dimensional relativistic bound states evolving in real time on a periodic cubical grid, coloured by their geometric components [[notebook](../examples/standard_model/molecular_orbitals/molecular_orbitals.ipynb)].*
 
 ## A cubical grid of spacetime
 
@@ -78,7 +78,7 @@ t00 xt00 t10 xt10 t20
  00==x00==10==x10==20
 ```
 
-In a periodic stencil ([code](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb)), `s` denotes the scalar component on vertices. The exterior difference `edx` looks forward along x, while the interior difference `idx` looks back. The corresponding time differences `edt` and `idt` appear on the left of each equation.
+In a periodic stencil [[notebook](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb)], `s` denotes the scalar component on vertices. The exterior difference `edx` looks forward along x, while the interior difference `idx` looks back. The corresponding time differences `edt` and `idt` appear on the left of each equation.
 
 ```python
 # spatial cells updated from temporal cells
@@ -94,7 +94,7 @@ For example, `edt[x] = +edx[t]` updates `x01` to `x02` using the difference betw
 
 The equations on temporal cells update the spatial components, and the equations on spatial cells update the temporal components. This alternation gives an explicit leapfrog. Multiplication by t supplies an exterior time difference for every spatial blade and an interior time difference for every temporal blade. Both parts of the geometric product are needed to advance the whole field.
 
-Because the two halves sit half a time step apart, the sum of their squared values can oscillate even in a lossless wave. Pairing each spatial value with its updated value and adding the squares of the temporal values gives a conserved quantity ([appendix](#appendix-conservation-stability-and-symmetry)). Below the stability limit this sum bounds the wave amplitude.
+Because the two halves sit half a time step apart, the sum of their squared values can oscillate even in a lossless wave. Pairing each spatial value with its updated value and adding the squares of the temporal values gives a conserved quantity [[appendix](#appendix-conservation-stability-and-symmetry)]. Below the stability limit this sum bounds the wave amplitude.
 
 ## Grades, slices and the Yee scheme
 
@@ -130,7 +130,7 @@ Each spatial difference changes grade by one, just as the time difference does. 
 
 The even grades comprise the scalar `s`, the six bivectors and the four-volume component `xyzt`. In the row for `idt[xt]`, an exterior difference of `s` and interior differences of `xy` and `xz` all contribute on the same x-edge. Both kinds of difference enter a single equation because the field spans several grades.
 
-Restricting the massless field to bivectors sets `s` and `xyzt` to zero. In electromagnetism the spatial components `xy`, `xz` and `yz` represent the magnetic field. The components `xt`, `yt` and `zt` represent the electric field on the faces swept out by spatial edges. Their six updates are Faraday's law and the Ampère–Maxwell law in the Yee scheme ([code](../examples/electromagnetism/yee/yee.ipynb)).
+Restricting the massless field to bivectors sets `s` and `xyzt` to zero. In electromagnetism the spatial components `xy`, `xz` and `yz` represent the magnetic field. The components `xt`, `yt` and `zt` represent the electric field on the faces swept out by spatial edges. Their six updates are Faraday's law and the Ampère–Maxwell law in the Yee scheme [[notebook](../examples/electromagnetism/yee/yee.ipynb)].
 
 ```python
 # magnetic faces updated from electric faces (Faraday)
@@ -150,7 +150,7 @@ The change in magnetic flux through the boundary of a cube is a sum of edge cont
 
 <p align="center"><img src="https://media.numga.org/articles/yee-12baafa4.webp" alt="Two flat electromagnetic pulses crossing at right angles on a periodic cubical torus under the Yee scheme" width="192" /></p>
 
-*Figure: two electromagnetic pulses crossing at right angles on a periodic cubical grid, stepped by the bivector slice of the leapfrog ([code](../examples/electromagnetism/yee/yee.ipynb)).*
+*Figure: two electromagnetic pulses crossing at right angles on a periodic cubical grid, stepped by the bivector slice of the leapfrog [[notebook](../examples/electromagnetism/yee/yee.ipynb)].*
 
 ## Compact directions
 
@@ -160,7 +160,7 @@ On a two-cell loop any field is a sum of two parts. One takes the same value on 
 
 For the alternating part, the next and previous values are both `-f` wherever the current value is `f`. The forward difference is therefore `-2 * f` and the backward difference is `+2 * f` before division by the cell width. With a width of `2 / m` the two derivatives become `-m * f` and `+m * f`.
 
-The four rows for a massive wave on the original grid ([code](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb)) can now be compared directly with the four even components of a massless wave on the extended grid.
+The four rows for a massive wave on the original grid [[notebook](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb)] can now be compared directly with the four even components of a massless wave on the extended grid.
 
 ```python
 # massive full algebra on x+ t-
@@ -178,35 +178,35 @@ idt[wt] = +idx[wx] - edw[s]
 
 In the second block, setting `wt = -t` turns the first row's `-idw[wt]` into `+m * t`. Setting `wx = -x` gives the same correspondence for the other rows. The alternating part of a massless wave in two spatial dimensions thus obeys the massive wave equation in one spatial dimension.
 
-Longer loops admit more ways for a wave to wind around them. On a loop of `n` cells of width `h`, the allowed winding numbers `k` run from zero to `n - 1`. Each winding contributes a mass of `2 * sin(pi * k / n) / h`. With frequency and wavenumber measured by the discrete differences, the squared frequency equals the squared wavenumber along x plus the squared mass. A staggered leapfrog example ([code](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)) measures both contributions independently.
+Longer loops admit more ways for a wave to wind around them. On a loop of `n` cells of width `h`, the allowed winding numbers `k` run from zero to `n - 1`. Each winding contributes a mass of `2 * sin(pi * k / n) / h`. With frequency and wavenumber measured by the discrete differences, the squared frequency equals the squared wavenumber along x plus the squared mass. A staggered leapfrog example [[notebook](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)] measures both contributions independently.
 
 <p align="center"><img src="https://media.numga.org/articles/staggered_leapfrog_light_cone-1648f6d9.png" alt="Two spacetime x-t diagrams with space horizontal and time running upward: on the left, a green wave constant around a two-cell compact loop splits along 45-degree light-cone diagonals and wraps around the periodic ring; on the right, a winding massive wave alternates between its two leapfrog halves in red and blue while spreading slowly inside the light cone" width="611" /></p>
 
-*Figure: spacetime diagrams with space horizontal and time upward on a periodic ring with a two-cell compact direction. A constant wave splits in green along 45-degree diagonals (left), while a winding massive wave alternates between its two leapfrog halves in red and blue inside that cone ([code](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)).*
+*Figure: spacetime diagrams with space horizontal and time upward on a periodic ring with a two-cell compact direction. A constant wave splits in green along 45-degree diagonals (left), while a winding massive wave alternates between its two leapfrog halves in red and blue inside that cone [[notebook](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)].*
 
 The equivalence holds even when the width of the compact cells varies along x. Widening the loop in one region lowers the local mass and makes a potential well for the alternating wave. A wave whose frequency lies between the two masses can propagate inside the well and decays outside it. The constant part crosses the same region undisturbed because its difference along w vanishes for every cell width.
 
 <p align="center"><img src="https://media.numga.org/articles/staggered_leapfrog_compact_trap-eae81102.png" alt="Spacetime x-t diagram with space horizontal and time running upward over a central well of widened compact length marked by two vertical grey lines: a winding massive wave in red and blue stays trapped inside the well while a green constant massless wave crosses straight through along 45-degree diagonals" width="304" /></p>
 
-*Figure: spacetime diagram over a central well of widened compact length marked by vertical grey lines, with space horizontal and time upward. The winding massive wave (red and blue) stays trapped inside the well, while the constant wave (green) crosses straight through along 45-degree diagonals unbent ([code](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)).*
+*Figure: spacetime diagram over a central well of widened compact length marked by vertical grey lines, with space horizontal and time upward. The winding massive wave (red and blue) stays trapped inside the well, while the constant wave (green) crosses straight through along 45-degree diagonals unbent [[notebook](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)].*
 
 ## Rotors on the edges
 
 An electromagnetic potential enters the stencil through the differences between neighbouring values of a charged wave. Each vertex can have its own reference for measuring phase, so the two values must be expressed in a common frame before subtraction.
 
-The horizontal edge `x00` of the spacetime grid ([section](#a-cubical-grid-of-spacetime)) runs from `00` to `10`. Its ordinary forward difference subtracts the near value at `00` from the far value at `10`. A rotor `link` on the edge first brings the far value into the frame at `00`, so `far - near` becomes `link * far - near`. Transport in the opposite direction uses the inverse rotor.
+The horizontal edge `x00` of the spacetime grid [[section](#a-cubical-grid-of-spacetime)] runs from `00` to `10`. Its ordinary forward difference subtracts the near value at `00` from the far value at `10`. A rotor `link` on the edge first brings the far value into the frame at `00`, so `far - near` becomes `link * far - near`. Transport in the opposite direction uses the inverse rotor.
 
 A change of the phase reference at `10` turns the far value and multiplies the link by the inverse turn at that end, so the two turns cancel. Changing the reference at `00` turns both terms together, so the difference transforms in the same way as the field at `00`.
 
-A plane orthogonal to spacetime allows this rotation to take place on each cell. Its bivector commutes with every spacetime direction, so the rotation keeps the spatial and temporal halves separate. A scalar potential acts by the same principle on edges along time. The operators on the grid ([appendix](#appendix-operators-on-the-grid)) implement both kinds of transport for all grades.
+A plane orthogonal to spacetime allows this rotation to take place on each cell. Its bivector commutes with every spacetime direction, so the rotation keeps the spatial and temporal halves separate. A scalar potential acts by the same principle on edges along time. The operators on the grid [[appendix](#appendix-operators-on-the-grid)] implement both kinds of transport for all grades.
 
-Two paths between the same endpoints can accumulate different phase rotations. Following one path out and the other back gives a closed loop, and the product of its edge rotors determines the relative phase when the waves meet. The Aharonov–Bohm effect ([code](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)) illustrates how a flux confined to the hole in a ring can change the interference on the ring itself.
+Two paths between the same endpoints can accumulate different phase rotations. Following one path out and the other back gives a closed loop, and the product of its edge rotors determines the relative phase when the waves meet. The Aharonov–Bohm effect [[notebook](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)] illustrates how a flux confined to the hole in a ring can change the interference on the ring itself.
 
 <p align="center"><img src="https://media.numga.org/articles/aharonov_bohm-a7ba5c67.webp" alt="Two panels of a wave packet splitting around a ring on a periodic cubical grid with the right panel mirrored so both meeting points face each other across the centre gap: a bright red constructive peak on the axis at zero enclosed flux on the left, shifting to a dark destructive null between red lobes at half a flux quantum on the right" width="528" /></p>
 
-*Figure: edge-rotor transport around a ring enclosing zero flux (left) and half a flux quantum (right, mirrored so the two meeting points sit side by side across the centre gap). Every accessible face encloses zero flux, yet the loop product of edge rotors shifts the meeting point from a bright red constructive peak on the axis to a dark destructive null ([code](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)).*
+*Figure: edge-rotor transport around a ring enclosing zero flux (left) and half a flux quantum (right, mirrored so the two meeting points sit side by side across the centre gap). Every accessible face encloses zero flux, yet the loop product of edge rotors shifts the meeting point from a bright red constructive peak on the axis to a dark destructive null [[notebook](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)].*
 
-A model of the electron ([article](standard_model.md#an-electron)) uses two internal directions orthogonal to spacetime, where one supplies the mass direction and the two together span the plane of electromagnetic phase ([article](phase_and_rotation.md#an-internal-phase-plane)). Both enter locally on each cell without changing the placement of the field components on the spacetime grid. Letting the charged wave source the edge potential in return yields a coupled two-way scheme on the same grid ([appendix](#appendix-two-way-field-coupling)).
+A model of the electron [[chapter](standard_model.md#an-electron)] uses two internal directions orthogonal to spacetime, where one supplies the mass direction and the two together span the plane of electromagnetic phase [[chapter](phase_and_rotation.md#an-internal-phase-plane)]. Both enter locally on each cell without changing the placement of the field components on the spacetime grid. Letting the charged wave source the edge potential in return yields a coupled two-way scheme on the same grid [[appendix](#appendix-two-way-field-coupling)].
 
 ## Conclusion
 
@@ -216,15 +216,15 @@ The choice of dimensions also determines which waves the grid can describe. A di
 
 ## Related work
 
-The staggered electromagnetic time step was introduced by Yee (ref: [1](#references)). Formulating that step through discrete exterior calculus on a rectangular grid of spacetime shows it to be multisymplectic, with Gauss's law arising as the conserved momentum map of its gauge symmetry, as Stern, Tong, Desbrun and Marsden demonstrate (ref: [2](#references)). The outer part of the derivative and its adjugate through the duality map parallel the discrete exterior derivative and codifferential of discrete exterior calculus developed by Hirani (ref: [3](#references)), whose Hodge star weighs a cell against its circumcentric dual cell.
+The staggered electromagnetic time step was introduced by Yee [[reference](#ref-1)]. Formulating that step through discrete exterior calculus on a rectangular grid of spacetime shows it to be multisymplectic, with Gauss's law arising as the conserved momentum map of its gauge symmetry, as Stern, Tong, Desbrun and Marsden demonstrate [[reference](#ref-2)]. The outer part of the derivative and its adjugate through the duality map parallel the discrete exterior derivative and codifferential of discrete exterior calculus developed by Hirani [[reference](#ref-3)], whose Hodge star weighs a cell against its circumcentric dual cell.
 
-A field with components on all the cells of a lattice is close to the staggered fermions of Kogut and Susskind (ref: [4](#references)) and to lattice formulations of the Dirac–Kähler equation: discretizing that equation across all cell grades of a cubical lattice is developed by Becher and Joos (ref: [5](#references)), while its relation to lattice fermion doubling through homology theory is analyzed by Rabin (ref: [6](#references)). Rotors on the edges parallel the link variables introduced in Wilson's lattice gauge theory (ref: [7](#references)). A real even element of spacetime as the value of a field parallels Hestenes's form of the Dirac equation (ref: [8](#references)).
+A field with components on all the cells of a lattice is close to the staggered fermions of Kogut and Susskind [[reference](#ref-4)] and to lattice formulations of the Dirac–Kähler equation: discretizing that equation across all cell grades of a cubical lattice is developed by Becher and Joos [[reference](#ref-5)], while its relation to lattice fermion doubling through homology theory is analyzed by Rabin [[reference](#ref-6)]. Rotors on the edges parallel the link variables introduced in Wilson's lattice gauge theory [[reference](#ref-7)]. A real even element of spacetime as the value of a field parallels Hestenes's form of the Dirac equation [[reference](#ref-8)].
 
-A waveguide provides a familiar parallel, since a mode that varies across the guide can propagate along it only above a cutoff frequency. In Kaluza–Klein theory, motion around a compact circle likewise appears as a mass in the remaining dimensions. In coframe gravity ([article](coframe_gravity.md#appendix-a-compact-fourth-spatial-dimension)), the wave can also change the circumference of the circle that sets its own cutoff frequency.
+A waveguide provides a familiar parallel, since a mode that varies across the guide can propagate along it only above a cutoff frequency. In Kaluza–Klein theory, motion around a compact circle likewise appears as a mass in the remaining dimensions. In coframe gravity [[chapter](coframe_gravity.md#appendix-a-compact-fourth-spatial-dimension)], the wave can also change the circumference of the circle that sets its own cutoff frequency.
 
 ## Appendix: operators on the grid
 
-The component stencil ([section](#grades-slices-and-the-yee-scheme)) and the operator implementation ([code](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)) use the same neighbours. On an x-edge, for example, the massless equation for the x∧t component reads `idt[xt] = -edx[s] + idy[xy] + idz[xz]`. It takes one difference between vertices and two between faces.
+The component stencil [[section](#grades-slices-and-the-yee-scheme)] and the operator implementation [[notebook](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)] use the same neighbours. On an x-edge, for example, the massless equation for the x∧t component reads `idt[xt] = -edx[s] + idy[xy] + idz[xz]`. It takes one difference between vertices and two between faces.
 
 The grid already records which vertices bound the edge and which faces share it. A single map, the coboundary `d`, takes the signed sum of the boundary values of each cell. On an edge it subtracts the value at the near vertex from the value at the far vertex. Reading the same incidences backwards collects the faces sharing the edge, with the sign each face assigns to the edge.
 
@@ -234,11 +234,11 @@ For comparison with the operator, writing the time factor first gives `tx = -xt`
 
 When a field is stored on a spatial grid, each cell already specifies the spatial part of its blade. The remaining factors describe time and any internal directions. The algebra `t- s+ a+`, for instance, adds two internal directions beside time, where `s` denotes a basis direction rather than the scalar coefficient of the component stencil.
 
-For a field of even total grade, the remaining factors have even grade on vertices and faces and odd grade on edges and cubes. Factoring out a t on every odd-dimensional spatial cell makes the stored value even on every cell. The molecular orbitals example ([code](../examples/standard_model/molecular_orbitals/molecular_orbitals.ipynb)) uses this representation.
+For a field of even total grade, the remaining factors have even grade on vertices and faces and odd grade on edges and cubes. Factoring out a t on every odd-dimensional spatial cell makes the stored value even on every cell. The molecular orbitals example [[notebook](../examples/standard_model/molecular_orbitals/molecular_orbitals.ipynb)] uses this representation.
 
 The interior differences depend on how the values on each cell are paired. In `t- s+ a+`, conjugating an even value by t reverses the signs of its components containing t. That sign flip compensates for the negative square of t, so each component contributes its square with a positive sign.
 
-The resulting duality map ([article](complementarity.md)) converts the adjugate ([article](adjugate.md)) of the coboundary into a map back from cells to their facets. Subtracting this map, the codifferential, gives the two kinds of difference in the x-edge equation. For uniform cell width `spacing`, `Even` represents the identity on the even values and `N[k]` counts the spatial cells of dimension `k`.
+The resulting duality map [[chapter](complementarity.md)] converts the adjugate [[chapter](adjugate.md)] of the coboundary into a map back from cells to their facets. Subtracting this map, the codifferential, gives the two kinds of difference in the x-edge equation. For uniform cell width `spacing`, `Even` represents the identity on the even values and `N[k]` counts the spatial cells of dimension `k`.
 
 ```python
 duality = (t >> Even).dual_inverse()                               # [] Even- <- Even+
@@ -247,17 +247,17 @@ codifferential = duality.inverse()(duality(coboundary).adjugate()) # Even+[N[k -
 derivative = (coboundary - codifferential) / spacing               # Even+[N[k]] <- Even+[N[j]]
 ```
 
-The derivative is a field map ([article](fields.md)). Its block for cells of dimension `k` collects contributions from their facets and from the cells they bound. These have dimension `j = k - 1` and `j = k + 1`, respectively.
+The derivative is a field map [[chapter](fields.md)]. Its block for cells of dimension `k` collects contributions from their facets and from the cells they bound. These have dimension `j = k - 1` and `j = k + 1`, respectively.
 
 <p align="center"><img src="https://media.numga.org/articles/fine_structure_double_well_blocks_flux_2_bound_states_16-80c74cef.png" alt="Six bound states of a relativistic field in a double harmonic well, produced directly by the staggered grid operator" width="328" /></p>
 
-*Figure: six bound states of a relativistic field in a double harmonic well, produced directly by the staggered grid operator ([code](../examples/standard_model/fine_structure/fine_structure.ipynb)).*
+*Figure: six bound states of a relativistic field in a double harmonic well, produced directly by the staggered grid operator [[notebook](../examples/standard_model/fine_structure/fine_structure.ipynb)].*
 
 ### The two halves of the leapfrog
 
 The stored values still have to be separated into components at whole and half time steps. Conjugation by t distinguishes components with and without a time factor. On odd-dimensional cells the implicit t reverses that distinction, so the cell parity supplies a second sign. The product `split` is positive on the spatial half and negative on the temporal half.
 
-The derivative maps each half into the other. A local mass term that exchanges the same halves can be included in the rate, as in a Zitterbewegung example ([code](../examples/standard_model/compactified_mass/zitterbewegung.ipynb)). Here the spatial half advances first, and `step` is the duration of a time step.
+The derivative maps each half into the other. A local mass term that exchanges the same halves can be included in the rate, as in a Zitterbewegung example [[notebook](../examples/standard_model/compactified_mass/zitterbewegung.ipynb)]. Here the spatial half advances first, and `step` is the duration of a time step.
 
 ```python
 split = parity * (t * Even * t.inverse())                          # Even+[N[k]] <- Even+[N[k]]
@@ -271,7 +271,7 @@ temporal = temporal + step * rate(spatial)                         # Even+[N[k]]
 
 ### Transport across edges
 
-For a charged wave each cell takes its phase reference from the vertex at its lower corner. While facets sharing that corner already sit in the cell's frame, each opposite facet connects to that corner through one edge. The gauged coboundary ([code](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)) applies the rotor on that edge to the facet value before taking the signed sum.
+For a charged wave each cell takes its phase reference from the vertex at its lower corner. While facets sharing that corner already sit in the cell's frame, each opposite facet connects to that corner through one edge. The gauged coboundary [[notebook](../examples/standard_model/aharonov_bohm/aharonov_bohm.ipynb)] applies the rotor on that edge to the facet value before taking the signed sum.
 
 In the plane `sa` the rotation acts by left multiplication. With one phase angle per edge, `links * Even` gives the corresponding collection of maps on the stored values. The adjugate then supplies the inverse transport in the return contribution to each facet.
 
@@ -292,15 +292,15 @@ temporal = half_turns * (half_turns * temporal + step * rate(spatial))   # Even+
 
 ## Appendix: conservation, stability and symmetry
 
-The conservation laws of the leapfrog depend on the relation between the two updates. On a periodic grid the spatial derivative ([appendix](#appendix-operators-on-the-grid)) is the coboundary minus its adjoint in the positive pairing of cell values. Moving the derivative from one side of the pairing to the other therefore reverses its sign. The same holds with spatial link rotors because the return contribution uses the inverse rotation.
+The conservation laws of the leapfrog depend on the relation between the two updates. On a periodic grid the spatial derivative [[appendix](#appendix-operators-on-the-grid)] is the coboundary minus its adjoint in the positive pairing of cell values. Moving the derivative from one side of the pairing to the other therefore reverses its sign. The same holds with spatial link rotors because the return contribution uses the inverse rotation.
 
-The argument assumes a fixed rate that reverses sign under this exchange and maps each half of the field into the other. The staggered leapfrog example ([code](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)) checks both properties with spatially varying mass and magnetic links. The pairing of two fields `a` and `b` is the scalar part of `duality(a) & b` summed over all cells.
+The argument assumes a fixed rate that reverses sign under this exchange and maps each half of the field into the other. The staggered leapfrog example [[notebook](../examples/standard_model/staggered_leapfrog/staggered_leapfrog.ipynb)] checks both properties with spatially varying mass and magnetic links. The pairing of two fields `a` and `b` is the scalar part of `duality(a) & b` summed over all cells.
 
 ### The conserved quantity
 
 The spatial and temporal components are sampled half a step apart. When the spatial half advances first, its old and new values straddle the time of the temporal half. Pairing these two spatial values and adding the squared norm of the temporal half therefore gives a quantity centred at that time.
 
-In the component stencil ([code](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb)), this amounts to multiplying each spatial component by its updated value and squaring each temporal component. In operator notation, `u0` and `u1` denote the spatial half before and after its update, while `v0` and `v1` denote the temporal half. The same invariant can be centred at either half-step.
+In the component stencil [[notebook](../examples/standard_model/staggered_leapfrog/staggered_stencil.ipynb)], this amounts to multiplying each spatial component by its updated value and squaring each temporal component. In operator notation, `u0` and `u1` denote the spatial half before and after its update, while `v0` and `v1` denote the temporal half. The same invariant can be centred at either half-step.
 
 ```python
 u1 = u0 + step * rate(v0)                                      # Even+[N[k]]
@@ -311,7 +311,7 @@ after  = ((duality(u1) & u1) + (duality(v0) & v1)).select[0]   # [] Scalar+
 
 Because `duality` is symmetric on the scalar part, `after - before` equals the scalar part of `(duality(u1) & (u1 - u0)) + (duality(v0) & (v1 - v0))`. Substituting the two updates gives `step` times `(duality(u1) & rate(v0)) + (duality(v0) & rate(u1))`, which vanishes because moving `rate` across the pairing reverses its sign. Repeating the argument with the halves exchanged gives conservation over a full step.
 
-With a fixed scalar potential, the rotations along time ([appendix](#transport-across-edges)) enter the two squared terms. For each half `a`, the pairing becomes `duality(a) & (half_turns * a)`, while the cross term between the halves stays the same.
+With a fixed scalar potential, the rotations along time [[appendix](#transport-across-edges)] enter the two squared terms. For each half `a`, the pairing becomes `duality(a) & (half_turns * a)`, while the cross term between the halves stays the same.
 
 ### Symplectic pairing
 
@@ -327,7 +327,7 @@ On a uniform grid each axis contributes at most `4 / spacing ** 2` to the square
 
 ### Gauss constraints and gauge covariance
 
-The Yee updates ([section](#grades-slices-and-the-yee-scheme)) preserve both divergences because the boundary of a boundary vanishes. The coboundary applied twice gives zero, and its adjoint has the same property. This accounts for the two cancellations in the magnetic and electric updates.
+The Yee updates [[section](#grades-slices-and-the-yee-scheme)] preserve both divergences because the boundary of a boundary vanishes. The coboundary applied twice gives zero, and its adjoint has the same property. This accounts for the two cancellations in the magnetic and electric updates.
 
 For a charged wave the two paths around a face can transport a value by different rotations. Their difference measures the effect of the enclosed flux, so a gauged coboundary need not square to zero.
 
@@ -364,7 +364,7 @@ edge_flux = ChainMap.coboundary_edge_pairing(cubical, duality(mid), mid, links *
 current = (2.0 * charge / (spacing ** n_dim)) * edge_flux                                        # Scalar+[N[1]]
 ```
 
-Because each cell takes its phase reference from its lower corner ([appendix](#transport-across-edges)), summing the charge of all cells sharing a lower corner gives the vertex charge density `charge_density`. Since `current` is the exact discrete variation of the gauged Hamiltonian, `(d[0].adjugate() * current) / spacing` equals the time derivative of `charge_density` at every vertex. Applying the discrete divergence `-(d[0].adjugate() * ...) / spacing` to the Yee electric update cancels the magnetic curl because `d[0].adjugate() * d[1].adjugate() == 0`, leaving `+(d[0].adjugate() * current) / spacing`. Discrete Gauss's law `-(d[0].adjugate() * electric) / spacing == charge_density` therefore holds at every step after a single initial Poisson solve.
+Because each cell takes its phase reference from its lower corner [[appendix](#transport-across-edges)], summing the charge of all cells sharing a lower corner gives the vertex charge density `charge_density`. Since `current` is the exact discrete variation of the gauged Hamiltonian, `(d[0].adjugate() * current) / spacing` equals the time derivative of `charge_density` at every vertex. Applying the discrete divergence `-(d[0].adjugate() * ...) / spacing` to the Yee electric update cancels the magnetic curl because `d[0].adjugate() * d[1].adjugate() == 0`, leaving `+(d[0].adjugate() * current) / spacing`. Discrete Gauss's law `-(d[0].adjugate() * electric) / spacing == charge_density` therefore holds at every step after a single initial Poisson solve.
 
 ### Coupled midpoint and Yee step
 
@@ -391,7 +391,7 @@ e_trans = transverse_edges(cubical, spacing, electric_step)                     
 next_electric = (electric_step - e_trans) + transverse_edges(cubical, spacing, damp * e_trans)  # Scalar+[N[1]]
 ```
 
-Using `next_electric` in place of `electric_step` for the final half drift preserves the vertex divergence of `electric_step` at every vertex, so discrete Gauss's law holds inside the absorbing rim while transverse radiation leaves the box monotonically. The planar self-interacting electron calculation ([code](../examples/standard_model/self_field/self_field.ipynb)) walks through the complete two-dimensional scheme, verifying norm conservation, bounded closed-cavity energy exchange, closed-cavity discrete Gauss's law, electrostatic swelling and radiative relaxation into an absorbing rim.
+Using `next_electric` in place of `electric_step` for the final half drift preserves the vertex divergence of `electric_step` at every vertex, so discrete Gauss's law holds inside the absorbing rim while transverse radiation leaves the box monotonically. The planar self-interacting electron calculation [[notebook](../examples/standard_model/self_field/self_field.ipynb)] walks through the complete two-dimensional scheme, verifying norm conservation, bounded closed-cavity energy exchange, closed-cavity discrete Gauss's law, electrostatic swelling and radiative relaxation into an absorbing rim.
 
 ## Companion documents
 
@@ -402,11 +402,11 @@ Using `next_electric` in place of `electric_step` for the final half drift prese
 
 ## References
 
-1. *Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media* (Kane S. Yee, *IEEE Transactions on Antennas and Propagation* 14, 302–307, 1966).
-2. [*Geometric Computational Electrodynamics with Variational Integrators and Discrete Differential Forms*](https://arxiv.org/pdf/0707.4470) (Ari Stern, Yiying Tong, Mathieu Desbrun and Jerrold E. Marsden, in *Geometry, Mechanics, and Dynamics*, Fields Institute Communications 73, 437–475, 2015; arXiv:0707.4470).
-3. [*Discrete Exterior Calculus*](https://doi.org/10.7907/ZHY8-V329) (Anil N. Hirani, PhD thesis, California Institute of Technology, 2003).
-4. *Hamiltonian formulation of Wilson's lattice gauge theories* (John Kogut and Leonard Susskind, *Physical Review D* 11, 395–408, 1975) and *Lattice fermions* (Leonard Susskind, *Physical Review D* 16, 3031–3039, 1977).
-5. *The Dirac–Kähler equation and fermions on the lattice* (P. Becher and H. Joos, *Zeitschrift für Physik C* 15, 343–365, 1982).
-6. *Homology theory of lattice fermion doubling* (Jeffrey M. Rabin, *Nuclear Physics B* 201, 315–332, 1982).
-7. *Confinement of quarks* (Kenneth G. Wilson, *Physical Review D* 10, 2445–2459, 1974).
-8. [*Real Spinor Fields*](https://davidhestenes.net/geocalc/pdf/RealSpinorFields.pdf) (David Hestenes, *Journal of Mathematical Physics* 8, 798–808, 1967).
+1. <a id="ref-1"></a>[*Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media*](https://doi.org/10.1109/TAP.1966.1138693) (Kane S. Yee, *IEEE Transactions on Antennas and Propagation* 14, 302–307, 1966).
+2. <a id="ref-2"></a>[*Geometric Computational Electrodynamics with Variational Integrators and Discrete Differential Forms*](https://arxiv.org/pdf/0707.4470) (Ari Stern, Yiying Tong, Mathieu Desbrun and Jerrold E. Marsden, in *Geometry, Mechanics, and Dynamics*, Fields Institute Communications 73, 437–475, 2015; arXiv:0707.4470).
+3. <a id="ref-3"></a>[*Discrete Exterior Calculus*](https://doi.org/10.7907/ZHY8-V329) (Anil N. Hirani, PhD thesis, California Institute of Technology, 2003).
+4. <a id="ref-4"></a>[*Hamiltonian formulation of Wilson's lattice gauge theories*](https://doi.org/10.1103/PhysRevD.11.395) (John Kogut and Leonard Susskind, *Physical Review D* 11, 395–408, 1975) and [*Lattice fermions*](https://doi.org/10.1103/PhysRevD.16.3031) (Leonard Susskind, *Physical Review D* 16, 3031–3039, 1977).
+5. <a id="ref-5"></a>[*The Dirac–Kähler equation and fermions on the lattice*](https://doi.org/10.1007/BF01614426) (P. Becher and H. Joos, *Zeitschrift für Physik C* 15, 343–365, 1982).
+6. <a id="ref-6"></a>[*Homology theory of lattice fermion doubling*](https://doi.org/10.1016/0550-3213(82)90434-5) (Jeffrey M. Rabin, *Nuclear Physics B* 201, 315–332, 1982).
+7. <a id="ref-7"></a>[*Confinement of quarks*](https://doi.org/10.1103/PhysRevD.10.2445) (Kenneth G. Wilson, *Physical Review D* 10, 2445–2459, 1974).
+8. <a id="ref-8"></a>[*Real Spinor Fields*](https://davidhestenes.net/geocalc/pdf/RealSpinorFields.pdf) (David Hestenes, *Journal of Mathematical Physics* 8, 798–808, 1967).

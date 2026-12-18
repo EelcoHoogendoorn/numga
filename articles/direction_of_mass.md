@@ -6,7 +6,7 @@ This document explores a model in which the rest mass of a fermion is the length
 
 The energy of a free relativistic particle satisfies `energy ** 2 == momentum ** 2 + mass ** 2` in units where the speed of light and the reduced Planck constant are both one. The two branches of the spectrum leave a gap between the negative and positive rest energies.
 
-Lowering the rest mass in a region of space narrows the gap there. A wave with enough energy to propagate inside this mass well ([article](discrete_geometric_waves.md#compact-directions)) can still fall within the gap outside it. The wave then decays into the surrounding space. A local widening of a compact circle ([article](coframe_gravity.md#appendix-a-compact-fourth-spatial-dimension)), for instance, lowers the rest frequency of a wave travelling around it.
+Lowering the rest mass in a region of space narrows the gap there. A wave with enough energy to propagate inside this mass well [[chapter](discrete_geometric_waves.md#compact-directions)] can still fall within the gap outside it. The wave then decays into the surrounding space. A local widening of a compact circle [[chapter](coframe_gravity.md#appendix-a-compact-fourth-spatial-dimension)], for instance, lowers the rest frequency of a wave travelling around it.
 
 In real geometric algebra the wave function `psi` of a fermion can be modelled as an even multivector. Its spacetime derivative is odd, so multiplication by a vector `mass_field` gives a mass term of the required parity.
 
@@ -14,17 +14,17 @@ In real geometric algebra the wave function `psi` of a fermion can be modelled a
 spacetime_gradient * psi + psi * mass_field == 0   # [] Odd+
 ```
 
-The mass vector lies in a Euclidean space orthogonal to spacetime. The electron model ([article](phase_and_rotation.md#an-internal-phase-plane)), for example, uses two internal directions `s` and `a`, with a uniform mass field `mass * s`.
+The mass vector lies in a Euclidean space orthogonal to spacetime. The electron model [[chapter](phase_and_rotation.md#an-internal-phase-plane)], for example, uses two internal directions `s` and `a`, with a uniform mass field `mass * s`.
 
 For a uniform field the spacetime derivative commutes with right multiplication by the mass vector. Applying the derivative twice therefore gives `psi * mass_field * mass_field`, where the two vectors multiply to give the squared rest mass.
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_relation-1ad9164f.png" alt="Five sets of energy measurements coincide on one relativistic dispersion curve" width="335" /></p>
 
-*Blue points show calculated energies ([code](../examples/standard_model/compactified_mass/compactified_mass.ipynb)) with the internal space extended to four dimensions, pointing the mass vector along `s`, `a`, `d`, `e` and their diagonal in turn. At each momentum all five energies coincide on the positive branch shown in grey.*
+*Blue points show calculated energies [[notebook](../examples/standard_model/compactified_mass/compactified_mass.ipynb)] with the internal space extended to four dimensions, pointing the mass vector along `s`, `a`, `d`, `e` and their diagonal in turn. At each momentum all five energies coincide on the positive branch shown in grey.*
 
 ## Neighbouring mass vectors
 
-For a spatially varying mass field the order of differentiation and multiplication matters. On a staggered grid ([article](discrete_geometric_waves.md#values-on-spatial-cells)), for example, a spatial difference carries values from vertices to edges. The mass term acts in place with opposite signs on vertices and edges.
+For a spatially varying mass field the order of differentiation and multiplication matters. On a staggered grid [[chapter](discrete_geometric_waves.md#values-on-spatial-cells)], for example, a spatial difference carries values from vertices to edges. The mass term acts in place with opposite signs on vertices and edges.
 
 With no applied potential the Hamiltonian adds the mass term to a kinetic term built from the spatial derivative. Applying the Hamiltonian twice to a stationary state multiplies the state by its squared energy. Two of the four terms in this square involve both operations.
 
@@ -36,7 +36,7 @@ At constant length the square of the mass term contributes `mass ** 2` to the sq
 
 A vector turning in a plane can make a full turn or go halfway round and back, turning through the same angle at each step in both cases.
 
-In three mass fields on a periodic square ([code](../examples/standard_model/compactified_mass/winding_vs_folding.ipynb)), colour shows the direction in the `sa` plane and fades to grey at four cores where the mass vanishes.
+In three mass fields on a periodic square [[notebook](../examples/standard_model/compactified_mass/winding_vs_folding.ipynb)], colour shows the direction in the `sa` plane and fades to grey at four cores where the mass vanishes.
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_winding_vs_folded_masses-3da32b55.png" alt="The same four cores with the mass direction fixed, folded and winding" width="540" /></p>
 
@@ -52,7 +52,7 @@ The creases run along rows of vertices where the component along `a` vanishes. E
 
 With the direction fixed, the nearest levels lie near `±0.3`, and in the folded field they move in to about `±0.2`. With a full turn, sixteen states cluster within `0.005` of zero, with their probability density concentrated at the four cores.
 
-The spectrum distinguishes a full turn from two half turns in opposite senses. How close the levels come to zero also depends on the distance between cores of opposite winding ([appendix](#appendix-separating-a-vortex-and-an-antivortex)).
+The spectrum distinguishes a full turn from two half turns in opposite senses. How close the levels come to zero also depends on the distance between cores of opposite winding [[appendix](#appendix-separating-a-vortex-and-an-antivortex)].
 
 ## A winding at constant mass
 
@@ -60,33 +60,33 @@ All three fields still have wells at the cores. To keep the mass at full strengt
 
 On a closed loop a vector confined to the plane of `s` and `a` makes an integer number of turns. As the loop shrinks, that integer stays fixed as long as the direction varies continuously. A loop reduced to a point has zero turns, so a continuous field with winding must vanish somewhere inside the loop.
 
-With a third internal direction the circle of possible directions in the plane becomes the equator of a sphere. As the spatial loop shrinks, the circle traced by the tip of a unit vector can shrink to a point at a pole. Filling the cores this way ([appendix](#appendix-filling-the-cores)) leaves bound states in the gap even when the mass has its full value everywhere.
+With a third internal direction the circle of possible directions in the plane becomes the equator of a sphere. As the spatial loop shrinks, the circle traced by the tip of a unit vector can shrink to a point at a pole. Filling the cores this way [[appendix](#appendix-filling-the-cores)] leaves bound states in the gap even when the mass has its full value everywhere.
 
 In four internal dimensions the tip of a unit mass vector lies on a three-sphere. A mass field in three spatial dimensions can cover this sphere once while keeping its full length everywhere.
 
-In two mass fields for a quark ([code](../examples/standard_model/compactified_mass/scenarios.py#L114)), the vector points along `-s` at the centre and turns halfway round to approach `s` far away. Both fields follow the same radial angle on every ray.
+In two mass fields for a quark [[code](../examples/standard_model/compactified_mass/scenarios.py#L114)], the vector points along `-s` at the centre and turns halfway round to approach `s` far away. Both fields follow the same radial angle on every ray.
 
 Halfway through the turn the first field points along `e` on every ray. The second field points in a different internal direction on each ray. For example, the positive spatial axes `x`, `y` and `z` give `a`, `d` and `e` respectively.
 
-Along any one ray a fixed internal rotation ([appendix](#appendix-local-internal-axes)) takes the first profile into the second. A wave travelling between rays encounters a difference. On the halfway shell two nearby points have identical mass vectors in the first field and slightly different ones in the second.
+Along any one ray a fixed internal rotation [[appendix](#appendix-local-internal-axes)] takes the first profile into the second. A wave travelling between rays encounters a difference. On the halfway shell two nearby points have identical mass vectors in the first field and slightly different ones in the second.
 
 Across the entire shell those small changes cover an ordinary sphere of directions in `a`, `d` and `e`. Successive shells from the centre outwards sweep out the three-sphere once.
 
-In the Skyrme model of nuclei ([article](standard_model.md#nuclei-and-atoms)) the number of times the field covers the three-sphere, counted with orientation, gives the baryon number `B`. The unit mass vector also gives the pion field ([appendix](#appendix-the-pion-field)) that couples to a quark.
+In the Skyrme model of nuclei [[chapter](standard_model.md#nuclei-and-atoms)] the number of times the field covers the three-sphere, counted with orientation, gives the baryon number `B`. The unit mass vector also gives the pion field [[appendix](#appendix-the-pion-field)] that couples to a quark.
 
 ## Bound quark states
 
 A spatial reflection reverses the `x` axis and flips the component along `a` everywhere, changing the baryon number from `+1` to `-1`. Because the same reflection acts on every mass vector, the distance between any two tips stays unchanged however far apart the points lie.
 
-A comparison of quark energies ([code](../examples/standard_model/compactified_mass/mirror_baryon_scenarios.py#L326)) evaluates the levels nearest zero for all three fields across 21 radii `R` at constant rest mass `M`.
+A comparison of quark energies [[code](../examples/standard_model/compactified_mass/mirror_baryon_scenarios.py#L326)] evaluates the levels nearest zero for all three fields across 21 radii `R` at constant rest mass `M`.
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_mirror_chiral_flow-c410ef0d.png" alt="The winding and its mirror have coincident pairs of energies on the left. Read with handedness on the right, the red curve rises through zero and the blue curve falls." width="675" /></p>
 
 *Ordinary `sa` energies on the left and chiral energies on the right for `B = 0` (grey), `B = +1` (red) and `B = -1` (blue) across 21 radii.*
 
-On the left, the grey curves for the unwound field (`B = 0`) stay close to the gap edges. With one winding, a pair of bound levels reaches the middle of the gap as the radius increases. The blue circles for the mirror image fall directly on the red curves, so both fields bind the quark equally well without an electric potential well ([appendix](#appendix-two-ways-of-binding-a-fermion)).
+On the left, the grey curves for the unwound field (`B = 0`) stay close to the gap edges. With one winding, a pair of bound levels reaches the middle of the gap as the radius increases. The blue circles for the mirror image fall directly on the red curves, so both fields bind the quark equally well without an electric potential well [[appendix](#appendix-two-ways-of-binding-a-fermion)].
 
-The two mirror images are distinguished by the handedness of the bound states. The ordinary energy measures the rate at which a stationary state turns in the internal plane `sa`, which a spatial reflection leaves unchanged. A second rotation involving the spacetime volume element reverses under reflection ([appendix](#appendix-the-handedness-of-a-bound-state)). Handedness records whether those two rotations turn the state in the same sense or in opposite senses.
+The two mirror images are distinguished by the handedness of the bound states. The ordinary energy measures the rate at which a stationary state turns in the internal plane `sa`, which a spatial reflection leaves unchanged. A second rotation involving the spacetime volume element reverses under reflection [[appendix](#appendix-the-handedness-of-a-bound-state)]. Handedness records whether those two rotations turn the state in the same sense or in opposite senses.
 
 The right panel measures the same states relative to this chiral phase, reversing the sign where the two rotations oppose each other. Because the two partners in a pair have opposite energies and opposite handedness, multiplying energy by handedness gives the same value for both and their curves coincide. As the radius increases, the red curve rises through zero and its blue mirror image falls through zero, crossing near `M * R` of 1.86 for this profile.
 
@@ -100,7 +100,7 @@ A change of direction alone can bind a fermion where a measurement of the local 
 
 A mass vector that turns once around one core and once in the opposite sense around another makes no net turn on a circuit enclosing both. As the two cores approach one another, the vortex and antivortex can therefore cancel.
 
-Three mass fields on a periodic square share the same pair of cores ([code](../examples/standard_model/compactified_mass/mass_vortex.ipynb)) half a period apart. The rest mass follows the same profile in all three, falling to zero at each core.
+Three mass fields on a periodic square share the same pair of cores [[notebook](../examples/standard_model/compactified_mass/mass_vortex.ipynb)] half a period apart. The rest mass follows the same profile in all three, falling to zero at each core.
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_vortex_masses-5d43228a.png" alt="Three fields with the same two cores and zero, one and two turns of the mass direction" width="403" /></p>
 
@@ -116,7 +116,7 @@ With one turn eight states appear near zero, and with two turns there are sixtee
 
 *Brighter regions show where the near-zero states concentrate, forming two distinct peaks for one turn that merge as the cores approach.*
 
-The energies at each separation ([code](../examples/standard_model/compactified_mass/vortex_separation.ipynb)) are calculated twice, once with a single turn around each core and once with the same mass profile pointing along `s` throughout.
+The energies at each separation [[notebook](../examples/standard_model/compactified_mass/vortex_separation.ipynb)] are calculated twice, once with a single turn around each core and once with the same mass profile pointing along `s` throughout.
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_vortex_separation_levels-aeb3052b.png" alt="The dark blue levels split away from zero as the separation decreases and meet the dashed orange levels at coincidence" width="415" /></p>
 
@@ -126,7 +126,7 @@ The energies at each separation ([code](../examples/standard_model/compactified_
 
 A mass vector winding in the `sa` plane can keep its full length at a vortex core by turning toward a third direction `d`. As a loop around the core shrinks to a point, the circle of directions on the sphere can contract toward either pole, `d` or `-d`.
 
-In a comparison of two fillings ([code](../examples/standard_model/compactified_mass/core_filling.ipynb)), a periodic square contains two vortices and two antivortices. Filling all four cores towards `d` confines the directions to one hemisphere. Filling the vortices towards `d` and the antivortices towards `-d` covers the whole sphere twice, since the change of pole compensates for the reversal of winding.
+In a comparison of two fillings [[notebook](../examples/standard_model/compactified_mass/core_filling.ipynb)], a periodic square contains two vortices and two antivortices. Filling all four cores towards `d` confines the directions to one hemisphere. Filling the vortices towards `d` and the antivortices towards `-d` covers the whole sphere twice, since the change of pole compensates for the reversal of winding.
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_core_filling_levels-428835dc.png" alt="Both fields retain bound levels when the cores are full. On the way to a uniform field only the configuration covering the sphere twice develops a second dip towards zero energy." width="635" /></p>
 
@@ -144,7 +144,7 @@ A stationary quark state turns in the `sa` plane at a rate given by its energy, 
 
 The spacetime volume element `xyzt` changes sign under a spatial reflection and squares to `-1`. Multiplying the wave function on the left by `xyzt` alone would reverse the relative sign of the derivative and mass terms, since `xyzt` anticommutes with every spacetime vector.
 
-The internal volume element `sade` likewise anticommutes with every mass vector. Multiplying by `sade` on the right restores the relative sign. Since `sade` squares to `1`, the combined operation ([code](../examples/standard_model/compactified_mass/core.py#L52)) on a quark wave function `psi` still squares to `-1`.
+The internal volume element `sade` likewise anticommutes with every mass vector. Multiplying by `sade` on the right restores the relative sign. Since `sade` squares to `1`, the combined operation [[code](../examples/standard_model/compactified_mass/core.py#L52)] on a quark wave function `psi` still squares to `-1`.
 
 ```python
 ordinary = sa * psi                 # [] Even+
@@ -153,11 +153,11 @@ chiral = xyzt * psi * sade          # [] Even+
 
 The two rotations commute. On the part of the wave function where the quarter turns agree the handedness is `+1`, and where they oppose one another it is `-1`. Reading the rate of rotation with respect to the chiral phase therefore gives the ordinary energy times the handedness on each part.
 
-On a staggered grid the components compared by these rotations occupy different cells. The calculation of the chiral energies ([code](../examples/standard_model/compactified_mass/core.py#L159)) brings them to common vertices after solving for the stationary states. On the smallest configurations the radius falls below the grid spacing and the two readings can differ appreciably in magnitude.
+On a staggered grid the components compared by these rotations occupy different cells. The calculation of the chiral energies [[code](../examples/standard_model/compactified_mass/core.py#L159)] brings them to common vertices after solving for the stationary states. On the smallest configurations the radius falls below the grid spacing and the two readings can differ appreciably in magnitude.
 
 ## Appendix: two ways of binding a fermion
 
-An electric potential well and a change of mass direction can each bind a fermion of constant rest mass. In a simulation of both systems ([code](../examples/standard_model/compactified_mass/scenarios.py#L505)) the wave function in each case is a superposition of two bound levels. The two levels turn at different rates, so their relative phase changes with time and the probability density moves.
+An electric potential well and a change of mass direction can each bind a fermion of constant rest mass. In a simulation of both systems [[code](../examples/standard_model/compactified_mass/scenarios.py#L505)] the wave function in each case is a superposition of two bound levels. The two levels turn at different rates, so their relative phase changes with time and the probability density moves.
 
 <p align="center"><img src="https://media.numga.org/articles/compactified_mass_electron_to_baryon-778f6821.webp" alt="Moving surfaces of equal probability density for an electron in a potential well and a quark in a doubly wound mass field" width="604" /></p>
 
@@ -174,7 +174,7 @@ mass_direction = frame >> s                                # [] Vector+
 
 A single choice of axes leaves spatial differences unchanged in form. When the axes vary from cell to cell, a value arriving from a vertex has to be expressed in the axes of the receiving edge.
 
-Multiplying `psi * vertex_frame` on the right by `vertex_frame.reverse() * edge_frame` gives `psi * edge_frame` in those axes. Aligning the mass at each location puts the relative rotation into the transport between locations ([article](discrete_geometric_waves.md#rotors-on-the-edges)). This change of internal axes acts on the right, whereas the electromagnetic phase in the electron equation ([article](phase_and_rotation.md#an-internal-phase-plane)) acts on the left.
+Multiplying `psi * vertex_frame` on the right by `vertex_frame.reverse() * edge_frame` gives `psi * edge_frame` in those axes. Aligning the mass at each location puts the relative rotation into the transport between locations [[chapter](discrete_geometric_waves.md#rotors-on-the-edges)]. This change of internal axes acts on the right, whereas the electromagnetic phase in the electron equation [[chapter](phase_and_rotation.md#an-internal-phase-plane)] acts on the left.
 
 ## Appendix: the pion field
 

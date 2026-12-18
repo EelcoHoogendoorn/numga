@@ -1,6 +1,6 @@
 # Extensors and tensors
 
-This document compares tensors and extensors ([article](multiple_lenses.md)), the multilinear maps between subspaces of an oriented geometric algebra. Over finite-dimensional real spaces the two descriptions are mathematically equivalent, yet they differ substantially in how physical models are computed and taught.
+This document compares tensors and extensors [[chapter](multiple_lenses.md)], the multilinear maps between subspaces of an oriented geometric algebra. Over finite-dimensional real spaces the two descriptions are mathematically equivalent, yet they differ substantially in how physical models are computed and taught.
 
 A coordinate-free tensor equation often leaves the programmer to work out a coordinate representation before it can be evaluated. With extensors the geometric expression that defines a map can also serve as its numerical implementation. A student learns the products of geometric algebra once and uses them both to calculate with geometric objects and to construct maps between them.
 
@@ -8,9 +8,9 @@ A coordinate-free tensor equation often leaves the programmer to work out a coor
 
 Rigid-body mechanics supplies a familiar example of the passage from a quantity to a map. Given a rate of motion, the positions and masses of the particles in a body determine its momentum. The linear map that gives the momentum for every possible rate of motion is the body's spatial inertia.
 
-In plane-based projective geometric algebra a bivector combines the angular and linear velocity of a rigid body into a single rate of motion. The commutator of a point with that rate gives the point's velocity. The join ([article](regressive_product.md#joins-of-points-and-directions)) of the mass-weighted point with its velocity gives its contribution to the body's angular and linear momentum.
+In plane-based projective geometric algebra a bivector combines the angular and linear velocity of a rigid body into a single rate of motion. The commutator of a point with that rate gives the point's velocity. The join [[chapter](regressive_product.md#joins-of-points-and-directions)] of the mass-weighted point with its velocity gives its contribution to the body's angular and linear momentum.
 
-The rate is an extrinsic bivector and the momentum an intrinsic antibivector ([article](orientation.md#orientation)). In three-dimensional projective geometry both have six independent components.
+The rate is an extrinsic bivector and the momentum an intrinsic antibivector [[chapter](orientation.md#orientation)]. In three-dimensional projective geometry both have six independent components.
 
 Summing the contributions at a particular `rate` gives the momentum of the body. Substituting the space `Rate` of all bivectors gives the inertia itself.
 
@@ -30,9 +30,9 @@ moved = motor >> inertia(motor << Rate)                                       # 
 solution = inertia.solve(momentum)                                            # [] Bivector+
 ```
 
-In an articulated robot ([code](../examples/mechanics/articulated/articulated.ipynb)), moving a joint changes the placement of several links. Each link keeps its own inertia, so the calculation in the common frame can reuse it at every step.
+In an articulated robot [[notebook](../examples/mechanics/articulated/articulated.ipynb)], moving a joint changes the placement of several links. Each link keeps its own inertia, so the calculation in the common frame can reuse it at every step.
 
-Four implementations of inertia agree on the result ([appendix](#appendix-rigid-body-implementations)). The practical test is how much of the calculation the programmer has to define specifically for rigid bodies.
+Four implementations of inertia agree on the result [[appendix](#appendix-rigid-body-implementations)]. The practical test is how much of the calculation the programmer has to define specifically for rigid bodies.
 
 ## Products that stay inside the algebra
 
@@ -40,9 +40,9 @@ Geometric algebra already supplies much of the mechanics for a given motion. The
 
 The tensor product of two vectors retains all pairs of components, and each further factor adds another index. Forming a tensor product of a point and a rate still leaves the contraction that gives the velocity to be specified. A matrix can act directly on a point once the programmer has worked out how to represent the rate as a linear map.
 
-The geometric product combines two vectors into a scalar and a bivector. Multiplying by another vector can bring the grade back down, since each repeated direction in an orthogonal basis contributes its metric square. Products of any length stay within the same finite-dimensional algebra. The same multiplication rules also allow a product of reflecting planes to act on points, rates and momenta alike ([appendix](#exterior-structure-in-arrays)).
+The geometric product combines two vectors into a scalar and a bivector. Multiplying by another vector can bring the grade back down, since each repeated direction in an orthogonal basis contributes its metric square. Products of any length stay within the same finite-dimensional algebra. The same multiplication rules also allow a product of reflecting planes to act on points, rates and momenta alike [[appendix](#exterior-structure-in-arrays)].
 
-A mechanical hinge isolates the contribution of geometry even more clearly ([appendix](#a-mechanical-hinge-as-a-second-test)). In three dimensions a pivot and a unit direction specify the line of a hinge. The line has a direction along it, while the hinge turns around it. The choice of hand relating these two orientations ([article](orientation.md#a-line-in-a-mirror)) is represented by a unit scalar of intrinsic orientation, `flip`.
+A mechanical hinge isolates the contribution of geometry even more clearly [[appendix](#a-mechanical-hinge-as-a-second-test)]. In three dimensions a pivot and a unit direction specify the line of a hinge. The line has a direction along it, while the hinge turns around it. The choice of hand relating these two orientations [[chapter](orientation.md#a-line-in-a-mirror)] is represented by a unit scalar of intrinsic orientation, `flip`.
 
 ```python
 axis = (direction & pivot) * flip                                             # [] Bivector+
@@ -50,23 +50,23 @@ axis = (direction & pivot) * flip                                             # 
 
 Changing the sign of `flip` reverses the motion about the hinge without moving its axis. In the plane the pivot alone locates the hinge and `pivot * flip` gives the turning rate.
 
-In raw arrays the programmer supplies the same relation through a three-dimensional cross product or an oriented volume array. In the index calculation that array has four indices in space and three in the plane ([appendix](#a-mechanical-hinge-as-a-second-test)). Geometric algebra supplies the products for either dimension. The entire hinge calculation, including the moment of a force about it, uses values alone.
+In raw arrays the programmer supplies the same relation through a three-dimensional cross product or an oriented volume array. In the index calculation that array has four indices in space and three in the plane [[appendix](#a-mechanical-hinge-as-a-second-test)]. Geometric algebra supplies the products for either dimension. The entire hinge calculation, including the moment of a force about it, uses values alone.
 
-The same need for products between grades occurs throughout mathematical physics. For example, the exterior derivative in discrete calculus ([article](ddga.md)) raises grade, while the geometric derivative in wave propagation ([article](discrete_geometric_waves.md)) couples neighbouring grades.
+The same need for products between grades occurs throughout mathematical physics. For example, the exterior derivative in discrete calculus [[chapter](ddga.md)] raises grade, while the geometric derivative in wave propagation [[chapter](discrete_geometric_waves.md)] couples neighbouring grades.
 
 ## Maps in the same algebra
 
 Keeping geometric algebra and removing extensors leaves the momentum calculation intact. An ordinary function can calculate the momentum for any given rate. A wrapper that transforms the input and output can even move the function with the body.
 
-Recovering the rate from the momentum requires more information. A function's calling interface alone tells a solver neither that the function is linear nor which spaces it maps between. In the calculation with values alone ([appendix](#the-same-algebra-without-maps)), the programmer chooses six basis rates, evaluates the momentum of each and assembles a matrix. After the solve the six coefficients have to be turned back into a bivector.
+Recovering the rate from the momentum requires more information. A function's calling interface alone tells a solver neither that the function is linear nor which spaces it maps between. In the calculation with values alone [[appendix](#the-same-algebra-without-maps)], the programmer chooses six basis rates, evaluates the momentum of each and assembles a matrix. After the solve the six coefficients have to be turned back into a bivector.
 
-In the matrix formulation ([appendix](#numpy-with-matrix-products)), a rate and a momentum each fit in a four-by-four matrix. The programmer specifies how to unpack six numbers into a rate and how to extract six numbers from a momentum.
+In the matrix formulation [[appendix](#numpy-with-matrix-products)], a rate and a momentum each fit in a four-by-four matrix. The programmer specifies how to unpack six numbers into a rate and how to extract six numbers from a momentum.
 
 Even moving those two matrices requires knowing which is which. For a rigid motion acting on the left, the rate takes the inverse motion on the right and the momentum takes the transpose. A rotation about the origin conceals the difference because its inverse and transpose coincide, whereas a translation exposes it.
 
-The index formulation ([appendix](#numpy-with-index-strings)) keeps all sixteen entries of an antisymmetric rate, making the system singular even when the body's inertia is invertible. Only the six independent antisymmetric components affect the momentum while the ten independent symmetric components contribute nothing, so a pseudoinverse is used to recover the rate.
+The index formulation [[appendix](#numpy-with-index-strings)] keeps all sixteen entries of an antisymmetric rate, making the system singular even when the body's inertia is invertible. Only the six independent antisymmetric components affect the momentum while the ten independent symmetric components contribute nothing, so a pseudoinverse is used to recover the rate.
 
-An inertia constructed as an extensor already specifies its input and output spaces. The linear solver ([article](geometric_linear_algebra.md)) can therefore choose bases, solve for the coefficients and return an element of the input space. The reduction to a matrix is written once for linear maps in general.
+An inertia constructed as an extensor already specifies its input and output spaces. The linear solver [[chapter](geometric_linear_algebra.md)] can therefore choose bases, solve for the coefficients and return an element of the input space. The reduction to a matrix is written once for linear maps in general.
 
 ## Tensor products on top of geometric algebra
 
@@ -74,7 +74,7 @@ A tensor product can also be formed between two elements of geometric algebra. T
 
 The tensor product of two points `p` and `q`, for example, retains both points as separate factors. A motor can move both factors together, yet applying a plane to just one of them requires naming which factor it acts on.
 
-Each point can instead be described by a linear map that evaluates planes at that point ([article](regressive_product.md#a-plane-evaluated-at-a-point)). Using this description for both points gives a scalar-valued map of two planes. Using it for `q` alone leaves `p` on the output.
+Each point can instead be described by a linear map that evaluates planes at that point [[chapter](regressive_product.md#a-plane-evaluated-at-a-point)]. Using this description for both points gives a scalar-valued map of two planes. Using it for `q` alone leaves `p` on the output.
 
 ```python
 pair = (Plane & p) * (Plane & q)                       # [] Scalar+ <- (Vector+, Vector+)
@@ -83,11 +83,11 @@ dyad = p * (Plane & q)                                 # [] Antivector- <- Vecto
 
 The two arguments of `pair` are independent. Each plane measures the signed incidence of its point and the two readings multiply. In `dyad` the reading at `q` scales `p`, leaving a point available for the next geometric product.
 
-Pairing that output with the first plane recovers `pair`. Conversely, the readings of all planes on a point determine the point, so `pair` determines `dyad` as well. The two maps carry exactly the same tensor coefficients ([appendix](#rewriting-between-extensors-and-tensors)).
+Pairing that output with the first plane recovers `pair`. Conversely, the readings of all planes on a point determine the point, so `pair` determines `dyad` as well. The two maps carry exactly the same tensor coefficients [[appendix](#rewriting-between-extensors-and-tensors)].
 
-The same choice arises for any number of factors ([appendix](#the-single-output-and-multi-output-isomorphism)). Keeping several factors on the output requires specifying which one enters the next operation. If all maps are written as scalar-valued functions, passing a point from one map to another requires a contraction over their arguments.
+The same choice arises for any number of factors [[appendix](#the-single-output-and-multi-output-isomorphism)]. Keeping several factors on the output requires specifying which one enters the next operation. If all maps are written as scalar-valued functions, passing a point from one map to another requires a contraction over their arguments.
 
-An extensor can take any number of arguments and returns a single element of the algebra. A point returned by one map can therefore enter a product or another map wherever a point is expected. Keeping one geometric output available for the next operation costs nothing in finite-dimensional expressiveness ([appendix](#why-extensors-keep-one-output-space)).
+An extensor can take any number of arguments and returns a single element of the algebra. A point returned by one map can therefore enter a product or another map wherever a point is expected. Keeping one geometric output available for the next operation costs nothing in finite-dimensional expressiveness [[appendix](#why-extensors-keep-one-output-space)].
 
 ## The two roles of an index
 
@@ -102,7 +102,7 @@ A numerical library can support either part of this calculation independently. E
 
 Geometric algebra supplies the products between grades, so `point.commutator(rate)` determines the entire velocity calculation. Extensors let the same product act on the output of a map, with the arguments of that map still available. Removing either ingredient brings part of the index bookkeeping back into the model.
 
-Contracting two arguments of a single map can still require an explicit choice. In a Hubbard ring example ([code](../examples/quantum/hubbard_ring/hubbard_ring.ipynb)), for instance, a one-electron operator acts on each of four occupied orbitals in turn. The trace pairs the input of the operator with the orbital removed from the state, leaving the state as the argument of the resulting map.
+Contracting two arguments of a single map can still require an explicit choice. In a Hubbard ring example [[notebook](../examples/quantum/hubbard_ring/hubbard_ring.ipynb)], for instance, a one-electron operator acts on each of four occupied orbitals in turn. The trace pairs the input of the operator with the orbital removed from the state, leaving the state as the argument of the resulting map.
 
 ```python
 lifted = (one_electron ^ (State & Complement)).trace(..., State, ...)  # [] 4-vector+ <- 4-vector+
@@ -114,21 +114,21 @@ The two ellipses select the arguments to contract. When the types and orientatio
 
 A student learning tensors encounters the same division between the geometric construction and its numerical implementation. An inertia, for instance, can be introduced as a linear map, calculated as an array and identified as a tensor by the way that array transforms. Understanding the map still leaves the student to work out how to represent it in a calculation.
 
-Tensors are commonly introduced in three ways—as a coordinate array with transformation rules, a multilinear map, or an element of a tensor-product space—and as Lim observes, "trying to be three things at once makes the notion difficult to understand" (ref: [1](#references)). Modern algebra and geometry textbooks tend to favour the coordinate-free definitions, yet the coordinate description remains familiar to anyone implementing the array calculations ([appendix](#appendix-rigid-body-implementations)).
+Tensors are commonly introduced in three ways—as a coordinate array with transformation rules, a multilinear map, or an element of a tensor-product space—and as Lim observes, "trying to be three things at once makes the notion difficult to understand" [[reference](#ref-1)]. Modern algebra and geometry textbooks tend to favour the coordinate-free definitions, yet the coordinate description remains familiar to anyone implementing the array calculations [[appendix](#appendix-rigid-body-implementations)].
 
-Several standard references for the abstract treatments are aimed at specialists, as Lim notes (ref: [1](#references)). Working directly in the quotient space that defines a tensor product quickly makes even an elementary problem cumbersome, as Gowers shows, whereas the same problem admits a short solution in terms of bilinear maps (ref: [2](#references)).
+Several standard references for the abstract treatments are aimed at specialists, as Lim notes [[reference](#ref-1)]. Working directly in the quotient space that defines a tensor product quickly makes even an elementary problem cumbersome, as Gowers shows, whereas the same problem admits a short solution in terms of bilinear maps [[reference](#ref-2)].
 
-Those three definitions correspond to equivariance, multilinearity and separability (ref: [1](#references)), all three of which appear directly in the rigid-body calculations.
+Those three definitions correspond to equivariance, multilinearity and separability [[reference](#ref-1)], all three of which appear directly in the rigid-body calculations.
 
 Moving the inertia by `motor >> inertia(motor << Rate)` gives the same map as building the inertia from the moved points, because the motion preserves the commutator and the join. The equivariance of the inertia thus follows from the expression that computes it.
 
-The linearity of the inertia in its argument follows from the bilinearity of the commutator and the join. A product such as `(Plane & p) * (Plane & q)` illustrates separability, since each factor depends on just one argument. Each property can be taught using the same constructions that a student uses to compute ([appendix](#appendix-tensor-views-and-extensor-lenses)).
+The linearity of the inertia in its argument follows from the bilinearity of the commutator and the join. A product such as `(Plane & p) * (Plane & q)` illustrates separability, since each factor depends on just one argument. Each property can be taught using the same constructions that a student uses to compute [[appendix](#appendix-tensor-views-and-extensor-lenses)].
 
-The learning curve of geometric algebra has to be weighed against that of the systems it replaces. Across physics, students encounter nine distinct mathematical systems—what Hestenes describes in his Oersted Medal lecture as a "Babel of mathematical tongues" (ref: [3](#references)). Rigid-body mechanics stands out for its awkward combination of vector algebra and matrices, motivating geometric algebra as a basic system of computation.
+The learning curve of geometric algebra has to be weighed against that of the systems it replaces. Across physics, students encounter nine distinct mathematical systems—what Hestenes describes in his Oersted Medal lecture as a "Babel of mathematical tongues" [[reference](#ref-3)]. Rigid-body mechanics stands out for its awkward combination of vector algebra and matrices, motivating geometric algebra as a basic system of computation.
 
-The tables comparing the implementations ([appendix](#appendix-rigid-body-implementations)) can also be read as a syllabus. In the matrix calculation a student has to learn which six numbers represent a rate, which six represent a momentum and how each set transforms. Geometric algebra has conventions of its own, including the choice of orientation. Once learned, those conventions apply to every rate and momentum, including the arguments and results of maps.
+The tables comparing the implementations [[appendix](#appendix-rigid-body-implementations)] can also be read as a syllabus. In the matrix calculation a student has to learn which six numbers represent a rate, which six represent a momentum and how each set transforms. Geometric algebra has conventions of its own, including the choice of orientation. Once learned, those conventions apply to every rate and momentum, including the arguments and results of maps.
 
-General multilinear maps on multivectors have long appeared in advanced treatments of differential geometry and gravity ([appendix](#appendix-outermorphisms-and-extensors-in-geometric-algebra)). They deserve a place alongside the products of geometric algebra from the outset. A student who understands `points.commutator(rate)` has already met the operation that builds the map `points.commutator(Rate)`. The step from momentum to inertia requires no new definition of a tensor. How far this simplification extends across a full physics curriculum remains an open question.
+General multilinear maps on multivectors have long appeared in advanced treatments of differential geometry and gravity [[appendix](#appendix-outermorphisms-and-extensors-in-geometric-algebra)]. They deserve a place alongside the products of geometric algebra from the outset. A student who understands `points.commutator(rate)` has already met the operation that builds the map `points.commutator(Rate)`. The step from momentum to inertia requires no new definition of a tensor. How far this simplification extends across a full physics curriculum remains an open question.
 
 ## Conclusion
 
@@ -150,7 +150,7 @@ The spatial inertia of a rigid body maps a rate of motion to a momentum. The fiv
 
 In plane-based projective geometric algebra a rigid motion has six independent rates, three for rotation and three for translation. The bivectors span this six-dimensional space, denoted by `Rate`. The commutator of a point with `Rate` gives its velocity as a function of the motion.
 
-Joining each mass-weighted point with that velocity map and summing over the points gives the inertia. The calculation occurs in both articulated robot dynamics ([code](../examples/mechanics/articulated/articulated.ipynb)) and the vibration modes of a suspended plate ([code](../examples/mechanics/modes/modes.ipynb)).
+Joining each mass-weighted point with that velocity map and summing over the points gives the inertia. The calculation occurs in both articulated robot dynamics [[notebook](../examples/mechanics/articulated/articulated.ipynb)] and the vibration modes of a suspended plate [[notebook](../examples/mechanics/modes/modes.ipynb)].
 
 ```python
 # Passing Rate, the space of all bivectors, turns the momentum expression into a linear map over rates.
@@ -172,7 +172,7 @@ The table records the operations and modelling choices needed for each task.
 | Move | sandwich by a motor and by its reverse | none |
 | Invert | `solve` on a map | none |
 
-Once the modeller has chosen the algebra and specified the physical law, the solver has all the information it needs. It can reduce the map to a matrix using the bases of its input and output spaces ([article](geometric_linear_algebra.md)).
+Once the modeller has chosen the algebra and specified the physical law, the solver has all the information it needs. It can reduce the map to a matrix using the bases of its input and output spaces [[chapter](geometric_linear_algebra.md)].
 
 ### The same algebra without maps
 
@@ -240,7 +240,7 @@ solution = hat(np.linalg.solve(table, vee(momentum)))            # [4, 4]
 | Move | matrix product, transpose, inverse | the rule that fits each matrix |
 | Invert | array solve | `hat`, `vee`, the table |
 
-The functions `hat` and `vee` encode different conventions. The last row of a twist is zero, while the momentum is antisymmetric across all four coordinates. The resulting six-by-six matrix agrees with the table in the calculation with geometric values alone ([appendix](#the-same-algebra-without-maps)) up to the signs of the translational basis rates.
+The functions `hat` and `vee` encode different conventions. The last row of a twist is zero, while the momentum is antisymmetric across all four coordinates. The resulting six-by-six matrix agrees with the table in the calculation with geometric values alone [[appendix](#the-same-algebra-without-maps)] up to the signs of the translational basis rates.
 
 In matrix notation, with $H = \sum m\, p p^{\mathsf T}$ the matrix of second moments and $W$ the twist, the momentum is $\Gamma = W H - H W^{\mathsf T}$ and the kinetic energy is $\tfrac{1}{2} \operatorname{tr}(W H W^{\mathsf T})$. A rigid motion $g$ moves the three matrices as $g H g^{\mathsf T}$, $g W g^{-1}$ and $g\, \Gamma g^{\mathsf T}$.
 
@@ -278,7 +278,7 @@ In tensor index notation, with $G^{ik}$ the metric on planes, $A_{kl}$ the antis
 
 A mechanical hinge tests the conversion between a line and a rate of turning about that line. In a door hinge, for example, a point on the pin and a unit direction along it specify the line. The three tasks here are to construct a unit rate of turning, find the resulting velocity of a point and measure the moment of an applied force about the hinge.
 
-The join ([article](regressive_product.md)) of the direction and pivot gives an intrinsically oriented line. Multiplication by a unit scalar of intrinsic orientation converts it to an extrinsic rate on the same blades. The sign of this scalar specifies which sense of rotation corresponds to the given direction ([article](orientation.md)). The construction of the rate occurs in articulated robot dynamics ([code](../examples/mechanics/articulated/articulated.ipynb)).
+The join [[chapter](regressive_product.md)] of the direction and pivot gives an intrinsically oriented line. Multiplication by a unit scalar of intrinsic orientation converts it to an extrinsic rate on the same blades. The sign of this scalar specifies which sense of rotation corresponds to the given direction [[chapter](orientation.md)]. The construction of the rate occurs in articulated robot dynamics [[notebook](../examples/mechanics/articulated/articulated.ipynb)].
 
 ```python
 flip = mv.antipseudoscalar([1.0])                                # [] Scalar-
@@ -331,7 +331,7 @@ In geometric algebra the multiplication table for an orthogonal basis incorporat
 
 Two basis bivectors sharing one non-null direction multiply to a bivector on the two remaining directions. Reversing the factors reverses the sign, so their commutator gives this same bivector. Two basis bivectors with no shared direction multiply to their outer product of grade four.
 
-The regressive product ([article](regressive_product.md#the-outer-and-regressive-products)) uses the permutation signs when completing each blade to the unit volume. The intrinsic line of the hinge therefore already lies on the blades of the turning rate, leaving only the choice of hand.
+The regressive product [[chapter](regressive_product.md#the-outer-and-regressive-products)] uses the permutation signs when completing each blade to the unit volume. The intrinsic line of the hinge therefore already lies on the blades of the turning rate, leaving only the choice of hand.
 
 ## Appendix: finite-dimensional equivalence and single-output maps
 
@@ -351,13 +351,13 @@ triple = (Plane & p) * (Plane & q) * (Plane & r)       # [] Scalar+ <- (Vector+,
 dyad = p * (Plane & q)                                 # [] Antivector- <- Vector+
 ```
 
-For a basis of planes the values of `pair` on all ordered pairs of basis elements give the entire coefficient array. Products of this kind span all bilinear maps to scalars. The same argument applies to any number of inputs and any homogeneous grades, using a complementary basis for each input. Multiplying by output elements and adding the terms gives every multilinear map to the chosen output space ([article](multiple_lenses.md#3-the-mathematical-lens)).
+For a basis of planes the values of `pair` on all ordered pairs of basis elements give the entire coefficient array. Products of this kind span all bilinear maps to scalars. The same argument applies to any number of inputs and any homogeneous grades, using a complementary basis for each input. Multiplying by output elements and adding the terms gives every multilinear map to the chosen output space [[chapter](multiple_lenses.md#3-the-mathematical-lens)].
 
-A crystal's elastic stiffness ([code](../examples/mechanics/crystal_waves/crystal_waves.ipynb)), for instance, takes a face, a displacement and a wavevector to the traction on that face. In the dilation term `Plane * (Direction & Plane)` the pairing of the displacement and wavevector gives a scalar that multiplies the face plane.
+A crystal's elastic stiffness [[notebook](../examples/mechanics/crystal_waves/crystal_waves.ipynb)], for instance, takes a face, a displacement and a wavevector to the traction on that face. In the dilation term `Plane * (Direction & Plane)` the pairing of the displacement and wavevector gives a scalar that multiplies the face plane.
 
-When grades are mixed, a regressive product alone can leave higher grades alongside the desired coefficient. On a line with basis vector `x`, for instance, the regressive product of `a + b*x` with `1` gives `b`, while the regressive product with `x` returns the whole input. Over the reals, no combination of sums and regressive products with constant multivectors isolates `a` for every input ([lean](../lean/MixedGrades.lean)). Subtracting `b*x` works only by introducing a second operation to multiply `x` by the computed scalar `b`.
+When grades are mixed, a regressive product alone can leave higher grades alongside the desired coefficient. On a line with basis vector `x`, for instance, the regressive product of `a + b*x` with `1` gives `b`, while the regressive product with `x` returns the whole input. Over the reals, no combination of sums and regressive products with constant multivectors isolates `a` for every input [[lean](../lean/MixedGrades.lean)]. Subtracting `b*x` works only by introducing a second operation to multiply `x` by the computed scalar `b`.
 
-Combining the outer and regressive products reads each coefficient directly in any dimension ([lean](../lean/Completeness.lean)). On the line, wedging `a + b*x` with `x` eliminates `b*x` because `x ^ x` vanishes, leaving `a*x`, whose regressive product with `1` gives `a`. More generally, wedging a multivector with the signed right complement of a basis blade sends only that blade to the unit volume. Taking the regressive product with `1` then reads off the coefficient of the volume and discards every lower grade.
+Combining the outer and regressive products reads each coefficient directly in any dimension [[lean](../lean/Completeness.lean)]. On the line, wedging `a + b*x` with `x` eliminates `b*x` because `x ^ x` vanishes, leaving `a*x`, whose regressive product with `1` gives `a`. More generally, wedging a multivector with the signed right complement of a basis blade sends only that blade to the unit volume. Taking the regressive product with `1` then reads off the coefficient of the volume and discards every lower grade.
 
 In the other direction, a multivector of grade k has a representation as an antisymmetric tensor of order k. The products used to build extensors can be expressed using tensor products, permutations and contractions with the metric or the volume element and its dual. A choice of basis then gives a tensor representation of the whole map.
 
@@ -375,11 +375,11 @@ Keeping one point on the output instead permits ordinary substitution. In `p * (
 
 A finite-dimensional vector is determined by the values of all linear functions on it. Consequently an output can be represented by an extra argument ranging over those linear functions. Applying this construction to all output factors gives a scalar-valued map. Applying it to all but one gives a map into the remaining factor.
 
-Differential geometry uses the same identification when a tensor of type (p, q) is defined as a scalar-valued map of p linear functions on vectors and q vectors. The complementary spaces in an oriented geometric algebra realize the dual arguments through the regressive pairing ([article](regressive_product.md#complementary-grades-and-the-unit-volume)).
+Differential geometry uses the same identification when a tensor of type (p, q) is defined as a scalar-valued map of p linear functions on vectors and q vectors. The complementary spaces in an oriented geometric algebra realize the dual arguments through the regressive pairing [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)].
 
 In categorical language, a multilinear operation with one output is a morphism in a multicategory, whereas a polycategory allows several outputs as well. Over finite-dimensional vector spaces, duality lets any map returning a tensor product of output spaces be expressed with a single output.
 
-When linear maps `M` and `N` transform the two points in `pair` and `dyad` independently, each map acts directly on a point kept on the output. When that point is represented by a linear function on planes, the adjugate ([article](adjugate.md)) acts on its plane argument.
+When linear maps `M` and `N` transform the two points in `pair` and `dyad` independently, each map acts directly on a point kept on the output. When that point is represented by a linear function on planes, the adjugate [[chapter](adjugate.md)] acts on its plane argument.
 
 ```python
 # Linear maps act directly on the output factor and through their adjugate on complementary input factors.
@@ -387,7 +387,7 @@ transformed_pair = pair(M.adjugate(), N.adjugate())    # [] Scalar+ <- (Vector+,
 transformed_dyad = M(dyad(N.adjugate()))               # [] Antivector- <- Vector+
 ```
 
-Contraction between two arguments of a single map still requires a pairing. If more than one pairing is admissible, the positions of the ellipses select it, as in the four-electron example ([section](#the-two-roles-of-an-index)).
+Contraction between two arguments of a single map still requires a pairing. If more than one pairing is admissible, the positions of the ellipses select it, as in the four-electron example [[section](#the-two-roles-of-an-index)].
 
 In the notation of multilinear algebra, the canonical finite-dimensional duality and currying isomorphisms give
 
@@ -405,11 +405,11 @@ The reverse rewriting uses $\Lambda^k V \subset V^{\otimes k}$ together with the
 
 ## Appendix: tensor views and extensor lenses
 
-Expositions of tensors commonly distinguish three approaches—starting from coordinate arrays and transformation rules, from multilinear maps, or from tensor products—as laid out by Lim (ref: [1](#references)) and sudgylacmoe (ref: [4](#references)). The three extensor perspectives ([article](multiple_lenses.md)) start instead with partial application, geometric transformations and multilinear maps.
+Expositions of tensors commonly distinguish three approaches—starting from coordinate arrays and transformation rules, from multilinear maps, or from tensor products—as laid out by Lim [[reference](#ref-1)] and sudgylacmoe [[reference](#ref-4)]. The three extensor perspectives [[chapter](multiple_lenses.md)] start instead with partial application, geometric transformations and multilinear maps.
 
 The two accounts overlap in their treatment of multilinear maps. The rows below compare the role of each perspective in the two introductions.
 
-| Perspective | Tensor view (ref: [1](#references), [4](#references)) | Extensor lens | Contrast |
+| Perspective | Tensor view [references: [1](#ref-1), [4](#ref-4)] | Extensor lens | Contrast |
 | --- | --- | --- | --- |
 | Coordinate arrays and indices | computational | hidden by the library | exposed in tensor practice, abstracted away in extensor code |
 | Multilinear maps | functional | mathematical | the same finite-dimensional maps |
@@ -417,25 +417,25 @@ The two accounts overlap in their treatment of multilinear maps. The rows below 
 | Free algebras and quotients | abstract | optional | categorical account exists, omitted in practice |
 | Elements, grades and versors | none | geometric | absent from a bare vector space |
 
-In the computational view of tensors, an array of coordinates is the starting point for the calculation. The examples of spatial inertia ([appendix](#spatial-inertia-as-a-test)) show how indices enter both the expression for a physical law and its transformation. The computer science perspective on extensors concerns how a program constructs a map by partial application. The numerical arrays still exist, but their layout is internal to the library.
+In the computational view of tensors, an array of coordinates is the starting point for the calculation. The examples of spatial inertia [[appendix](#spatial-inertia-as-a-test)] show how indices enter both the expression for a physical law and its transformation. The computer science perspective on extensors concerns how a program constructs a map by partial application. The numerical arrays still exist, but their layout is internal to the library.
 
-The last two rows have different implications. An introduction to extensors can postpone the abstract account of duality ([appendix](#the-single-output-and-multi-output-isomorphism)) while using the products of geometric algebra directly. Starting from a bare vector space leaves the geometric structure to be supplied. The tensor product alone, for example, provides neither a metric nor a product of reflecting planes acting on the objects being reflected.
+The last two rows have different implications. An introduction to extensors can postpone the abstract account of duality [[appendix](#the-single-output-and-multi-output-isomorphism)] while using the products of geometric algebra directly. Starting from a bare vector space leaves the geometric structure to be supplied. The tensor product alone, for example, provides neither a metric nor a product of reflecting planes acting on the objects being reflected.
 
 ## Appendix: outermorphisms and extensors in geometric algebra
 
 A linear map on vectors extends uniquely to an *outermorphism* by preserving the outer product, sending the plane spanned by two vectors to the outer product of their images. The action on vectors thus determines the action on every grade.
 
-Developing linear algebra around outermorphisms makes the determinant and its multiplication law immediate from the action on the top grade, while giving access to invariant subspaces through eigenblades and to inverses through the metric adjoint and duality, as Hestenes shows in *The Design of Linear Algebra and Geometry* (ref: [5, §§2–3](#references)). Isolating outermorphisms from the more general calculus of *Clifford Algebra to Geometric Calculus* is an explicit design choice there (ref: [5, §2](#references)).
+Developing linear algebra around outermorphisms makes the determinant and its multiplication law immediate from the action on the top grade, while giving access to invariant subspaces through eigenblades and to inverses through the metric adjoint and duality, as Hestenes shows in *The Design of Linear Algebra and Geometry* [[reference](#ref-5)]. Isolating outermorphisms from the more general calculus of *Clifford Algebra to Geometric Calculus* is an explicit design choice there [[reference](#ref-5)].
 
-The same emphasis on vector maps carries over into introductions to geometric algebra. Extending a transformation of vectors to subspaces by the outer product is the standard route in Dorst, Fontijne and Mann (ref: [6, §1.2.3, p. 12](#references)), who also note that applications return to classical linear algebra wherever numerical tools for geometric algebra are missing (ref: [6, §1.3.1, p. 16](#references)).
+The same emphasis on vector maps carries over into introductions to geometric algebra. Extending a transformation of vectors to subspaces by the outer product is the standard route in Dorst, Fontijne and Mann [[reference](#ref-6)], who also note that applications return to classical linear algebra wherever numerical tools for geometric algebra are missing [[reference](#ref-6)].
 
-Textbook introductions can present geometric algebra as subsuming both exterior and tensor algebra while still confining their linear-transformation chapters to vector maps and outermorphisms, as in Macdonald's *Linear and Geometric Algebra* (ref: [7, p. vii](#references)). Much of that linear algebra is arranged to be taught independently of geometric algebra (ref: [7, pp. viii–ix](#references)), and the index contains no entry for tensors, extensors or general multilinear maps (ref: [7, pp. 207–212](#references)).
+Textbook introductions can present geometric algebra as subsuming both exterior and tensor algebra while still confining their linear-transformation chapters to vector maps and outermorphisms, as in Macdonald's *Linear and Geometric Algebra* [[reference](#ref-7)]. Much of that linear algebra is arranged to be taught independently of geometric algebra [[reference](#ref-7)], and the index contains no entry for tensors, extensors or general multilinear maps [[reference](#ref-7)].
 
-A more general treatment appears in the literature on differential geometry, where extensors are defined on sums of homogeneous multivector spaces so that they encompass both linear operators and covariant tensors, as in Fernández, Moya and Rodrigues Jr. (ref: [8, §2](#references)). That construction proceeds through reciprocal frames and basis expansions as part of a series on covariant differentiation (ref: [8, §§1–2](#references)).
+A more general treatment appears in the literature on differential geometry, where extensors are defined on sums of homogeneous multivector spaces so that they encompass both linear operators and covariant tensors, as in Fernández, Moya and Rodrigues Jr. [[reference](#ref-8)]. That construction proceeds through reciprocal frames and basis expansions as part of a series on covariant differentiation [[reference](#ref-8)].
 
 The choice of starting point matters even for elementary mechanics. An outermorphism preserves grade and its action on bivectors is fixed by its action on vectors. A physical law such as the relation between the rate of motion and the momentum specifies an action on bivectors directly. In general that action need not come from any transformation of vectors. Other examples, such as a boundary operator that lowers grade or a bilinear map measuring kinetic energy, fall outside the construction altogether.
 
-Even addition distinguishes the two kinds of map. Adding two copies of the identity doubles every bivector. Adding their actions on vectors first and then extending by the outer product multiplies each bivector by four, since both factors have doubled. Extension by outer products is nonlinear in the vector map (ref: [8, §4, n. 3](#references)).
+Even addition distinguishes the two kinds of map. Adding two copies of the identity doubles every bivector. Adding their actions on vectors first and then extending by the outer product multiplies each bivector by four, since both factors have doubled. Extension by outer products is nonlinear in the vector map [[reference](#ref-8)].
 
 Inertia has precisely the additivity that a general linear map provides. Combining two mass distributions adds their actions on every rate of motion. Starting with extensors makes this elementary construction available from the outset and leaves outermorphisms their particular role in transporting blades.
 
@@ -454,11 +454,11 @@ Inertia has precisely the additivity that a general linear map provides. Combini
 
 ## References
 
-1. [*Tensors in computations*](https://arxiv.org/abs/2106.08090) (Lek-Heng Lim, *Acta Numerica*, Vol. 30, pp. 555–764, 2021; `arXiv:2106.08090`).
-2. [*How to lose your fear of tensor products*](https://www.dpmms.cam.ac.uk/~wtg10/tensors3.html) (Timothy Gowers, University of Cambridge).
-3. [*Oersted Medal Lecture 2002: Reforming the Mathematical Language of Physics*](https://davidhestenes.net/geocalc/pdf/OerstedMedalLecture.pdf) (David Hestenes, *American Journal of Physics*, Vol. 71, No. 2, pp. 104–121, 2003).
-4. [*Tensors are TOO intuitive*](https://www.youtube.com/watch?v=NOb8dCMP0Ys) (sudgylacmoe, YouTube, 2026).
-5. [*The Design of Linear Algebra and Geometry*](https://davidhestenes.net/geocalc/pdf/DLAandG.pdf) (David Hestenes, *Acta Applicandae Mathematicae*, Vol. 23, pp. 65–93, 1991).
-6. [*Geometric Algebra for Computer Science: An Object-Oriented Approach to Geometry*](https://geometricalgebra.org/downloads/ga4cs_chapter1.pdf) (Leo Dorst, Daniel Fontijne and Stephen Mann, Morgan Kaufmann, 2007; open Chapter 1).
-7. [*Linear and Geometric Algebra*](https://faculty.luther.edu/~macdonal/laga/LAGA%20Intro.pdf) (Alan Macdonald, 2010; open Preface, Table of Contents and Index from the July 2026 printing).
-8. [*Extensors*](https://arxiv.org/pdf/math-ph/0212046) (Virginia V. Fernández, Antonio M. Moya and Waldyr A. Rodrigues Jr., *Advances in Applied Clifford Algebras*, Vol. 11(S3), pp. 23–40, 2001; `arXiv:math-ph/0212046`).
+1. <a id="ref-1"></a>[*Tensors in computations*](https://arxiv.org/abs/2106.08090) (Lek-Heng Lim, *Acta Numerica*, Vol. 30, pp. 555–764, 2021; `arXiv:2106.08090`).
+2. <a id="ref-2"></a>[*How to lose your fear of tensor products*](https://www.dpmms.cam.ac.uk/~wtg10/tensors3.html) (Timothy Gowers, University of Cambridge).
+3. <a id="ref-3"></a>[*Oersted Medal Lecture 2002: Reforming the Mathematical Language of Physics*](https://davidhestenes.net/geocalc/pdf/OerstedMedalLecture.pdf) (David Hestenes, *American Journal of Physics*, Vol. 71, No. 2, pp. 104–121, 2003).
+4. <a id="ref-4"></a>[*Tensors are TOO intuitive*](https://www.youtube.com/watch?v=NOb8dCMP0Ys) (sudgylacmoe, YouTube, 2026).
+5. <a id="ref-5"></a>[*The Design of Linear Algebra and Geometry*](https://davidhestenes.net/geocalc/pdf/DLAandG.pdf) (David Hestenes, *Acta Applicandae Mathematicae*, Vol. 23, pp. 65–93, 1991).
+6. <a id="ref-6"></a>[*Geometric Algebra for Computer Science: An Object-Oriented Approach to Geometry*](https://geometricalgebra.org/downloads/ga4cs_chapter1.pdf) (Leo Dorst, Daniel Fontijne and Stephen Mann, Morgan Kaufmann, 2007; open Chapter 1).
+7. <a id="ref-7"></a>[*Linear and Geometric Algebra*](https://faculty.luther.edu/~macdonal/laga/LAGA%20Intro.pdf) (Alan Macdonald, 2010; open Preface, Table of Contents and Index from the July 2026 printing).
+8. <a id="ref-8"></a>[*Extensors*](https://arxiv.org/pdf/math-ph/0212046) (Virginia V. Fernández, Antonio M. Moya and Waldyr A. Rodrigues Jr., *Advances in Applied Clifford Algebras*, Vol. 11(S3), pp. 23–40, 2001; `arXiv:math-ph/0212046`).

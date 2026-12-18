@@ -1,6 +1,6 @@
 # Geometric linear algebra
 
-This document explores how familiar operations of linear algebra apply to the elements and maps of an oriented geometric algebra. With extensors ([article](multiple_lenses.md)), a numerical solver can take a geometric construction as its input and return another geometric object. The choice of coordinates and the numerical factorization remain internal to the solver.
+This document explores how familiar operations of linear algebra apply to the elements and maps of an oriented geometric algebra. With extensors [[chapter](multiple_lenses.md)], a numerical solver can take a geometric construction as its input and return another geometric object. The choice of coordinates and the numerical factorization remain internal to the solver.
 
 Operations that look alike in coordinates can have different geometric meanings. For example, a rotation and a kinetic energy can both be represented by square matrices of the same size. The distinction between a linear transformation and a bilinear map to scalars matters when computing their spectra.
 
@@ -8,13 +8,13 @@ Operations that look alike in coordinates can have different geometric meanings.
 
 Newton's method for minimizing an energy uses its first two derivatives. The first gives the slope along a proposed displacement, while the second takes two displacements and measures how moving along one changes the slope along the other.
 
-In multiview reconstruction ([code](../examples/estimation/multiview/multiview_reconstruction.ipynb)), several cameras photograph the same landmarks, with each image placing a landmark along a line of sight. A misplaced camera causes its sight lines to miss those of the other cameras.
+In multiview reconstruction [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)], several cameras photograph the same landmarks, with each image placing a landmark along a line of sight. A misplaced camera causes its sight lines to miss those of the other cameras.
 
 <p align="center"><img src="../plots/multiview_convergence.gif" alt="Three cameras with coloured sight cones converging on six landmarks" width="300" /></p>
 
 The coloured cones show the uncertainty in each sighting. As the cameras come into alignment, the orange regions where their observations agree narrow around the landmarks.
 
-For fixed landmark positions, each sight cone gives a quadratic cost for misalignment by mapping a point `p` in the camera frame to its polar plane `cone(p)`. Taking half their regressive product ([article](regressive_product.md)), `(cone(p) & p) / 2`, gives a cost that vanishes on the line of sight.
+For fixed landmark positions, each sight cone gives a quadratic cost for misalignment by mapping a point `p` in the camera frame to its polar plane `cone(p)`. Taking half their regressive product [[chapter](regressive_product.md)], `(cone(p) & p) / 2`, gives a cost that vanishes on the line of sight.
 
 A twist describes an infinitesimal translation and rotation. Its commutator with a point gives the motion of that point, so moving a camera gives a fixed landmark the opposite apparent motion.
 
@@ -31,7 +31,7 @@ Pairing each landmark with its motion through the cone gives the slope, and repl
 
 Supplying a step to one argument of `curvature` leaves a linear map on twists, just like `slope`. The Newton equation `curvature(step) == -slope` asks for the step that cancels the slope to first order along every test direction. Invertible curvature determines that step without a separate choice of metric on twists. Asking instead which camera motion is least constrained by the observations does require a way to compare the sizes of different twists.
 
-Here the camera motion is linearized while the cone cost remains quadratic, giving the Gauss–Newton approximation to the curvature. After adjusting the cameras the example triangulates the landmarks again ([appendix](#homogeneous-points-and-their-displacements)).
+Here the camera motion is linearized while the cone cost remains quadratic, giving the Gauss–Newton approximation to the curvature. After adjusting the cameras the example triangulates the landmarks again [[appendix](#homogeneous-points-and-their-displacements)].
 
 ## Eigenvalues and singular values
 
@@ -41,7 +41,7 @@ An eigenvalue equation `A(v) == s * v` compares a map's output with a multiple o
 
 A rigid body's inertia takes a motion twist to a momentum. Both have the same number of components, but multiplying a twist by a scalar still gives a twist. An eigenvalue equation therefore needs a further identification between the two spaces.
 
-A plate suspended from springs ([code](../examples/mechanics/modes/modes.ipynb)) has a second map, the stiffness, taking a small displacement to the load needed to hold it there. Pairing that load with a second displacement gives the bilinear map for elastic energy, while pairing momentum with a second velocity gives its kinetic counterpart.
+A plate suspended from springs [[notebook](../examples/mechanics/modes/modes.ipynb)] has a second map, the stiffness, taking a small displacement to the load needed to hold it there. Pairing that load with a second displacement gives the bilinear map for elastic energy, while pairing momentum with a second velocity gives its kinetic counterpart.
 
 ```python
 potential_energy = Twist & stiffness                   # [] Scalar+ <- (Bivector+, Bivector+)
@@ -57,7 +57,7 @@ With only the two vertical springs the plate can slide sideways without stretchi
 
 ### Maxwell wave speeds by singular value decomposition
 
-In a material medium ([code](../examples/electromagnetism/constitutive/constitutive.ipynb)), Maxwell's equations for a plane wave map a spacetime field bivector to an odd multivector. For a given direction, a trial speed admits a wave if some nonzero field maps to zero.
+In a material medium [[notebook](../examples/electromagnetism/constitutive/constitutive.ipynb)], Maxwell's equations for a plane wave map a spacetime field bivector to an odd multivector. For a given direction, a trial speed admits a wave if some nonzero field maps to zero.
 
 The material maps `media` relate each field to the excitation it induces. Combining them with the trial wavevectors gives a family of linear maps on the bivector space `Field`.
 
@@ -74,7 +74,7 @@ The smallest singular value vanishes at a wave speed, and the corresponding inpu
 
 A least-squares fit needs a measure of the errors in the observations. When several corrections fit equally well, choosing the smallest correction requires a second measure on the space of possible steps.
 
-For example, two cameras can recover the direction of their separation from corresponding image points ([code](../examples/estimation/epipolar/epipolar.ipynb)). Scaling the whole scene, including the distance between cameras, leaves both images unchanged.
+For example, two cameras can recover the direction of their separation from corresponding image points [[notebook](../examples/estimation/epipolar/epipolar.ipynb)]. Scaling the whole scene, including the distance between cameras, leaves both images unchanged.
 
 A pose correction combines translation and rotation, so adding raw squared coordinates means changing from metres to centimetres can alter which correction counts as smallest. A camera's kinetic energy gives a metric on twists that accounts for its mass distribution.
 
@@ -91,9 +91,9 @@ The metric selects a correction while leaving the absolute scale of the scene un
 
 In conjugate gradients a preconditioner can accelerate convergence, and it also relates the space of residuals to the space of corrections.
 
-In pose graph odometry ([code](../examples/estimation/odometry/odometry.ipynb)), a robot returns to its starting point with a discrepancy in its estimated pose. Correcting the route takes a twist at each of the `V` poses. Each residual acts on a twist to give a scalar, much as a force and torque measure work along a displacement.
+In pose graph odometry [[notebook](../examples/estimation/odometry/odometry.ipynb)], a robot returns to its starting point with a discrepancy in its estimated pose. Correcting the route takes a twist at each of the `V` poses. Each residual acts on a twist to give a scalar, much as a force and torque measure work along a displacement.
 
-The preconditioner approximates the coupled system by a duality map ([article](complementarity.md)) from twists to residuals at each pose. Solving with it converts the initial residual into a search direction, and the regressive product pairs the two directly without requiring a further metric.
+The preconditioner approximates the coupled system by a duality map [[chapter](complementarity.md)] from twists to residuals at each pose. Solving with it converts the initial residual into a search direction, and the regressive product pairs the two directly without requiring a further metric.
 
 ```python
 direction = preconditioner.solve(residual)             # [V] Bivector+
@@ -104,7 +104,7 @@ Even the familiar prescription of using the residual itself as the first search 
 
 ## Solving for maps
 
-In the camera alignment problem ([section](#newtons-method-and-camera-alignment)), each camera correction was computed with the landmarks held fixed, whereas a joint update allows the landmarks to move as well. When one camera turns, a landmark can shift to accommodate its new sight line, and that displacement changes the fit in every other camera seeing the landmark.
+In the camera alignment problem [[section](#newtons-method-and-camera-alignment)], each camera correction was computed with the landmarks held fixed, whereas a joint update allows the landmarks to move as well. When one camera turns, a landmark can shift to accommodate its new sight line, and that displacement changes the fit in every other camera seeing the landmark.
 
 At a triangulated landmark the slope with respect to position vanishes. On any test displacement, `point_curvature` measures how moving the landmark changes that slope, while `cross_curvature` measures how a camera twist changes it.
 
@@ -114,13 +114,13 @@ response = point_curvature[:, None].solve(cross_curvature)  # [L, C] Antivector-
 
 Where solving against the slope returned a single camera twist, the mixed curvature takes a camera twist alongside a test displacement. Matching the test displacement leaves the twist as an argument, so the solve returns a map from camera twists to landmark displacements.
 
-For one landmark and camera, the compensating displacement due to a twist `turn` is `-response(turn)`. Substituting it into the camera equations couples every pair of cameras observing the same landmark. This elimination of the landmark variables ([appendix](#appendix-coupled-systems)) leaves a system for the camera motions alone.
+For one landmark and camera, the compensating displacement due to a twist `turn` is `-response(turn)`. Substituting it into the camera equations couples every pair of cameras observing the same landmark. This elimination of the landmark variables [[appendix](#appendix-coupled-systems)] leaves a system for the camera motions alone.
 
 ## Conclusion
 
-A linear solve can determine an element of a geometric algebra or a map between its subspaces ([appendix](#appendix-solving-for-feedback-and-covariance)). When the result is a map, its remaining arguments describe how the solution varies with the inputs.
+A linear solve can determine an element of a geometric algebra or a map between its subspaces [[appendix](#appendix-solving-for-feedback-and-covariance)]. When the result is a map, its remaining arguments describe how the solution varies with the inputs.
 
-Keeping the geometry explicit also separates properties of a map from properties of a measurement made on it. The kernel and, for an endomorphism, the trace ([appendix](#appendix-traces-and-metric-contractions)) belong to the map itself, whereas the size of a correction depends on how displacements are measured.
+Keeping the geometry explicit also separates properties of a map from properties of a measurement made on it. The kernel and, for an endomorphism, the trace [[appendix](#appendix-traces-and-metric-contractions)] belong to the map itself, whereas the size of a correction depends on how displacements are measured.
 
 ## Appendix: traces and metric contractions
 
@@ -132,7 +132,7 @@ For a bilinear map to scalars, doubling a basis element multiplies its diagonal 
 
 ### Volumetric strain
 
-Stretching a body by one percent along each of three axes increases its volume by about three percent. In an elastic stress example ([code](../examples/mechanics/stress/stress.ipynb)), `strain` takes a displacement to a plane. Its two spaces have the same dimension, but a plane has to be related to a displacement before their components can be compared.
+Stretching a body by one percent along each of three axes increases its volume by about three percent. In an elastic stress example [[notebook](../examples/mechanics/stress/stress.ipynb)], `strain` takes a displacement to a plane. Its two spaces have the same dimension, but a plane has to be related to a displacement before their components can be compared.
 
 The Euclidean metric supplies that relation through `Plane.dual()`. Composing the two maps gives an endomorphism of planes whose trace measures the fractional volume change.
 
@@ -142,7 +142,7 @@ dilatation = strain(Plane.dual()).trace()     # [] Scalar+
 
 ### The Killing form
 
-A trace can also produce a map. In a Lie algebra of rotations ([code](../examples/math/spin_groups/spin_groups.ipynb)), taking two successive commutators with fixed bivectors gives an endomorphism of the bivector space.
+A trace can also produce a map. In a Lie algebra of rotations [[notebook](../examples/math/spin_groups/spin_groups.ipynb)], taking two successive commutators with fixed bivectors gives an endomorphism of the bivector space.
 
 Its trace depends bilinearly on the first two bivectors, so keeping both as arguments gives the Killing form, with the ellipsis marking the third input paired against the output.
 
@@ -155,9 +155,9 @@ Because this trace uses only the linear action of the Lie algebra on itself, it 
 
 ### Levi-Civita spin connection by regressive trace
 
-Two inputs can also be contracted without a metric when the regressive product ([article](regressive_product.md)) already pairs them to a scalar. A spacetime plane and a spacetime step form such a pair.
+Two inputs can also be contracted without a metric when the regressive product [[chapter](regressive_product.md)] already pairs them to a scalar. A spacetime plane and a spacetime step form such a pair.
 
-In a coframe model of gravitational waves ([code](../examples/relativity/gravitational_waves/coframe_waves.ipynb)), the spin connection assigns an infinitesimal rotation to each spacetime step. The exterior derivative of the coframe measures circulation around small loops. Applying the spacetime metric to its plane argument gives a map `lowered_field` from steps to bivectors.
+In a coframe model of gravitational waves [[notebook](../examples/relativity/gravitational_waves/coframe_waves.ipynb)], the spin connection assigns an infinitesimal rotation to each spacetime step. The exterior derivative of the coframe measures circulation around small loops. Applying the spacetime metric to its plane argument gives a map `lowered_field` from steps to bivectors.
 
 Recovering the torsion-free connection involves exchanging the roles of the directions in that map. The trace pairs the plane and step introduced in the first line, leaving the last step as the argument of the connection.
 
@@ -174,7 +174,7 @@ A solve can produce a rule for responding to future measurements or disturbances
 
 ### A Kalman gain
 
-In vehicle tracking ([code](../examples/estimation/kalman/kalman.ipynb)), odometry predicts the pose of a vehicle and an independent measurement corrects it. Expressing the discrepancy between the two poses as a twist, the Kalman gain maps that discrepancy to the twist applied to the estimate.
+In vehicle tracking [[notebook](../examples/estimation/kalman/kalman.ipynb)], odometry predicts the pose of a vehicle and an independent measurement corrects it. Expressing the discrepancy between the two poses as a twist, the Kalman gain maps that discrepancy to the twist applied to the estimate.
 
 The prediction covariance `sigma` and the measurement noise covariance both map linear measurements of twists back to twists. Their sum measures the uncertainty in the discrepancy. Solving against the identity on twists and applying the prediction covariance gives the gain for every possible discrepancy.
 
@@ -186,7 +186,7 @@ When both covariances are equal and invertible the gain halves every discrepancy
 
 ### Optimal control
 
-A vessel approaching a dock ([code](../examples/estimation/riccati/riccati.ipynb)) can correct its pose more quickly by using more thrust. A quadratic cost weighs the effort against the pose errors that remain over the rest of the approach.
+A vessel approaching a dock [[notebook](../examples/estimation/riccati/riccati.ipynb)] can correct its pose more quickly by using more thrust. A quadratic cost weighs the effort against the pose errors that remain over the rest of the approach.
 
 Two contributions determine the next error. The dynamics propagate the present error, and the actuation maps the applied forces and torques to a change in pose. The bilinear map `value` measures the future cost on pairs of errors. Evaluating it on one contribution of each kind gives the part of the control slope due to the present error.
 
@@ -199,7 +199,7 @@ Solving for the control that cancels this slope leaves the pose error as an argu
 
 ### Steady-state pose covariance from a trilinear Lyapunov solve
 
-For a vessel holding station in gusts ([code](../examples/estimation/pose_diffusion/station_keeping.ipynb)), the unknown is the covariance of the pose itself. Gusts add covariance at a rate `noise`, while a stabilizing controller acts on the pose error through a linear map `dynamics`. At equilibrium the two contributions to the rate of change of covariance cancel.
+For a vessel holding station in gusts [[notebook](../examples/estimation/pose_diffusion/station_keeping.ipynb)], the unknown is the covariance of the pose itself. Gusts add covariance at a rate `noise`, while a stabilizing controller acts on the pose error through a linear map `dynamics`. At equilibrium the two contributions to the rate of change of covariance cancel.
 
 A covariance can be expanded in dyads of twists. Each dyad takes a measurement line, pairs it with one twist and scales the other twist by the result. The controller acts on both twists, giving two terms in the rate of change.
 
@@ -216,9 +216,9 @@ Two sets of unknowns can be coupled even when the equations within each set are 
 
 ### Shared landmarks
 
-In multiview reconstruction ([code](../examples/estimation/multiview/multiview_reconstruction.ipynb)), a camera pulls the uncertainty of a pixel back into the scene through its adjugate ([article](adjugate.md)). Adding the resulting sight cones across cameras gives one quadric per landmark. The centre of that quadric is the triangulated position.
+In multiview reconstruction [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)], a camera pulls the uncertainty of a pixel back into the scene through its adjugate [[chapter](adjugate.md)]. Adding the resulting sight cones across cameras gives one quadric per landmark. The centre of that quadric is the triangulated position.
 
-For `L` landmarks and `C` cameras, the joint update ([code](../examples/estimation/multiview/core.py#L128)) expresses landmark and camera motion in the same frame. A camera twist moves the apparent landmark by a commutator. A displacement of the landmark itself is a weightless direction, transformed into the camera frame by the inverse pose.
+For `L` landmarks and `C` cameras, the joint update [[code](../examples/estimation/multiview/core.py#L128)] expresses landmark and camera motion in the same frame. A camera twist moves the apparent landmark by a commutator. A displacement of the landmark itself is a weightless direction, transformed into the camera frame by the inverse pose.
 
 ```python
 camera_motion = -Twist.commutator(local_centres)                             # [L, C] Antivector- <- Bivector+
@@ -236,13 +236,13 @@ response = point_curvature[:, None].solve(cross_curvature)                      
 compliance = cross_curvature[:, :, None](Twist, response[:, None]).sum(axis=0)  # [C, C] Scalar+ <- (Bivector+, Bivector+)
 ```
 
-Subtracting `compliance` from the fixed-landmark curvature leaves the camera curvature after the landmarks have adjusted, with each shared landmark contributing to the sum. The two camera indices belong to the two arguments of a single bilinear field map ([article](fields.md)).
+Subtracting `compliance` from the fixed-landmark curvature leaves the camera curvature after the landmarks have adjusted, with each shared landmark contributing to the sum. The two camera indices belong to the two arguments of a single bilinear field map [[chapter](fields.md)].
 
 ### A floating robot
 
-The same elimination occurs in the dynamics of an articulated robot ([code](../examples/mechanics/articulated/articulated.ipynb)). The motion of each link depends on the motion of the torso and on the joint speeds along the path from the torso to that link. A free torso can recoil when a limb moves.
+The same elimination occurs in the dynamics of an articulated robot [[notebook](../examples/mechanics/articulated/articulated.ipynb)]. The motion of each link depends on the motion of the torso and on the joint speeds along the path from the torso to that link. A free torso can recoil when a limb moves.
 
-The block `root_block` maps torso motion to its contribution to total momentum. The adjugate ([article](adjugate.md)) of the coupling maps joint speeds to their contribution to the same momentum. At fixed total momentum the torso has to compensate for a change in the joint speeds.
+The block `root_block` maps torso motion to its contribution to total momentum. The adjugate [[chapter](adjugate.md)] of the coupling maps joint speeds to their contribution to the same momentum. At fixed total momentum the torso has to compensate for a change in the joint speeds.
 
 ```python
 response = root_block.solve(coupling.adjugate())       # Bivector+ <- Scalar+[E]
@@ -257,7 +257,7 @@ The choice of space in which to solve an equation can enforce a geometric constr
 
 ### Proper rotations on a rotor subspace
 
-In surface deformation ([code](../examples/surfaces/arap/arap.ipynb)), each vertex needs a rotation that best aligns its incident edges with their deformed counterparts. For a single pair of edges, the alignment score is the inner product of the deformed edge with the rotated original edge.
+In surface deformation [[notebook](../examples/surfaces/arap/arap.ipynb)], each vertex needs a rotation that best aligns its incident edges with their deformed counterparts. For a single pair of edges, the alignment score is the inner product of the deformed edge with the rotated original edge.
 
 The rotor acts on both sides of the original edge, so the score is quadratic in the rotor. Summing over the incident edges gives one quadratic score per vertex whose largest eigenvalue maximizes alignment on the unit sphere of rotor coefficients.
 
@@ -265,7 +265,7 @@ In three-dimensional Euclidean space every unit even multivector represents a pr
 
 ### Point-cloud registration
 
-Fitting a rigid motion to two point clouds ([code](../examples/geometry/registration/registration.ipynb)) also requires a translation. For each corresponding pair of points, a motor that carries the source onto the target satisfies `target * motor == motor * source`. The difference between the two sides is linear in the unknown motor.
+Fitting a rigid motion to two point clouds [[notebook](../examples/geometry/registration/registration.ipynb)] also requires a translation. For each corresponding pair of points, a motor that carries the source onto the target satisfies `target * motor == motor * source`. The difference between the two sides is linear in the unknown motor.
 
 ```python
 residual = target * Motor - Motor * source             # [...] Odd- <- Even+
@@ -283,7 +283,7 @@ For any fixed rotational part, the remaining coefficients can adjust to minimize
 
 A finite point in projective geometry has many representatives because multiplying its coordinates by any nonzero scalar leaves the point unchanged. In a linear solve for the point itself, one extra condition can fix this scale.
 
-In triangulation ([code](../examples/estimation/multiview/multiview_reconstruction.ipynb)), `splats` maps each trial point to its polar plane in the quadric formed by adding the sight cones. At the centre the spatial slope vanishes, so the polar plane is proportional to the plane at infinity `w`. When the sight lines intersect exactly the polar plane there vanishes. Adding a term that acts only on the homogeneous weight gives an invertible system for a uniquely located landmark.
+In triangulation [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)], `splats` maps each trial point to its polar plane in the quadric formed by adding the sight cones. At the centre the spatial slope vanishes, so the polar plane is proportional to the plane at infinity `w`. When the sight lines intersect exactly the polar plane there vanishes. Adding a term that acts only on the homogeneous weight gives an invertible system for a uniquely located landmark.
 
 ```python
 centres = (splats + w * (w & Point)).solve(w).normalized()  # [L] Antivector-
