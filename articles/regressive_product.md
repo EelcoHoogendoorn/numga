@@ -1,115 +1,34 @@
 # The regressive product
 
-This document introduces the regressive product, the counterpart of the outer product in Grassmann's exterior algebra. Both products are associative and require no metric. In projective geometry the regressive product is familiar as the join of points into lines and planes.
+The classical regressive product requires no metric and keeps its usual action on coefficients when elements carry intrinsic or extrinsic orientation inside one algebra. This document shows how that single associative product handles geometric construction, scalar evaluation and partial contraction.
 
-The same product has a broader role in geometric algebra when elements carry intrinsic or extrinsic orientation. It can express both a geometric construction and a measurement of the result. By associativity the measurement can act on one argument at a time, as it does when a physical field exerts a force.
-
-## The outer and regressive products
-
-Two independent vectors span a plane through the origin, and their outer product represents an oriented area in that plane. In three dimensions a second plane through the origin intersects the first along a line. The regressive product of the two oriented areas gives a vector along that line.
-
-For example, the outer products `x ^ y` and `y ^ z` share the basis direction y. With `x ^ y ^ z` as the unit volume, their regressive product `(x ^ y) & (y ^ z)` gives y with coefficient one.
-
-The calculation uses the basis vectors missing from each factor. An outer product of distinct basis vectors is a basis blade, and its grade counts those vectors. Its right complement is the outer product of the remaining vectors, signed so that the blade wedged with its complement gives the unit volume.
-
-The complement of `x ^ y` is z, and the complement of `y ^ z` is x. Their outer product `z ^ x` is the complement of y, since `y ^ z ^ x` gives the same volume as `x ^ y ^ z`. Undoing the complement therefore recovers y. Reversing the order of the two planes gives the opposite direction.
-
-In any dimension, taking the outer product of the two complements and undoing the complement gives the regressive product. Extending this rule by linearity defines the product on arbitrary sums of blades. In a chain of products the intermediate complement and its inverse cancel, so the regressive product inherits associativity from the outer product.
-
-The outer product adds grades, while the regressive product adds the grades of the complements and counts down from the top. Each plane in the example lacks one basis direction, so the result lies two grades below the top.
-
-If a basis direction is missing from both blades, it occurs twice in the outer product of their complements and the result vanishes. Otherwise undoing the complement retains precisely the directions common to both blades. More generally, the regressive product represents the intersection of two subspaces when together they span the whole space, and vanishes otherwise.
-
-Embedding the planes `x ^ y` and `y ^ z` in four dimensions leaves their intersection along y unchanged. Their regressive product vanishes there, however, because both complements contain the fourth basis direction. Unlike the outer product, the regressive product therefore depends on the ambient dimension even though it requires no metric.
-
-## Complementary grades and the unit volume
-
-Two grades are complementary when they add up to the dimension of the space. The outer product then fills the top grade, where every element is a multiple of the chosen unit volume. The regressive product gives the coefficient of that multiple.
-
-For instance, in three dimensions the coefficient of `x ^ y ^ z` in `(x ^ y) ^ v` is the z component of v. The regressive product `(x ^ y) & v` therefore reads that component directly. Neither the lengths of the basis vectors nor the angles between them enter the calculation.
-
-Each basis blade pairs to one with its right complement and to zero with every other basis blade of that complementary grade. Pairing against all the complements therefore recovers every coefficient of an element. This is why the pairing is nondegenerate even in a space where some basis vectors square to zero.
-
-The fixed unit volume also enters whenever a linear map transforms the underlying space. Doubling the scale along y with the unit volume held fixed doubles both `x ^ y` and `y ^ z`, so their regressive product quadruples while y itself only doubles. For any linear map acting on the basis vectors, keeping that reference volume fixed introduces an extra factor equal to its determinant [[lean](../lean/Orientation.lean)]. A reflection has determinant minus one, which accounts for the sign change in a mirror [[chapter](orientation.md#orientation-across-products)].
-
-## Joins of points and directions
-
-A product that intersects two planes can also join two points. The difference lies in what the vectors represent.
-
-In plane-based projective three-space a vector represents a plane by the four coefficients of its equation, including the constant term. Two independent equations specify the line where the planes meet, so their outer product represents that line.
-
-Three independent equations specify a point. Every linear combination of those equations also vanishes there, so the planes through a point form a three-dimensional space of equations. Their common point has grade three in the four-dimensional algebra.
-
-Two distinct points have a two-dimensional space of equations in common, representing precisely the planes that contain both points. Intersecting the two spaces of equations therefore gives the line joining the points.
-
-Joining two points gives a direction along the line, from the first point to the second. Intersecting two planes gives a sense of rotation around it, from the first plane to the second. These are the intrinsic (−) and extrinsic (+) orientations respectively [[chapter](orientation.md#orientation)].
-
-The prefix `Anti` counts grades down from the top. A point is an antivector, one grade below the top, and the join of two points is an antibivector. Each additional point lowers the grade by one, so four points in projective three-space give a scalar.
-
-```python
-edge = a & b                         # [] Antibivector-
-winding = a & b & c                  # [] Antitrivector-
-volume = a & b & c & d               # [] Scalar-
-```
-
-The join of three corners records the winding of the triangle, while four points of unit weight give six times the signed volume of their tetrahedron. Because the product is linear in each argument, scaling any point scales the join by the same factor.
-
-Joining a light source to a point on an object gives a ray. Intersecting the ray with the ground plane gives the shadow of the point [[notebook](../examples/geometry/scenegraph/scenegraph.ipynb)]. A distant source can be modelled by a point of weight zero, representing a direction. The same join `point & direction` then gives a line through the point along that direction.
-
-### A plane evaluated at a point
-
-A plane equation evaluated at points of unit weight gives zero on the plane and opposite signs on its two sides. The choice of positive side gives the plane an extrinsic orientation, while the point carries its weight intrinsically. The plane and point have complementary grades, so their outer product is a multiple of the intrinsic unit volume, the antiscalar. Its coefficient is the value of the equation at the point.
-
-```python
-offset = plane & point                    # [] Scalar+
-plane ^ point == offset * antiscalar      # [] Antiscalar-
-```
-
-Reflecting the plane and point together preserves the value of the equation. The outer product and the intrinsic unit volume transform alike, so their scalar coefficient stays the same. The winding of a triangle [[notebook](../examples/orientation/normals/normals.ipynb)] and a fourth point are both intrinsic, so their signed volume reverses in a mirror.
-
-Because the unit volume is intrinsic, the regressive product of like orientations is intrinsic and that of opposite orientations is extrinsic. At complementary grades these give a handed scalar and an ordinary scalar respectively. Placing the extrinsic factor first keeps the sign convention [[chapter](orientation.md#orientation-across-products)] independent of dimension.
-
-In the Euclidean projective model the ideal plane w supplies the constant term in a plane equation. Its value `w & point` is one at a point of unit weight and zero on a direction. Both w and the unit volume square to zero, yet the pairing works because reading a coefficient of the unit volume requires no inverse.
+Associativity across orientations lets a measurement on a composite join act on one argument at a time, yielding an intermediate element where the outer product vanishes. Readings on the remaining arguments determine that element uniquely in scale and sign.
 
 ## Partial pairing and the determinant
 
-When the grades add up to more than the dimension, the regressive product leaves an element of positive grade. Pairing this element with a further argument can complete the measurement. In projective three-space, for example, a line and a point off it determine a plane. Evaluating that plane at a second point gives a scalar.
+In plane-based projective three-space, a vector represents an oriented plane by the four coefficients of its equation, and an antivector represents a weighted point [[appendix](#joins-of-points-and-directions)]. Two independent planes `u` and `v` meet along an extrinsic line `axis`, while two non-proportional points `p` and `q` join into an intrinsic line `p & q`. Pairing a plane with a point evaluates its equation at that point [[appendix](#a-plane-evaluated-at-a-point)].
 
-For a line given by the intersection of two planes u and v, every linear combination of their equations vanishes along the line. The regressive product with a point p off the line selects the combination that also vanishes at p.
-
-```python
-axis = u ^ v                             # [] Bivector+
-plane = axis & p                         # [] Vector+
-plane == (u & p) * v - (v & p) * u       # [] Vector+
-plane & p == 0                           # [] Scalar+
-```
-
-Each equation is multiplied by the value of the other at p, so the two terms cancel there. The same cancellation follows directly from associativity. The expression `plane & p` equals `axis & (p & p)`, and joining a point to itself gives zero.
-
-At a second point q, the same regrouping relates the value of the plane equation to the pairing of two lines.
+Pairing `axis` with `p & q` returns an ordinary scalar for the pair of lines. Associativity lets that pairing act on `p` first, yielding a plane that can then be evaluated at `q`.
 
 ```python
-plane & q == axis & (p & q)                          # [] Scalar+
-plane & q == (u & p) * (v & q) - (v & p) * (u & q)   # [] Scalar+
+axis = u ^ v                                       # [] Bivector+
+plane = axis & p                                   # [] Vector+
+axis & (p & q) == (axis & p) & q                   # [] Scalar+
+plane == (u & p) * v - (v & p) * u                 # [] Vector+
+plane & q == (u & p) * (v & q) - (v & p) * (u & q) # [] Scalar+
 ```
 
-For distinct points p and q the result vanishes precisely when their line meets the axis in projective space. Even for skew lines, where the value is nonzero, the two calculations agree in sign and magnitude.
+Every linear combination of the equations of `u` and `v` vanishes along `axis`. Multiplying `v` by `u & p` and subtracting `u` multiplied by `v & p` selects the combination `plane = axis & p` whose equation also vanishes at `p`. When `p` lies off `axis`, incidence with the line and the point determines a plane only up to a nonzero scale factor. Requiring `plane & q` to match `axis & (p & q)` for every point `q` fixes that plane uniquely in both scale and sign. Even for skew lines, where the pairing is nonzero, both groupings agree in magnitude and sign.
 
-The expansion gives the two-by-two determinant of the four plane readings. More generally, pairing the outer product of k planes with the join of k points gives the determinant of their pairwise readings. On a simplex this identity lets a pair of gradients select a single edge [[appendix](#edge-measurements)].
+Setting `q` equal to `p` recovers incidence directly, because `plane & p` equals `axis & (p & p)` and joining a point to itself vanishes. The two terms `(u & p) * (v & p)` cancel identically there. For independent planes `u` and `v` and non-proportional points `p` and `q`, `axis & (p & q)` vanishes if and only if the two lines are coplanar in projective space. Coplanarity includes lines meeting at a finite point, parallel lines meeting at an ideal point, and coinciding lines. When `p` already lies on `axis`, `axis & p` vanishes identically because every line through `p` is coplanar with `axis`.
+
+Evaluating `plane` at an arbitrary `q` gives `(u & p) * (v & q) - (v & p) * (u & q)`, the two-by-two determinant of the four plane readings. More generally, pairing the outer product of k hyperplanes with the join of k points gives the determinant of their pairwise readings, with no sign depending on k or the ambient dimension. On a simplex, the same determinant lets a pair of corner gradients select a single edge [[appendix](#edge-measurements)].
 
 ## Electrodynamics
 
-The work done on a moving charge can be calculated from the force along its displacement. In spacetime the same calculation pairs the electromagnetic field with a patch swept out by the displacement.
+The same associative regrouping carries over directly to electromagnetic forces in spacetime. A spacetime model can represent the electromagnetic field [[chapter](representations.md#electric-and-magnetic-fields)] by an extrinsic bivector `field` and a spacetime displacement by an intrinsic antivector `step`. For a stream of charges, the displacement per unit of laboratory time adds the observer's time direction `time` to the spatial velocity `velocity` of the charges. Multiplying that sum by the signed laboratory charge density `density` gives the four-current `current`, also an intrinsic antivector.
 
-A spacetime model can represent the electromagnetic field [[chapter](representations.md#electric-and-magnetic-fields)] by an extrinsic bivector, an element of grade two. For a stationary wire, a step along the wire sweeps out a patch in the observer's time direction. Pairing a uniform field with one time unit of this patch gives the voltage along the step. An eddy-current brake example [[notebook](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)] uses this pairing to measure the drive along edges in a conducting disc.
-
-```python
-voltage = field & (step & time)                      # [] Scalar+
-```
-
-For a stream of charges the patch follows the motion of the stream. Its displacement per unit of laboratory time is the sum of the observer's time direction and the spatial velocity of the charges. Multiplying this sum by the charge density gives the four-current, an intrinsic antivector.
-
-The field pairs with the patch `step & current` to give the work done per unit volume along a spatial step. Pairing the field with the four-current first gives the Lorentz force density, which can then act on any step.
+Joining `step` with `current` forms an oriented spacetime patch `step & current`. Pairing `field` with that patch measures the work done per unit volume along a spatial step, and minus the energy transfer per unit volume along the time direction. Associativity lets `field` pair with `current` first to give the Lorentz force density `force`, an extrinsic vector that acts on any spacetime displacement `step`.
 
 ```python
 current = density * (time + velocity)                # [] Antivector-
@@ -117,90 +36,43 @@ force = -(field & current)                           # [] Vector+
 force & step == field & (step & current)             # [] Scalar+
 ```
 
-The minus sign comes from exchanging the displacement and current in the join. Just as the plane through p reads zero at p, the force density reads zero along the current. In both cases the join of the repeated argument vanishes.
+Because exchanging `step` and `current` reverses the antisymmetric join `step & current`, associativity gives `force = -(field & current)` so that `force & step` equals `field & (step & current)`. Readings across all spacetime displacements fix every component of `force` uniquely, whereas spatial steps alone leave its temporal component undetermined. Just as the projective plane through `p` reads zero at `p`, the Lorentz force density reads zero along `current` because joining `current` with itself vanishes.
 
 ```python
 force & current == 0                                 # [] Scalar+
 ```
 
-For a single stream of nonzero charge density, the contributions from the time direction and the spatial velocity must therefore cancel. The force density paired with the spatial velocity gives the mechanical power per unit volume delivered to the charges.
+For a single stream of nonzero charge density, the vanishing of `force & current` requires the contributions from `time` and `velocity` to cancel, so `force & velocity` equals `force & (-time)`. Pairing `force` with `velocity` gives the mechanical power per unit volume delivered to the charges. Inside `velocity & current`, the spatial part of `current` drops out because `velocity & velocity` vanishes. Only the electric part of `field` acts on the remaining patch `velocity & time`, so a magnetic field deflects charges without doing work. The same swept-patch pairing also gives the voltage along a stationary wire and the full single-stream power equations [[appendix](#appendix-voltage-and-mechanical-power)].
+
+The linear map sending each spacetime displacement `step` to `step & current` pulls `field` back to `force` through its metric-free adjugate [[appendix](#linear-maps-and-dual-pullbacks)].
+
+## Evaluation and contraction
+
+When two elements have complementary grades, their outer product fills the top grade of the algebra as a multiple of the intrinsic unit volume `antiscalar`. In projective three-space, the two lines `axis` and `p & q` each have grade two, so their outer product carries the complete scalar measurement as its coefficient.
 
 ```python
-force & velocity == force & (-time)                         # [] Scalar+
-force & velocity == density * (field & (velocity & time))   # [] Scalar+
+axis ^ (p & q) == (axis & (p & q)) * antiscalar     # [] Antiscalar-
 ```
 
-The spatial part of the current drops out of the swept patch because `velocity & velocity` vanishes. Only the electric part of the field acts on the remaining patch. The electrical power supplied to the stream therefore equals the mechanical power delivered to the charges. A magnetic field can deflect the charges without doing work.
+Once both points are joined into a line, the outer product and the regressive product therefore give the same scalar reading. Grouping the outer product one step earlier breaks that agreement immediately. Because `axis` has grade two and `p` has grade three, their grades add to five in a four-dimensional algebra, so `axis ^ p` vanishes identically.
 
-## Linear maps and dual pullbacks
+The regressive product `axis & p` survives that step as a grade-one plane because it counts grades down from the top rather than adding them from zero. That plane keeps every reading of `axis` against the remaining point `q`, with its full scale and sign intact. In spacetime electrodynamics, the outer product `field ^ current` vanishes by the exact same grade count, whereas `-(field & current)` survives as the grade-one Lorentz force density.
 
-Joining a variable displacement with a fixed current defines a linear map from displacements to weighted patches. Naming the space of displacements by its type `Antivector` gives this map as an extensor [[chapter](multiple_lenses.md#1-the-computer-science-lens)].
+## Partial contraction in any dimension
 
-```python
-sweep = Antivector & current                         # [] Antibivector- <- Antivector-
-force = sweep.adjugate()(field)                      # [] Vector+
-field & sweep(step) == force & step                  # [] Scalar+
-```
+Partial contraction works in any dimension n once a unit volume is chosen. A basis blade's right complement is the outer product of the remaining basis vectors, signed so that wedging the blade with its complement equals the unit volume. Multiplying two right complements by the outer product and undoing the complement defines the regressive product on blades, extended by linearity [[appendix](#the-outer-and-regressive-products)]. Intermediate complements cancel their inverses in any chain, so associativity carries over from the outer product.
 
-The adjugate [[chapter](adjugate.md#definition-and-algebraic-properties)] pulls the measurement on patches back to a measurement on displacements. Placing the extrinsic factor first on both sides (`field` and `force` on the left) keeps this defining identity free of dimension-dependent signs for every combination of orientations. The force density is uniquely determined by the relation, since its values on a basis of displacements give all its coefficients.
+The outer product adds grades upward from zero, whereas the regressive product adds complement grades and counts down from n. Because an intrinsic antivector has grade n − 1, its complement has grade one. Pairing a grade-k element with one antivector therefore lowers its grade from k to k − 1. After k such steps the result reaches a scalar of grade zero, and a (k + 1)-th antivector pushes the complement past the top grade to give zero.
 
-The same construction with a fixed point takes a measurement on lines back to a plane. For the join `p & q` the fixed point comes first, so the adjugate applied to the axis gives `axis & p` directly.
+At complementary grades, each basis blade pairs to one with its right complement and to zero with every other basis blade of that grade [[appendix](#complementary-grades-and-the-unit-volume)]. Joins of basis antivectors span the complementary grade, so readings on a full basis of remaining arguments recover every coefficient of an intermediate element. Those readings fix each intermediate element uniquely in scale and sign, even in degenerate algebras where some basis vectors square to zero.
+
+Elements carrying intrinsic or extrinsic orientation inside one algebra keep this coefficient rule unchanged [[appendix](#orientation-under-reflection)]. Like orientations produce an intrinsic result and opposite orientations produce an extrinsic one, so orientation propagation is associative alongside the coefficients. Intrinsic joins such as `p & q` or `step & current` therefore compose in one associative chain with mixed-orientation contractions such as `axis & p` or `field & current`. Placing the extrinsic factor first keeps opposite-orientation complementary pairings consistent in sign across dimensions [[chapter](orientation.md#orientation-across-products)]. In an operation count across `numga` examples [[appendix](#appendix-operations-in-numga-examples)], this combined role accounts for nearly half of all recorded product uses.
 
 ## Conclusion
 
-The regressive product can express a measurement on a join as a succession of partial measurements. Each intermediate result is itself a geometric element, uniquely determined by the values it gives on the remaining arguments.
+One associative regressive product handles geometric construction, partial contraction and scalar evaluation when elements carry intrinsic or extrinsic orientation inside a single algebra. Regrouping a pairing on a composite join produces an intermediate element one argument at a time, continuing where the outer product vanishes.
 
-A choice of unit volume suffices for this construction in any dimension, even in the absence of a metric. The orientations of the elements determine whether the final scalar stays the same in a mirror or reverses sign. In models built on oriented pairings, the regressive product becomes the primary operation, accounting for nearly half of all uses in an operation count across `numga` examples [[appendix](#appendix-operations-in-numga-examples)].
-
-## Related work
-
-### Projective duality and the join
-
-The join in plane-based projective geometry can be computed in several ways. In the plane-based model, the space of points and the space of plane equations are linked by projective duality, a relation Gunn develops in detail [[reference](#ref-2)]. Concrete join constructions, such as the line through two points and the plane through three, are worked out in the same algebra by Dorst and De Keninck [[reference](#ref-3)].
-
-One familiar way to exchange a blade with its complement in geometric algebra uses the inverse of the unit pseudoscalar. In Euclidean projective geometry this recipe fails because the pseudoscalar squares to zero. The right complement of a basis blade still exists, since it is defined by completing the volume with the outer product. This complement construction sits alongside alternatives such as the shuffle product and Poincaré duality, which Gunn compares directly [[reference](#ref-4)].
-
-### Kinetic energy and power
-
-In projective mechanics the same product gives quantitative measurements. Separating an axis of rotation from a line of momentum allows the two to be paired directly for kinetic energy, as Gunn shows [[reference](#ref-2)]. The same rigid-body calculation extends uniformly across Euclidean, elliptic and hyperbolic geometries in Gunn's Cayley–Klein treatment [[reference](#ref-5)]. The metric enters in relating the motion of the body to its momentum.
-
-At complementary grades, the outer product and the regressive product yield equivalent expressions for kinetic energy and power, as Dorst and De Keninck note while preferring the more familiar outer product [[reference](#ref-9)]. For instance, the rate of rotation and applied torque of a spinning wheel [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)] have complementary grades. The coefficient of the unit volume in their outer product gives precisely the power supplied to the wheel.
-
-```python
-power = rate & torque                     # [] Scalar+
-rate ^ torque == power * antiscalar       # [] Antiscalar-
-```
-
-The same power can be calculated one argument at a time. In the wheel model, a push at a point on the rim gives a torque about the hub. The torque is the join of the position relative to the hub and the applied push.
-
-```python
-torque = position & push                       # [] Antibivector-
-rate & torque == (rate & position) & push      # [] Scalar+
-```
-
-At a given rate of rotation, `rate & position` measures the power delivered by any push at that point. A radial push supplies no power because the position and push are parallel, whereas a tangential push can drive the wheel.
-
-The outer product `rate ^ position` vanishes identically because the grades add up to one more than the dimension. The two products give equivalent expressions for power once the torque is known. Only the regressive product can also be grouped with the position first in this calculation.
-
-### Orientation under reflection
-
-A mirror containing a line leaves the order of two points along it unchanged and reverses the sense of a rotation about it. A single reflection rule [[chapter](orientation.md#a-line-in-a-mirror)] applied to the coefficients of both lines must fail one of these tests.
-
-This difference in reflection behaviour originates in projective duality, as Dorst shows [[reference](#ref-1)]. Under the usual reflection on exterior powers, joining two reflected points gives the negative of the reflected join.
-
-One way to account for this sign is to assign the two orientations to separate geometric algebras for a space and its dual, the architecture Dorst develops [[reference](#ref-12)]. The outer product in the space of plane equations meets planes, while the outer product in the space of points joins points. The additional operations for joining extrinsic elements and intersecting intrinsic elements also require inputs of like orientation.
-
-Here each element carries its orientation in the same algebra [[chapter](orientation.md#appendix-representing-orientation)]. The reflection rule [[chapter](orientation.md#an-orientation-aware-reflection)] depends on that orientation, while the classical regressive product acts on the coefficients unchanged. This permits the same product to take inputs of either orientation.
-
-For example, `axis & (p & q)` first joins two intrinsic points into a line. Regrouping as `(axis & p) & q` first contracts an extrinsic line with an intrinsic point to give a plane. The two intermediate constructions are related by associativity alone.
-
-### Contractions in exterior calculus and electrodynamics
-
-Exterior calculus distinguishes the evaluation of a form, its interior contraction with a vector and the exterior product of vectors [[reference](#ref-6)]. A two-form evaluated on a pair of vectors, for instance, gives a scalar. Supplying the first vector alone gives a one-form that can be evaluated on the second. In the oriented algebra these are the two groupings of a single regressive product.
-
-In spacetime algebra the Lorentz force density is commonly expressed through the metric inner product of the electromagnetic field and a vector current [[reference](#ref-10)]. Premetric electrodynamics represents the current by a twisted three-form. Contracting the field with each frame vector and wedging the result with the current gives the components of the force density [[reference](#ref-11)].
-
-With the current represented by an intrinsic antivector, `-(field & current)` gives the entire force density directly. The constitutive law [[notebook](../examples/electromagnetism/constitutive/constitutive.ipynb)] relating the field to its excitation can then introduce the spacetime metric or the properties of a material independently.
+Each intermediate element is fixed uniquely in scale and sign by its readings on a basis of the remaining arguments. Because complementary basis blades pair through a chosen unit volume alone, this construction works in any dimension without a metric, including degenerate algebras.
 
 ## Companion documents
 
@@ -212,30 +84,168 @@ With the current represented by an intrinsic antivector, `-(field & current)` gi
 * [Discrete differential geometric algebra](ddga.md): discrete calculus on simplices and operators between fields.
 * [Geometry and quantities](thermodynamics.md): the transport of quantities by moving carriers and the forces acting on them.
 
-## Appendix: measurements on a simplex
+<a id="the-outer-and-regressive-products"></a>
 
-### Simplex gradients
+## Appendix: the outer and regressive products
 
-The regressive product constructs a measurement that selects one corner of a simplex. On a tetrahedron, for example, the plane through the three corners b, c and d reads zero at each of them. Dividing by its value at the remaining corner a makes the plane read one there.
+Two independent vectors span a plane through the origin, and their outer product represents an oriented area in that plane. In three dimensions, two planes through the origin intersect along a line, and the regressive product of their oriented areas gives a vector along that line. For example, the outer products `x ^ y` and `y ^ z` share the basis direction `y`. With the coefficient-level unit volume `x ^ y ^ z`, their regressive product `(x ^ y) & (y ^ z)` gives `y` with coefficient one.
+
+An outer product of distinct basis vectors is a basis blade `A` whose grade counts those vectors. Its right complement `c(A)` is the outer product of the remaining basis vectors, signed by the permutation sign so that `A ^ c(A) == I` for the chosen coefficient-level unit volume `I`. This coefficient-level reference stays distinct from the typed intrinsic `antiscalar`. Here `x ^ y` has complement `z` and `y ^ z` has complement `x`. Their outer product `z ^ x` is the complement of `y` because `y ^ z ^ x` equals `x ^ y ^ z`. Undoing the complement therefore recovers `y`, whereas reversing the order of the two planes flips the sign to `-y`.
+
+In any dimension, taking the outer product of both right complements and undoing the complement defines the regressive product on blades, and linearity extends it to arbitrary sums. In any chain of products, each intermediate complement cancels its inverse, so associativity carries over from the outer product. Unlike recipes that invert the unit pseudoscalar, the right complement requires no inverse and works in degenerate algebras. It sits alongside alternatives such as the shuffle product and Poincaré duality, which Gunn compares directly [[reference](#ref-4)].
+
+## Appendix: intersection and ambient dimension
+
+The outer product adds grades, whereas the regressive product adds the grades of the complements and counts down from the ambient dimension. In three dimensions, each of the planes `x ^ y` and `y ^ z` lacks one basis direction, so their regressive product lies two grades below the top.
+
+If a basis direction is missing from both blades, it occurs twice in the outer product of their complements and the result vanishes. Otherwise undoing the complement retains precisely the directions common to both blades. More generally, the regressive product represents the intersection of two subspaces when together they span the whole space, and vanishes otherwise.
+
+Embedding the planes `x ^ y` and `y ^ z` in four dimensions leaves their geometric intersection along `y` unchanged. Their regressive product vanishes there, however, because both complements contain the fourth basis direction. Unlike the outer product, the regressive product therefore depends on the ambient dimension even though it requires no metric.
+
+<a id="complementary-grades-and-the-unit-volume"></a>
+
+## Appendix: complementary grades and the unit volume
+
+Two grades are complementary when they add up to the dimension of the space. At complementary grades, the outer product `a ^ b` is a multiple of the chosen unit volume, and `a & b` gives the scalar coefficient of that multiple. In three dimensions, for instance, the coefficient of `x ^ y ^ z` in `(x ^ y) ^ v` is the `z` component of `v`. The regressive product `(x ^ y) & v` reads that component directly without lengths or angles.
+
+Each basis blade pairs to one with its right complement and to zero with every other basis blade of that complementary grade. Pairing an element against all basis complements therefore recovers every one of its coefficients, allowing complementary grades to represent dual arguments directly. Because this readout requires no metric inverse, the pairing remains nondegenerate even in algebras where some basis vectors square to zero.
+
+The outer product `I` of the ordered extrinsic basis vectors agrees with the intrinsic regressive unit in coefficients only. As a result, `I & a` matches `a` in every coefficient, and `a ^ b` carries coefficient `a & b` along `I` at complementary grades. Reflecting the basis reverses `I` while leaving the intrinsic regressive unit unchanged [[chapter](orientation.md#the-unoriented-sandwich)]. At complementary grades, pairing opposite orientations produces an ordinary scalar, whereas pairing like orientations produces a handed scalar [[chapter](orientation.md#orientation-across-products)].
+
+## Appendix: linear transformations and the determinant
+
+Holding the reference unit volume fixed introduces a determinant factor whenever a linear transformation acts on the underlying space. For example, doubling the scale along `y` with the reference volume `x ^ y ^ z` fixed doubles both `x ^ y` and `y ^ z`. Their regressive product `(x ^ y) & (y ^ z)` therefore quadruples while `y` itself only doubles.
+
+A linear map from the underlying space to itself extends linearly to the algebra by fixing scalars and transforming each factor of an outer product. With the reference volume fixed, the regressive product of two transformed elements equals the map's determinant times the transformed regressive product of the original elements, even for singular maps [[lean](../lean/Orientation.lean)]. An orientation bit carries only a sign, so it absorbs this determinant factor only for maps with determinant plus or minus one, such as reflections [[chapter](orientation.md#orientation-across-products)].
+
+<a id="joins-of-points-and-directions"></a>
+
+## Appendix: joins of points and directions
+
+A product that intersects two planes also joins two points when the vectors represent plane equations. In plane-based projective three-space, a vector represents a plane by the four coefficients of its equation, including the constant term. Two independent equations specify the line where their planes meet, while three independent equations specify a point whose containing planes form a three-dimensional space of equations.
+
+Two distinct points share a two-dimensional space of equations representing the planes containing both points. Intersecting those spaces of equations via the regressive product therefore gives the line joining the points, a projective duality Gunn develops in detail [[reference](#ref-2)]. Concrete join constructions, such as the line through two points and the plane through three, are worked out in the same algebra by Dorst and De Keninck [[reference](#ref-3)].
+
+The prefix `Anti` counts grades down from the ambient dimension n. An antivector has grade n − 1, and the join of two antivectors has grade n − 2. Each additional point lowers the grade by one, so four points in projective three-space yield a scalar.
+
+```python
+edge = a & b                         # [] Antibivector-
+winding = a & b & c                  # [] Antitrivector-
+volume = a & b & c & d               # [] Scalar-
+```
+
+Joining three ordered corners gives a grade-one plane recording the triangle's winding, and four unit-weight points give six times the signed volume of their tetrahedron. By linearity, scaling any point scales the join by the same factor. Joining a light source to an object point gives a ray whose meet with the ground plane locates the shadow [[notebook](../examples/geometry/scenegraph/scenegraph.ipynb)]. A distant source can be modelled by a weight-zero direction, so `point & direction` gives the line through the point along that direction.
+
+<a id="a-plane-evaluated-at-a-point"></a>
+
+## Appendix: a plane evaluated at a point
+
+A plane equation evaluated at points of unit weight gives zero on the plane and opposite signs on its two sides. The choice of positive side gives the plane an extrinsic orientation, whereas the point carries its weight intrinsically. The plane and point have complementary grades, so their outer product is a multiple of the intrinsic unit volume `antiscalar`. The regressive product `plane & point` reads the scalar coefficient of that multiple, giving the value of the equation at the point.
+
+```python
+offset = plane & point                    # [] Scalar+
+plane ^ point == offset * antiscalar      # [] Antiscalar-
+```
+
+Reflecting the plane and point together preserves `plane & point`, because `plane ^ point` and the intrinsic unit volume `antiscalar` transform alike. By contrast, a triangle's winding [[notebook](../examples/orientation/normals/normals.ipynb)] and a fourth point are both intrinsic, so their signed volume carries intrinsic orientation and reverses in a mirror. Because the unit volume is intrinsic, the regressive product of like orientations is intrinsic and that of opposite orientations is extrinsic [[chapter](orientation.md#orientation-across-products)].
+
+In the Euclidean projective model, the ideal plane `w` supplies the constant term of a plane equation. Its pairing `w & point` equals one on a unit-weight point and zero on a direction. Even though both `w` and the unit volume square to zero, the pairing succeeds because reading a coefficient of the unit volume requires no inverse.
+
+<a id="orientation-under-reflection"></a>
+
+## Appendix: orientation under reflection
+
+Under the standard reflection on exterior powers, joining two reflected points gives the negative of the reflected join, a sign difference that Dorst traces to projective duality [[reference](#ref-1)]. One way to account for this sign is to place intrinsic and extrinsic elements in separate geometric algebras for a space and its dual, the architecture Dorst develops [[reference](#ref-12)]. In that split architecture, the outer product meets planes in one algebra and joins points in the other, while constructive operations act on inputs of like orientation.
+
+When each element carries its orientation inside one algebra [[chapter](orientation.md#appendix-representing-orientation)], an orientation-aware reflection rule [[chapter](orientation.md#an-orientation-aware-reflection)] replaces the separate algebra while leaving the classical regressive product on coefficients unchanged. Because one multiplication table serves both orientations, the regressive product accepts inputs of either orientation and stays associative across mixed steps. In `axis & (p & q) == (axis & p) & q`, an intrinsic join of two points regroups into a mixed-orientation contraction of an extrinsic line with an intrinsic point. The same mixed-orientation associativity likewise joins three extrinsic points step by step into an extrinsic plane.
+
+<a id="kinetic-energy-and-power"></a>
+
+## Appendix: kinetic energy and power
+
+In projective rigid-body mechanics, pairing a body's velocity state with its momentum gives kinetic energy without a metric, as Gunn shows [[reference](#ref-2)]. The same calculation extends uniformly across Euclidean, elliptic and hyperbolic geometries in Gunn's Cayley–Klein treatment, where the metric enters only when relating motion to momentum [[reference](#ref-5)]. For a full rate of motion, half its pairing with momentum equals the kinetic energy, whereas Gunn's velocity state already includes the factor of one half.
+
+At complementary grades, the outer product and the regressive product yield equivalent expressions for kinetic energy and power. For kinetic energy, Dorst and De Keninck note this equivalence while expressing a slight preference for the more familiar outer product [[reference](#ref-9)]. On a spinning wheel [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)], for instance, the turning rate `rate` and applied torque `torque` have complementary grades, so `rate ^ torque` carries the supplied power as its coefficient along `antiscalar`.
+
+```python
+power = rate & torque                          # [] Scalar+
+rate ^ torque == power * antiscalar            # [] Antiscalar-
+```
+
+A push `push` applied at a rim point `position` generates the torque `position & push`, and associativity lets `rate` pair with `position` first.
+
+```python
+torque = position & push                       # [] Antibivector-
+rate & torque == (rate & position) & push      # [] Scalar+
+```
+
+The resulting plane `rate & position` measures the power delivered by any push at that point. A radial push directed through the hub produces a radial line that meets `rate` at the hub, so its pairing with `rate` vanishes. A tangential push instead yields a line skew to `rate` and delivers nonzero power. Because `rate` has grade two and `position` has grade three in a four-dimensional algebra, `rate ^ position` vanishes identically, so only the regressive product can regroup onto `position` first.
+
+## Appendix: voltage and mechanical power
+
+For a stationary wire in spacetime, a spatial step `step` along the wire sweeps out a patch `step & time` in the observer's time direction `time`. Pairing a uniform electromagnetic field `field` with one time unit of that patch gives the voltage along the step. An eddy-current brake example [[notebook](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)] uses this pairing to measure the electric drive along edges in a conducting disc.
+
+```python
+voltage = field & (step & time)                      # [] Scalar+
+```
+
+When a single charge stream `current = density * (time + velocity)` has nonzero `density`, dividing `force & current == 0` by `density` balances the temporal and spatial contributions of the Lorentz force density `force = -(field & current)`. Pairing `force` with `velocity` measures the mechanical power per unit volume delivered to the charges, and expanding `velocity & current` drops the vanishing term `velocity & velocity`.
+
+```python
+force & velocity == force & (-time)                         # [] Scalar+
+force & velocity == density * (field & (velocity & time))   # [] Scalar+
+```
+
+Only the electric part of `field` acts on the remaining patch `velocity & time`. The electrical power supplied to the stream therefore equals the mechanical power delivered to the charges, while a magnetic field deflects charges without doing work.
+
+## Appendix: exterior calculus and premetric electrodynamics
+
+Exterior calculus distinguishes the evaluation of a form, its interior contraction with a vector and the exterior product of vectors [[reference](#ref-6)]. Evaluating a two-form on a pair of vectors gives a scalar, whereas supplying the first vector alone contracts the two-form into a one-form that then acts on the second. In an oriented geometric algebra, these are the two associative groupings of a single regressive product.
+
+In spacetime algebra, the Lorentz force density is commonly written through the Minkowski metric inner product of the electromagnetic field and a vector current [[reference](#ref-10)]. Premetric electrodynamics avoids a metric in the force law by representing the current as a twisted three-form. Contracting the field with each auxiliary frame vector and wedging the result with the current then yields the components of the force density [[reference](#ref-11)]. With the current represented as an intrinsic antivector, `-(field & current)` gives the entire force density directly without a metric or an auxiliary frame. The spacetime metric or the properties of a material then enter independently through the constitutive law relating the field to its excitation [[notebook](../examples/electromagnetism/constitutive/constitutive.ipynb)].
+
+<a id="linear-maps-and-dual-pullbacks"></a>
+
+## Appendix: linear maps and dual pullbacks
+
+In spacetime electrodynamics, joining a variable displacement `step` with a fixed four-current `current` defines a linear map from displacements to weighted patches. Naming the space of displacements by its type `Antivector` expresses this map directly as an extensor [[chapter](multiple_lenses.md#1-the-computer-science-lens)].
+
+```python
+sweep = Antivector & current                         # [] Antibivector- <- Antivector-
+force = sweep.adjugate()(field)                      # [] Vector+
+field & sweep(step) == force & step                  # [] Scalar+
+```
+
+The adjugate [[chapter](adjugate.md#definition-and-algebraic-properties)] pulls the electromagnetic field `field` acting on patches back to the Lorentz force density `force` acting on displacements. Each basis blade pairs to one with its right complement and to zero with every other basis blade of complementary grade, so elements of any grade and their complements represent dual arguments directly. Evaluating a pulled-back element on a basis of inputs therefore recovers every one of its coefficients and fixes it uniquely, even when some basis vectors square to zero.
+
+For complementary opposite-orientation pairings, placing the extrinsic factor first on both sides (`field` and `force` on the left here) keeps the defining adjugate identity free of dimension-dependent signs [[chapter](adjugate.md#definition-and-algebraic-properties)]. Applying the same construction in projective three-space to the fixed-point join `p & Antivector` pulls a measurement on lines back to a plane. Because the fixed point `p` already stands first in `p & q`, the adjugate applied to a line `axis` yields `axis & p` directly without a minus sign.
+
+<a id="simplex-gradients"></a>
+
+## Appendix: simplex gradients
+
+The regressive product constructs a measurement that selects a single corner of a nondegenerate full-dimensional simplex. On a tetrahedron in projective three-space with `a & b & c & d != 0`, the join `b & c & d` gives a plane vanishing at `b`, `c` and `d`. Dividing by its nonzero value at `a` scales that plane to read one at `a`.
 
 ```python
 facet = b & c & d                           # [] Antitrivector-
 gradient_a = facet / (facet & a)            # [] Vector+
 ```
 
-The facet and signed volume both have intrinsic orientation, so their quotient is an extrinsic plane. For corners of unit weight, evaluating this simplex gradient [[chapter](ddga.md#the-gradient-of-a-simplex)] on a displacement gives the difference between the readings at its endpoints.
+Both the facet join `b & c & d` and its signed volume with `a` carry intrinsic orientation, so their quotient is an extrinsic plane. When all four corners have unit weight, pairing this simplex gradient [[chapter](ddga.md#the-gradient-of-a-simplex)] with a displacement gives the difference between its readings at the displacement's endpoints.
 
-### Edge measurements
+<a id="edge-measurements"></a>
 
-The outer product of two corner gradients selects a single edge. On the edge from a to b, the gradient for a reads one at a and zero at b, while the gradient for b gives the opposite readings. The determinant of the four readings [[section](#partial-pairing-and-the-determinant)] is therefore one.
+## Appendix: edge measurements
+
+The outer product of two corner simplex gradients [[appendix](#simplex-gradients)] selects a single edge of a simplex. On a tetrahedron with corners `a`, `b`, `c` and `d`, `gradient_a` reads one at `a` and zero at `b`, while `gradient_b` reads zero at `a` and one at `b`. By the determinant identity [[section](#partial-pairing-and-the-determinant)], their pairing with the edge `a & b` equals one.
 
 ```python
 (gradient_a ^ gradient_b) & (a & b) == 1    # [] Scalar+
 ```
 
-Every other edge omits at least one of the two corners, so one gradient reads zero at both ends and the determinant vanishes. The same construction selects subsimplices of any degree [[chapter](ddga.md#higher-degrees)], as in a Whitney forms example [[notebook](../examples/surfaces/whitney_forms/whitney_forms.ipynb)].
+Every other edge omits at least one of the two corners, so one of the two gradients reads zero at both endpoints and the determinant vanishes. The same outer product of corner gradients selects subsimplices of any degree [[chapter](ddga.md#higher-degrees)], as in a Whitney forms example [[notebook](../examples/surfaces/whitney_forms/whitney_forms.ipynb)].
 
-Finite element exterior calculus and discrete exterior calculus distinguish the coboundary on a simplicial topology from the metric used to relate complementary degrees [references: [7](#ref-7), [8](#ref-8)]. The edge selection above needs only the corner readings. A metric enters separately in applications such as the pullback of a material [[chapter](ddga.md#the-pullback-of-a-material)].
+Finite element exterior calculus and discrete exterior calculus likewise separate the metric-free coboundary on a simplicial topology from the metric relating complementary degrees [references: [7](#ref-7), [8](#ref-8)]. Here selecting edges and higher-degree subsimplices needs only the corner readings, while a metric enters separately in applications such as the pullback of a material [[chapter](ddga.md#the-pullback-of-a-material)].
 
 ## Appendix: operations in `numga` examples
 
