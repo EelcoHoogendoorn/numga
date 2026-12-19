@@ -2,7 +2,7 @@
 
 This document examines how the choice of ambient space, grade and orientation for a physical quantity determines which geometric distinctions a model preserves and which it discards. Distinct representations can agree on every calculation within a narrow setting, yet diverge under changes such as a shift in dimension, a reflection, a shear, a change of observer or an extension to further degrees of freedom.
 
-Some compact representations are recoverable encodings that remain invertible as long as fixed ambient structure is available, whereas others discard information permanently even at fixed dimension and signature.
+Some compact representations are recoverable encodings that remain invertible as long as fixed background structure is available. Others agree only on a restricted set of states, or discard information permanently even at fixed dimension and signature.
 
 ## Space, grade and orientation
 
@@ -37,7 +37,9 @@ mirrored_side = mv.x >> side                                      # [] Vector+: 
 mirrored_winding = mv.x >> winding                                # [] Antitrivector- (Vector-): -z
 ```
 
-Reflecting the winding must match joining the reflected corners in their original order. Once the geometric interpretation is known, the coefficients themselves discard no information. The error comes from applying one reflection rule to both objects. Under a general surface deformation, the same two objects split again, because keeping a cutting plane perpendicular to tangents follows a different law from transporting a triangle's oriented area [[appendix](#appendix-surface-normals-under-deformation)].
+Reflecting the winding must match joining the reflected corners in their original order. Once the geometric interpretation is known, the coefficients themselves discard no information. The error comes from applying one reflection rule to both objects.
+
+Under a general surface deformation, the same two objects split again, because keeping a cutting plane perpendicular to tangents follows a different law from transporting a triangle's oriented area [[appendix](#appendix-surface-normals-under-deformation)].
 
 ## Electric and magnetic fields
 
@@ -47,7 +49,9 @@ The two spatial directions span only one plane, `x∧y`, which represents the ma
 
 Adding a third spatial direction yields three spatial and three temporal planes, all components of a single extrinsic electromagnetic bivector. To measure the electric field along a direction, an observer pairs this bivector with the patch that the direction sweeps out in time [[chapter](complementarity.md#electrodynamics-and-crystal-optics)].
 
-Changing observer makes electric–magnetic mixing physically unavoidable. A charge moving through a purely magnetic field in the laboratory experiences a sideways deflecting force. In its instantaneous rest frame the charge is momentarily stationary, so a purely magnetic field exerts no force and an electric field must supply it instead. Inside spacetime, a Lorentz boost rotates the spatial and temporal planes of that single bivector directly into one another. Part of the magnetic plane becomes an electric plane without splitting the field into two separate vectors. Three-vector and spatial-algebra encodings handle the same field through separate reflection rules, boost equations or an explicit spatial pseudoscalar [[appendix](#appendix-spatial-and-spacetime-descriptions-of-electromagnetism)].
+Changing observer makes electric–magnetic mixing physically unavoidable. A charge moving through a purely magnetic field in the laboratory experiences a sideways deflecting force. In its instantaneous rest frame the charge is momentarily stationary, so a purely magnetic field exerts no force and an electric field must supply it instead.
+
+Inside spacetime, a Lorentz boost rotates the spatial and temporal planes of that single bivector directly into one another. Part of the magnetic plane becomes an electric plane without splitting the field into two separate vectors. Three-vector and spatial-algebra encodings instead handle the same field through separate reflection rules, boost equations or an explicit spatial pseudoscalar [[appendix](#appendix-spatial-and-spacetime-descriptions-of-electromagnetism)].
 
 ## Matter waves and internal directions
 
@@ -57,7 +61,9 @@ Spatial reflections already separate electromagnetic phase from rotations inside
 
 The neutrino introduces a sharper obstruction. Assigning a separate numerical charge works for one species at a time. A single charge generator acting on a combined state, however, must rotate the electron while leaving the neutrino untouched. Applying a quarter-turn in `s∧a` twice gives minus the original state, so that generator is invertible and cannot annihilate a nonzero neutrino state.
 
-Extending the model to a full fermion generation [[notebook](../examples/standard_model/spectrometer/one_generation.ipynb)] builds one charge generator from rotations across several internal planes [[chapter](standard_model.md)]. On the neutrino those contributions cancel while the mass term still drives rest oscillation. Across every species in that enlarged algebra, the probability readout still pairs the matter wave with its dual [[chapter](complementarity.md#relativistic-matter-and-gauge-fields)]. The same invertibility obstruction appears in complex spinor notation and in spacetime-algebra Dirac models, where a single fixed quarter-turn cannot separate charged and neutral states [[appendix](#appendix-phase-and-charge-operators)].
+Extending the model to a full fermion generation [[notebook](../examples/standard_model/spectrometer/one_generation.ipynb)] builds one charge generator from rotations across several internal planes [[chapter](standard_model.md)]. On the neutrino those contributions cancel while the mass term still drives rest oscillation. Enlarging the algebra in this way leaves the probability readout unchanged, pairing the matter wave with its dual across every species [[chapter](complementarity.md#relativistic-matter-and-gauge-fields)].
+
+The same invertibility obstruction appears in complex spinor notation and in spacetime-algebra Dirac models, where a single fixed quarter-turn cannot separate charged and neutral states [[appendix](#appendix-phase-and-charge-operators)].
 
 ## The coframe and the metric
 
@@ -73,7 +79,9 @@ reflected_metric = reflected.adjugate()(reflected.dual_inverse())  # [] Vector+ 
 
 Both coframes have the exact same algebraic type and orientation, yet their local frames have opposite handedness, recorded by the sign of the coframe determinant. Forming the metric pulls the coframe back through its adjugate [[chapter](adjugate.md)]. The reversed ruler's component enters every squared interval twice, so its minus sign cancels. The two metrics therefore agree on every pair of displacements, while the original and reflected coframes have determinants of opposite sign.
 
-In a Lorentzian frame with one time direction, the metric determinant equals minus the square of the coframe determinant. Taking the square root of the metric determinant's absolute value gives the volume of a unit coordinate cell, never its sign. Unlike the wheel's axle, the metric cannot recover its coframe from a fixed background convention; picking a sign afterwards only supplies an external choice. The coframe carries displacements and local frame handedness, whereas the metric pairs displacements to give intervals [[chapter](complementarity.md#spacetime-curvature-and-coframe-gravity)].
+In a Lorentzian frame with one time direction, the metric determinant equals minus the square of the coframe determinant. Taking the square root of the metric determinant's absolute value gives the volume of a unit coordinate cell, never its sign.
+
+Unlike the wheel's axle, the metric cannot recover its coframe from a fixed background convention, because picking a sign afterwards only supplies an external choice. The coframe carries displacements and local frame handedness, whereas the metric pairs displacements to give intervals [[chapter](complementarity.md#spacetime-curvature-and-coframe-gravity)].
 
 ## Testing a representation
 
@@ -85,15 +93,43 @@ The transformation test checks whether applying an operation or extension to a c
 mirror >> f(a, b) == f(mirror >> a, mirror >> b)                  # [] same output type
 ```
 
-Changing dimension tests grade and orientation together. As dimensions are added, extrinsic objects keep fixed codimension, so hyperplanes stay grade one and rotation generators stay grade two. Intrinsic objects instead keep fixed geometric dimension, so their grades rise with the algebra dimension d, giving grade d − 1 for points, d − 2 for lines and d − 3 for triangles [[chapter](orientation.md#from-the-plane-to-space)]. In three-dimensional Euclidean space (d = 3), an angular-momentum patch therefore has grade one. Adding a projective weight direction raises d by one. In the projective plane (d = 3), a point and a rotation generator both have grade two. In projective three-space (d = 4), the point rises to grade three while the generator remains grade two.
+Changing dimension tests grade and orientation together. As dimensions are added, extrinsic objects keep fixed codimension, so hyperplanes stay grade one and rotation generators stay grade two. Intrinsic objects instead keep fixed geometric dimension, so their grades rise with the algebra dimension d, giving grade d − 1 for points, d − 2 for lines and d − 3 for triangles [[chapter](orientation.md#from-the-plane-to-space)].
+
+In three-dimensional Euclidean space (d = 3), an angular-momentum patch therefore has grade one. Adding a projective weight direction raises d by one, so in the projective plane (d = 3) a point and a rotation generator both have grade two. In projective three-space (d = 4), the point rises to grade three while the generator remains grade two.
 
 Orientation also governs which products close within a type [[chapter](orientation.md#generators-and-carried-objects)]. Extrinsic elements close under the geometric product and exponentiation, as when a turning rate exponentiates to a rigid motion, whereas intrinsic elements close under the regressive product.
 
-Even at fixed dimension and handedness, a volume-preserving shear separates a carried angular-momentum patch from a measuring magnetic field [[appendix](#spin)]. Reflection also exposes orientation choices across spin precession [[appendix](#appendix-spin-precession-under-reflection)], optical rotation in chiral media [[appendix](#handedness-in-the-medium)] and parity-violating interactions [[appendix](#appendix-handed-interaction-coefficients)].
+Even at fixed dimension and handedness, a volume-preserving shear separates a carried angular-momentum patch from a measuring magnetic field [[appendix](#spin)]. Shearing the patch tilts its area while leaving its pairing with the field unchanged, whereas carrying both as extrinsic planes alters their metric inner product.
+
+Reflections expose further orientation choices whenever a physical law involves a spatial pseudoscalar or a handed constant. Mirroring a spatial pseudoscalar reverses spin precession when spin and field share one vector type [[appendix](#appendix-spin-precession-under-reflection)]. Reflecting a light beam back through a medium distinguishes chiral rotary power from a Faraday rotator [[appendix](#handedness-in-the-medium)], while parity-violating beta decay requires a handed asymmetry coefficient [[appendix](#appendix-handed-interaction-coefficients)].
 
 Extending the ambient space also accommodates coupled quantities without forcing a metric between them. Internal planes supply rotations that commute with spacetime, as in the fermion model. Adding a projective weight direction lets linear maps shift a qubit's completely mixed state without a separate affine offset [[appendix](#states-and-effects)]. Adding null directions similarly lets extensive variables with distinct units, such as entropy and volume, pair directly with their conjugate potentials [[appendix](#extensive-quantities-and-potentials)].
 
-The recoverability test asks whether a representation still determines the original configuration, and whether agreement between two representations holds only on a restricted set of states. A three-dimensional axle passes this test once the ambient metric and handedness are fixed. Passing from a coframe to a spacetime metric, however, loses frame handedness permanently even at fixed dimension and signature. A single phase plane remains invertible, yet leaves its extension across charged and neutral species undetermined. Agreement on electrons alone does not fix how the generator acts on a neutrino.
+The recoverability test asks whether a representation still determines the original configuration, and whether agreement between two representations holds only on a restricted set of states. A three-dimensional axle passes this test once the ambient metric and handedness are fixed. Passing from a coframe to a spacetime metric, however, loses frame handedness permanently even at fixed dimension and signature.
+
+A representation can also stay invertible on one sector while leaving a wider model undetermined. A single phase plane reproduces an electron's phase rotations, yet agreement on electrons alone does not fix how the charge generator acts on a neutrino.
+
+## Summary
+
+The table compares the choice of space, grade and orientation for each quantity with a common alternative.
+
+| Quantity | Algebra and type | Common alternative |
+| --- | --- | --- |
+| Position, velocity, spatial force | Projective or spatial `Antivector-` | Euclidean grade-1 vector |
+| Rate of motion | Projective or spatial `Bivector+` | Axial three-vector |
+| Momentum, forque | Projective or spatial `Antibivector-` | Axial three-vector, or dualized bivector |
+| Electromagnetic field | Spacetime `Bivector+` | Polar and axial three-vectors, or spatial paravector |
+| Spin, magnetic moment | Space or spacetime `Antibivector-` | Axial three-vector, or unoriented bivector |
+| Cutting plane | Projective `Vector+` | Surface normal three-vector |
+| Surface patch, triangle winding | Space `Antibivector-`, projective `Antitrivector-` | Cross-product normal three-vector |
+| Rotary power, weak asymmetry | Intrinsic `Antipseudoscalar-` | Ordinary scalar with parity sign table |
+| Qubit state | Projective `Antivector-` of unit weight | Density matrix, or Bloch vector plus trace |
+| Measurement effect | Projective `Vector+` | Positive operator |
+| Extensive state, carrier parcel | Null-extended `Antivector-` | Tuple of extensive coordinates |
+| Conjugate potential, drive | Null-extended `Vector+`, `Bivector+` | Intensive tuple, or separate gradient vectors |
+| Gravitational coframe, metric | Spacetime `Antivector- <- Antivector-`, `Vector+ <- Antivector-` | Metric components with coordinate indices |
+| Relativistic electron, probability readout | Internal-extended `Even+`, `Even- <- Even+` | Complex four-spinor and Hermitian adjoint, or 4D packed spinor |
+| Gauge connection, quark colour | Internal-extended `Bivector+ <- Antivector-`, intrinsic quarks | Matrix gauge fields and fundamental/antifundamental indices |
 
 ## Conclusion
 
@@ -101,7 +137,7 @@ Whenever two configurations or operations share the same representation, every c
 
 That obstruction takes three distinct forms. A compact representation can be a recoverable encoding that relies on fixed background structure and breaks when that structure changes. It can agree on a restricted set of states until further states or species are introduced. Or it can discard information permanently even at fixed dimension and signature.
 
-Determining each quantity's ambient space, grade and orientation directly from its geometric construction keeps those distinctions intact before any scalar measurement is formed. That faithfulness gives complementary pairings their predictive force across changes such as dimension shifts, reflections, shears and observer boosts [[chapter](complementarity.md)]. Conversely, when a metric-free, reflection-safe pairing breaks down, the failure points to collapsed or discarded geometric structure in the representation itself.
+Choosing each quantity's ambient space, grade and orientation from its geometric construction keeps those distinctions intact before any scalar measurement is formed. Complementary pairings then hold across changes such as shifts in dimension, reflections, shears and observer boosts [[chapter](complementarity.md)]. Conversely, when a metric-free, reflection-safe pairing breaks down, the failure points to geometric structure that the representation has collapsed or discarded.
 
 ## Companion documents
 
@@ -115,15 +151,24 @@ Determining each quantity's ambient space, grade and orientation directly from i
 - [Coframe gravity](coframe_gravity.md): local rulers and clocks in general relativity, frame handedness and the Cartan connection.
 
 <a id="points-motions-and-momenta"></a>
+
 ## Appendix: points, motions and momenta
 
 Extending rotation about a fixed origin to general rigid motion exposes why angular momentum cannot be modelled as an extrinsic bivector paired by a metric inner product.
 
-In a projective algebra of dimension d, a rigid motion combines rotation and translation in one extrinsic bivector `rate`. Its commutator with an intrinsic `point` of grade d − 1 gives that point's velocity, also of grade d − 1. Joining `point` with its mass-weighted velocity produces an intrinsic antibivector `momentum` of grade d − 2 carrying both angular and linear momentum. Pairing `rate & momentum` then gives twice the kinetic energy. Joining `point` with an applied force likewise gives the force's line of action, whose pairing with `rate` gives mechanical power [[notebook](../examples/orientation/mechanical_work/mechanical_work.ipynb)].
+In a projective algebra of dimension d, a rigid motion combines rotation and translation in one extrinsic bivector `rate`. Its commutator with an intrinsic `point` of grade d − 1 gives that point's velocity, also of grade d − 1. Joining `point` with its mass-weighted velocity produces an intrinsic antibivector `momentum` of grade d − 2 carrying both angular and linear momentum.
 
-Building angular momentum instead as an extrinsic outer product and pairing it with `rate` through the metric inner product drops translational kinetic energy altogether. In Euclidean projective space, the ideal basis vector `w` squares to zero (`w | w == 0`), so translational components contribute nothing to a metric inner product. Inside the regressive pairing `rate & momentum`, applying one uniform reflection rule to both factors flips the sign of kinetic energy in a mirror [[notebook](../examples/orientation/mirror_energy/mirror_energy.ipynb)]. Tracking intrinsic and extrinsic orientation instead keeps the reflected momentum equal to the momentum rebuilt from the reflected position and rate.
+Pairing `rate & momentum` then gives twice the kinetic energy. Joining `point` with an applied force likewise gives the force's line of action, whose pairing with `rate` gives mechanical power [[notebook](../examples/orientation/mechanical_work/mechanical_work.ipynb)].
 
-In three-dimensional vector notation, torque $\boldsymbol{\tau}=\mathbf r\times\mathbf F$ and angular velocity $\boldsymbol{\omega}$ both acquire an extra axial-vector sign $\det(M)$ under a reflection $M$ [[reference](#ref-4)]. In projective geometric algebra, a single unoriented line can represent either a rotation about the line or a linear momentum along it [references: [11](#ref-11), [12](#ref-12)]. A mirror containing that line reverses the rotation while preserving the directed line along it, so a uniform reflection rule fails. Pairing point-based and plane-based algebras distinguishes rotation axes from momentum spears across Cayley–Klein spaces, an approach Gunn develops for projective rigid-body mechanics [references: [13](#ref-13), [14](#ref-14), [10](#ref-10)]. Dorst traces those two reflection laws to projective duality and makes them explicit as intrinsic and extrinsic types [[reference](#ref-1)].
+Building angular momentum instead as an extrinsic outer product and pairing it with `rate` through the metric inner product drops translational kinetic energy altogether. In Euclidean projective space, the ideal basis vector `w` squares to zero (`w | w == 0`), so translational components contribute nothing to a metric inner product.
+
+Inside the regressive pairing `rate & momentum`, applying one uniform reflection rule to both factors flips the sign of kinetic energy in a mirror [[notebook](../examples/orientation/mirror_energy/mirror_energy.ipynb)]. Tracking intrinsic and extrinsic orientation instead keeps the reflected momentum equal to the momentum rebuilt from the reflected position and rate.
+
+In three-dimensional vector notation, torque $\boldsymbol{\tau}=\mathbf r\times\mathbf F$ and angular velocity $\boldsymbol{\omega}$ both acquire an extra axial-vector sign $\det(M)$ under a reflection $M$ [[reference](#ref-4)].
+
+In projective geometric algebra, a single unoriented line can represent either a rotation about the line or a linear momentum along it [references: [11](#ref-11), [12](#ref-12)]. A mirror containing that line reverses the rotation while preserving the directed line along it, so a uniform reflection rule fails.
+
+Pairing point-based and plane-based algebras distinguishes rotation axes from momentum spears across Cayley–Klein spaces, an approach Gunn develops for projective rigid-body mechanics [references: [13](#ref-13), [14](#ref-14), [10](#ref-10)]. Dorst traces those two reflection laws to projective duality and makes them explicit as intrinsic and extrinsic types [[reference](#ref-1)].
 
 ## Appendix: surface normals under deformation
 
@@ -146,11 +191,14 @@ A single invertible quarter-turn fails to separate an electron from a neutral ne
 In complex quantum mechanics, multiplication by the imaginary unit $i$ squares to $-1$ on every state, so separating charged and neutral species requires a charge matrix $Q$ entering through $iQ$ [[reference](#ref-8)]. In the spacetime-algebra formulation of the Dirac electron, right multiplication by a fixed spatial bivector represents the phase rotation [references: [7](#ref-7), [9](#ref-9)]. Because that quarter-turn is also invertible, separating charged and neutral fermions again requires a separate charge operator whose action vanishes on neutral states.
 
 <a id="spin"></a>
+
 ## Appendix: spin under shear
 
 A volume-preserving shear separates a carried angular-momentum patch from a measuring magnetic field even without any reflection.
 
-In magnetic resonance [[notebook](../examples/quantum/magnetic_resonance/magnetic_resonance.ipynb)], a magnetic field is an extrinsic bivector that generates precession, while a spin is an intrinsic patch of grade n − 2 in n-dimensional space lying in the plane of circulation. Pairing them gives the Zeeman energy and their commutator gives the precession rate [[chapter](complementarity.md#spin-precession-and-chiral-media)]. Under the volume-preserving shear sending `x` to `x + 0.5 * z`, a unit spin patch in `x∧y` tilts while keeping its projected area on `x∧y` equal to one. Pulling the `x∧y` field back leaves it unchanged, so the pairing still reads `1` on the sheared patch.
+In magnetic resonance [[notebook](../examples/quantum/magnetic_resonance/magnetic_resonance.ipynb)], a magnetic field is an extrinsic bivector that generates precession, while a spin is an intrinsic patch of grade n − 2 in n-dimensional space lying in the plane of circulation. Pairing them gives the Zeeman energy and their commutator gives the precession rate [[chapter](complementarity.md#spin-precession-and-chiral-media)].
+
+Under the volume-preserving shear sending `x` to `x + 0.5 * z`, a unit spin patch in `x∧y` tilts while keeping its projected area on `x∧y` equal to one. Pulling the `x∧y` field back leaves it unchanged, so the pairing still reads `1` on the sheared patch.
 
 ```python
 sheared_spin = (mv.x.dual() + 0.5 * mv.z.dual()) & mv.y.dual()    # [] Antibivector-
@@ -168,11 +216,14 @@ Modelling both spin and magnetic field as ordinary spatial vectors coupled throu
 In three-dimensional vector notation, Larmor precession $\dot{\mathbf s}=\gamma\,\mathbf s\times\mathbf B$ avoids this flip by assigning axial-vector parity to both factors [[reference](#ref-15)]. In spacetime algebra, a spatial Pauli subalgebra forms the commutator of $I\mathbf B$ with $\mathbf s$ using the spatial pseudoscalar $I = \sigma_1\sigma_2\sigma_3$ [[reference](#ref-7)]. That representation still leaves the rotation generator and angular momentum without distinct orientations.
 
 <a id="handedness-in-the-medium"></a>
+
 ## Appendix: handedness in the medium
 
 A chiral crystal such as quartz and a magnetized Faraday rotator can turn a light beam's polarization by the same angle on an outward pass. When a mirror sends the beam back through the medium, however, the two effects behave oppositely [[notebook](../examples/orientation/optical_rotation/optical_rotation.ipynb)].
 
-The beam's travel sweeps out an intrinsic patch in spacetime, so reversing direction negates that patch. Multiplying the swept patch by a chiral medium's rotary power gives a turn that unwinds on the return leg. In a Faraday rotator, the turn depends on the magnetic flux through the beam's fixed cross-section, so the outward and return turns add. Matching both outward turns (45 degrees per pass in the runnable notebook, illustrated here at magnitude 2) isolates the return journey.
+The beam's travel sweeps out an intrinsic patch in spacetime, so reversing direction negates that patch. Multiplying the swept patch by a chiral medium's rotary power gives a turn that unwinds on the return leg.
+
+In a Faraday rotator, the turn depends on the magnetic flux through the beam's fixed cross-section, so the outward and return turns add. Setting both media to produce the same outward turn isolates the return journey.
 
 ```python
 sweep = mv.z.dual() & (-mv.t.dual())                              # [] Antibivector-: xy
@@ -196,6 +247,7 @@ In the beta decay of polarized cobalt-60, electrons are emitted preferentially o
 In three-dimensional vector notation, that correlation reverses under reflection because it pairs an axial vector with a polar vector [[reference](#ref-16)]. In premetric electrodynamics, distinguishing untwisted field strength from twisted excitation similarly places an orientation requirement on the material response linking them [[reference](#ref-17)].
 
 <a id="states-and-effects"></a>
+
 ## Appendix: quantum states and effects
 
 Adding a homogeneous weight direction lets a linear map represent quantum channels that shift the completely mixed state, avoiding separate affine offsets.
@@ -211,14 +263,19 @@ probability = effect & state                                      # [] Scalar+: 
 relax = Antivector + 0.1 * (north * (mv.w & Antivector) - Antivector)  # [] Antivector- <- Antivector-
 ```
 
-Because `w & state` reads the state's unit weight (its trace), a non-unital relaxation channel such as `relax` moves every state toward the north pole linearly while preserving trace [[chapter](complementarity.md#quantum-states-and-measurements)]. In operator notation, a qubit state is written $\rho = \tfrac12(\mathbb 1 + \mathbf r\cdot\boldsymbol\sigma)$ [[reference](#ref-18)]. Dropping the trace coordinate leaves a three-component Bloch vector on which non-unital channels act as affine maps $\mathbf r \mapsto M\mathbf r + \mathbf c$. Gate-set tomography restores linearity by retaining the trace coordinate in a four-by-four Pauli transfer matrix on $(1, \mathbf r)$ [[reference](#ref-19)]. Generalized probabilistic theories likewise represent mixtures as convex combinations of states paired linearly with effects [[reference](#ref-20)].
+Because `w & state` reads the state's unit weight (its trace), a non-unital relaxation channel such as `relax` moves every state toward the north pole linearly while preserving trace [[chapter](complementarity.md#quantum-states-and-measurements)].
+
+In operator notation, a qubit state is written $\rho = \tfrac12(\mathbb 1 + \mathbf r\cdot\boldsymbol\sigma)$ [[reference](#ref-18)]. Dropping the trace coordinate leaves a three-component Bloch vector on which non-unital channels act as affine maps $\mathbf r \mapsto M\mathbf r + \mathbf c$. Gate-set tomography restores linearity by retaining the trace coordinate in a four-by-four Pauli transfer matrix on $(1, \mathbf r)$ [[reference](#ref-19)]. Generalized probabilistic theories likewise represent mixtures as convex combinations of states paired linearly with effects [[reference](#ref-20)].
 
 <a id="extensive-quantities-and-potentials"></a>
+
 ## Appendix: extensive quantities and potentials
 
 Independent thermodynamic quantities with incompatible units can share one geometric algebra without forcing a metric between them.
 
-A change in entropy contributes to energy in proportion to temperature, while a change in volume contributes in proportion to minus pressure. Both products have units of energy even though entropy and volume carry different units. Assigning extensive quantities such as entropy, volume and mass to null directions `s0`, `v0` and `m0` places state changes in an intrinsic antivector and conjugate potentials in an extrinsic vector [[chapter](thermodynamics.md)]. The regressive product `potentials & change` then pairs each extensive change with its own potential without any metric on those directions [[chapter](complementarity.md#state-changes-and-conjugate-potentials)].
+A change in entropy contributes to energy in proportion to temperature, while a change in volume contributes in proportion to minus pressure. Both products have units of energy even though entropy and volume carry different units.
+
+Assigning extensive quantities such as entropy, volume and mass to null directions `s0`, `v0` and `m0` places state changes in an intrinsic antivector and conjugate potentials in an extrinsic vector [[chapter](thermodynamics.md)]. The regressive product `potentials & change` then pairs each extensive change with its own potential without any metric on those directions [[chapter](complementarity.md#state-changes-and-conjugate-potentials)].
 
 In a paramagnetic salt [[notebook](../examples/thermodynamics/paramagnetic_salt/paramagnetic_salt.ipynb)], magnetic moment is an intrinsic antibivector while entropy is an intrinsic antivector, so both the state and its conjugate potentials span two grades. They still pair through the same regressive product, with a symmetric material response obeying `material == material.adjugate()`. Extending the spatial algebra with null extensive directions keeps deformation and thermal state inside the body's geometry, as in models of a rubber band [[notebook](../examples/thermodynamics/rubber_band/rubber_band.ipynb)] and a growing snowflake [[notebook](../examples/thermodynamics/snowflake/snowflake.ipynb)].
 

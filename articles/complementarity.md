@@ -8,7 +8,9 @@ Since the distinction between the two kinds of quantities arises in the geometry
 
 This ansatz expresses any geometric relation or physical measurement with an ordinary scalar value as a regressive product of two quantities [[chapter](regressive_product.md)]. The factors have complementary grades and opposite orientations [[chapter](orientation.md#orientation)], with the extrinsic factor (`+`) first and the intrinsic factor (`-`) second.
 
-The difference between the two orientations shows up directly on adding a dimension [[chapter](orientation.md#from-the-plane-to-space)]. A rotation of the plane about a point mass fixes only the point occupied by the mass. Extending the same rotation to three dimensions leaves an entire line fixed, the axis of rotation, while the mass stays a single point. The extrinsic generator of the rotation keeps its grade because a centre in the plane and an axis in space both have codimension two [[chapter](orientation.md#generators-and-carried-objects)]. The intrinsic point instead keeps its geometric dimension, so its grade rises with the ambient dimension. In the projective plane both have grade two, whereas in projective three-space only the point rises to grade three [[chapter](representations.md#testing-a-representation)].
+The difference between the two orientations shows up directly on adding a dimension [[chapter](orientation.md#from-the-plane-to-space)]. A rotation of the plane about a point mass fixes only the point occupied by the mass. Extending the same rotation to three dimensions leaves an entire line fixed, the axis of rotation, while the mass stays a single point.
+
+The extrinsic generator of the rotation keeps its grade because a centre in the plane and an axis in space both have codimension two [[chapter](orientation.md#generators-and-carried-objects)]. The intrinsic point instead keeps its geometric dimension, so its grade rises with the ambient dimension. In the projective plane both have grade two, whereas in projective three-space only the point rises to grade three [[chapter](representations.md#testing-a-representation)].
 
 The two quantities in a pairing may be given independently. In a quadratic expression, one is the image of the other under a ***duality map***, a linear extensor from a space to its complement, sending extrinsic elements to intrinsic ones or vice versa [[chapter](multiple_lenses.md)].
 
@@ -18,7 +20,9 @@ scalar = extrinsic & duality(extrinsic)       # [] Scalar+
 scalar = duality(intrinsic) & intrinsic       # [] Scalar+
 ```
 
-For example, the power supplied to a wheel is `rate & torque`, pairing its extrinsic rate of rotation with the intrinsic torque applied to it. The wheel's inertia maps the same rate to its intrinsic angular momentum, so `rate & inertia(rate)` gives twice its kinetic energy. A projective quadric is a duality map in the opposite direction, sending an intrinsic point to its extrinsic polar plane [[appendix](#projective-quadrics-and-non-euclidean-distance)]. The point lies on the surface precisely when `quadric(point) & point` vanishes.
+For example, the power supplied to a wheel is `rate & torque`, pairing its extrinsic rate of rotation with the intrinsic torque applied to it. The wheel's inertia maps the same rate to its intrinsic angular momentum, so `rate & inertia(rate)` gives twice its kinetic energy.
+
+A projective quadric is a duality map in the opposite direction, sending an intrinsic point to its extrinsic polar plane [[appendix](#projective-quadrics-and-non-euclidean-distance)]. The point lies on the surface precisely when `quadric(point) & point` vanishes.
 
 ## Claims
 
@@ -26,13 +30,13 @@ For example, the power supplied to a wheel is `rate & torque`, pairing its extri
 
 The regressive product of complementary grades requires a choice of unit volume and no metric [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)]. Where a measurement does depend on a metric, that metric enters explicitly as a duality map. For example, `metric(step) & step` gives the squared length of a displacement. Evaluating a specified complementary pairing needs no metric, whereas comparing the sizes of different directions or steps requires choosing one [[appendix](#uncertainty-principal-components-and-gradient-descent)].
 
-Adopting a unit coordinate metric weights all coordinates equally, even when they measure quantities in different units. In settings where no single-space inner product is available, such as a metric-free space, a degenerate metric or variables with incompatible physical units, complementary pairing becomes unavoidable [[appendix](#appendix-when-no-inner-product-exists)].
+Using a unit coordinate metric by default weights all coordinates equally, even when they measure quantities in different units. In settings where no single-space inner product is available, such as a metric-free space, a degenerate metric or variables with incompatible physical units, complementary pairing becomes unavoidable [[appendix](#appendix-when-no-inner-product-exists)].
 
 ### Dimension independence
 
 In an algebra of dimension n, an extrinsic element of grade k pairs with an intrinsic element of grade n − k. Adding a dimension leaves the extrinsic grade unchanged and raises the intrinsic grade by one, so the two grades remain complementary. Placing the extrinsic factor first gives the same sign convention in even and odd dimensions.
 
-Because the pairing relies only on complementary grades and opposite orientations, the same structure extends when new degrees of freedom enter a model, whether by adjoining non-spatial basis directions or by pulling a local metric back through a varying frame map [[appendix](#appendix-extending-to-new-degrees-of-freedom)].
+The pairing relies only on complementary grades and opposite orientations, so the same structure extends when new degrees of freedom enter a model. A model can adjoin non-spatial basis directions or pull a local metric back through a varying frame map without introducing a new pairing rule [[appendix](#appendix-extending-to-new-degrees-of-freedom)].
 
 ### Reflection invariance
 
@@ -46,17 +50,19 @@ Any linear map `T` crosses the pairing through its adjugate [[chapter](adjugate.
 measurement & T(displacement) == T.adjugate()(measurement) & displacement    # [] Scalar+
 ```
 
-The same identity moves quadratic expressions across `T` while preserving the symmetry of their duality maps [[chapter](adjugate.md#pullbacks-symmetry-and-congruences)]. Both pullbacks `T.adjugate()(duality(T))` and pushforwards `T(duality(T.adjugate()))` follow this single algebraic rule across all grades even when `T` is singular. For example, pulling an ellipse on a camera sensor back through the camera yields its sight cone in the scene [[appendix](#projective-cameras-and-multiview-geometry)].
+The same identity moves quadratic expressions across `T` while preserving the symmetry of their duality maps [[chapter](adjugate.md#pullbacks-symmetry-and-congruences)]. A duality map acting on elements pulls back as `T.adjugate()(duality(T))`, whereas one acting on measurements pushes forward as `T(duality(T.adjugate()))`. Both rules hold across all grades even when `T` is singular. For example, pulling an ellipse on a camera sensor back through the camera yields its sight cone in the scene [[appendix](#projective-cameras-and-multiview-geometry)].
 
 ## A spinning wheel
 
-In a spinning wheel example [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)], three masses totalling 3 turn at unit radius and angular speed 3 about a hub. A tangential push of 1.5 acts on a handle at the rim.
+A spinning wheel carries three masses around a hub while a tangential push drives a handle at the rim [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)]. In this example, the masses total 3 at unit radius, the angular speed is 3 and the push has magnitude 1.5.
 
 <p align="center"><a href="../examples/orientation/spinning_wheel/spinning_wheel.ipynb"><img src="../plots/spinning_wheel_plane.gif" alt="A wheel of three masses turning under a push at its rim, beside its mirror image turning the other way" width="420" /></a></p>
 
 *The wheel on the left turns beside its image in the dashed mirror. The coloured arrows give the velocities of the masses and the dark arrow gives the push [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)].*
 
-A mirror perpendicular to the plane of the wheel reverses the sense of turning, yet the reflected push still helps the reflected wheel turn. The rate of rotation is an extrinsic bivector of grade two in both the Euclidean plane and three-dimensional Euclidean space. Angular momentum and torque are intrinsic, so their grade shifts from zero in the plane to one in space [[chapter](representations.md#points-motions-and-momenta)]. The spatial metric enters when computing each mass's velocity from its position and rate, while the pairings for kinetic energy and power use the regressive product alone.
+A mirror perpendicular to the plane of the wheel reverses the sense of turning, yet the reflected push still helps the reflected wheel turn.
+
+The rate of rotation is an extrinsic bivector of grade two in both the Euclidean plane and three-dimensional Euclidean space. Angular momentum and torque are intrinsic, so their grade shifts from zero in the plane to one in space [[chapter](representations.md#points-motions-and-momenta)]. The spatial metric enters when computing each mass's velocity from its position and rate, while the pairings for kinetic energy and power use the regressive product alone.
 
 ```python
 inertia = points.regressive(points.commutator(Bivector) * masses).sum()  # [] Antibivector- <- Bivector+
@@ -78,7 +84,9 @@ A plane wave advances by one full cycle between successive crests, and the phase
 
 *The top row shows a square layer of atoms before deformation, after a stretch along x and after a stretch, shear and rotation. Below each layer the circles mark the predicted reciprocal lattice peaks on the scattered intensity [[notebook](../examples/optics/crystal_diffraction/crystal_diffraction.ipynb)].*
 
-Stretching the crystal moves the atoms apart, yet each reciprocal-lattice wavevector must still count the same number of cycles between them. For an invertible deformation, solving through the adjugate carries wavevectors forward to the deformed crystal. Doubling the atomic spacing along x therefore halves the x component of each wavevector. For two atoms one wavelength apart along x, doubling the wavevector alongside the spacing would place four cycles between them instead of one. In the diffraction pattern, the peaks instead move closer together along x so one cycle still fits [[appendix](#wave-phase-and-crystal-diffraction)].
+Stretching the crystal moves the atoms apart, yet each reciprocal-lattice wavevector must still count the same number of cycles between them. For an invertible deformation, solving through the adjugate carries wavevectors forward to the deformed crystal. Doubling the atomic spacing along x therefore halves the x component of each wavevector.
+
+For two atoms one wavelength apart along x, doubling the wavevector alongside the spacing would place four cycles between them instead of one. In the diffraction pattern, the peaks instead move closer together along x so one cycle still fits [[appendix](#wave-phase-and-crystal-diffraction)].
 
 A singular projection that flattens a volume onto a plane has no inverse, so wavevectors cannot be pushed forward. Its adjugate still pulls any wavevector on the projected plane back to the original space.
 
@@ -96,7 +104,9 @@ Two separate coincidences hide this structure under proper rotations of three-di
 
 Leaving that narrow setting breaks both coincidences. Stretching a crystal separates displacements from wavevectors without any mirror, whereas reflecting a wheel separates intrinsic from extrinsic quantities even when every length stays fixed.
 
-Geometry fixes each factor's grade and orientation before any scalar measurement is formed [[chapter](representations.md#space-grade-and-orientation)], so complementarity makes a testable prediction instead of merely relabelling dot products. On the wheel, the turning plane and the join of the lever arm with the push already carry complementary grades and opposite orientations before power is computed. On the crystal, atomic displacements and wave crests already transform oppositely before phase is counted. Because complementarity predicts the pairing from the geometry alone, it presupposes faithful geometric representations. When a collapsed encoding breaks an oriented pairing, independent extension tests expose the same representation flaw directly [[appendix](#appendix-faithful-representations-and-collapsed-encodings)].
+Geometry fixes each factor's grade and orientation before any scalar measurement is formed [[chapter](representations.md#space-grade-and-orientation)], so complementarity makes a testable prediction instead of merely relabelling dot products. On the wheel, the turning plane and the join of the lever arm with the push already carry complementary grades and opposite orientations before power is computed. On the crystal, atomic displacements and wave crests already transform oppositely before phase is counted.
+
+Because complementarity predicts the pairing from the geometry alone, it presupposes faithful geometric representations. When a collapsed encoding breaks an oriented pairing, independent extension tests expose the same representation flaw directly [[appendix](#appendix-faithful-representations-and-collapsed-encodings)].
 
 In many applications, a physical law supplies one factor of a complementary pair through a duality map. In mechanics, for example, inertia maps a rate of motion to momentum [[appendix](#rigid-body-mechanics-and-inertia)], while in electrodynamics a constitutive law maps a field to an excitation [[appendix](#electrodynamics-and-crystal-optics)]. Each row of the table lists a field's familiar duality alongside a representative complementary reading, with links to the corresponding domain entries [[appendix](#appendix-domains)].
 
@@ -556,7 +566,9 @@ Gate-set tomography retains the trace coordinate in a four-by-four Pauli transfe
 
 ## Appendix: complementarity across `numga` examples
 
-An audit on 12 December 2026 examined all 252 `numga` example notebooks across 206 example folders and 14 categories [[notebooks](../examples/README.md)]. It compared each notebook's core mathematical pairings against the median textbook treatment of the same problem, sorting every notebook into one of four outcomes. First, a notebook may replace coordinate inner products or matrix transposes completely or partially, further split by whether a recognized metric-free specialist tradition exists in that field. Second, it may apply the same duality-map and adjugate machinery to an explicit Hilbert, Dirac, Killing or Lorentz inner product. Third, both the notebook and the median textbook may pair metric-free. Fourth, the notebook may use no complementary pairing in its core math.
+An audit on 12 December 2026 examined all 252 `numga` example notebooks across 206 example folders and 14 categories [[notebooks](../examples/README.md)]. It compared each notebook's core mathematical pairings against the median textbook treatment of the same problem, sorting every notebook into one of four outcomes.
+
+First, a notebook may replace coordinate inner products or matrix transposes completely or partially, further split by whether a recognized metric-free specialist tradition exists in that field. Second, it may apply the same duality-map and adjugate machinery to an explicit Hilbert, Dirac, Killing or Lorentz inner product. Third, both the notebook and the median textbook may pair metric-free. Fourth, the notebook may use no complementary pairing in its core math.
 
 The first table summarizes those counts across all notebooks, across the 247 notebooks remaining after excluding 5 deliberate conventional-baseline comparison twins, and across the 206 unique example folders.
 
@@ -566,7 +578,9 @@ The first table summarizes those counts across all notebooks, across the 247 not
 | Excluding 5 comparison twins | 247 | 159 | 7 | 166 (67.2%) | 34 | 5 | 205 (83.0%) | 42 |
 | Unique example folders | 206 | 135 | 5 | 140 (68.0%) | 24 | 5 | 169 (82.0%) | 37 |
 
-Of the 168 notebooks replacing coordinate inner products or matrix transposes, 141 replace unambiguous inner-product or transpose prescriptions and 27 sit in fields with a recognized metric-free specialist minority. Across the 207 notebooks where complementary pairings appear, 168 (81.2%) depart from median-textbook inner-product or transpose formulas. Setting aside the 34 notebooks that apply the same machinery to genuine Hilbert, Dirac, Killing or Lorentz inner products leaves 173 non-metric complementary notebooks. Of those 173 notebooks, 168 (97.1%) depart from median textbook practice and only 5 stay metric-free in standard textbooks. At the same time, 166 of the 252 notebooks (65.9%) continue to use genuine metric inner products and norms wherever a physical metric belongs.
+Of the 168 notebooks replacing coordinate inner products or matrix transposes, 141 replace unambiguous inner-product or transpose prescriptions and 27 sit in fields with a recognized metric-free specialist minority. Across the 207 notebooks where complementary pairings appear, 168 (81.2%) depart from median-textbook inner-product or transpose formulas.
+
+Setting aside the 34 notebooks that apply the same machinery to genuine Hilbert, Dirac, Killing or Lorentz inner products leaves 173 non-metric complementary notebooks. Of those 173 notebooks, 168 (97.1%) depart from median textbook practice and only 5 stay metric-free in standard textbooks. At the same time, 166 of the 252 notebooks (65.9%) continue to use genuine metric inner products and norms wherever a physical metric belongs.
 
 The second table breaks the same 252 notebooks down by category, ordered by the share replacing textbook inner-product or transpose prescriptions.
 

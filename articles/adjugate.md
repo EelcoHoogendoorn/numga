@@ -6,9 +6,11 @@ Several map reversal operations can give identical numerical results while actin
 
 ## Definition and algebraic properties
 
-The adjugate exists even when a linear map loses information. A pinhole camera, for example, projects every point along a sight ray onto one pixel, leaving depth undetermined [[notebook](../examples/geometry/projection/projection.ipynb)]. A line on the sensor still determines the scene plane swept out through the pinhole.
+The adjugate exists even when a linear map loses information. A pinhole camera, for example, projects every point along a sight ray onto one pixel, leaving a scene point's depth undetermined [[notebook](../examples/geometry/projection/projection.ipynb)].
 
-In projective geometry the camera maps weighted points linearly, and a plane cutting the sensor along that line measures image points. Its reading `plane & camera(point)` vanishes whenever `point` lies in that scene plane, and moving `camera` across the regressive pairing produces the scene plane directly.
+A straight line drawn on the sensor still determines a whole plane in the scene. The rays reaching that line sweep out the plane through the line and the pinhole.
+
+In projective geometry, the camera maps weighted points linearly, and a plane cutting the sensor along that line measures image points. Its reading `plane & camera(point)` vanishes whenever `point` lies in that scene plane, and moving `camera` across the regressive pairing produces the scene plane directly.
 
 ```python
 plane & camera(point) == camera.adjugate()(plane) & point     # [] Scalar+
@@ -16,11 +18,9 @@ plane & camera(point) == camera.adjugate()(plane) & point     # [] Scalar+
 
 The two readings agree for every weighted point, including points off the scene plane, so the pullback preserves the measurement before division by the image weight.
 
-The same identity defines the ***adjugate*** of any linear map between subspaces of an oriented geometric algebra. When `A` maps intrinsic elements to intrinsic elements, for instance, `A.adjugate()` maps their extrinsic complements in the opposite direction [[chapter](complementarity.md)].
+The same identity defines the ***adjugate*** of any linear map between subspaces of an oriented geometric algebra. When `A` maps intrinsic elements to intrinsic elements, for instance, `A.adjugate()` maps their extrinsic complements in the opposite direction [[chapter](complementarity.md)]. Placing the extrinsic factor first on both sides keeps the defining identity uniform across dimensions [[appendix](#appendix-factor-order-and-signs)].
 
 Each basis blade pairs to one with its signed right complement and to zero with every other complementary blade [[chapter](regressive_product.md#linear-maps-and-dual-pullbacks)]. Evaluating a pulled-back element on a basis of inputs therefore recovers every one of its coefficients and fixes the pullback uniquely, even when basis vectors square to zero [[lean](../lean/Adjugate.lean)]. When elements combine multiple grades, the scalar part of the regressive product isolates those complementary-grade pairings.
-
-Placing the extrinsic factor first on both sides keeps the defining identity uniform across dimensions [[chapter](orientation.md#orientation-across-products)]. When a map acts on extrinsic elements, the measurement is intrinsic and therefore stands second rather than first. Switching between extrinsic-first and measurement-first ordering swaps the two factors, which can introduce signs that depend on dimension and grade. In four dimensions, for instance, swapping a vector with its complementary trivector reverses the sign, whereas swapping two complementary bivectors preserves it. On a mixed-grade map, the resulting sign can therefore vary from one component to another [[lean](../lean/Adjugate.lean)].
 
 A measurement on two successive maps pulls back through the last map first, reversing composition. For maps `A` and `B` on points with scalars `a` and `b`, the defining pairing gives three identities.
 
@@ -34,7 +34,7 @@ Taking the adjugate twice recovers the original map [[lean](../lean/Adjugate.lea
 
 ## Pullbacks, symmetry and congruences
 
-The same pullback that lifts a camera line to a scene plane also transfers physical forces, tests the symmetry of duality maps and transports quadratic measurements. In mechanics, the power of a force measures velocity linearly at its point of application. On a rotating body, `motion` maps a bivector turning rate to that point's velocity, and its adjugate pulls the force back to a torque [[notebook](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)].
+The power delivered by a force measures velocity linearly at its point of application. On a rotating body, `motion` maps a bivector turning rate to that point's velocity, and its adjugate pulls the force back to a torque [[notebook](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)].
 
 ```python
 motion = point.commutator(Bivector)            # [] Antivector- <- Bivector+
@@ -63,13 +63,13 @@ Every point on the sight cone satisfies `cone(point) & point == 0`, whereas the 
 
 This two-sided pullback is a congruence, preserving symmetry for any linear map because the two point arguments remain exchangeable. An invertible map also preserves the quadratic form's signature, whereas a projection can introduce a null direction such as the homogeneous point of the pinhole. Combining sight cones across multiple views removes that null direction and resolves the depth lost in one view [[appendix](#appendix-multiple-camera-views)].
 
-Quadratic costs act on elements and pull back, whereas a covariance acts on linear measurements and therefore transports forward. Applying the reverse congruence transports pose covariance forward to position covariance [[appendix](#appendix-covariance-transport)].
+The camera's sight cone is a quadratic measurement on points, so it pulls back from the sensor into the scene. A covariance acts instead on linear measurements and therefore transports forward, placing the map on the outside and its adjugate on the inside. The same congruence pattern then carries a vehicle's pose covariance forward to the position covariance of a point on the vehicle [[appendix](#appendix-covariance-transport)].
 
 For a field map acting across a collection of sites, the regressive pairing sums over sites, so the global adjugate swaps site indices and takes each cell's adjugate [[chapter](fields.md#the-adjugate-across-sites-and-cells)].
 
 ## Other map reversals
 
-Several distinct map reversals appear across mathematics and physics, differing in whether they act on measurements, elements or coordinate arrays. The adjugate pulls a complementary measurement back across the regressive pairing without a metric. By contrast, a metric or Hermitian adjoint uses an inner product to turn an output element into a measurement and pull it back through the adjugate. The inverse inner product then converts that pulled-back measurement into an element of the input space. A matrix transpose instead exchanges rows and columns of a coordinate array regardless of what those entries represent.
+The adjugate, the metric adjoint, the Hermitian adjoint and the matrix transpose all reverse the direction of a linear map, yet they act on different objects. The adjugate moves a map across the metric-free regressive pairing to pull measurements back, whereas a metric or Hermitian adjoint moves it across an inner product to return an element of the input space. A matrix transpose instead exchanges rows and columns of a coordinate array regardless of what those entries represent.
 
 The table compares four map reversal operations, using orthonormal coordinates for the Hermitian adjoint.
 
@@ -117,7 +117,9 @@ Pulling back a positive-definite pairing yields a quadratic energy measurement r
 energy = residual.adjugate()(face_areas * residual.dual())  # (Odd- <- Even+)[V <- V]
 ```
 
-Applying the inverse duality map instead converts a pulled-back measurement into an element of the original space. A hydrogen molecule calculation uses this construction for the adjoint of a lattice derivative [[appendix](#appendix-adjoint-under-a-chosen-inner-product)]. Testing whether an operator `A` is self-adjoint or skew-adjoint needs only the forward duality map, because `A` is self-adjoint when `duality(A)` is symmetric and skew-adjoint when `duality(A)` is antisymmetric. By contrast, on grade-one Euclidean vectors `scalar_product` is already positive-definite, so `A.adjoint()` needs no separate duality map, as in a Kitaev wire's skew-adjoint generator [[notebook](../examples/quantum/kitaev_wire/kitaev_wire.ipynb)].
+Applying the inverse duality map instead converts a pulled-back measurement into an element of the original space. A hydrogen molecule calculation uses this construction to form the adjoint of a lattice derivative [[appendix](#appendix-adjoint-under-a-chosen-inner-product)].
+
+Testing whether an operator `A` is self-adjoint or skew-adjoint needs only the forward duality map, because `A` is self-adjoint when `duality(A)` is symmetric and skew-adjoint when `duality(A)` is antisymmetric. On grade-one Euclidean vectors, `scalar_product` is already positive-definite, so `A.adjoint()` needs no separate duality map, as in a Kitaev wire's skew-adjoint generator [[notebook](../examples/quantum/kitaev_wire/kitaev_wire.ipynb)].
 
 In complex linear algebra, identifying `1` and `xy` with real and imaginary units matches reversion with complex conjugation. For complex-linear maps in orthonormal bases, the Hermitian adjoint is the conjugate transpose $A^\dagger = \bar{A}^{\mathsf T}$ and a weighted energy has matrix $A^\dagger M A$.
 
@@ -146,11 +148,15 @@ In models built on complementary regressive pairings, the adjugate is the primar
 - [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
 - [Extensors and common practice](common_practice.md): applied comparisons including surface normals, singular area transport and vibration modes.
 
+## Appendix: factor order and signs
+
+Placing the extrinsic factor first on both sides of the defining pairing keeps the adjugate uniform across dimensions [[chapter](orientation.md#orientation-across-products)]. When a map acts on extrinsic elements, its intrinsic measurement therefore stands second rather than first. Switching between extrinsic-first and measurement-first ordering swaps the two factors, which can introduce signs depending on dimension and grade. In four dimensions, for instance, swapping a vector with its complementary trivector reverses the sign, whereas swapping two complementary bivectors preserves it. On a mixed-grade map, the resulting sign can therefore vary from one component to another [[lean](../lean/Adjugate.lean)].
+
 ## Appendix: multiple camera views
 
 A single projective view leaves depth along its sight line undetermined because every point on that line maps to the same image point. Moving a landmark along one camera's sight line shifts its image in another camera at a different vantage point. Carrying the pulled-back quadratic measurements from all views into a shared world frame and summing them removes the null direction and triangulates the landmark.
 
-A multiview reconstruction example carries out this construction in planar projective geometry [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)]. In place of an ellipse on a two-dimensional sensor, each one-dimensional sensor in the plane carries a squared transverse distance measurement from the observed pixel. Pulling that measurement back through `camera.adjugate()` yields a sight cone, and summing those world-frame cones across three cameras triangulates each landmark in closed form. To align a misplaced camera, the example alternates landmark triangulation with Gauss-Newton pose updates from the same cones.
+A multiview reconstruction example carries out this construction in planar projective geometry [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)]. In place of an ellipse on a two-dimensional sensor, each one-dimensional sensor in the plane carries a squared transverse distance measurement from the observed pixel. Pulling that measurement back through `camera.adjugate()` yields a sight cone, and summing those world-frame cones across three cameras triangulates each landmark in closed form. To align a misplaced camera, the example alternates landmark triangulation with Gauss–Newton pose updates from the same cones.
 
 ## Appendix: covariance transport
 
@@ -164,7 +170,9 @@ position_cov = shift(sigma(shift.adjugate()))  # [] Antivector- <- Vector+
 
 ## Appendix: coefficients in unpaired bases
 
-How the coefficient array of a map reversal relates to the matrix transpose depends on the ordering and signs of the chosen bases. In three dimensions, ordering bivectors as `xy`, `xz`, `yz` against vectors `x`, `y`, `z` makes those vectors read the last component, the negative of the middle component and the first component respectively. The geometric adjugate stays unchanged, yet its coefficient array requires a permutation and sign changes in addition to transposing rows and columns. A symmetric duality map `D` obeying `D == D.adjugate()` can therefore have an asymmetric coefficient array, so symmetrizing that array directly alters the map.
+How the coefficient array of a map reversal relates to the matrix transpose depends on the ordering and signs of the chosen bases. In three dimensions, ordering bivectors as `xy`, `xz`, `yz` against vectors `x`, `y`, `z` makes those vectors read the last component, the negative of the middle component and the first component respectively.
+
+The geometric adjugate stays unchanged, yet its coefficient array requires a permutation and sign changes in addition to transposing rows and columns. A symmetric duality map `D` obeying `D == D.adjugate()` can therefore have an asymmetric coefficient array, so symmetrizing that array directly alters the map.
 
 The metric adjoint shows an analogous dependence on basis squares. On orthonormal Euclidean vectors all basis vectors square to plus one, so the metric adjoint exchanges rows and columns. On spacetime vectors, spatial and temporal axes have opposite squares, so every entry coupling space and time flips sign in addition to swapping row and column.
 
