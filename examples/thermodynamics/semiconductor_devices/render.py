@@ -3,8 +3,8 @@ planar MOSFET, and the front-contact solar cell.
 
 Along the one-dimensional bar, `band_panel` plots the conduction and valence band edges together with both quasi-Fermi
 levels while tinting each band by carrier density, accompanied during bias sweeps by the current-voltage trace. Across
-the MOSFET cross-section, GPU triangle shading tints silicon by electron and hole density beneath the grey gate oxide
-and dark metal contacts while tracing drain output curves beside it. Across a window of repeating solar-cell periods,
+the MOSFET cross-section, electric fields and currents cross regions of positive and negative charge.
+The adjoining chart shows the gate and drain currents. Across a window of repeating solar-cell periods,
 GPU shading shows optical pair generation, emitter and back-surface doping bands, metal contacts, and planar hole flow
 streaks alongside either the illuminated current-voltage curve or the delivered power across finger spacings.
 """
@@ -28,6 +28,7 @@ from numga.extensor import Extensor
 from numga.render import contours, drawing, flow, simplices
 from numga.render.camera import Camera
 from numga.topology import Simplicial
+from numga.wgsl import samples_per_side
 
 # Band-edge, carrier, junction-line, and dark/lit I-V curve colours, with band tints fading to white at intrinsic density.
 edge_colour, electron_colour, hole_colour = "#2b2f33", "#2166ac", "#b2182b"
@@ -160,71 +161,120 @@ def sweep_animation(vertices: Extensor, bands_of: Callable[[Extensor], Extensor]
 
 
 # --- MOSFET cross-section -------------------------------------------------------------
-electron_tint, hole_tint = np.array(to_rgb("#3a78b8")), np.array(to_rgb("#dca2a2"))
-oxide_colour, metal_colour = np.array(to_rgb("#d4d7da")), np.array(to_rgb("#3b4a57"))
-surface_width, gate_width, body_width = 4.0, 4.0, 3.0
+silicon_colour, oxide_colour, brass = (np.array(to_rgb(colour)) for colour in ("#47443b", "#375d56", "#80704b"))
+positive, negative = np.array(to_rgb("#ff5730")), np.array(to_rgb("#1fa8ff"))
 curve_colours = ("#9ecae1", "#4292c6", "#08306b")
 dot_colour, drain_tick_volts, drain_room = "#2b2f33", 0.5, 0.04
-section_width_px, section_height_px, section_margin = 360, 200, 0.02
-outputs_width_px = 250
+section_width_px, section_height_px, outputs_width_px = 522, 444, 238
+Readings = Callable[[Extensor], tuple[Extensor, Extensor, Extensor, Extensor, Extensor]]
 
 
-def section_axes(axis: plt.Axes, vertices: Extensor) -> Camera:
-    """Frames `axis` around `vertices` (`Point-[V]`) with equal aspect and returns a planar camera weighed by `w`."""
+def charge_colours(base: np.ndarray, charge: np.ndarray, scale: float) -> np.ndarray:
+    """Neutral material colours give way to orange and blue with increasing positive and negative charge."""
+    strength = np.arcsinh(np.abs(charge) / scale)
+    saturation = (1 - np.exp(-0.88 * strength))[:, None]
+    ink = np.where(charge[:, None] > 0, positive, negative)
+    return base + saturation * (ink - base)
+
+
+def section_axes(axis: plt.Axes, vertices: Extensor) -> tuple[Camera, Extensor, np.ndarray]:
+    """The section magnifies depths close to the oxide. The same change of scale applies to field directions."""
     mv = vertices.context.multivector
     points = vertices.batch()
-    x_coords, y_coords = (stack((mv.x, mv.y)) & points[:, None]).to_array().T
-    margin = section_margin * (x_coords.max() - x_coords.min())
-    axis.set(xlim=(x_coords.min() - margin, x_coords.max() + margin),
-             ylim=(y_coords.min() - margin, y_coords.max() + margin))
-    axis.set_aspect("equal")
+    x, y = (stack((mv.x, mv.y)) & points[:, None]).to_array().T
+    height = 4.7 * np.arcsinh(y) + 0.4 * y
+    stretch = 4.7 / np.sqrt(1 + y ** 2) + 0.4
+    section = points + (height - y) * mv.y.dual()                             # [V] Point-
+    axis.set(xlim=(x.min(), x.max()), ylim=(height.min() - 1.65, height.max() + 2.4))
     axis.set_axis_off()
-    return panel(axis, mv.x, mv.y, mv.w)
+    return panel(axis, mv.x, mv.y, mv.w), section, stretch
 
 
-def tints(electrons: np.ndarray, holes: np.ndarray, full: np.ndarray) -> np.ndarray:
-    """Carrier fractions relative to `full` (`[2]`) blend electron blue and hole red on white (`[..., 3]`)."""
-    electron_share, hole_share = np.clip(electrons / full[0], 0, 1), np.clip(holes / full[1], 0, 1)
-    return np.clip(1 - electron_share[..., None] * (1 - electron_tint) - hole_share[..., None] * (1 - hole_tint), 0, 1)
-
-
-def silicon_layers(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, electrons: np.ndarray,
-                   holes: np.ndarray, full: np.ndarray, camera: Camera) -> list:
-    """Renders the carrier-tinted silicon triangles and a pixel-thick surface band beneath the gate oxide so the thin
-    inversion channel remains visible."""
+def contact_layers(topology: Simplicial, vertices: Extensor, points: Extensor, contacts: list[np.ndarray],
+                   plugs: np.ndarray, camera: Camera) -> Callable[[np.ndarray, np.ndarray], list]:
+    """Brass extends from the contact edges. Each edge carries its share of the charge at both ends."""
+    mv = points.context.multivector
     V, E, F = topology.n_elements
-    mv = vertices.context.multivector
-    points = vertices.batch()
-    silicon = semiconductor.batch().to_array().reshape(-1) > 0                # [F]
-    border = topology.subset(silicon, -1).border
-    surface = border.subset(np.isin(border.elements[-1], topology.elements[-1][~silicon]).all(axis=-1), -1)
-    colours = tints(electrons, holes, full)                                   # [V, 3]
-    band = surface.product(Simplicial.chains([2]))
-    V_band, E_band, F_band = band.n_elements
-    band_bottom = points - surface_width * camera.pixel * mv.y.dual()
-    return [contours.picture(points, topology.subset(silicon, -1), np.zeros(V), colours, camera),
-            contours.picture(stack([points, band_bottom], axis=1).reshape(-1), band, np.zeros(V_band),
-                             np.stack([colours, colours], axis=1).reshape(-1, 3), camera)]
-
-
-def device_layers(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
-                  camera: Camera) -> list:
-    """Renders the grey gate oxide, the source and drain metal plugs through the oxide row, and the gate and body
-    boundary strokes."""
-    V, E, F = topology.n_elements
-    points = vertices.batch()
     source, drain, body, gate = contacts
-    oxide = semiconductor.batch().to_array().reshape(-1) == 0                 # [F]
-    metal = oxide & np.isin(topology.elements[-1], np.concatenate([source, drain])).all(axis=-1)   # [F]
-    border = topology.border
-    gate_edges, body_edges = (border.subset(np.isin(border.elements[-1], contact).all(axis=-1), -1)
-                              for contact in (gate, body))
-    return [contours.picture(points, topology.subset(oxide & ~metal, -1), np.zeros(V),
-                             np.broadcast_to(oxide_colour, (V, 3)), camera),
-            contours.picture(points, topology.subset(metal, -1), np.zeros(V),
-                             np.broadcast_to(metal_colour, (V, 3)), camera),
-            simplices.strokes(points, gate_edges, metal_colour, gate_width, camera),
-            simplices.strokes(points, body_edges, metal_colour, body_width, camera)]
+    height = (mv.y & points).to_array()
+    top = topology.border
+    terminal = np.full(V, -1)
+    for index, contact in enumerate(contacts):
+        terminal[contact] = index
+    ends = terminal[top.elements[1]]
+    rim = top.subset((ends[:, 0] == ends[:, 1]) & (ends[:, 0] >= 0)
+                     & np.isin(height[top.elements[1]], [height.min(), height.max()]).all(axis=1), 1)
+    reach = np.where(height == height.min(), -1.65, 2.4)
+    pads = rim.product(Simplicial.chains([2]))
+    pad_points = stack((points, points + reach * mv.y.dual()), axis=1).reshape(-1)
+    metal = topology.subset(plugs, 2)
+
+    # A vertex on the rim belongs to half of each incident interface edge, measured before magnification.
+    border = topology.subset(~plugs, 2).border
+    ends = terminal[border.elements[1]]
+    skin = border.subset((ends[:, 0] == ends[:, 1]) & (ends[:, 0] >= 0), 1)
+    corners = skin.incidence[1, 0] * vertices                                 # [2] Point-[E_skin]
+    lengths = (corners[1] - corners[0]).antinorm()                            # Scalar+[E_skin]
+    widths = (skin.incidence[1, 0].mean(axis=0).adjugate() * lengths).batch().to_array()
+    edges = skin.elements[1]
+    normal = np.where(np.isin(np.arange(V), body), -1, 1)
+    across = np.where(np.isin(np.arange(V), source), -1, 1)
+    vertical = np.ptp(height[edges], axis=1) > 0
+    ribbons = []
+    for selection, offset in ((vertical, mv.x.dual() * across), (~vertical, mv.y.dual() * normal)):
+        strip = skin.subset(selection, 1).product(Simplicial.chains([3]))
+        strip_points = stack((points, points + offset * (2.5 * camera.pixel), points + offset * (5 * camera.pixel)),
+                             axis=1).reshape(-1)
+        ribbons.append((strip_points, strip))
+
+    def layers(potential: np.ndarray, reaction: np.ndarray) -> list:
+        bias = np.zeros(V)
+        bias[drain] = potential[drain].mean() - potential[source].mean()
+        bias[gate] = potential[gate].mean() - potential[body].mean()
+        colours = brass + 0.2 * (bias / 100)[:, None]
+        density = np.divide(reaction, widths, out=np.zeros(V), where=widths > 0)
+        charged = charge_colours(colours, density, 3.0)
+        gradient = np.stack((charged, charged, colours), axis=1).reshape(-1, 3)
+        return [contours.picture(points, metal, potential, colours, camera),
+                contours.picture(pad_points, pads, np.zeros(len(pad_points)), np.repeat(colours, 2, axis=0), camera),
+                *(contours.picture(sites, strip, np.zeros(len(sites)), gradient, camera) for sites, strip in ribbons)]
+
+    return layers
+
+
+def field_streaks(topology: Simplicial, regions: tuple[np.ndarray, ...], points: Extensor, stretch: np.ndarray,
+                  camera: Camera, colour: np.ndarray, scale: float, length: float, grain: float,
+                  opacity: float) -> Callable[[Extensor], np.ndarray]:
+    """Separate copies of the interface vertices let the normal field jump between silicon and oxide."""
+    mv = points.context.multivector
+    V, E, F = topology.n_elements
+    faces = np.concatenate([np.flatnonzero(region) for region in regions])
+    triangles = np.concatenate([topology.elements[2][region] + index * V for index, region in enumerate(regions)])
+    sites = concatenate([points] * len(regions))
+    patch = Simplicial(len(sites), triangles)
+    gather = patch.incidence[2, 0].sum(axis=0).adjugate() * topology.reading(faces, 2)
+    counts = np.maximum(1, np.bincount(triangles.ravel(), minlength=len(sites)))
+    planes = stack((mv.x, mv.y))
+    extension = mv.y.dual() * np.tile(stretch - 1, len(regions))
+
+    def streaks(field: Extensor) -> np.ndarray:
+        directions = (gather * field).batch() / counts                         # [V_patch] Point-
+        components = planes & directions[:, None]                             # [V_patch, 2] Scalar+
+        strength = np.linalg.norm(components.to_array(), axis=1)
+        projected = directions + extension * components[:, 1]
+        size = np.linalg.norm((planes & projected[:, None]).to_array(), axis=1)
+        amplitude = strength / (strength + scale)
+        field_ink = flow.layer(sites, patch, projected * (amplitude / np.maximum(size, 1e-12)), camera,
+                               reference_speed=1, colour=colour, length=length, grain_pixels=grain,
+                               speck_pixels=1.2, ink_opacity=opacity)
+        # In field-free regions even the stationary seeds disappear.
+        fade = np.repeat((strength / (strength + 0.15 * scale))[:, None], 3, axis=1)
+        mask = contours.picture(sites, patch, strength, fade, camera)
+        weight, = drawing.drawn([mask], drawing.LAID_OVER, samples_per_side())
+        field_ink[..., 3] *= weight[..., 0]
+        return field_ink
+
+    return streaks
 
 
 def white_composite(picture: np.ndarray) -> np.ndarray:
@@ -232,20 +282,30 @@ def white_composite(picture: np.ndarray) -> np.ndarray:
     return np.clip(picture[..., :3] + (1 - picture[..., 3:]), 0, 1)
 
 
+def regions(topology: Simplicial, semiconductor: Extensor, contacts: list[np.ndarray]) -> tuple[np.ndarray, ...]:
+    """Silicon, insulating oxide and metal plugs partition the cross-section."""
+    silicon = semiconductor.batch().to_array() > 0
+    plugs = ~silicon & np.isin(topology.elements[2], np.concatenate(contacts[:2])).all(axis=1)
+    return silicon, ~silicon & ~plugs, plugs
+
+
 @charts.style()
 def section_figure(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, dopants: Extensor,
                    contacts: list[np.ndarray], full: np.ndarray) -> Figure:
-    """Silicon doping tints from `dopants` (`Point-[V]`) relative to `full` (`[2]`) combine with oxide and contact
-    layers into the MOSFET cross-section figure at `vertices` (`Point-[V]`)."""
+    """The two donor wells stand out against the acceptor-doped silicon under the metal contacts."""
     V, E, F = topology.n_elements
     mv = vertices.context.multivector
-    doping = (mv.t & dopants).batch().to_array().reshape(-1)                  # [V]
+    doping = (mv.t & dopants).batch().to_array()                              # [V]
     figure, axis = charts.subplots(section_width_px, section_height_px)
     figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
-    camera = section_axes(axis, vertices)
-    layers = silicon_layers(topology, vertices, semiconductor, np.maximum(doping, 0), np.maximum(-doping, 0), full,
-                            camera) + device_layers(topology, vertices, semiconductor, contacts, camera)
-    pinned(axis, white_composite(drawing.composited(layers)), (*axis.get_xlim(), *axis.get_ylim()))
+    camera, points, _ = section_axes(axis, vertices)
+    silicon, oxide, plugs = regions(topology, semiconductor, contacts)
+    metal = contact_layers(topology, vertices, points, contacts, plugs, camera)
+    tint = silicon_colour + 0.28 * np.clip(doping[:, None] / full[0], 0, 1)
+    layers = [contours.picture(points, topology.subset(silicon, 2), doping, tint, camera),
+              contours.picture(points, topology.subset(oxide, 2), doping, oxide_colour, camera)]
+    picture = drawing.composited(layers + metal(np.zeros(V), np.zeros(V)))
+    pinned(axis, picture[..., :3] * picture[..., 3:] + oxide_colour * (1 - picture[..., 3:]), camera.extent)
     return figure
 
 
@@ -262,40 +322,91 @@ def outputs_axes(axis: plt.Axes, largest_drain: float, current_window: tuple[flo
                   ha="left", va="top")
 
 
-def transistor_animation(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
-                       densities_of: Callable[[Extensor], Extensor],
-                       terminal_of: Callable[[Extensor], tuple[Extensor, Extensor]], full: np.ndarray,
-                       curves: np.ndarray, largest_drain: float, current_window: tuple[float, float], volt: float,
+def transistor_panel(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
+                     readings: Readings, volt: float) -> tuple[Figure, plt.Axes, Callable]:
+    """The device and chart share a fixed view through a sweep or a gate transient."""
+    figure, (axis, chart) = charts.subplots(section_width_px + outputs_width_px + 40, section_height_px, ncols=2,
+                                           gridspec_kw=dict(width_ratios=(section_width_px, outputs_width_px)))
+    figure.subplots_adjust(left=0, right=0.97, bottom=0, top=1, wspace=0.13)
+    left, _, width, _ = chart.get_position().bounds
+    chart.set_position((left, 0.13, width, 0.76))
+    camera, points, stretch = section_axes(axis, vertices)
+    image = pinned(axis, np.ones(camera.shape + (3,)), camera.extent)
+    silicon, oxide, plugs = regions(topology, semiconductor, contacts)
+    body, glass = topology.subset(silicon, 2), topology.subset(oxide, 2)
+    metal = contact_layers(topology, vertices, points, contacts, plugs, camera)
+    gold = np.array(to_rgb("#ffdf92"))
+    field = field_streaks(topology, (silicon, oxide), points, stretch, camera, gold, 2.0, 126, 14, 0.45)
+    current = field_streaks(topology, (silicon,), points, stretch, camera, np.ones(3), 0.95, 48, 7.5, 0.94)
+    time = -points.context.multivector.t.dual()
+    levels = contours.Lines(0.25 * volt, 0.125 * volt, np.array([0.85, 0.93, 1, 0.45]), 1.8)
+
+    def update(state: Extensor) -> tuple[Extensor, Extensor]:
+        charge, reaction, electric, density, conduction = readings(state)
+        potential = (state & time).batch().to_array()
+        potential = potential - potential[contacts[2]].mean()
+        colours = charge_colours(silicon_colour, charge.batch().to_array(), 2.2)
+        layers = [contours.picture(points, body, potential, colours, camera, lines=(levels,)),
+                  contours.picture(points, glass, potential, oxide_colour, camera, lines=(levels,)),
+                  field(electric), current(density)]
+        picture = drawing.composited(layers + metal(potential, reaction.batch().to_array()))
+        image.set_data(picture[..., :3] * picture[..., 3:] + oxide_colour * (1 - picture[..., 3:]))
+        return reaction, conduction
+
+    return figure, chart, update
+
+
+def charging_animation(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
+                       readings: Readings, currents: Callable[[Extensor, Extensor, Extensor], tuple[Extensor, Extensor]],
+                       initial: Extensor, n_steps: int, dt: float, volt: float,
                        states: Iterable[Extensor]) -> Iterator[np.ndarray]:
-    """Yields side-by-side MOSFET cross-section and drain output-curve frames across `states`, colouring each sweep
-    indexed by `curves` (`[n_frames]`)."""
+    """Gate and drain currents share a scale as the channel opens at fixed drain voltage."""
     with charts.style():
-        figure, (section_axis, outputs_axis) = charts.subplots(
-            section_width_px + outputs_width_px, section_height_px, ncols=2,
-            gridspec_kw=dict(width_ratios=(section_width_px, outputs_width_px)))
-        figure.subplots_adjust(left=0.0, right=0.97, bottom=0.12, top=0.95, wspace=0.12)
-        camera = section_axes(section_axis, vertices)
-        outputs_axes(outputs_axis, largest_drain, current_window, volt)
-        traces = [outputs_axis.plot([], [], color=colour)[0] for colour in curve_colours]
-        dot, = outputs_axis.plot([], [], "o", color=dot_colour)
-        device = device_layers(topology, vertices, semiconductor, contacts, camera)
-        image = pinned(section_axis, np.ones(camera.shape + (3,)), (*section_axis.get_xlim(),
-                                                                    *section_axis.get_ylim()))
-        readings = []
+        figure, axis, update = transistor_panel(topology, vertices, semiconductor, contacts, readings, volt)
+        axis.set(xlim=(0, dt * n_steps), ylim=(-2, 8.5), yticks=[0], xlabel="Time (Debye diffusion times)")
+        axis.spines[["top", "right"]].set_visible(False)
+        axis.axhline(0, color="#a6adb0", linewidth=1)
+        axis.set_xticks(np.arange(0, n_steps * dt, 100))
+        traces = [axis.plot([], [], color=colour, label=label)[0]
+                  for colour, label in (("#b68723", r"$I_G$"), ("#173f59", r"$I_D$"))]
+        axis.legend(frameon=False, loc="upper left", ncol=2)
+        previous = readings(initial)[1]
+        history = []
         for state in states:
-            electrons, holes = densities_of(state).batch().to_array().reshape(2, -1)
-            silicon = silicon_layers(topology, vertices, semiconductor, electrons, holes, full, camera)
-            image.set_data(white_composite(drawing.composited(silicon + device)))
-            readings.append([float(reading.to_array()) for reading in terminal_of(state)])
-            trace_points = np.array(readings)                                 # [..., 2]
+            reaction, conduction = update(state)
+            history.append([float(value.to_array()) for value in currents(previous, reaction, conduction)])
+            previous = reaction
+            for line, values in zip(traces, np.array(history).T):
+                line.set_data(dt * np.arange(1, len(values) + 1), values)
+            yield capture(figure)
+        plt.close(figure)
+
+
+def transistor_animation(topology: Simplicial, vertices: Extensor, semiconductor: Extensor, contacts: list[np.ndarray],
+                         readings: Readings, drains: np.ndarray, curves: np.ndarray, largest_drain: float,
+                         current_window: tuple[float, float], volt: float,
+                         states: Iterable[Extensor]) -> Iterator[np.ndarray]:
+    """The current through the cross-section traces a drain characteristic at each gate voltage."""
+    with charts.style():
+        figure, axis, update = transistor_panel(topology, vertices, semiconductor, contacts, readings, volt)
+        outputs_axes(axis, largest_drain, current_window, volt)
+        traces = [axis.plot([], [], color=colour)[0] for colour in curve_colours]
+        dot, = axis.plot([], [], "o", color=dot_colour)
+        currents = []
+        for state in states:
+            _, current = update(state)
+            currents.append(float(current.to_array()))
+            n = len(currents)
             for curve, trace in enumerate(traces):
-                trace.set_data(*trace_points[curves[:len(readings)] == curve].T)
-            dot.set_data(*trace_points[-1:].T)
+                active = curves[:n] == curve
+                trace.set_data(drains[:n][active], np.asarray(currents)[active])
+            dot.set_data(drains[n - 1:n], currents[-1:])
             yield capture(figure)
         plt.close(figure)
 
 
 # --- solar cell -----------------------------------------------------------------------
+metal_colour = np.array(to_rgb("#3b4a57"))
 light_tint = np.array(to_rgb("#f2c14e"))
 top_tint, back_tint, layer_cover = np.array(to_rgb("#d99a9a")), np.array(to_rgb("#7fa7d1")), 0.4
 streak_colour, streak_ink, cell_streak_length = np.array(to_rgb("#1d2228")), 0.45, 50.0

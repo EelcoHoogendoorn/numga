@@ -46,6 +46,7 @@ surface_spacing, edge_spacing, growth, coarsest_across, coarsest_down = 0.1, 0.8
 small_drain, gate_voltages, largest_drain = 2.0, np.array([70.0, 85.0, 100.0]), 60.0
 n_rise_frames, n_drain_frames, n_step_frames = 30, 25, 6
 full_densities, drain_current_window = np.array([well_doping, 1.0]), (-0.8, 17.0)
+switching_dt, switching_drain, n_ramp, n_hold = 8.0, 12.0, 30, 12
 
 # Solar-cell period dimensions, emitter and back-surface doping, carrier lifetime, optical absorption, and finger sweep.
 cell_depth, top_depth, top_spread, finger_width = 160.0, 8.0, 0.5, 16.0
@@ -148,6 +149,13 @@ def gate_drain_schedule() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         drains += [np.full(n_frames, near), np.linspace(near, far, n_drain_frames + 1)[1:]]
         curves += [np.where(on_curve, curve, -1), np.full(n_drain_frames, curve)]
     return np.concatenate(gates), np.concatenate(drains), np.concatenate(curves)
+
+
+def turn_on_schedule() -> tuple[np.ndarray, np.ndarray]:
+    """The gate rises smoothly and holds at its final voltage while the drain stays biased."""
+    phase = np.minimum(np.arange(n_ramp + n_hold + 1) / n_ramp, 1)
+    gates = gate_voltages[-1] * (1 - np.cos(np.pi * phase)) / 2
+    return gates, np.full_like(gates, switching_drain)
 
 
 def transistor_voltages(contacts: list[np.ndarray], gates: np.ndarray, drains: np.ndarray) -> np.ndarray:
@@ -423,7 +431,7 @@ def diode_animations() -> tuple[list[diode.Potentials], list[diode.Potentials], 
 
 
 def mosfet_animations() -> list[planar.Potentials]:
-    """Saves the MOSFET cross-section still and switching animation and returns the solved steady states."""
+    """The MOSFET cross-section, channel turn-on and drain sweeps illustrate transient and steady transport."""
     from examples.thermodynamics.semiconductor_devices import render
     from examples.util.animation import save_animation, save_figure
 
@@ -432,14 +440,28 @@ def mosfet_animations() -> list[planar.Potentials]:
                 "mosfet_section")
     gates, drains, curves = gate_drain_schedule()
     areas, gradient = planar.simplex_maps(topology, vertices, Upright)
-    densities_of = partial(planar.carrier_densities, intrinsic=intrinsic)
-    source, drain, _, _ = contacts
-    terminal_of = partial(planar.terminal_readings, topology, areas, gradient, semiconductor, drain, source,
-                          intrinsic=intrinsic, mobilities=mobilities)
+    _, drain, _, gate = contacts
+    readings = partial(planar.device_readings, topology, areas, gradient, permittivities, semiconductor, dopants, drain,
+                       intrinsic=intrinsic, mobilities=mobilities)
+    currents = partial(planar.lead_currents, topology, gate, drain, switching_dt)
+    ramp, bias = turn_on_schedule()
+    initial = next(transistor_states(topology, vertices, permittivities, semiconductor, dopants, neutral, contacts,
+                                     ramp[:1], bias[:1]))
+    held, free = contact_partition(contacts, topology.n_elements[0])
+    boundary = topology.reading(held, 0)
+    contacts_on = boundary * neutral + (planar.mv.t * transistor_voltages(contacts, ramp[1:], bias[1:])).field()
+    dark = np.zeros(len(ramp) - 1) * planar.mv.scalar(np.ones((topology.n_elements[0], 1))).field()
+    steps = planar.potential_frames(topology, areas, gradient, permittivities, semiconductor, dopants, initial,
+                                    boundary, topology.reading(free, 0), contacts_on, dark, intrinsic, mobilities,
+                                    rate_constant, switching_dt, limit, tolerance)
+    charging = islice(steps, 1, None)
+    save_animation(render.charging_animation(topology, vertices, semiconductor, contacts, readings, currents, initial,
+                                            len(ramp) - 1, switching_dt, volt, charging), "mosfet_turn_on",
+                   frame_duration_ms)
     states = list(transistor_states(topology, vertices, permittivities, semiconductor, dopants, neutral, contacts,
                                     gates, drains))
-    save_animation(render.transistor_animation(topology, vertices, semiconductor, contacts, densities_of, terminal_of,
-                                             full_densities, curves, largest_drain, drain_current_window, volt, states),
+    save_animation(render.transistor_animation(topology, vertices, semiconductor, contacts, readings, drains, curves,
+                                              largest_drain, drain_current_window, volt, states),
                    "mosfet", frame_duration_ms)
     return states
 
