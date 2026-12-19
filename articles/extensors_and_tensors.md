@@ -40,6 +40,8 @@ Geometric algebra already supplies much of the mechanics for a given motion. The
 
 The tensor product of two vectors retains all pairs of components, and each further factor adds another index. Forming a tensor product of a point and a rate still leaves the contraction that gives the velocity to be specified. A matrix can act directly on a point once the programmer has worked out how to represent the rate as a linear map.
 
+The tensor algebra is the most general way to multiply and add an arbitrary number of vectors when the product space does not need to close back on itself. The geometric product is the most general associative way to multiply vectors when squares are scalars so that products close back inside a finite-dimensional algebra.
+
 The geometric product combines two vectors into a scalar and a bivector. Multiplying by another vector can bring the grade back down, since each repeated direction in an orthogonal basis contributes its metric square. Products of any length stay within the same finite-dimensional algebra. The same multiplication rules also allow a product of reflecting planes to act on points, rates and momenta alike [[appendix](#exterior-structure-in-arrays)].
 
 A mechanical hinge isolates the contribution of geometry even more clearly [[appendix](#a-mechanical-hinge-as-a-second-test)]. In three dimensions a pivot and a unit direction specify the line of a hinge. The line has a direction along it, while the hinge turns around it. The choice of hand relating these two orientations [[chapter](orientation.md#a-line-in-a-mirror)] is represented by a unit scalar of intrinsic orientation, `flip`.
