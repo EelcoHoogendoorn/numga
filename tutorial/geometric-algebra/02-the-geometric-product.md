@@ -18,7 +18,7 @@ The geometric product requires only that the two orders cancel for perpendicular
 
 $$\begin{aligned} \text{scalar product:} \quad & e_i e_i = 1, \qquad & e_i e_j &= e_j e_i = 0 \\ \text{geometric product:} \quad & e_i e_i = 1, \qquad & e_i e_j &+ e_j e_i = 0 \end{aligned}$$
 
-Geometric multiplication is associative, so $x(xy) = (xx)y = y$. Multiplying by $x$ again undoes the first product and recovers $y$, which in particular means $xy$ cannot be zero. Because every vector squares to a scalar, repeated directions simplify instead of piling up endlessly: the geometric product is the most general associative way to multiply vectors that closes back inside a finite-dimensional algebra, whereas the scalar product adds symmetry and drops the antisymmetric part.
+Geometric multiplication is associative, so $x(xy) = (xx)y = y$. Multiplying by $x$ again undoes the first product and recovers $y$, which in particular means $xy$ cannot be zero. Because every vector squares to a scalar, repeated directions simplify instead of piling up endlessly. The geometric product is the most general associative way to multiply vectors that closes inside a finite-dimensional algebra. The scalar product then adds symmetry and drops the antisymmetric part.
 
 In three dimensions, multiplying two vectors term by term gives nine terms. The three on the diagonal give the scalar product.
 

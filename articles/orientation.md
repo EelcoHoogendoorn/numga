@@ -14,7 +14,7 @@ Two ordered points specify a direction along a line, whereas no arrangement of p
 
 *The pale mirror contains the black line; each row shows one construction on the left and its reflection on the right [[notebook](../examples/orientation/normals/normals.ipynb)].*
 
-In the top row, both points lie in the mirror, so reflection fixes them and preserves the direction from red to blue. In the bottom row, two sided planes cross along the same line at 45 degrees to the mirror. Their order defines a quarter turn from the red plane's positive side to the blue plane's, which reverses when reflection exchanges the two planes.
+In the top row, both points lie in the mirror, so reflection fixes them and preserves the direction from red to blue. In the bottom row, two sided planes cross along the same line at 45 degrees to the mirror. Their order defines a quarter turn from the positive side of the red plane to the positive side of the blue plane. Reflection exchanges the two planes and reverses that turn.
 
 A mirror perpendicular to the line reverses the direction along it while preserving the relative order of the two planes and the turn around it.
 
@@ -32,19 +32,19 @@ Across the vertical mirror, the upper side stays uppermost while the corner orde
 
 ## Observables
 
-A mirror can reverse a motion while leaving every particle's mass and speed unchanged, keeping total kinetic energy the same on both sides.
+A mirror can reverse a motion while leaving every particle's mass and speed unchanged, so total kinetic energy stays the same on both sides.
 
 <p align="center"><a href="../examples/orientation/mirror_energy/mirror_energy.ipynb"><img src="../plots/mirror_energy.gif" alt="A body of three masses turning, and its mirror image turning the other way with the same kinetic energy" width="600" /></a></p>
 
 *Three masses turn on a sphere beside their mirror image; colours pair reflected particles, marker areas show mass and arrows show velocity [[notebook](../examples/orientation/mirror_energy/mirror_energy.ipynb)].*
 
-The body's kinetic energy can also be computed from its rate of rotation and momentum. Requiring agreement with the particle sum on both sides of the mirror tests how both quantities transform.
+For a rotating body, kinetic energy can also be computed from its rate of rotation and momentum. That value must match the sum of particle energies on both sides of the mirror, which tests how those two quantities transform.
 
 Some scalar quantities do reverse in a mirror, such as the signed volume of a tetrahedron formed by four ordered points. Giving kinetic energy the same sign behaviour would assign negative energy to the reflected body.
 
 ## From the plane to space
 
-Intrinsic and extrinsic orientation also differ when space gains a dimension. On a spinning wheel [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)] modelled in a flat sheet, for example, a point mass at the hub coincides with the centre of rotation. Placed in space, the mass remains a zero-dimensional point. Extending the same rotation to every parallel sheet instead turns the centre of rotation into an axis line.
+Intrinsic and extrinsic orientation also differ when space gains a dimension. In a planar model of a spinning wheel, for example, a point mass at the hub coincides with the centre of rotation [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)]. Placed in space, the mass remains a zero-dimensional point, whereas extending the same rotation to every parallel sheet turns the centre of rotation into an axis line.
 
 Adding a dimension thus preserves an intrinsic object's dimension and an extrinsic construction's codimension, the number of independent directions transverse to it [[appendix](#appendix-grade-and-dimension)]. A point in a plane and a line in space both have codimension two.
 
@@ -52,17 +52,17 @@ Adding a dimension thus preserves an intrinsic object's dimension and an extrins
 
 In plane-based projective geometric algebra, vectors represent planes and antivectors represent weighted points. Two planes intersect along their outer product, or meet, while two points determine a line by their regressive product, or join [[chapter](regressive_product.md#joins-of-points-and-directions)]. In projective three-space, joining three ordered points gives a grade-one plane carrying their triangle's winding.
 
-Equivariance requires reflecting a construction to match rebuilding it from reflected ingredients [[chapter](multiple_lenses.md#2-the-geometric-lens)]. In projective three-space, the point join and plane meet both have grade two and can be scaled to identical coefficients for the same line. Yet in the mirror containing that line [[section](#a-line-in-a-mirror)], fixed endpoints leave the join unchanged while exchanged planes reverse the meet. Grade and coefficients alone therefore cannot determine how an element reflects.
+Equivariance requires that reflecting a completed construction agree with rebuilding it from reflected ingredients [[chapter](multiple_lenses.md#2-the-geometric-lens)]. In projective three-space, the point join and plane meet both have grade two and can be scaled to identical coefficients for the same line. Yet in a mirror containing that line [[section](#a-line-in-a-mirror)], fixed endpoints leave the join unchanged while exchanged planes reverse the meet. Grade and coefficients alone therefore cannot determine how an element reflects.
 
-A sided plane and a triangle's winding already separate both signs at grade one. A mirror lying in the triangle's plane exchanges its sides while fixing every corner and preserving its winding. For a unit mirror `m`, the sandwich `m * a * m` [[tutorial](../tutorial/geometric-algebra/16-reflections-and-rotations.md#reflection-in-a-plane)] leaves a coincident plane `a` unchanged because `m * m = 1`, so it reflects the winding. Exchanging the two sides requires the opposite sign, `-m * a * m`.
+A sided plane and a triangle's winding already require opposite reflection signs at grade one. A mirror lying in the triangle's plane exchanges its sides while fixing every corner and preserving its winding. For a unit mirror `m` with `m * m = 1`, the sandwich `m * a * m` leaves a coincident plane `a` unchanged and therefore reflects the winding [[tutorial](../tutorial/geometric-algebra/16-reflections-and-rotations.md#reflection-in-a-plane)]. Exchanging the two sides requires the opposite sign, `-m * a * m`.
 
 When the mirror stands perpendicular to the horizontal triangle [[section](#orientation)], `m` and `a` anticommute [[tutorial](../tutorial/geometric-algebra/02-the-geometric-product.md)], so `m * a * m` gives `-a` and `-m * a * m` gives `a`. The winding reverses while the upper side stays uppermost.
 
 ### The unoriented sandwich
 
-Multiplying two reflected sided planes `p` and `q` gives `(-m * p * m) * (-m * q * m) = m * p * q * m`, because the signs cancel and `m * m = 1`. Its bivector part is the reflected meet `m * (p ^ q) * m`. Each further plane in an outer product contributes another minus sign, so extrinsic reflections negate odd grades only, through the grade involution `x.involute()`.
+Multiplying two reflected sided planes `p` and `q` gives `(-m * p * m) * (-m * q * m) = m * p * q * m`, because the signs cancel and `m * m = 1`. The bivector part of that product is the reflected meet `m * (p ^ q) * m`. Each further plane in an outer product contributes another minus sign, so reflecting an extrinsic element `x` negates odd grades only through the grade involution `x.involute()`.
 
-The function `reflect` applies this grade-based sandwich to the opening picture's proportional grade-two lines.
+Here `reflect` applies this grade-based sandwich to the two lines from the opening picture.
 
 ```python
 mirror = mv.x                                          # [] Vector+
@@ -79,13 +79,13 @@ def reflect(x):
 
 The mirror exchanges the red and blue planes, so `reflect` maps their meet `red ^ blue` to `blue ^ red` and reverses the turn. Applied to the point join `start & finish`, the same sandwich reverses the direction along the line even though both endpoints stay fixed. An overall minus sign would correct the join only by undoing the reversal of the meet.
 
-The same ambiguity affects every multivector in the algebra. The outer product `I` of the ordered extrinsic basis vectors agrees with the intrinsic regressive unit in coefficients only [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)], so `I & a` matches `a` in every coefficient. The intrinsic regressive unit stays unchanged under reflection, whereas reflecting the basis reverses `I`. Reflecting the ingredients of `I & a` therefore gives `-b` whenever `a` reflects to `b`. No function of coefficients alone can return both `b` and `-b` for the same input [[lean](../lean/Orientation.lean)].
+The same ambiguity affects every multivector in the algebra. The outer product `I` of the ordered extrinsic basis vectors agrees with the intrinsic regressive unit in coefficients only [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)]. For any element `a`, the product `I & a` has the same coefficients as `a`. The intrinsic regressive unit stays unchanged under reflection, whereas reflecting the basis reverses `I`. Reflecting the ingredients of `I & a` therefore gives `-b` whenever `a` reflects to `b`. No function of coefficients alone can return both `b` and `-b` for the same input [[lean](../lean/Orientation.lean)].
 
 ### An orientation-aware reflection
 
-A single orientation bit [[appendix](#appendix-representing-orientation)] distinguishes a direction along a line from a turn around it. One bit per value suffices to track reflection through outer products, regressive products and sums [[lean](../lean/Equivariance.lean)].
+A single orientation bit distinguishes a direction along a line from a turn around it [[appendix](#appendix-representing-orientation)]. One bit per value suffices to track reflection through outer products, regressive products and sums [[lean](../lean/Equivariance.lean)].
 
-Each type stores that bit alongside grade, marked `+` for extrinsic and `-` for intrinsic in the code comments. Reversing two points negates their join's coefficients while keeping its intrinsic type. Under reflection, `mirror >> x` evaluates to `reflect(x)` for extrinsic elements and `-reflect(x)` for intrinsic ones.
+Each element's type stores that bit alongside its grade, marked `+` for extrinsic and `-` for intrinsic in the code comments. Reversing two points negates their join's coefficients while keeping its intrinsic type. Under reflection, `mirror >> x` evaluates to `reflect(x)` for extrinsic elements and `-reflect(x)` for intrinsic ones.
 
 ```python
 # The direction from the first point to the second stays the same.
@@ -94,7 +94,7 @@ mirror >> (start & finish)                             # [] Antibivector-
 mirror >> (red ^ blue)                                 # [] Bivector+
 ```
 
-For a grade-one plane carrying a winding, the intrinsic minus sign cancels the grade-one sign to recover `m * a * m`. A second reflection [[tutorial](../tutorial/geometric-algebra/16-reflections-and-rotations.md#rotation-about-a-line)] cancels both signs again, so rotations treat both orientations alike and hide the distinction.
+For a grade-one plane carrying a winding, the intrinsic minus sign cancels the grade-one sign to recover `m * a * m`. Applying a second reflection cancels each sign in pairs, so rotations treat both orientations alike and hide the distinction [[tutorial](../tutorial/geometric-algebra/16-reflections-and-rotations.md#rotation-about-a-line)].
 
 ### Kinetic energy in a mirror
 
@@ -108,7 +108,7 @@ velocities = points.commutator(rate)                       # [3] Antivector-
 momentum = (points & (velocities * masses)).sum()          # [] Antibivector-
 ```
 
-Like the two lines in the opening picture, the turning rate and momentum both have grade two in projective three-space, with opposite orientations. The turning rate inherits the extrinsic orientation of the meet `red ^ blue`, whereas the body's momentum sums one join of intrinsic position and linear momentum per particle and is therefore intrinsic. Half their regressive product gives the kinetic energy [[reference](#ref-7)]. Reflecting each factor by its orientation preserves 25 across the mirror, whereas applying `reflect` to both gives −25.
+Like the two lines in the opening picture, the turning rate and momentum both have grade two in projective three-space, with opposite orientations. The turning rate inherits the extrinsic orientation of the meet `red ^ blue`. Each particle's contribution to the momentum joins its intrinsic position and linear momentum, so the total momentum is intrinsic. Half their regressive product gives the kinetic energy [[reference](#ref-7)]. Reflecting each factor by its orientation keeps the energy at 25 across the mirror, whereas applying `reflect` to both gives −25.
 
 ```python
 # Original body, 25
@@ -119,13 +119,13 @@ Like the two lines in the opening picture, the turning rate and momentum both ha
 (reflect(rate) & reflect(momentum)) / 2                    # [] Scalar+
 ```
 
-The kinetic energy of the turning masses on the sphere [[notebook](../examples/orientation/mirror_energy/mirror_energy.ipynb)] stays the same across the mirror whether their inertia is reflected directly or rebuilt from the reflected positions.
+The kinetic energy of the turning masses on the sphere stays the same across the mirror whether their inertia is reflected directly or rebuilt from the reflected positions [[notebook](../examples/orientation/mirror_energy/mirror_energy.ipynb)].
 
 ## Orientation across products
 
 The sign of the kinetic energy follows from how `reflect` acts on volume. At complementary grades, `a ^ b` has coefficient `a & b` along the ordered basis unit volume `I` [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)]. Because `reflect` preserves outer products while reversing that volume (`reflect(I) = -I`), applying it to both factors gives `reflect(a) & reflect(b) = -(a & b)`.
 
-Because the turning rate is extrinsic and the momentum is intrinsic, reflecting the momentum supplies one extra minus sign that cancels the volume reversal and keeps the energy at 25. Negating both factors instead would cancel those extra signs and leave −25. At other grades, the regressive product takes the outer product of both complements and undoes the complement on the result [[chapter](regressive_product.md#the-outer-and-regressive-products)]. Reversing the unit volume negates both complements and the inverse complement, leaving one minus sign.
+The turning rate is extrinsic and the momentum is intrinsic. Reflecting the momentum therefore supplies one extra minus sign that cancels the volume reversal and keeps the energy at 25. Adding a minus sign to both factors instead would cancel the two extra signs and leave −25. At other grades, the regressive product takes the outer product of both complements and undoes the complement on the result [[chapter](regressive_product.md#the-outer-and-regressive-products)]. Reversing the unit volume negates both complements and the inverse complement, so three sign flips leave one minus sign.
 
 Requiring reflection to commute with products and sums fixes how orientation propagates [[appendix](#appendix-the-rules)]. For two factors of like orientation, the geometric product, outer product and commutator are extrinsic, whereas the regressive product is intrinsic. When the two factors carry opposite orientations, both rules reverse. Addition requires matching orientations, a versor built from reflections preserves the carried element's orientation, and taking the dual exchanges orientations.
 
@@ -133,7 +133,7 @@ Pairing an extrinsic plane with an intrinsic point therefore gives an ordinary s
 
 ## Generators and carried objects
 
-Orientation also governs which products close within a class of elements. Extrinsic bivectors close under the commutator, forming the Lie algebra of rigid motions in Euclidean projective geometry. Extrinsic elements close under the geometric product too, so every power of a turning rate stays even and extrinsic, and its exponential sums terms of matching orientation. For a constant rate, that exponential gives the motion over a time interval and carries every point forward while preserving its intrinsic orientation.
+Orientation also governs which products close within a class of elements. Extrinsic bivectors close under the commutator, forming the Lie algebra of rigid motions in Euclidean projective geometry. Extrinsic elements also close under the geometric product, so every power of a turning rate stays even and extrinsic. Its exponential therefore sums terms of matching orientation and, for a constant rate, gives the motion over a time interval. That motion carries every point forward while preserving its intrinsic orientation.
 
 ```python
 motion = (rate * (-time / 2)).exp()                        # [] Even+
@@ -142,13 +142,13 @@ moved = motion >> points                                   # [3] Antivector-
 
 Intrinsic elements close under the regressive product, as in angular momentum, whereas under the geometric product their even powers are extrinsic and their odd powers intrinsic. Both `rate + momentum` and `momentum.exp()` would therefore mix incompatible reflection laws, and the commutator of two angular momenta is extrinsic.
 
-The turning rate and angular momentum [[chapter](representations.md#space-grade-and-orientation)] of a spinning body [[notebook](../examples/mechanics/tennis_racket/tennis_racket.ipynb)] thus share a grade while playing different roles. One generates motion and the other is carried along by it.
+In a spinning body [[notebook](../examples/mechanics/tennis_racket/tennis_racket.ipynb)], the turning rate and angular momentum thus share a grade while playing different roles [[chapter](representations.md#space-grade-and-orientation)]. One generates motion and the other is carried along by it.
 
 ## Conclusion
 
 An orientation can belong to a geometric object itself or to the surrounding space, and a reflection can reverse one while preserving the other. When space gains a dimension, intrinsic constructions preserve dimension whereas extrinsic constructions preserve codimension.
 
-Because distinct constructions can share identical coefficients yet require opposite signs under reflection, equivariance demands an orientation bit alongside grade. Requiring reflection to commute with products and sums then fixes how orientation propagates. It demands opposite orientations for reflection-invariant regressive pairings at complementary grades, and it separates the generators of motion from the objects they carry.
+Because distinct constructions can share identical coefficients yet require opposite signs under reflection, equivariance demands an orientation bit alongside grade. Requiring reflection to commute with products and sums then fixes how orientation propagates. At complementary grades, reflection-invariant regressive pairings therefore combine opposite orientations, and the same rules separate the generators of motion from the objects they carry.
 
 ## Companion documents
 
@@ -162,7 +162,7 @@ Because distinct constructions can share identical coefficients yet require oppo
 
 ## Appendix: the rules
 
-The requirement that reflections preserve geometric constructions determines how orientation passes through a product. The choice of how to write measurements also reflects two design conventions. A calculation keeps its form and signs across dimensions and signatures, and each operation uses a single symbol wherever possible.
+The requirement that reflections preserve geometric constructions determines how orientation passes through a product. The choice of how to write measurements also reflects two design conventions. Under those conventions, a calculation keeps its form and signs across dimensions and signatures, and each operation uses a single symbol wherever possible.
 
 1. An element carries an orientation independently of its grade; a plane, for example, can have a positive side or a winding.
 2. Reflection in a unit mirror `m` (`m * m = 1`) sends an extrinsic element `x` to `m * x.involute() * m.inverse()` and an intrinsic element `x` to `-(m * x.involute() * m.inverse())`. The extra sign cancels in pairs, and any versor preserves the carried element's orientation.
@@ -173,9 +173,9 @@ The requirement that reflections preserve geometric constructions determines how
 
 ## Appendix: grade and dimension
 
-Adding a dimension separates constructions that coincide in a drawing, as Dorst notes [[reference](#ref-1)]. Intrinsic objects keep their dimension whereas extrinsic ones keep their codimension, a principle Dorst and De Keninck develop for projective dynamics [[reference](#ref-7)]. A floor-plan wall drawn as a line thus extends to a plane in space, whereas a line between two robot-arm hinges remains a line, an illustration from De Keninck [[reference](#ref-8)].
+Adding a dimension separates constructions that coincide in a drawing, as Dorst notes [[reference](#ref-1)]. Intrinsic objects keep their dimension, whereas extrinsic ones keep their codimension, a principle Dorst and De Keninck develop for projective dynamics [[reference](#ref-7)]. A floor-plan wall drawn as a line thus extends to a plane in space, while a line joining two robot-arm hinges stays a line, as De Keninck illustrates [[reference](#ref-8)].
 
-On the spinning wheel [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)], pivot and hub mass share the blade `xy` in the plane until a third spatial direction `z` separates them.
+On the spinning wheel, the pivot and the hub mass share the blade `xy` in the plane until a third spatial direction `z` separates them [[notebook](../examples/orientation/spinning_wheel/spinning_wheel.ipynb)].
 
 ```python
 pivot = plane_mv.xy                                        # [] Bivector+
@@ -184,18 +184,18 @@ point_2d = plane_mv.point([0, 0])                          # [] Antivector-
 point_3d = space_mv.point([0, 0, 0])                       # [] Antivector-
 ```
 
-In space, `xy` becomes the turning axis while the hub point moves to `xyz`; keeping `xy` for the intrinsic element would instead give a directed line along the axis.
+In space, `xy` becomes the turning axis while the hub point moves to `xyz`. Keeping `xy` for the intrinsic element would instead give a directed line along the axis.
 
-The plane of the wheel cuts the axis at the hub. An extrinsic orientation of this point requires a choice of positive side for that plane. The sense of rotation alone leaves that choice open.
+The plane of the wheel cuts the axis at the hub. Giving this point an extrinsic orientation requires choosing a positive side for that plane, which the sense of rotation alone leaves open.
 
 ```python
 extrinsic_point = axis ^ space_mv.z                        # [] Trivector+
 opposite_point = axis ^ (-space_mv.z)                      # [] Trivector+
 ```
 
-The two choices give opposite handedness to the same point. The weight of the mass at the hub is the same either way.
+The two choices give opposite handedness to the same point, while the weight of the mass at the hub stays the same either way.
 
-In a projective algebra of dimension n, physical space has dimension n − 1. A flat of physical dimension d has grade (n − 1) − d, its codimension. By contrast, the grade-three meet `a ^ b ^ c` at n = 3 is the pseudoscalar representing an empty intersection. Intrinsic extension holds d fixed so grade rises with n, whereas extrinsic extension holds grade fixed so d rises with n. Each column gives the grade and interpretation for hyperplanes a, b and c and points p, q and r.
+In a projective algebra of dimension n, physical space has dimension n − 1. A flat of physical dimension d has grade (n − 1) − d, its codimension. Intrinsic extension holds d fixed so grade rises with n, whereas extrinsic extension holds grade fixed so d rises with n. Each column of the table gives the grade and interpretation for hyperplanes a, b and c and points p, q and r. At n = 3, the grade-three meet `a ^ b ^ c` reaches the pseudoscalar and represents an empty intersection.
 
 | Construction | Orientation | Plane (n = 3) | Three-space (n = 4) | Four-space (n = 5) |
 | --- | --- | --- | --- | --- |
@@ -206,7 +206,7 @@ In a projective algebra of dimension n, physical space has dimension n − 1. A 
 | Join `p & q` | intrinsic (`-`) | grade 1, line | grade 2, line | grade 3, line |
 | Join `p & q & r` | intrinsic (`-`) | grade 0, signed area | grade 1, triangle plane | grade 2, triangle patch |
 
-In a plan view of a tricycle [[notebook](../examples/mechanics/tricycle/tricycle.ipynb)], one line joins the rear road contacts and constrains the turning centre to lie on the rear axle. Adding a dimension leaves that contact line on the road while extending the turning constraint to a vertical plane through the rear axle, as in De Keninck's spatial construction [[reference](#ref-9)]. Meeting it with the steered front axle's plane (`rear ^ front`) therefore gives the turning centre in the plane and the turning axis in space [[reference](#ref-7)].
+In a plan view of a tricycle [[notebook](../examples/mechanics/tricycle/tricycle.ipynb)], one line joins the rear road contacts and constrains the turning centre to lie on the rear axle. Adding a dimension leaves that contact line on the road while extending the turning constraint to a vertical plane through the rear axle, as in De Keninck's spatial construction [[reference](#ref-9)]. Meeting the rear constraint with the steered front one (`rear ^ front`) therefore gives the turning centre in two dimensions and the turning axis in three [[reference](#ref-7)].
 
 ## Appendix: point-plane offset
 
@@ -219,39 +219,39 @@ above = space_mv.xy ^ (space_mv.z - 3 * space_mv.w)          # [] Trivector+
 above & winding                                              # [] Scalar+
 ```
 
-A vertical mirror reverses both the handedness of the point and the winding of the horizontal triangle [[notebook](../examples/orientation/normals/normals.ipynb)], so the two reversals cancel and leave the measured offset unchanged.
+A vertical mirror reverses both the point's handedness and the horizontal triangle's winding, so the two reversals cancel and leave the measured offset unchanged [[notebook](../examples/orientation/normals/normals.ipynb)].
 
 ## Appendix: curved objects
 
-The distinction between intrinsic and extrinsic orientation extends to curved objects, such as circles in conformal geometry. Three ordered points determine a circle oriented along its arc [[reference](#ref-2)], whereas an oriented plane intersecting an oriented sphere gives the same circle oriented around it [[notebook](../examples/orientation/conformal_circle/conformal_circle.ipynb)]. Reflecting in the circle's plane preserves the order of the points and reverses the orientation of the intersection.
+The distinction between intrinsic and extrinsic orientation extends to curved objects, such as circles in conformal geometry. Three ordered points determine a circle oriented along its arc [[reference](#ref-2)]. Intersecting an oriented plane with an oriented sphere instead gives the same circle oriented around its arc [[notebook](../examples/orientation/conformal_circle/conformal_circle.ipynb)]. Reflecting in the circle's plane preserves the order of the points and reverses the orientation of the intersection.
 
 ## Appendix: representing orientation
 
-Two points and two intersecting planes can specify the same line with opposite reflection behaviour in a mirror containing it, distinguishing intrinsic from extrinsic orientation in Dorst's terminology [[reference](#ref-1)]. Several algebraic representations track that distinction.
+Two points and two intersecting planes can specify the same line with opposite reflection behaviour in a mirror containing it. That contrast distinguishes intrinsic from extrinsic orientation in Dorst's terminology [[reference](#ref-1)], and several algebraic representations track it in different ways.
 
 ### Points and planes in two algebras
 
-In projective three-space, a line can be given by its points or by the planes through it, a duality Gunn develops with paired point-based and plane-based algebras [[reference](#ref-4)]. In Study's terminology, a point-directed line is a *spear* and a plane-oriented line is an *axis* [[reference](#ref-5)]; each algebra builds its own kind by the outer product, linked by projective duality.
+In projective three-space, a line can be given by its points or by the planes through it, a duality Gunn develops with paired point-based and plane-based algebras [[reference](#ref-4)]. In Study's terminology, a point-directed line is a *spear* and a plane-oriented line is an *axis* [[reference](#ref-5)]. Each algebra builds its own kind by the outer product, and projective duality links the two.
 
-A single bit per multivector can mark which algebra it belongs to, as Gunn proposes [[reference](#ref-5)]. Dualization flips that bit and products within either algebra stay inside it, while mixed products are left undefined or convert one factor first.
+A single bit per multivector can mark which algebra it belongs to, as Gunn proposes [[reference](#ref-5)]. Dualization flips that bit, and products within either algebra remain closed. Mixed products are then left undefined or convert one factor first.
 
 ### Orientation and projective duality
 
-Projective duality exchanges intrinsic and extrinsic orientation in every dimension, as Dorst shows [[reference](#ref-1)], because the dualizing volume reverses under reflection. In projective three-space, intersecting three ordered planes gives a grade-three point whose handedness reverses under reflection, whereas its point-based dual is a grade-one point at the same location whose weight stays invariant. Because both algebras can share storage, one bit can record both algebra membership and reflection behaviour, as Dorst observes [[reference](#ref-1)].
+Projective duality exchanges intrinsic and extrinsic orientation in every dimension, as Dorst shows [[reference](#ref-1)], because the dualizing volume reverses under reflection. In projective three-space, intersecting three ordered planes gives a grade-three point whose handedness reverses under reflection. Its point-based dual is a grade-one point at the same location whose weight stays invariant. Because both algebras can share storage, one bit can record both algebra membership and reflection behaviour, as Dorst observes [[reference](#ref-1)].
 
 ### Orientation in one algebra
 
 In one plane-based algebra, weighted and handed points share grade-three blades while the type's orientation bit specifies reflection behaviour. Maps record orientation separately on each input and output, as when inertia maps an extrinsic turning rate to an intrinsic angular momentum.
 
-Multiplying two intrinsic elements distinguishes this bit from an algebra label. In two algebras, products within the intrinsic algebra stay intrinsic; in one multiplication table, both extra reflection signs cancel to give an extrinsic geometric product.
+Multiplying two intrinsic elements distinguishes this orientation bit from an algebra label. In two algebras, products within the intrinsic algebra stay intrinsic; in one multiplication table, both extra reflection signs cancel to give an extrinsic geometric product.
 
 ### A plane through three points
 
-Three *intrinsic* points determine a plane oriented by corner order, via their outer product in a point-based algebra [[reference](#ref-1)] or their regressive product [[chapter](regressive_product.md#joins-of-points-and-directions)] in a plane-based one, as in Dorst and De Keninck [[reference](#ref-6)].
+Three *intrinsic* points determine a plane oriented by corner order. That plane is their outer product in a point-based algebra [[reference](#ref-1)], or their regressive product in a plane-based algebra [[chapter](regressive_product.md#joins-of-points-and-directions)], as in Dorst and De Keninck [[reference](#ref-6)].
 
-For two *extrinsic* points, Dorst's *dual-join* takes the outer product of their duals to give an intrinsic line. Because that line and a third extrinsic point belong to different algebras, the binary operation cannot repeat, whereas dualizing all three together gives an intrinsic plane [[reference](#ref-1)]. Here, the regressive product accepts mixed orientations [[chapter](regressive_product.md#orientation-under-reflection)] and joins that line with the third extrinsic point associatively to give an *extrinsic* plane.
+For two *extrinsic* points, Dorst's *dual-join* takes the outer product of their duals to give an intrinsic line. Because that line and a third extrinsic point belong to different algebras, that binary operation cannot repeat. Dualizing all three points together instead gives an intrinsic plane [[reference](#ref-1)]. In one algebra, the regressive product accepts mixed orientations and joins that line with the third extrinsic point associatively to give an *extrinsic* plane [[chapter](regressive_product.md#orientation-under-reflection)].
 
-A mirror in the triangle's plane fixes all three corners, leaving intrinsic point weights and therefore their join and winding unchanged. Because each extrinsic point reverses handedness, multilinearity flips the sign of their three-way join, matching the plane's exchanged sides. Dualizing all three extrinsic points with a fixed unit volume produces an intrinsic winding instead, because reflection and fixed-volume dualization do not commute.
+A mirror in the triangle's plane fixes all three corners, so intrinsic point weights, their join and the triangle's winding stay unchanged. Each extrinsic point reverses handedness, so multilinearity flips the sign of their three-way join to match the plane's exchanged sides. Dualizing all three extrinsic points with a fixed unit volume produces an intrinsic winding instead, because reflection and fixed-volume dualization do not commute.
 
 ### Other descriptions of orientation
 
