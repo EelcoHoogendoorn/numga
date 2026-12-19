@@ -2,7 +2,11 @@
 
 These notebooks accompany the tutorials on [geometric algebra](../../tutorial/geometric-algebra/00-introduction.md) and [extensors](../../tutorial/extensors/00-introduction.md). Each chapter’s notebook sets up its own algebra and runs independently. The applications at the end show where the same idea leads in a larger calculation.
 
-In a notebook, `a.pretty()` labels the columns of a vector with its basis blades. For a linear map, each column gives the image of one input blade and each row names an output blade. A bilinear map has one table per output blade, named in the upper left corner. The first input selects the row and the second selects the column. `print(a)` shows the shape, oriented type and stored coefficients.
+Both `print(a)` and `a.pretty()` show the batch shape and oriented type on the first line. For example, `[] Vector+` describes a single vector and `[20, 30] Vector+` describes a grid of vectors.
+
+`print(a)` shows the stored coefficients. In a notebook, `a.pretty()` labels the columns of a vector with its basis blades. For a linear map, each column gives the image of one input blade and each row names an output blade. A bilinear map has one table per output blade, named in the upper left corner. The first input selects the row and the second selects the column.
+
+For large batches and fields, `a.pretty()` shows up to eight multivectors or four maps. The indices identify the entries shown and dots mark gaps. For example, `a[3, 5].pretty()` shows the entry at index `[3, 5]` in the grid. `print(a.coefficient_table())` shows the entire table.
 
 ## Geometric algebra
 

@@ -267,10 +267,11 @@ class Extensor:
         return formula(self)
 
     def pretty(self) -> str:
-        """Display blade-labelled coefficient tables with `x.pretty()` in a notebook or
-        `print(x.pretty())` in a script."""
-        from numga.operator.format import DisplayText
-        return DisplayText(self.coefficient_table())
+        """Show the batch shape, oriented type and blade-labelled coefficients.
+        Large batches and fields show up to eight values or four maps. Use
+        `coefficient_table()` for all entries."""
+        from numga.operator.format import pretty
+        return pretty(self)
 
     def blade_sum(self) -> str:
         """Write a single multivector as a sum of its nonzero blade terms."""

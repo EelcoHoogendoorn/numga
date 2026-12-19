@@ -13,9 +13,9 @@ Formula and Python code views of exact tables are illustrated in `docs/internals
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from itertools import product
-from math import comb
+from math import comb, prod
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -65,8 +65,7 @@ def _axis_name(space: SubSpace, orientation: Orientation) -> str:
     return f"{label}{{{blades}}}"
 
 
-def display(extensor: Extensor) -> str:
-    """The backend controls rounding and elision of the raw coordinates."""
+def _signature(extensor: Extensor) -> str:
     axes = [_axis_name(space, orientation)
             for space, orientation in zip(extensor.axes, extensor.gatype.orientations)]
     for axis, sites in extensor.gatype.fields:
@@ -75,17 +74,28 @@ def display(extensor: Extensor) -> str:
     if inputs:
         arguments = inputs[0] if len(inputs) == 1 else f"({', '.join(inputs)})"
         output += f" <- {arguments}"
+    return f"{list(extensor.shape)} {output}"
+
+
+def display(extensor: Extensor) -> str:
+    """The backend controls rounding and elision of the raw coordinates."""
     kernel = extensor.kernel.values if extensor.context.is_exact else extensor.kernel
-    return f"{list(extensor.shape)} {output}\n{kernel}"
+    return f"{_signature(extensor)}\n{kernel}"
 
 
-def _coordinates(extensor: Extensor) -> np.ndarray:
-    """Labelled views read the coefficients of a concrete extensor on the host."""
+def pretty(extensor: Extensor) -> str:
+    """Show the same signature above a bounded selection of labelled tables."""
+    return DisplayText(f"{_signature(extensor)}\n{coefficient_table(extensor, preview=True)}")
+
+
+def _coordinates(extensor: Extensor, index: tuple[int, ...] = ()) -> np.ndarray:
+    """Select batch and site indices before transferring coefficients to the host."""
     if extensor.context.is_exact:
-        return extensor.kernel.values
+        return extensor.kernel.values[index]
+    kernel = extensor.kernel[index] if index else extensor.kernel
     if extensor.context.key[0] == "torch":
-        return extensor.kernel.numpy(force=True)
-    return np.asarray(extensor.kernel)
+        return kernel.numpy(force=True)
+    return np.asarray(kernel)
 
 
 def expressions(extensor: Extensor, component: Callable) -> list[str]:
@@ -163,51 +173,94 @@ def blade_sum(extensor: Extensor) -> str:
     return DisplayText("".join(terms) or "0")
 
 
-def _table(row_names: tuple[str, ...], column_names: tuple[str, ...], rows: np.ndarray, *, corner: str = "") -> str:
+def _table(rows: Iterable[tuple[str, np.ndarray | None]], columns: tuple[str, ...], *, corner: str = "") -> str:
     options = np.get_printoptions()
-    cells = [[corner, *column_names]] + [
-        [name, *(number(value, options["precision"], suppress=options["suppress"]) for value in row)]
-        for name, row in zip(row_names, rows)
-    ]
-    widths = [max(len(row[column]) for row in cells) for column in range(len(column_names) + 1)]
+    cells = [[corner, *columns]]
+    for label, row in rows:
+        if row is None:
+            cells.append([label, *([""] * len(columns))])
+        else:
+            cells.append([label, *(number(v, options["precision"], suppress=options["suppress"]) for v in row)])
+    widths = [max(map(len, column)) for column in zip(*cells)]
     lines = []
     for row in cells:
         label = row[0].ljust(widths[0]) + "  " if widths[0] else ""
-        lines.append(label + "  ".join(cell.rjust(width) for cell, width in zip(row[1:], widths[1:])))
+        lines.append((label + "  ".join(cell.rjust(width) for cell, width in zip(row[1:], widths[1:]))).rstrip())
     return "\n".join(lines)
 
 
-def coefficient_table(extensor: Extensor) -> str:
+def _sample(shape: tuple[int, ...], limit: int) -> Iterator[tuple[int, ...]]:
+    """Show both ends of a series. Split the budget between opposite faces of a grid."""
+    if prod(shape) <= limit:
+        yield from np.ndindex(shape)
+    elif limit == 2:
+        yield (0,) * len(shape)
+        yield tuple(n - 1 for n in shape)
+    elif len(shape) == 1:
+        half = limit // 2
+        for i in range(half):
+            yield (i,)
+        for i in range(shape[0] - half, shape[0]):
+            yield (i,)
+    else:
+        ends = (0, shape[0] - 1) if shape[0] > 1 else (0,)
+        for i in ends:
+            for tail in _sample(shape[1:], limit // len(ends)):
+                yield (i, *tail)
+
+
+def coefficient_table(extensor: Extensor, *, preview: bool = False) -> str:
     """Values have one row per batch and site. A linear map has one row per output blade.
     For two or more inputs the last two span the rows and columns. Each output blade
     labels the upper left corner of its table for each choice of earlier inputs."""
-    kernel = _coordinates(extensor)
-    if not kernel.size:
-        return "[]" if 0 in extensor.shape + extensor.gatype.site_shape else "0"
+    shape = tuple(extensor.shape) + extensor.gatype.site_shape
+    if 0 in shape:
+        return "[]"
+    if any(not len(axis) for axis in extensor.axes):
+        return "0"
 
     def location(index: tuple[int, ...]) -> str:
-        labels = [f"batch {list(index[:extensor.ndim])}"] if extensor.ndim else []
+        labels = []
+        if extensor.ndim:
+            batch = list(index[:extensor.ndim])
+            labels.append(str(batch) if preview else f"batch {batch}")
         for (axis, _), site in zip(extensor.gatype.fields, index[extensor.ndim:]):
             axis_name = "output" if axis == 0 else f"input {axis}"
             labels.append(f"{axis_name} site {site}")
         return ", ".join(labels)
 
+    def entries() -> Iterator[tuple[str, np.ndarray | None]]:
+        limit = 4 if extensor.arity else 8
+        if not preview or prod(shape) <= limit:
+            kernel = _coordinates(extensor)
+            for index in np.ndindex(shape):
+                yield location(index), kernel[index]
+            return
+        previous = -1
+        for index in _sample(shape, limit):
+            position = np.ravel_multi_index(index, shape)
+            if position > previous + 1:
+                yield "...", None
+            yield location(index), _coordinates(extensor, index)
+            previous = position
+
     if not extensor.arity:
-        output = extensor.output_subspace.blade_names
-        labels = tuple(location(index) for index in np.ndindex(kernel.shape[:-1]))
-        return _table(labels, output, kernel.reshape(-1, len(output)))
+        return _table(entries(), extensor.output_subspace.blade_names)
 
     *fixed, rows, columns = (space.blade_names for space in extensor.axes)
-    output_axis = extensor.ndim + len(extensor.gatype.fields)
     tables = []
-    for index in np.ndindex(kernel.shape[:-2]):
-        labels = [location(index)]
-        corner = fixed[0][index[output_axis]] if fixed else ""
-        for axis, blades in enumerate(fixed[1:], start=1):
-            labels.append(f"input {axis} {blades[index[output_axis + axis]]}")
-        title = ", ".join(filter(None, labels))
-        table = _table(rows, columns, kernel[index], corner=corner)
-        tables.append(f"{title}:\n{table}" if title else table)
+    for label, value in entries():
+        if value is None:
+            tables.append("...")
+            continue
+        for index in np.ndindex(value.shape[:-2]):
+            labels = [label] if label else []
+            corner = fixed[0][index[0]] if fixed else ""
+            for axis, blades in enumerate(fixed[1:], start=1):
+                labels.append(f"input {axis} {blades[index[axis]]}")
+            title = ", ".join(labels)
+            table = _table(zip(rows, value[index]), columns, corner=corner)
+            tables.append(f"{title}:\n{table}" if title else table)
     return "\n\n".join(tables)
 
 
