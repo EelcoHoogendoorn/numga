@@ -52,7 +52,7 @@ Adding a dimension thus preserves an intrinsic object's dimension and an extrins
 
 In plane-based projective geometric algebra, vectors represent planes and antivectors represent weighted points. Two planes intersect along their outer product, or meet, while two points determine a line by their regressive product, or join [[chapter](regressive_product.md#joins-of-points-and-directions)]. In projective three-space, joining three ordered points gives a grade-one plane carrying their triangle's winding.
 
-Equivariance requires reflecting a construction to match rebuilding it from reflected ingredients [[chapter](multiple_lenses.md#2-the-geometric-lens)]. In projective three-space, the point join and plane meet both have grade two and can be scaled to identical coefficients for the same line. Yet in the mirror containing that line [[section](#a-line-in-a-mirror)], fixed endpoints leave the join unchanged while exchanged planes reverse the meet. Grade and coefficients alone therefore cannot determine reflection under any grade-based or homogeneous rule.
+Equivariance requires reflecting a construction to match rebuilding it from reflected ingredients [[chapter](multiple_lenses.md#2-the-geometric-lens)]. In projective three-space, the point join and plane meet both have grade two and can be scaled to identical coefficients for the same line. Yet in the mirror containing that line [[section](#a-line-in-a-mirror)], fixed endpoints leave the join unchanged while exchanged planes reverse the meet. Grade and coefficients alone therefore cannot determine how an element reflects.
 
 A sided plane and a triangle's winding already separate both signs at grade one. A mirror lying in the triangle's plane exchanges its sides while fixing every corner and preserving its winding. For a unit mirror `m`, the sandwich `m * a * m` [[tutorial](../tutorial/geometric-algebra/16-reflections-and-rotations.md#reflection-in-a-plane)] leaves a coincident plane `a` unchanged because `m * m = 1`, so it reflects the winding. Exchanging the two sides requires the opposite sign, `-m * a * m`.
 
@@ -79,11 +79,11 @@ def reflect(x):
 
 The mirror exchanges the red and blue planes, so `reflect` maps their meet `red ^ blue` to `blue ^ red` and reverses the turn. Applied to the point join `start & finish`, the same sandwich reverses the direction along the line even though both endpoints stay fixed. An overall minus sign would correct the join only by undoing the reversal of the meet.
 
-Any nonzero multivector admits two constructions with identical coefficients and opposite signs under reflection, defeating arbitrary nonlinear rules as well. The outer product `I` of the ordered extrinsic basis vectors agrees with the intrinsic regressive unit in coefficients only [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)], so `I & a` matches `a` in every coefficient. The intrinsic regressive unit stays unchanged under reflection, whereas reflecting the basis reverses `I`. Reflecting the ingredients of `I & a` therefore gives `-b` whenever `a` reflects to `b`. No function of coefficients alone, linear or nonlinear, can return both `b` and `-b` for the same nonzero input [[lean](../lean/Orientation.lean)].
+The same ambiguity affects every multivector in the algebra. The outer product `I` of the ordered extrinsic basis vectors agrees with the intrinsic regressive unit in coefficients only [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)], so `I & a` matches `a` in every coefficient. The intrinsic regressive unit stays unchanged under reflection, whereas reflecting the basis reverses `I`. Reflecting the ingredients of `I & a` therefore gives `-b` whenever `a` reflects to `b`. No function of coefficients alone can return both `b` and `-b` for the same input [[lean](../lean/Orientation.lean)].
 
 ### An orientation-aware reflection
 
-A single orientation bit [[appendix](#appendix-representing-orientation)] distinguishes a direction along a line from a turn around it. One bit per value suffices for expressions built from outer and regressive products, scalar multiples and sums of elements of like orientation [[lean](../lean/Equivariance.lean)].
+A single orientation bit [[appendix](#appendix-representing-orientation)] distinguishes a direction along a line from a turn around it. One bit per value suffices to track reflection through outer products, regressive products and sums [[lean](../lean/Equivariance.lean)].
 
 Each type stores that bit alongside grade, marked `+` for extrinsic and `-` for intrinsic in the code comments. Reversing two points negates their join's coefficients while keeping its intrinsic type. Under reflection, `mirror >> x` evaluates to `reflect(x)` for extrinsic elements and `-reflect(x)` for intrinsic ones.
 
@@ -148,7 +148,7 @@ The turning rate and angular momentum [[chapter](representations.md#space-grade-
 
 An orientation can belong to a geometric object itself or to the surrounding space, and a reflection can reverse one while preserving the other. When space gains a dimension, intrinsic constructions preserve dimension whereas extrinsic constructions preserve codimension.
 
-Because distinct constructions can share identical coefficients yet require opposite signs under reflection, equivariance demands an orientation bit alongside grade. Requiring reflection to commute with products and like-oriented sums then fixes how orientation propagates. It demands opposite orientations for reflection-invariant regressive pairings at complementary grades, and it separates the generators of motion from the objects they carry.
+Because distinct constructions can share identical coefficients yet require opposite signs under reflection, equivariance demands an orientation bit alongside grade. Requiring reflection to commute with products and sums then fixes how orientation propagates. It demands opposite orientations for reflection-invariant regressive pairings at complementary grades, and it separates the generators of motion from the objects they carry.
 
 ## Companion documents
 
@@ -195,7 +195,7 @@ opposite_point = axis ^ (-space_mv.z)                      # [] Trivector+
 
 The two choices give opposite handedness to the same point. The weight of the mass at the hub is the same either way.
 
-In a projective algebra of dimension n, physical space has dimension n − 1. Every simple nonempty flat of physical dimension d (with 0 ≤ d ≤ n − 1) has grade (n − 1) − d, its codimension. By contrast, the grade-three meet `a ^ b ^ c` at n = 3 is the pseudoscalar representing an empty intersection. Intrinsic extension holds d fixed so grade rises with n, whereas extrinsic extension holds grade fixed so d rises with n. Each column gives the grade and interpretation for hyperplanes a, b and c and points p, q and r, each set in general position.
+In a projective algebra of dimension n, physical space has dimension n − 1. A flat of physical dimension d has grade (n − 1) − d, its codimension. By contrast, the grade-three meet `a ^ b ^ c` at n = 3 is the pseudoscalar representing an empty intersection. Intrinsic extension holds d fixed so grade rises with n, whereas extrinsic extension holds grade fixed so d rises with n. Each column gives the grade and interpretation for hyperplanes a, b and c and points p, q and r.
 
 | Construction | Orientation | Plane (n = 3) | Three-space (n = 4) | Four-space (n = 5) |
 | --- | --- | --- | --- | --- |

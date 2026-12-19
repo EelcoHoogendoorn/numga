@@ -6,7 +6,7 @@ Associativity across orientations lets a measurement on a composite join act on 
 
 ## Partial pairing and the determinant
 
-In plane-based projective three-space, a vector represents an oriented plane by the four coefficients of its equation, and an antivector represents a weighted point [[appendix](#joins-of-points-and-directions)]. Two independent planes `u` and `v` meet along an extrinsic line `axis`, while two non-proportional points `p` and `q` join into an intrinsic line `p & q`. Pairing a plane with a point evaluates its equation at that point [[appendix](#a-plane-evaluated-at-a-point)].
+In plane-based projective three-space, a vector represents an oriented plane by the four coefficients of its equation, and an antivector represents a weighted point [[appendix](#joins-of-points-and-directions)]. Two planes `u` and `v` meet along an extrinsic line `axis`, while two distinct points `p` and `q` join into an intrinsic line `p & q`. Pairing a plane with a point evaluates its equation at that point [[appendix](#a-plane-evaluated-at-a-point)].
 
 Pairing `axis` with `p & q` returns an ordinary scalar for the pair of lines. Associativity lets that pairing act on `p` first, yielding a plane that can then be evaluated at `q`.
 
@@ -18,15 +18,15 @@ plane == (u & p) * v - (v & p) * u                 # [] Vector+
 plane & q == (u & p) * (v & q) - (v & p) * (u & q) # [] Scalar+
 ```
 
-Every linear combination of the equations of `u` and `v` vanishes along `axis`. Multiplying `v` by `u & p` and subtracting `u` multiplied by `v & p` selects the combination `plane = axis & p` whose equation also vanishes at `p`. When `p` lies off `axis`, incidence with the line and the point determines a plane only up to a nonzero scale factor. Requiring `plane & q` to match `axis & (p & q)` for every point `q` fixes that plane uniquely in both scale and sign. Even for skew lines, where the pairing is nonzero, both groupings agree in magnitude and sign.
+Every linear combination of the equations of `u` and `v` vanishes along `axis`. Multiplying `v` by `u & p` and subtracting `u` multiplied by `v & p` selects the combination `plane = axis & p` whose equation also vanishes at `p`. When `p` lies off `axis`, incidence with the line and the point determines a plane only up to a scale factor. Requiring `plane & q` to match `axis & (p & q)` for every point `q` fixes that plane uniquely in both scale and sign. Even for skew lines, where the pairing is nonzero, both groupings agree in magnitude and sign.
 
-Setting `q` equal to `p` recovers incidence directly, because `plane & p` equals `axis & (p & p)` and joining a point to itself vanishes. The two terms `(u & p) * (v & p)` cancel identically there. For independent planes `u` and `v` and non-proportional points `p` and `q`, `axis & (p & q)` vanishes if and only if the two lines are coplanar in projective space. Coplanarity includes lines meeting at a finite point, parallel lines meeting at an ideal point, and coinciding lines. When `p` already lies on `axis`, `axis & p` vanishes identically because every line through `p` is coplanar with `axis`.
+Setting `q` equal to `p` recovers incidence directly, because `plane & p` equals `axis & (p & p)` and joining a point to itself vanishes. The two terms `(u & p) * (v & p)` cancel identically there. The pairing `axis & (p & q)` vanishes precisely when the two lines are coplanar, including when they are parallel. When `p` already lies on `axis`, `axis & p` vanishes identically because every line through `p` is coplanar with `axis`.
 
 Evaluating `plane` at an arbitrary `q` gives `(u & p) * (v & q) - (v & p) * (u & q)`, the two-by-two determinant of the four plane readings. More generally, pairing the outer product of k hyperplanes with the join of k points gives the determinant of their pairwise readings, with no sign depending on k or the ambient dimension. On a simplex, the same determinant lets a pair of corner gradients select a single edge [[appendix](#edge-measurements)].
 
 ## Electrodynamics
 
-The same associative regrouping carries over directly to electromagnetic forces in spacetime. A spacetime model can represent the electromagnetic field [[chapter](representations.md#electric-and-magnetic-fields)] by an extrinsic bivector `field` and a spacetime displacement by an intrinsic antivector `step`. For a stream of charges, the displacement per unit of laboratory time adds the observer's time direction `time` to the spatial velocity `velocity` of the charges. Multiplying that sum by the signed laboratory charge density `density` gives the four-current `current`, also an intrinsic antivector.
+The same associative regrouping carries over directly to electromagnetic forces in spacetime. A spacetime model can represent the electromagnetic field [[chapter](representations.md#electric-and-magnetic-fields)] by an extrinsic bivector `field` and a spacetime displacement by an intrinsic antivector `step`. For a stream of charges, the displacement per unit of laboratory time adds the observer's time direction `time` to the spatial velocity `velocity` of the charges. Multiplying that sum by the charge density `density` gives the four-current `current`, also an intrinsic antivector.
 
 Joining `step` with `current` forms an oriented spacetime patch `step & current`. Pairing `field` with that patch measures the work done per unit volume along a spatial step, and minus the energy transfer per unit volume along the time direction. Associativity lets `field` pair with `current` first to give the Lorentz force density `force`, an extrinsic vector that acts on any spacetime displacement `step`.
 
@@ -42,7 +42,7 @@ Because exchanging `step` and `current` reverses the antisymmetric join `step & 
 force & current == 0                                 # [] Scalar+
 ```
 
-For a single stream of nonzero charge density, the vanishing of `force & current` requires the contributions from `time` and `velocity` to cancel, so `force & velocity` equals `force & (-time)`. Pairing `force` with `velocity` gives the mechanical power per unit volume delivered to the charges. Inside `velocity & current`, the spatial part of `current` drops out because `velocity & velocity` vanishes. Only the electric part of `field` acts on the remaining patch `velocity & time`, so a magnetic field deflects charges without doing work. The same swept-patch pairing also gives the voltage along a stationary wire and the full single-stream power equations [[appendix](#appendix-voltage-and-mechanical-power)].
+For a single stream of charges, the vanishing of `force & current` requires the contributions from `time` and `velocity` to cancel, so `force & velocity` equals `force & (-time)`. Pairing `force` with `velocity` gives the mechanical power per unit volume delivered to the charges. Inside `velocity & current`, the spatial part of `current` drops out because `velocity & velocity` vanishes. Only the electric part of `field` acts on the remaining patch `velocity & time`, so a magnetic field deflects charges without doing work. The same swept-patch pairing also gives the voltage along a stationary wire and the full single-stream power equations [[appendix](#appendix-voltage-and-mechanical-power)].
 
 The linear map sending each spacetime displacement `step` to `step & current` pulls `field` back to `force` through its metric-free adjugate [[appendix](#linear-maps-and-dual-pullbacks)].
 
@@ -116,7 +116,7 @@ The outer product `I` of the ordered extrinsic basis vectors agrees with the int
 
 Holding the reference unit volume fixed introduces a determinant factor whenever a linear transformation acts on the underlying space. For example, doubling the scale along `y` with the reference volume `x ^ y ^ z` fixed doubles both `x ^ y` and `y ^ z`. Their regressive product `(x ^ y) & (y ^ z)` therefore quadruples while `y` itself only doubles.
 
-A linear map from the underlying space to itself extends linearly to the algebra by fixing scalars and transforming each factor of an outer product. With the reference volume fixed, the regressive product of two transformed elements equals the map's determinant times the transformed regressive product of the original elements, even for singular maps [[lean](../lean/Orientation.lean)]. An orientation bit carries only a sign, so it absorbs this determinant factor only for maps with determinant plus or minus one, such as reflections [[chapter](orientation.md#orientation-across-products)].
+A linear transformation extends to the algebra by acting on each factor of an outer product. With the reference volume fixed, transforming two elements before taking their regressive product gives the determinant times the transformed regressive product [[lean](../lean/Orientation.lean)]. An orientation bit carries only a sign, so it absorbs this factor only for transformations with determinant plus or minus one, such as reflections [[chapter](orientation.md#orientation-across-products)].
 
 <a id="joins-of-points-and-directions"></a>
 
@@ -189,7 +189,7 @@ For a stationary wire in spacetime, a spatial step `step` along the wire sweeps 
 voltage = field & (step & time)                      # [] Scalar+
 ```
 
-When a single charge stream `current = density * (time + velocity)` has nonzero `density`, dividing `force & current == 0` by `density` balances the temporal and spatial contributions of the Lorentz force density `force = -(field & current)`. Pairing `force` with `velocity` measures the mechanical power per unit volume delivered to the charges, and expanding `velocity & current` drops the vanishing term `velocity & velocity`.
+For a single charge stream `current = density * (time + velocity)`, dividing `force & current == 0` by `density` balances the temporal and spatial contributions of the Lorentz force density `force = -(field & current)`. Pairing `force` with `velocity` measures the mechanical power per unit volume delivered to the charges, and expanding `velocity & current` drops the vanishing term `velocity & velocity`.
 
 ```python
 force & velocity == force & (-time)                         # [] Scalar+
@@ -224,7 +224,7 @@ For complementary opposite-orientation pairings, placing the extrinsic factor fi
 
 ## Appendix: simplex gradients
 
-The regressive product constructs a measurement that selects a single corner of a nondegenerate full-dimensional simplex. On a tetrahedron in projective three-space with `a & b & c & d != 0`, the join `b & c & d` gives a plane vanishing at `b`, `c` and `d`. Dividing by its nonzero value at `a` scales that plane to read one at `a`.
+The regressive product constructs a measurement that selects a single corner of a simplex. On a tetrahedron with corners `a`, `b`, `c` and `d` in projective three-space, the join `b & c & d` gives a plane vanishing at `b`, `c` and `d`. Dividing by its value at `a` scales that plane to read one at `a`.
 
 ```python
 facet = b & c & d                           # [] Antitrivector-
