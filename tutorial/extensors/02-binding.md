@@ -2,7 +2,7 @@
 
 A linear map is determined by its values on the basis vectors. Binding a vector to the map combines those values with the coefficients of the vector. In a multilinear map the same rule applies to each argument separately.
 
-For example, `Vector | Vector` constructs the inner product on pairs of vectors. Binding `a` to its first argument weights the three blocks by the coefficients of `a` and adds them.
+For example, `Vector | Vector` constructs the inner product on pairs of vectors. Binding `a` to its first argument combines the rows of the [inner product table](01-products-as-maps.md) with the coefficients of `a` as weights.
 
 ```python
 inner = Vector | Vector

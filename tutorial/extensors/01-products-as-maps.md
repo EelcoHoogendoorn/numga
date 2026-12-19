@@ -9,22 +9,17 @@ Vector | Vector
 ```
 
 ```text
-first input x:
-   x  y  z
-1  1  0  0
-
-first input y:
-   x  y  z
-1  0  1  0
-
-first input z:
-   x  y  z
-1  0  0  1
+1  x  y  z
+x  1  0  0
+y  0  1  0
+z  0  0  1
 ```
 
-Each block gives the inner products of one basis vector with all three. For example, the middle block gives `y | x`, `y | y` and `y | z`. Together the nine coefficients describe a bilinear map from pairs of vectors to scalars.
+The `1` in the upper left identifies the scalar output. For each pair of basis vectors the first selects the row and the second selects the column. For example, the `y` row gives `y | x`, `y | y` and `y | z`. Together the nine coefficients describe a bilinear map from pairs of vectors to scalars.
 
-The expression `a | Vector` gives the inner product of a particular vector `a` with the space of vectors, or with Vectors for short. The resulting linear map sends each vector `b` to the scalar `a | b`.
+Choosing a particular vector `a` as the first argument of `Vector | Vector` gives the linear map `a | Vector`. This map sends each vector `b` to the scalar `a | b`.
+
+In this tutorial a capitalized plural names a whole space. For example, “the inner product of `a` with Vectors” is short for “the inner product of `a` with the space of vectors”.
 
 ```python
 a = 1 * x + 2 * y + 3 * z

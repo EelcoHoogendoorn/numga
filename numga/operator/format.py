@@ -163,9 +163,9 @@ def blade_sum(extensor: Extensor) -> str:
     return DisplayText("".join(terms) or "0")
 
 
-def _table(row_names: tuple[str, ...], column_names: tuple[str, ...], rows: np.ndarray) -> str:
+def _table(row_names: tuple[str, ...], column_names: tuple[str, ...], rows: np.ndarray, *, corner: str = "") -> str:
     options = np.get_printoptions()
-    cells = [["", *column_names]] + [
+    cells = [[corner, *column_names]] + [
         [name, *(number(value, options["precision"], suppress=options["suppress"]) for value in row)]
         for name, row in zip(row_names, rows)
     ]
@@ -178,10 +178,10 @@ def _table(row_names: tuple[str, ...], column_names: tuple[str, ...], rows: np.n
 
 
 def coefficient_table(extensor: Extensor) -> str:
-    """Values have one row per batch and site. Maps have one row per output blade and
-    one column per blade of the last input."""
+    """Values have one row per batch and site. A linear map has one row per output blade.
+    For two or more inputs the last two span the rows and columns. Each output blade
+    labels the upper left corner of its table for each choice of earlier inputs."""
     kernel = _coordinates(extensor)
-    output = extensor.output_subspace.blade_names
     if not kernel.size:
         return "[]" if 0 in extensor.shape + extensor.gatype.site_shape else "0"
 
@@ -193,21 +193,20 @@ def coefficient_table(extensor: Extensor) -> str:
         return ", ".join(labels)
 
     if not extensor.arity:
+        output = extensor.output_subspace.blade_names
         labels = tuple(location(index) for index in np.ndindex(kernel.shape[:-1]))
         return _table(labels, output, kernel.reshape(-1, len(output)))
 
-    *fixed, columns = (space.blade_names for space in extensor.input_subspaces)
-    # Put the two displayed axes last so each leading index selects a whole table.
+    *fixed, rows, columns = (space.blade_names for space in extensor.axes)
     output_axis = extensor.ndim + len(extensor.gatype.fields)
-    matrices = np.moveaxis(kernel, output_axis, -2)
     tables = []
-    for index in np.ndindex(matrices.shape[:-2]):
+    for index in np.ndindex(kernel.shape[:-2]):
         labels = [location(index)]
-        for axis, (blades, i) in enumerate(zip(fixed, index[output_axis:]), start=1):
-            name = "first input" if len(fixed) == 1 else f"input {axis}"
-            labels.append(f"{name} {blades[i]}")
+        corner = fixed[0][index[output_axis]] if fixed else ""
+        for axis, blades in enumerate(fixed[1:], start=1):
+            labels.append(f"input {axis} {blades[index[output_axis + axis]]}")
         title = ", ".join(filter(None, labels))
-        table = _table(output, columns, matrices[index])
+        table = _table(rows, columns, kernel[index], corner=corner)
         tables.append(f"{title}:\n{table}" if title else table)
     return "\n\n".join(tables)
 

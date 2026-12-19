@@ -39,27 +39,28 @@ Maps with outputs of different grades add just as multivectors do. On pairs of v
 ```
 
 ```text
-first input x:
-    x  y   z
-1   1  0   0
-yz  0  0   0
-zx  0  0  -1
-xy  0  1   0
+1  x  y  z
+x  1  0  0
+y  0  1  0
+z  0  0  1
 
-first input y:
-     x  y  z
-1    0  1  0
-yz   0  0  1
-zx   0  0  0
-xy  -1  0  0
+yz  x   y  z
+x   0   0  0
+y   0   0  1
+z   0  -1  0
 
-first input z:
-    x   y  z
-1   0   0  1
-yz  0  -1  0
-zx  1   0  0
-xy  0   0  0
+zx  x  y   z
+x   0  0  -1
+y   0  0   0
+z   1  0   0
+
+xy   x  y  z
+x    0  1  0
+y   -1  0  0
+z    0  0  0
 ```
+
+The inner product contributes the table headed `1` and the outer product contributes the tables headed `yz`, `zx` and `xy`. Exchanging the two inputs transposes each table. The scalar table stays the same and all three bivector tables change sign.
 
 In matrix notation, the sum reads as $A + B$, with $(A + B) v = A v + B v$.
 

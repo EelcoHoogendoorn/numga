@@ -278,8 +278,8 @@ class Extensor:
         return blade_sum(self)
 
     def coefficient_table(self) -> str:
-        """Label the coefficient axes by blade, fixing all but the last input for each table
-        of a multilinear map."""
+        """Label the coefficient axes by blade. For a bilinear map the first input
+        indexes the rows and the second the columns of each output blade's table."""
         from numga.operator.format import coefficient_table
         return coefficient_table(self)
 

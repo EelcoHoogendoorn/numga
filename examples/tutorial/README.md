@@ -2,7 +2,7 @@
 
 These notebooks accompany the tutorials on [geometric algebra](../../tutorial/geometric-algebra/00-introduction.md) and [extensors](../../tutorial/extensors/00-introduction.md). Each chapter’s notebook sets up its own algebra and runs independently. The applications at the end show where the same idea leads in a larger calculation.
 
-In a notebook, `a.pretty()` labels the columns of a vector with its basis blades. For a linear map, each column gives the image of one input blade and each row names an output blade. `print(a)` shows the shape, oriented type and stored coefficients.
+In a notebook, `a.pretty()` labels the columns of a vector with its basis blades. For a linear map, each column gives the image of one input blade and each row names an output blade. A bilinear map has one table per output blade, named in the upper left corner. The first input selects the row and the second selects the column. `print(a)` shows the shape, oriented type and stored coefficients.
 
 ## Geometric algebra
 
