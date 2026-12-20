@@ -265,7 +265,7 @@ Because the point-based and plane-based algebras can share storage, a single bit
 
 ### Orientation in one algebra
 
-In one plane-based algebra, weighted and handed points share grade-three blades while the type's orientation bit specifies reflection behaviour. Maps record orientation separately on each input and output, as when inertia maps an extrinsic turning rate to an intrinsic angular momentum.
+Carrying an explicit orientation bit on each element's type inside one plane-based algebra is one way to implement the distinction. Weighted and handed points then share grade-three blades while the type's orientation bit specifies reflection behaviour. Maps record orientation separately on each input and output, as when inertia maps an extrinsic turning rate to an intrinsic angular momentum.
 
 Multiplying two intrinsic elements distinguishes this orientation bit from an algebra label. In two algebras, products within the intrinsic algebra stay intrinsic; in one multiplication table, both extra reflection signs cancel to give an extrinsic geometric product.
 
@@ -287,9 +287,17 @@ In matrix notation, an invertible linear transformation acts on a plane equation
 
 ### Inner and outer orientation
 
-In exterior calculus, a rim winding gives a triangle an *inner orientation* and a crossing direction gives it an *outer orientation*, matching intrinsic and extrinsic orientation here [[reference](#ref-3)]. Neither requires prior ambient handedness, yet a winding and a crossing direction together determine a handedness for the surrounding space, as Bossavit notes [[reference](#ref-3)]. With a thumb pointing in the crossing direction, the winding determines which hand has its fingers curling along the rim.
+An orientation inside a subspace can be distinguished from an orientation in the quotient space of parallel subspaces. Under the names *interior* and *exterior* orientation, Schouten and van Dantzig use this split to classify ordinary quantities alongside *W-quantities*, whose signs flip under orientation-reversing coordinate changes [[reference](#ref-10)]. They credit Veblen and Whitehead's 1932 monograph *The Foundations of Differential Geometry* for introducing both notions [[reference](#ref-10)].
 
-Ordinary two-forms integrate over inner-oriented triangles and twisted two-forms over outer-oriented ones. The same distinction extends to surface multivectors [[reference](#ref-3)], where an ordinary bivector records the triangle's winding and a twisted bivector records its crossing direction.
+Ordinary Stokes integrals apply to domains with interior orientation, whereas the exterior-oriented case that arises more frequently in physical applications calls for W-quantities [[reference](#ref-10)]. Introducing a metric leaves polar and axial quantities distinct from one another and scalars distinct from W-scalars. Only an added ambient screw-sense collapses the four directed classes (polar and axial vectors and bivectors) together and separately identifies ordinary scalars with W-scalars [[reference](#ref-10)].
+
+In computational electromagnetism, the same distinction appears under the names *inner* and *outer* orientation, as Bossavit develops it [references: [3](#ref-3), [11](#ref-11), [12](#ref-12)]. Neither orientation requires an ambient handedness beforehand [[reference](#ref-3)]. For a line, an inner orientation chooses a forward direction along it while an outer orientation chooses a sense of turning in a transverse plane [[reference](#ref-11)]. Together, those two orientations determine a handedness for the surrounding space, explaining Ampère's rule directly [[reference](#ref-11)]. For a triangle, a rim winding gives an inner orientation and a crossing direction gives an outer orientation [[reference](#ref-3)]. With a thumb pointing in the crossing direction, the winding determines which hand has its fingers curling along the rim.
+
+Inner and outer orientability are independent on non-orientable ambient manifolds, as Bossavit demonstrates [[reference](#ref-12)]. A closed loop along the centre of a Möbius band is inner-orientable yet admits no consistent crossing direction on the band. Conversely, a Möbius band embedded in a non-orientable three-manifold can admit a consistent crossing direction without an inner orientation [[reference](#ref-12)].
+
+On manifolds and chains, inner and outer orientations each induce boundary orientations of their own kind and separate *straight* chains from *twisted* chains, which are never added or mixed [[reference](#ref-12)]. Ordinary forms then integrate over inner-oriented domains and twisted forms over outer-oriented ones [[reference](#ref-12)]. The same distinction extends to surface multivectors [[reference](#ref-3)], where an ordinary bivector records a triangle's winding and a twisted bivector records its crossing direction.
+
+Although interior and exterior orientation have been in print since the 1930s and adopted in specialist communities, a striking gap remains between formulating the distinction and seeing it diffuse into routine calculation. Putting the distinction to daily use favours representations that track orientation automatically across operations, such as separated straight and twisted chains [[reference](#ref-12)], paired algebras marked by an algebra bit [references: [1](#ref-1), [5](#ref-5)], or a type-level orientation bit inside one algebra as in `numga` [[documentation](../docs/orientation.md)].
 
 ## References
 
@@ -302,3 +310,6 @@ Ordinary two-forms integrate over inner-oriented triangles and twisted two-forms
 7. <a id="ref-7"></a>[*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
 8. <a id="ref-8"></a>[*Duality and dimension independence*](https://slides.com/enkimute/game23_dekeninck#/4/7) (Steven De Keninck, SIBGRAPI 2021 slides in *Clean up your mesh!*).
 9. <a id="ref-9"></a>[*Tricycle*](https://github.com/enkimute/ganja.js/blob/master/examples/example_chapter11_tricycle.html#L70-L76) (Steven De Keninck, ganja.js, 2020).
+10. <a id="ref-10"></a>[*On ordinary quantities and W-quantities. Classification and geometrical applications*](https://www.numdam.org/item/CM_1940__7__447_0.pdf) (J. A. Schouten and D. van Dantzig, *Compositio Mathematica*, Vol. 7, pp. 447–473, 1940).
+11. <a id="ref-11"></a>[*On the Geometry of Electromagnetism*](https://faculty.washington.edu/seattle/physics544/2011-lectures/bossavit.pdf) (Alain Bossavit, *Journal of the Japan Society of Applied Electromagnetics and Mechanics*, Vol. 6, 1998).
+12. <a id="ref-12"></a>[*Discretization of Electromagnetic Problems: The "Generalized Finite Differences" Approach*](https://people.math.ethz.ch/~hiptmair/Courses/CEM/BOS05c.pdf) (Alain Bossavit, in *Handbook of Numerical Analysis*, Vol. XIII, pp. 105–197, Elsevier, 2005).
