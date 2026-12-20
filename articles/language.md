@@ -6,6 +6,14 @@ This document sets out the linguistic philosophy behind this collection of docum
 
 Mathematical truths are structural relations between objects, independent of particular notations, while the choice of language governs what stays visible, how directly ideas transfer between fields, and whether an expression is computable. Across these documents, those linguistic choices are shaped and tested together over a wide range of domains and runnable models.
 
+<p align="center">
+  <a href="../examples/estimation/multiview/multiview_reconstruction.ipynb"><img src="../plots/multiview_convergence.gif" alt="Three cameras with coloured sight cones converging on six landmarks" height="220" /></a>
+  &nbsp;&nbsp;
+  <a href="../examples/relativity/gravitational_waves/coframe_waves.ipynb"><img src="https://media.numga.org/articles/gravitational_waves_coframe_inside-2d60ece3.webp" alt="Three spring-bound tetrahedral crystals inside a closed curved three-sphere responding to a nonlinear standing gravitational wave" height="220" /></a>
+</p>
+
+*Left: three planar cameras aligning their coloured sight cones onto six landmarks [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)]. Right: three spring-bound tetrahedral crystals responding to a nonlinear standing gravitational wave inside a closed three-sphere [[notebook](../examples/relativity/gravitational_waves/coframe_waves.ipynb)].*
+
 ## Map and territory
 
 A calculation written with coordinate matrices and an equivalent calculation written in a graded algebra establish the same results whenever the two representations are isomorphic. Changing an identifier from a single letter to a descriptive name, or changing an operator symbol, leaves every underlying relation intact in the same way.
@@ -26,11 +34,11 @@ In principle, any finite calculation written in a graded algebra can be recast i
 
 Beyond geometric algebra, this work explores a variety of aspects of language design, spanning both algebraic primitives and the idioms adopted within them. A few examples illustrate how such design choices take shape.
 
-Linear and multilinear maps can be built by partial application of geometric-algebra products over multivectors of any grade. These maps, or extensors [[chapter](multiple_lenses.md)], belong to the same algebra as the objects they act on. The same algebraic pullback, for example, carries pixel uncertainty into three-dimensional space in multi-view camera alignment [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)] and constructs the curved spacetime metric in nonlinear gravitational waves [[notebook](../examples/relativity/gravitational_waves/coframe_waves.ipynb)].
+Linear and multilinear maps can be built by partial application of geometric-algebra products over multivectors of any grade. These maps, or extensors [[chapter](multiple_lenses.md)], belong to the same algebra as the objects they act on. The same algebraic pullback, for example, carries pixel uncertainty into the scene in planar multi-view camera alignment [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)] and constructs the curved spacetime metric in nonlinear gravitational waves [[notebook](../examples/relativity/gravitational_waves/coframe_waves.ipynb)].
 
 Distinctions made independently in different subjects can often be traced back to the geometry they share. Quantities that move with a space, for instance, pair with quantities that measure or act on them. This complementarity [[chapter](complementarity.md)] recurs across settings such as surface normals [[notebook](../examples/orientation/normals/normals.ipynb)], premetric electromagnetism [[notebook](../examples/electromagnetism/constitutive/constitutive.ipynb)] and symplectic state spaces [[chapter](thermodynamics.md)]. The algebra distinguishes intrinsic and extrinsic orientation [[chapter](orientation.md)] on the elements themselves, so one regressive product [[chapter](regressive_product.md)] pairs complementary quantities in any dimension while preserving the reading under reflection.
 
-Physical laws can be formulated in directly computable algebraic terms, giving finite realizations equal standing alongside continuum models. Examples in this collection include discrete differential geometric algebra [[chapter](ddga.md)] and discrete geometric waves [[chapter](discrete_geometric_waves.md)], where exact conservation laws and energy-preserving dynamics hold directly inside the finite model. A few lines of the same algebraic language then express a complete, conserving, runnable physical model end to end.
+Physical laws can be formulated in directly computable algebraic terms, giving finite realizations equal standing alongside continuum models. Examples in this collection include discrete differential geometric algebra [[chapter](ddga.md)] and discrete geometric waves [[chapter](discrete_geometric_waves.md)], where exact conservation laws and discrete invariants hold directly inside the finite model. A few lines of the same algebraic language then express a complete, structure-preserving, runnable physical model end to end.
 
 ## Seeing the whole
 
@@ -52,11 +60,15 @@ To test whether these choices hold together on their own, the documents and exam
 
 - [Extensors through multiple lenses](multiple_lenses.md): multilinear maps between multivector spaces as partial products, geometric objects and linear algebra inside the algebra.
 - [Why orientation](orientation.md): intrinsic and extrinsic orientation motivated by reflections and physical observables.
-- [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss.
+- [The regressive product](regressive_product.md): the metric-free regressive product across orientations, covering geometric joins, scalar evaluations, partial contractions and linear maps.
+- [The adjugate](adjugate.md): metric-free map reversal across the regressive pairing, contrasted with the matrix transpose, metric adjoint and Hermitian adjoint.
+- [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from permanent loss under model extensions.
 - [Complementarity](complementarity.md): one metric-free regressive pairing across dimensions, mirrors, linear maps and physical domains.
-- [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
-- [Geometric linear algebra](geometric_linear_algebra.md): typed linear-algebra operations across grades, orientations, explicit metrics and coupled site axes.
-- [Discrete differential geometric algebra](ddga.md): discrete calculus and physics on discrete topologies.
-- [Extensors and common practice](common_practice.md): side-by-side comparisons on applied problems in estimation, robotics, graphics, mechanics and electromagnetism.
-- [Algebraic unification](frameworks.md): how familiar frameworks sit inside geometric algebra and extensors.
+- [Extensors and tensors](extensors_and_tensors.md): how extensors and tensors organize multilinear algebra differently in finite dimensions, worked out on rigid-body inertia and a mechanical hinge.
+- [Fields and field maps](fields.md): arrays of additive extensors summed over site axes, promoting combinatorial topologies into geometric operators.
+- [Geometric linear algebra](geometric_linear_algebra.md): typed solving, least squares, spectral decompositions, singular values and traces across grades, orientations and coupled site axes.
+- [Discrete differential geometric algebra](ddga.md): discrete calculus and physics on simplicial topologies built from the simplex gradient across grades and arities.
+- [Discrete geometric waves](discrete_geometric_waves.md): explicit staggered symplectic leapfrog stepping for first-order wave equations of any grade and dimension, with edge rotors and compact mass directions.
+- [Extensors and common practice](common_practice.md): recurring practical differences between conventional applied formulations and their extensor counterparts, grouped by domain.
+- [Algebraic unification](frameworks.md): how extending geometric algebra with multilinear maps unifies general mathematical frameworks and specialized languages.
 - [Examples index](../examples/README.md): runnable notebooks and simulations paired directly with the code that computes them.
