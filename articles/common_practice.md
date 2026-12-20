@@ -1,265 +1,70 @@
 # Extensors and common practice
 
-This document compares common formulations of applied problems with their counterparts in geometric algebra and extensors [[chapter](multiple_lenses.md)]. The comparisons concern practical choices such as how to weight an observation, transport a force or distinguish a rotation from a reflection.
+This document compares common formulations of applied problems with their counterparts in geometric algebra and extensors [[chapter](multiple_lenses.md)]. The comparisons examine recurring practical differences across applied fields such as graphics, robotics, continuum mechanics, electromagnetism, gravity and particle physics.
 
-In some cases a familiar algorithm follows directly from the geometry. In others the choice of representation changes the calculation itself. For instance, averaging two rigid motions and averaging their actions on a point give visibly different results at a twisting joint.
+Those differences fall into four kinds: economy of expression, fewer auxiliary conventions, generality across settings and geometric insight that can change how a problem is posed. Seventeen independent comparisons are grouped by domain and indexed by benefit [[section](#case-index)].
 
-| Subject | Examples |
-| --- | --- |
-| [Maps and numerical methods](#maps-and-numerical-methods) | [Camera alignment](#scene-reconstruction-and-camera-alignment), [robot control](#motion-and-force-in-robot-control), [surface normals](#surface-normals-under-deformation), [area transport](#area-elements-and-stress-measures), [vibration modes](#vibration-modes), [rotation fitting](#fitting-a-rotation), [moving media](#material-laws-in-moving-frames) |
-| [Tensor representations](#tensor-representations) | [Inertia, vorticity and curvature](#inertia-vorticity-and-curvature), [elasticity](#elasticity-and-compressed-tensor-notation), [stress conventions](#stress-index-conventions), [electromagnetic response](#electromagnetic-constitutive-tensors) |
-| [Geometric algebra](#applied-geometric-algebra-idioms) | [Skinning](#blending-rigid-motions), [spatial vectors](#spatial-vectors-and-rigid-body-mechanics), [Lorentz boosts](#boosting-fields-and-composing-boosts), [reflections](#reflections-and-sign-rules), [quaternions](#quaternion-conventions) |
+## Economy of expression
 
-## Maps and numerical methods
+Geometric products often replace calculations that otherwise require substantial component-level expansion, separate transformation tables or manual block assembly. Even where the underlying algorithm and numerical result stay identical, writing the relationship as one algebraic operation removes layers of intermediate bookkeeping.
 
-A numerical method often evaluates a map in one direction and transfers a measurement in the other. The adjugate [[chapter](adjugate.md)] takes a measurement on the output back to the input, even when the forward map loses information.
+Rigid-body mechanics illustrates this compression directly. Shifting the reference origin alters a rotating frame's linear velocity and a force's moment in dual ways. Six-dimensional spatial-vector algebra therefore maintains paired six-by-six Plücker transformation matrices and two distinct cross-product operators for motions and forces. In projective geometric algebra, one unit motor transports both twists and forques between frames, and one commutator supplies their infinitesimal rates of change [[appendix](#appendix-spatial-vectors-and-rigid-body-mechanics)].
 
-### Scene reconstruction and camera alignment
+Electromagnetic frame changes show the same economy across fields and material laws. Standard three-vector electrodynamics splits a Lorentz boost into separate parallel and transverse component formulas and adds velocity cross products to describe moving media. Representing the field as a spacetime bivector lets a single Lorentz rotor transform either the field [[appendix](#appendix-electromagnetic-boosts-and-thomas-precession)] or an entire local linear constitutive law in one line [[appendix](#appendix-electromagnetic-constitutive-laws-and-moving-media)].
 
-A camera records the image of a landmark but leaves its depth undetermined. Several cameras viewing the same landmark from different directions can resolve its depth. In bundle adjustment the landmark positions and camera poses are estimated together by minimizing the weighted errors in the images [[reference](#ref-1)].
+## Fewer auxiliary conventions
 
-In multiview reconstruction [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)], an ellipse on the sensor describes the uncertainty in a measured image position. Pulling its quadratic cost back through the camera gives a cone in the scene [[chapter](frameworks.md#quadratic-measurements)]. Each point on the sight line has zero cost.
+Coordinate arrays often rely on extra sign rules, scaling factors and index conventions that live outside the array operations and must be tracked by hand. When the geometric construction itself encodes grade, orientation and map direction, many of those auxiliary rules disappear from the code.
 
-<p align="center"><a href="../examples/estimation/multiview/multiview_reconstruction.ipynb"><img src="../plots/multiview_convergence.gif" alt="Three cameras aligning step by step, with their sight cones and the splat ellipsoids they fuse into" width="300" /></a></p>
+Compressed elasticity notation is a familiar example. Packing a symmetric three-dimensional strain into six numbers omits the factor of two on off-diagonal shear pairs in an ordinary column dot product. Codes therefore introduce Voigt or Kelvin shear factors and must match stress and strain arrays to preserve elastic work. An extensor stiffness map takes a face, a displacement and a wavevector directly to the traction on that face, so shear-packing factors never arise in elastic wave calculations [[appendix](#appendix-elasticity-and-compressed-tensor-notation)].
 
-*Each camera contributes a cone for each landmark. The orange ellipsoids show the combined uncertainty as the cameras move into alignment.*
+Reflections show the same relief from external sign tables. In three-dimensional Cartesian coordinates, an orthogonal matrix transforms polar vectors directly while multiplying axial vectors by its determinant. Every routine must therefore track which rule applies to each three-component array. Joining two points in an oriented algebra builds an intrinsic line and intersecting two planes builds an extrinsic line, so one reflection operator produces the right sign for both [[appendix](#appendix-reflections-and-sign-rules)].
 
-A displacement along the long axis of the ellipse costs less than an equally large displacement along its short axis. Because the cone already includes this weighting, doubling the weight of an observation doubles its contribution to the cost.
+## Generality
 
-At a trial landmark position the cone gives a polar plane that measures the slope of the cost up to a constant factor. Treating its coefficients as a residual in a second least squares problem would square the weight, so doubling the weight would quadruple the contribution.
+A single geometric expression often remains valid across dimensions, coordinate frames and singular limits where a standard coordinate formula is tied to one special case. Calculations written for one setting then carry over without rederiving separate formulas for each dimension or boundary case.
 
-In a camera update [[chapter](geometric_linear_algebra.md#newtons-method-and-camera-alignment)], each camera sees the landmarks in its own frame. A small change of pose moves these local positions. Pairing the polar plane with the motion gives the slope, while applying the cone to the motion itself gives the Gauss–Newton curvature. The mask `free_cameras` keeps the anchored cameras fixed.
+Representing rotation rates and fluid vorticity as bivector planes removes three-dimensional accidents from mechanics. Storing angular velocity as an axial three-vector relies on three-dimensional space having as many planes as axes, whereas a rotation plane spans two directions in any dimension. One projective inertia expression builds angular and linear momentum in the plane, in three dimensions and in four dimensions without switching between scalars, three-vectors and six-by-six matrices [[appendix](#appendix-inertia-and-vorticity-across-dimensions)].
 
-```python
-motion = -Twist.commutator(local_centres)                      # [landmarks, cameras] Antivector- <- Bivector+
-curvature = (cones(motion) & motion).sum(axis=0)               # [cameras] Scalar+ <- (Bivector+, Bivector+)
-slope = (cones(local_centres) & motion).sum(axis=0)            # [cameras] Scalar+ <- Bivector+
-step = curvature.lstsq(-slope, rcond=1e-4) * free_cameras      # [cameras] Bivector+
-```
+Generality also reaches degenerate deformations. When a solid flattens to zero volume, inverse-transpose formulas for surface area and flux break down even on horizontal faces whose areas remain finite. Extending a point deformation to oriented patches by its outermorphism [[appendix](#area-elements-and-stress-measures)] and pulling plane conditions back through the adjugate [[appendix](#appendix-surface-normals-under-deformation)] keep both maps well-defined through zero-volume collapse.
 
-The joint update [[chapter](geometric_linear_algebra.md#shared-landmarks)] also allows each landmark to move. Its displacement has three components because the homogeneous weight stays fixed. Eliminating these displacements by a Schur complement requires the observations to constrain all three directions. A single sight line still leaves the depth free.
+## Geometric insight
 
-In matrix notation, substituting a motion with Jacobian $M$ into a quadratic cost with matrix $Q$ gives the curvature $M^{\mathsf T}QM$. Squaring the residual $Qx$ instead gives $M^{\mathsf T}Q^{\mathsf T}QM$.
+Coordinate tuples frequently pack distinct geometric objects into identical arrays of numbers, hiding differences in how those objects pair, transform or average. Recognizing the underlying geometric object clarifies why familiar pitfalls arise and sometimes suggests a different calculation altogether.
 
-### Motion and force in robot control
+Skeletal animation exposes the difference between averaging rigid motions and averaging their actions on points. Near a joint twisted by half a turn, the two bone predictions place an equally weighted vertex on opposite sides of the limb axis. Averaging their point maps therefore collapses the vertex straight onto the axis. Normalizing the weighted sum of compatible unit bone motors instead turns that vertex through a quarter turn while preserving its distance from the axis [[appendix](#appendix-blending-rigid-motions)].
 
-A robot arm can slide a tool along a wall while pressing against it. In frictionless contact the wall exerts a force on the moving tool but supplies no power. The tool velocity is tangent to the wall and the contact force is normal to it.
+Robot contact control shows how distinguishing dual spaces prevents unit-dependent artifacts. When a tool slides along a frictionless wall, the contact force does zero mechanical work against the tool's motion. A Euclidean dot product on six motion coordinates mixes angular and linear rates, so changing the unit of length changes which motions count as orthogonal. Pairing a twist with a forque into power instead keeps the same physical meaning in every choice of units [[appendix](#motion-and-force-in-robot-control)].
 
-In spatial mechanics the power pairing between a motion and a force defines this reciprocity [[reference](#ref-2)]. A Euclidean dot product between two lists of six motion coordinates mixes angular and linear rates [[reference](#ref-3)]. Changing the unit of length can then change which motions count as orthogonal. The power pairing [[chapter](complementarity.md#claims)] has the same physical meaning in either unit.
+## Case index
 
-In a robot arm [[notebook](../examples/mechanics/robot_arm/robot_arm.ipynb)], each joint axis describes the motion per unit joint angle. The preceding joints carry that axis into the world frame. Pairing each axis with the load at the tool gives the torque about that joint.
+Each row links to an independent worked comparison grouped by domain in the appendices, naming the principal practical benefit illustrated by that case.
 
-```python
-joint_torques = (frames >> axes) & forque                      # [joints] Scalar+
-```
+| Domain | Comparison | Principal benefit |
+| --- | --- | --- |
+| Estimation, graphics and geometry | [Scene reconstruction and camera alignment](#appendix-scene-reconstruction-and-camera-alignment) | Geometric insight (one cone for fusion and curvature) |
+| Estimation, graphics and geometry | [Surface normals under deformation](#appendix-surface-normals-under-deformation) | Fewer auxiliary conventions (oriented plane vs. patch) |
+| Estimation, graphics and geometry | [Fitting a rotation](#appendix-fitting-a-rotation) | Fewer auxiliary conventions (no reflection branch) |
+| Estimation, graphics and geometry | [Blending rigid motions](#appendix-blending-rigid-motions) | Geometric insight (motor vs. point-map averaging) |
+| Robotics and rigid-body mechanics | [Motion and force in robot control](#motion-and-force-in-robot-control) | Geometric insight (unit-free power reciprocity) |
+| Robotics and rigid-body mechanics | [Spatial vectors and rigid-body mechanics](#appendix-spatial-vectors-and-rigid-body-mechanics) | Economy of expression (one motor and commutator) |
+| Robotics and rigid-body mechanics | [Inertia and vorticity across dimensions](#appendix-inertia-and-vorticity-across-dimensions) | Generality across spatial dimensions |
+| Continuum mechanics and structures | [Area elements and stress measures](#area-elements-and-stress-measures) | Generality through zero-volume collapse |
+| Continuum mechanics and structures | [Stress index conventions](#appendix-stress-index-conventions) | Fewer auxiliary conventions (typed face and traction) |
+| Continuum mechanics and structures | [Elasticity and compressed tensor notation](#appendix-elasticity-and-compressed-tensor-notation) | Fewer auxiliary conventions (no shear packing) |
+| Continuum mechanics and structures | [Vibration modes](#appendix-vibration-modes) | Geometric insight (symmetric energy pairings) |
+| Electromagnetism, gravity and particle physics | [Electromagnetic constitutive laws and moving media](#appendix-electromagnetic-constitutive-laws-and-moving-media) | Economy of expression (boosted constitutive map) |
+| Electromagnetism, gravity and particle physics | [Electromagnetic boosts and Thomas precession](#appendix-electromagnetic-boosts-and-thomas-precession) | Geometric insight (tracking full frames under boosts) |
+| Electromagnetism, gravity and particle physics | [Spacetime curvature and tidal maps](#appendix-spacetime-curvature-and-tidal-maps) | Economy of expression (area-to-plane curvature map) |
+| Electromagnetism, gravity and particle physics | [Electroweak masses from Higgs vacuum stiffness](#appendix-electroweak-masses-from-higgs-vacuum-stiffness) | Economy of expression (stiffness pullback on gauge planes) |
+| Sign and rotation conventions | [Reflections and sign rules](#appendix-reflections-and-sign-rules) | Fewer auxiliary conventions (intrinsic vs. extrinsic lines) |
+| Sign and rotation conventions | [Quaternion conventions](#appendix-quaternion-conventions) | Fewer auxiliary conventions (basis-fixed rotor actions) |
 
-A push whose line passes through a joint axis produces zero torque about it. More generally, each joint torque multiplied by its angular rate gives that joint's contribution to the power `twist & forque`. Summing these contributions gives the power of the load at the tool.
+## Conclusion
 
-### Surface normals under deformation
+Across applied domains, expressing problems in geometric algebra and extensors produces a spectrum of practical benefits. At one end sit cleaner, shorter expressions of established algorithms with fewer auxiliary conventions and unchanged numerical answers. At the other sit geometric distinctions that survive singular limits or change how a problem is formulated and solved.
 
-A surface normal can specify the outward side of a surface or record the winding of a triangle. A reflection in the plane of the triangle [[notebook](../examples/orientation/normals/normals.ipynb)] fixes each corner and reverses the outward side. Applying the same transformation to both normals must therefore give a wrong answer for one of them.
-
-For an invertible linear deformation the inverse transpose carries a plane normal forward while preserving its pairing with displacements [[reference](#ref-4)]. Carrying the oriented area of a triangle forward introduces an additional factor of the determinant, which is minus one for a reflection.
-
-The two orientations [[chapter](orientation.md#orientation)] occur naturally in the construction of the surface. Joining the corners in order gives an intrinsic patch. A plane equation specifies an extrinsic side by the sign it assigns to a point.
-
-A plane condition on the deformed surface also defines a condition on the original points. For a deformation taking points from input to output, the adjugate [[chapter](adjugate.md)] supplies this backward map.
-
-```python
-input_plane = deformation.adjugate()(output_plane)             # [] Vector+
-```
-
-This pullback remains defined through a collapse. Transporting a given input plane forward while preserving its readings requires solving the equation for `output_plane`. An invertible deformation gives a unique solution, recovering the inverse transpose.
-
-### Area elements and stress measures
-
-The force on a patch of material depends on its area and orientation. Stretching a sheet to twice its width doubles the force on a face parallel to the sheet under the same uniform traction. The same force can be quoted per unit of original area or per unit of deformed area. In this example the two answers differ by a factor of two.
-
-An area transport calculation [[notebook](../examples/mechanics/area_transport/area_transport.ipynb)] carries a patch forward by deforming both its edges and joining the results. This extension of the deformation to areas is its outermorphism. The adjugate of the area map takes a flux measurement back to the original patch.
-
-```python
-areas = deformation.outermorphism(Patch)                       # [] Antibivector- <- Antibivector-
-flux_pullback = areas.adjugate()                               # [] Bivector+ <- Bivector+
-```
-
-<p align="center"><a href="../examples/mechanics/area_transport/area_transport.ipynb"><img src="../plots/area_transport.gif" alt="A cube sheared and flattened to zero volume on the left, with bars tracking its three face areas and volume on the right" width="600" /></a></p>
-
-*As the cube flattens, its volume vanishes while its horizontal faces retain their area. The bars track the three face areas and the volume.*
-
-Both maps remain defined at zero volume, whereas an inverse deformation fails there even for the surviving horizontal faces. The algebraic transport of area extends through the collapse, while the usual physical conversion of stresses assumes a regular deformation.
-
-For a regular deformation the Cauchy stress gives the force on a current patch. Applying `areas` first gives the force on the image of a reference patch, the first Piola–Kirchhoff stress. Taking the resulting force back by the inverse deformation gives the second Piola–Kirchhoff stress.
-
-In continuum mechanics a deformation gradient $F$ with positive determinant $J$ carries area vectors by $n\thinspace da=JF^{-\mathsf T}N\thinspace dA$ [[reference](#ref-5)]. For Cauchy stress $\sigma$ the two conversions give $P=J\sigma F^{-\mathsf T}$ and $S=F^{-1}P$ [[reference](#ref-6)].
-
-### Vibration modes
-
-A plate suspended on springs [[notebook](../examples/mechanics/modes/modes.ipynb)] can translate and turn. In a normal mode the elastic restoring load and the inertial load balance at a single frequency. The stiffness and inertia both map a motion of the plate to a forque.
-
-In structural mechanics the vibration problem is usually written $Ku=\omega^2Mu$, with symmetric stiffness $K$ and symmetric positive-definite mass $M$ [[reference](#ref-7)]. This symmetry expresses physical reciprocity, because exchanging two displacements leaves the work done by the induced load unchanged.
-
-The coefficients of a twist and a forque can occur in different orders and with different signs [[chapter](adjugate.md#coordinate-matrices)]. A symmetric stiffness can then have an asymmetric array of coefficients. Averaging the array with its transpose changes the stiffness.
-
-Pairing the output of each map with a second twist puts both arguments in the same space. For the suspended plate the spring and mass contributions each give a symmetric bilinear map by construction.
-
-```python
-elastic = Twist & stiffness                                   # [] Scalar+ <- (Bivector+, Bivector+)
-kinetic = Twist & inertia                                     # [] Scalar+ <- (Bivector+, Bivector+)
-values, modes = elastic.eigh(kinetic)                         # [3] Scalar+, [3] Bivector+
-```
-
-The three modes [[notebook](../examples/mechanics/modes/modes.ipynb)] are orthogonal under the inertia pairing and their eigenvalues are squared angular frequencies. A rigid motion left free by the springs has zero frequency.
-
-### Fitting a rotation
-
-The best orthogonal fit between two sets of vectors can be a reflection. In fitting a rotation by singular value decomposition, the Kabsch–Umeyama algorithm checks the determinants of the factors and corrects the orientation when necessary [[reference](#ref-8)].
-
-For example, surface deformation [[notebook](../examples/surfaces/arap/arap.ipynb)] with a penalty on local distortion involves fitting a rotation at each vertex [[reference](#ref-9)]. The edges incident on a vertex should line up as closely as possible with their original directions after rotation.
-
-In three-dimensional geometric algebra every unit rotor gives a proper rotation. The inner product of a deformed edge with its rotated original measures their alignment. Because the rotor acts on both sides of the original edge, the score is quadratic in its four coefficients.
-
-```python
-alignment = (weights * edges.dot(Rotor >> rest_edges)).sum(axis=0)  # [] Scalar+ <- (Even+, Even+)
-values, rotors = alignment.eigh()                                   # [4] Scalar+, [4] Even+
-rotation = rotors[values.argmax()].normalized()                     # [] Even+
-```
-
-The largest eigenvalue gives the best alignment. This is the unit-quaternion solution from photogrammetry [[reference](#ref-10)]. In the surface calculation [[notebook](../examples/surfaces/arap/arap.ipynb)], the sandwich product supplies the entries of the four-by-four eigenproblem and the choice of rotors excludes reflections.
-
-A related point-cloud registration problem [[notebook](../examples/geometry/registration/registration.ipynb)] includes translation. The mismatch `target * Motor - Motor * source` is linear in the motor. In flat projective space the motor eigenproblem [[chapter](geometric_linear_algebra.md#point-cloud-registration)] selects the best translation for each rotation, so the two point clouds need no preliminary centring.
-
-### Material laws in moving frames
-
-In the rest frame of a simple dielectric, an electric field alone produces an electric polarization. Observing it in motion mixes the electric and magnetic parts of the field and of the excitation. The familiar three-vector relations for a moving medium contain cross products with the velocity [[reference](#ref-11)].
-
-A local linear material law [[notebook](../examples/electromagnetism/constitutive/constitutive.ipynb)] maps a spacetime field bivector to an excitation, and the boost from the rest frame to the laboratory acts on both. The laboratory field first goes back to the rest frame where the material law applies, and the resulting excitation returns to the laboratory.
-
-```python
-moving_medium = boost >> rest_medium(boost << Field)          # [] Antibivector- <- Bivector+
-```
-
-Boosting only the output would leave the input in the rest frame. The same change of frame [[chapter](multiple_lenses.md#2-the-geometric-lens)] also works when the two spaces have different dimensions. The field gradient of a moving charge [[notebook](../examples/electromagnetism/moving_charge/moving_charge.ipynb)], for example, takes a four-component displacement to a six-component change in the field.
-
-In matrix notation the transformation of a map $T$ is $A_{\mathrm{out}}TA_{\mathrm{in}}^{-1}$. Each matrix represents the same change of frame on its respective space.
-
-## Tensor representations
-
-The number of components in a tensor often hides a choice of representation. Two examples are the use of three numbers for a rotation rate and six for the strain of an elastic body. The consequences show up when the dimension changes or when two quantities are paired.
-
-### Inertia, vorticity and curvature
-
-In three dimensions angular velocity has three components, just enough to store it as an arrow along the rotation axis. The correspondence fails in the plane, with one independent rotation, and in four dimensions, with six. A plane of rotation takes two independent directions in any dimension.
-
-In rigid-body mechanics a three-by-three inertia matrix accounts for rotation about a fixed point. A six-by-six spatial inertia in three dimensions includes translations [[reference](#ref-2)]. In a spinning top [[notebook](../examples/mechanics/spinning_top/spinning_top.ipynb)], a single construction gives the inertia from a collection of mass points.
-
-```python
-velocities = points.commutator(Rate)                          # [points] Antivector- <- Bivector+
-inertia = points.regressive(velocities * masses).sum()        # [] Antibivector- <- Bivector+
-```
-
-Each point contributes the join of its position with its linear momentum. The sum [[chapter](extensors_and_tensors.md#from-momentum-to-inertia)] includes both angular and linear momentum in projective geometry. The tennis racket [[notebook](../examples/mechanics/tennis_racket/tennis_racket.ipynb)] and rattleback [[notebook](../examples/mechanics/rattleback/rattleback.ipynb)] illustrate this calculation in three dimensions. In the plane and in four dimensions the same expression acts on a different number of rotation components.
-
-In fluid mechanics the same distinction arises in taking the curl. For vortices in a plane [[notebook](../examples/fluids/vortices/vortices.ipynb)], the geometric derivative of the velocity gives the divergence as a scalar and the vorticity as a bivector in the plane of the flow. Its components give twice the antisymmetric part of the velocity gradient.
-
-In spacetime two independent directions also specify an area on which to measure curvature. For a gravitational wave [[notebook](../examples/relativity/curvature/curvature.ipynb)], the Riemann curvature maps an oriented area to a generator of rotation or boost [[reference](#ref-12)]. Supplying the observer's velocity twice gives the tidal map from separations to relative accelerations.
-
-In tensor notation the Riemann tensor of a torsion-free metric connection is antisymmetric within each pair of indices. Lowering its first index with the metric makes it symmetric under exchange of the pairs. The corresponding symmetry of the curvature map uses the spacetime pairing.
-
-### Elasticity and compressed tensor notation
-
-A symmetric three-dimensional strain has six independent components. Packing it into a column of six numbers affects the calculation of work. Each off-diagonal term occurs twice in the full contraction of stress with strain and only once in the dot product of the packed columns.
-
-Engineering Voigt notation doubles the shear strains and leaves the shear stresses unchanged, whereas Kelvin notation multiplies both by the square root of two [[reference](#ref-13)]. Either convention recovers the missing factor of two, while mixing the two conventions changes the elastic work.
-
-In a crystal wave [[notebook](../examples/mechanics/crystal_waves/crystal_waves.ipynb)], the stiffness directly gives the traction on a face for a specified displacement and wavevector. For a plane wave the wavefront face coincides with the wavevector plane, so supplying the unit heading twice gives the Christoffel operator on displacements.
-
-```python
-christoffel = crystal(heading, Direction, heading)             # [] Vector+ <- Antivector-
-elastic = christoffel(Direction) & Direction                  # [] Scalar+ <- (Antivector-, Antivector-)
-length_squared = Direction.dot(Direction)                     # [] Scalar+ <- (Antivector-, Antivector-)
-values, polarizations = elastic.eigh(length_squared)          # [3] Scalar+, [3] Antivector-
-```
-
-The eigenvectors give the three polarizations and the eigenvalues give the density times the squared phase speeds. The calculation goes directly from the material law to an eigenproblem in the three displacement directions. A shear convention enters only if the material data arrive in a packed representation.
-
-### Stress index conventions
-
-A shear stress specifies both a face and the direction in which the force on that face is measured. In ordinary continuum mechanics balance of angular momentum makes the Cauchy stress symmetric [[reference](#ref-6)]. Interchanging the two indices can therefore pass every numerical check made with a symmetric stress.
-
-The first Piola–Kirchhoff stress exposes the mistake. Its face belongs to the reference configuration while the force belongs to the current one. Transposing this map exchanges two physically distinct roles and generally changes the answer.
-
-For example, a simple shear leaves the horizontal faces of a block horizontal and tilts two vertical faces. Under uniform pressure the force on a tilted face gains a vertical component. The horizontal faces experience no corresponding horizontal force.
-
-An elastic stress calculation [[notebook](../examples/mechanics/stress/stress.ipynb)] declares the cut plane as input and the traction as output directly in the map's type. On oriented patches, composing Cauchy stress with area transport [[section](#area-elements-and-stress-measures)] moves the face input to the reference configuration while leaving the force in the current one. The order of composition therefore records which argument moved.
-
-### Electromagnetic constitutive tensors
-
-A local linear electromagnetic response in spacetime has six inputs and six outputs. Splitting both into electric and magnetic components gives four three-by-three blocks, including the two that couple electric and magnetic quantities.
-
-Premetric electrodynamics distinguishes the ordinary field two-form from the twisted excitation two-form [[reference](#ref-14)]. In the oriented algebra [[chapter](orientation.md)], a field bivector and an excitation antibivector have the same number of coefficients and opposite orientations.
-
-For example, a crystal [[notebook](../examples/electromagnetism/constitutive/constitutive.ipynb)] can respond differently to electric fields along its three axes. Changing those three coefficients changes the material map. The same Maxwell equations apply, and a change of frame [[section](#material-laws-in-moving-frames)] carries the entire map into the laboratory.
-
-## Applied geometric-algebra idioms
-
-Some differences in practice arise before any map is constructed. For example, a rigid motion and the linear map by which it moves points admit different averages. This choice of representation [[chapter](representations.md#space-grade-and-orientation)] can change the shape of an animated limb.
-
-### Blending rigid motions
-
-In skeletal animation a vertex near a joint often follows two bones with comparable weights. For a half turn about a limb axis, the two predicted positions lie on opposite sides of the axis, so their average falls on the axis itself. That collapse is the pinching seen in linear blend skinning.
-
-In skeletal skinning [[notebook](../examples/surfaces/skinning/skinning.ipynb)], a motor represents each bone's rigid motion. A motor and its negative give the same motion, so their signs must be chosen consistently before interpolation. The point map induced by a motor is insensitive to that sign.
-
-With `root` and `tip` the two motors, `weights` gives the influence of the second bone at each vertex. The first blend averages the motors and the second averages their point maps.
-
-```python
-motors = (root + weights * (tip - root)).normalized()         # [vertices] Even+
-points = motors >> vertices                                  # [vertices] Antivector-
-maps = (root >> Point) + weights * ((tip >> Point) - (root >> Point))  # [vertices] Antivector- <- Antivector-
-blended = maps(vertices)                                      # [vertices] Antivector-
-```
-
-The normalized motor blend gives the dual-quaternion skinning rule [[reference](#ref-15)]. In the half-turn example the halfway motor turns the vertex by a quarter turn, preserving its distance from the axis. Blending the point maps gives the midpoint between its two positions.
-
-Each motor acts rigidly on its vertex. The weights can vary across the surface, so the resulting deformation can still change its volume. Scale and shear in the bone transformations require a separate treatment.
-
-### Spatial vectors and rigid-body mechanics
-
-Changing the origin changes the moment of a force and the linear velocity assigned to a rotating frame. In spatial-vector mechanics the six coordinates of a force and the six coordinates of a motion therefore have different transformation matrices. The two cross products also have distinct matrix representations [[reference](#ref-3)].
-
-In projective geometric algebra, a single motor carries both a twist and a forque between frames, and the commutator gives the infinitesimal action in either case, as in Gunn's Cayley–Klein formulation of rigid-body mechanics [references: [16](#ref-16), [17](#ref-17)]. The regressive product [[chapter](regressive_product.md#kinetic-energy-and-power)] pairs the transformed twist and forque into the same instantaneous power as before, as developed in Dorst and De Keninck's projective dynamics [[reference](#ref-18)].
-
-A similar distinction occurs in robot odometry [[notebook](../examples/estimation/odometry/odometry.ipynb)]. The correction to a pose is a twist and the differential of the cost is a forque. Information maps a correction to a forque, while covariance acts in the reverse direction. Both maps move with the frame by the same change of variables [[chapter](multiple_lenses.md#2-the-geometric-lens)]. In the iterative solve each preconditioning step takes a forque back to a twist, so the residual pairs with a motion.
-
-### Boosting fields and composing boosts
-
-A charge at rest has only an electric field, whereas an observer moving past it also measures a magnetic field. In vector electrodynamics separate formulas transform the components parallel and transverse to the velocity [[reference](#ref-19)]. In spacetime algebra the observer change acts on the whole field bivector as `boost >> field` [[reference](#ref-20)].
-
-For a uniformly moving charge [[notebook](../examples/electromagnetism/moving_charge/moving_charge.ipynb)], a single boost of the rest solution suffices. For an accelerating charge the field also depends on the acceleration at the retarded time.
-
-<p align="center"><a href="../examples/electromagnetism/moving_charge/moving_charge.ipynb"><img src="../plots/radiating_charge_fast.gif" alt="A charge circling near the speed of light, sending a spiral wave of boosted electromagnetic field outward" width="300" /></a></p>
-
-*The spiral pattern comes from a charge circling close to the speed of light. More distant points receive the field from earlier positions on the orbit.*
-
-The distinction between moving a velocity and moving a whole frame becomes apparent with successive boosts in different directions. Their product generally includes a spatial rotation. The resultant velocity alone leaves that rotation undetermined.
-
-In Thomas precession [[notebook](../examples/relativity/thomas_precession/thomas_precession.ipynb)], the product of boost rotors carries the entire frame. Removing the pure boost to the final velocity leaves the Wigner rotation. At low speed the accumulated rotation gives the Thomas correction that halves the naive spin–orbit term [[reference](#ref-21)].
-
-### Reflections and sign rules
-
-A line lying in a mirror can represent a direction of travel or an axis of rotation. The mirror fixes every point along the line, so the direction of travel stays the same while a turn about the line reverses.
-
-In three-dimensional Cartesian coordinates an orthogonal matrix $M$ acts on polar vectors by $M$ and on axial vectors by $\det(M)\thinspace M$ [references: [22](#ref-22), [23](#ref-23)]. The programmer needs to know which rule applies at each use of a three-component array.
-
-In the oriented algebra [[chapter](orientation.md#a-line-in-a-mirror)], the order of two points defines an intrinsic line and the order of two intersecting planes defines an extrinsic line. Their orientations determine the action of `mirror >> line`. The same reflection therefore gives the appropriate sign for either construction.
-
-### Quaternion conventions
-
-Two quaternion libraries can agree on how to apply a single rotation and still disagree on the order of multiplication for successive rotations. A quarter turn about one axis followed by a quarter turn about a perpendicular axis exposes the difference. Two turns about the same axis cannot expose a reversal of order.
-
-Quaternion conventions also differ in where the scalar component is stored and how the rotation relates the world and body frames [[reference](#ref-24)]. In geometric algebra the basis planes x∧y, y∧z and z∧x determine the multiplication table through the geometric product. The expressions `rotor >> value` and `rotor << value` specify the forward and inverse actions.
-
-A change of software still requires agreement on the ordering of coefficients and the meaning of the frames. When updating a pose, the side on which a correction acts also specifies the frame of that correction.
+A companion chapter examines how these algebraic constructions sit alongside linear algebra, tensors and specialized calculi within one broader framework [[chapter](frameworks.md)].
 
 ## Companion documents
 
@@ -272,6 +77,273 @@ A change of software still requires agreement on the ordering of coefficients an
 - [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
 - [Geometric linear algebra](geometric_linear_algebra.md): typed solving, least squares, spectral decompositions, singular values and traces on maps and coupled fields.
 - [Algebraic unification](frameworks.md): how linear algebra, tensors, exterior algebra and specialized calculi sit inside geometric algebra and extensors.
+- [The Standard Model](standard_model.md): a fourteen-dimensional wave model of gauge fields, electroweak symmetry breaking and fermions.
+- [Coframe gravity](coframe_gravity.md): general relativity formulated through a linear coframe and Cartan connection.
+
+## Estimation, graphics and geometry
+
+### Appendix: scene reconstruction and camera alignment
+
+A camera records the image of a landmark while leaving its depth undetermined, so several cameras viewing the same landmark from different vantage points are needed to reconstruct it. In bundle adjustment, landmark positions and camera poses are estimated together by minimizing weighted image reprojection errors, with each observation's weight entering the quadratic cost once [[reference](#ref-1)].
+
+In a multiview reconstruction example [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)], a sensor quadric encodes the uncertainty in a measured pixel position. Pulling that sensor quadric back through the camera map gives a sight cone in the scene [[chapter](frameworks.md#quadratic-measurements)] whose quadratic value vanishes along the sight line. Adding these sight cones across views fuses multi-camera uncertainty directly to triangulate landmarks. Evaluating the same cones on camera pose motions supplies the Gauss–Newton slope and curvature without maintaining separate residual Jacobians and weighting blocks.
+
+<p align="center"><a href="../examples/estimation/multiview/multiview_reconstruction.ipynb"><img src="../plots/multiview_convergence.gif" alt="Three cameras aligning step by step, with their sight cones and the splat ellipsoids they fuse into" width="300" /></a></p>
+
+*Figure: three cameras aligning step by step, each contributing a sight cone per landmark while orange ellipsoids show the fused uncertainty [[notebook](../examples/estimation/multiview/multiview_reconstruction.ipynb)].*
+
+Across `L` landmarks and `C` cameras, each camera sees the landmarks in its own frame, where an infinitesimal pose twist moves local landmark positions by minus their commutator. Pairing the cone's polar plane at `local_centres` with that motion gives the slope. Pairing `cones(motion)` with `motion` applies the measurement weighting once to form the Gauss–Newton curvature. The mask `free_cameras` holds anchored cameras fixed, and the joint Schur-complement solve with moving landmarks is worked out in a companion chapter [[chapter](geometric_linear_algebra.md#shared-landmarks)].
+
+```python
+motion = -Bivector.commutator(local_centres)                   # [L, C] Antivector- <- Bivector+
+curvature = (cones(motion) & motion).sum(axis=0)               # [C] Scalar+ <- (Bivector+, Bivector+)
+slope = (cones(local_centres) & motion).sum(axis=0)            # [C] Scalar+ <- Bivector+
+step = curvature.solve(-slope) * free_cameras                  # [C] Bivector+
+```
+
+This structure also guards against squaring weights by mistake. Because the cone already carries the observation weighting, doubling a weight doubles its contribution to the cost and scales the polar plane accordingly. Treating that polar plane as a residual in a separate least-squares step would instead square the weighting, quadrupling the contribution when a weight doubles.
+
+In matrix notation, substituting a linearized motion with Jacobian $M$ into a quadratic cost with matrix $Q$ gives the standard Gauss–Newton curvature $M^{\mathsf T}QM$, whereas squaring the polar residual $Qx$ yields $M^{\mathsf T}Q^{\mathsf T}QM$.
+
+### Appendix: surface normals under deformation
+
+A surface normal can either specify the outward side of a plane or record the oriented area of a wound triangle. Reflecting a horizontal triangle across a vertical mirror [[notebook](../examples/orientation/normals/normals.ipynb)] leaves its upward-facing outward side unchanged while reversing the winding of its corners. Applying one transformation rule to both kinds of normal therefore fails for one of them.
+
+In an oriented geometric algebra [[chapter](orientation.md#orientation)], both objects arise directly from how the surface is built, and each transforms naturally in its own direction. Joining corners in order produces an intrinsic area patch that a deformation carries forward by its outermorphism [[appendix](#area-elements-and-stress-measures)]. A plane equation instead specifies an extrinsic side that the deformation's adjugate [[chapter](adjugate.md)] pulls back from output space to input space.
+
+```python
+input_plane = deformation.adjugate()(output_plane)             # [] Vector+
+```
+
+Both forward area transport and backward plane pullback remain well-defined even when the deformation flattens a volume to zero. Invertibility enters only when transporting a given `input_plane` forward while preserving its readings on transformed tangents, which requires solving the pullback equation for `output_plane`.
+
+In graphics, an invertible linear deformation $F$ transports a plane normal forward by the inverse transpose $F^{-\mathsf T}$ to preserve orthogonality with tangents [[reference](#ref-4)]. In continuum mechanics, a regular orientation-preserving deformation transports oriented area elements with an additional determinant factor [[reference](#ref-5)], and extending that area rule to reflections brings in $\det(F) = -1$.
+
+### Appendix: fitting a rotation
+
+The closest orthogonal matrix between two sets of vectors can have determinant minus one, producing a reflection rather than a proper rotation. SVD-based methods such as the Kabsch–Umeyama algorithm therefore branch on the determinant of the orthogonal factors and flip a column sign whenever a reflection appears [references: [8](#ref-8), [9](#ref-9)].
+
+In as-rigid-as-possible surface deformation [[notebook](../examples/surfaces/arap/arap.ipynb)], fitting a local rotation at each vertex aligns deformed incident edges as closely as possible with their rest directions [[reference](#ref-9)]. Every normalized even element in three-dimensional Euclidean geometric algebra is a proper rotor. Measuring alignment by the weighted inner product `edges.dot(Rotor >> rest_edges)` therefore restricts the search to proper rotations without any determinant check.
+
+```python
+alignment = (weights * edges.dot(Rotor >> rest_edges)).sum(axis=0)  # [] Scalar+ <- (Rotor+, Rotor+)
+values, rotors = alignment.eigh()                                   # [4] Scalar+, [4] Rotor+
+rotation = rotors[values.argmax()].normalized()                     # [] Rotor+
+```
+
+Because the rotor acts on both sides of `rest_edges`, the alignment score is quadratic in its four even coefficients. The top eigenvector therefore recovers the unit-quaternion closed-form solution of absolute orientation [[reference](#ref-10)] directly from the sandwich product.
+
+A related rigid registration example [[notebook](../examples/geometry/registration/registration.ipynb)] includes translation by forming the motor mismatch `target * Even - Even * source` in flat projective space [[chapter](geometric_linear_algebra.md#point-cloud-registration)]. Solving the resulting eigenproblem selects the optimal translation alongside each rotation without preliminary centring.
+
+### Appendix: blending rigid motions
+
+In skeletal animation, a vertex near a twisting joint follows two bones with comparable weights. For a half turn about a limb axis at equal weights, the two rigid bone predictions place the vertex on opposite sides of the axis. Averaging those two positions collapses the vertex straight onto the axis, producing the pinching seen in linear blend skinning.
+
+In a skeletal skinning example [[notebook](../examples/surfaces/skinning/skinning.ipynb)], each bone's finite rigid transformation is represented by a unit motor. Because a motor and its negative produce the same rigid motion, compatible antipodal signs must be chosen before taking a weighted sum. The point map induced by a motor, by contrast, is insensitive to that sign.
+
+Given bone motors `root` and `tip` and per-vertex `weights` for the second bone, motor blending normalizes their weighted sum, whereas matrix skinning blends their induced point maps.
+
+```python
+motors = (root + weights * (tip - root)).normalized()                                  # [...] Rotor+
+motor_skin = motors >> vertices                                                        # [...] Antivector-
+maps = (root >> Antivector) + weights * ((tip >> Antivector) - (root >> Antivector))   # [...] Antivector- <- Antivector-
+matrix_skin = maps(vertices)                                                           # [...] Antivector-
+```
+
+Normalizing the weighted sum of compatible unit motors recovers dual-quaternion linear blending [[reference](#ref-15)]. For a half-turn twist at equal weights, the halfway motor turns the vertex by a quarter turn at the same radius, whereas blending the point maps collapses it onto the axis. Unit motors represent rigid transformations only, so scale and shear require a separate treatment. Likewise, applying rigid transformations per vertex with spatially varying weights does not guarantee global volume preservation.
+
+## Robotics and rigid-body mechanics
+
+<a id="motion-and-force-in-robot-control"></a>
+
+### Appendix: motion and force in robot control
+
+A robot arm can slide a tool along a wall while pressing against it. In frictionless contact, the wall exerts a normal force on the moving tool while delivering zero mechanical power. The tool's motion is tangent to the wall, whereas the contact force is perpendicular to it.
+
+In spatial mechanics, zero-power reciprocity between a motion twist and an applied force wrench defines this condition cleanly [references: [2](#ref-2), [3](#ref-3)]. Motion and force occupy dual spaces paired into power, whereas a Euclidean dot product on six motion coordinates mixes angular and linear rates and depends on the unit of length. The regressive power pairing [[chapter](complementarity.md#claims)] keeps the same physical meaning in every choice of units.
+
+In a robot arm example [[notebook](../examples/mechanics/robot_arm/robot_arm.ipynb)], each joint axis describes the motion per unit joint angle, and the preceding joint motors carry that axis into the world frame. Pairing each carried axis with the tool `forque` yields the static torque about every joint in one line.
+
+```python
+joint_torques = (frames >> axes) & forque                      # [...] Scalar+
+```
+
+Any force line intersecting a joint axis produces zero torque about it, and summing each joint torque multiplied by its angular speed equals the total power `twist & forque` at the tool.
+
+### Appendix: spatial vectors and rigid-body mechanics
+
+Shifting the reference origin alters the linear velocity assigned to a rotating frame and alters the moment of a force in the dual way. In six-dimensional spatial-vector algebra, motions and forces therefore occupy dual coordinate spaces with paired six-by-six Plücker transformation matrices and two distinct cross-product operators [[reference](#ref-3)].
+
+In projective geometric algebra, one unit motor transports both a twist and a forque between frames through `motor >> value`, and one commutator supplies the infinitesimal rate of change for both. Because the motor preserves the regressive pairing [[chapter](regressive_product.md#kinetic-energy-and-power)], the transformed twist and forque still pair into the same instantaneous power, as in Cayley–Klein rigid-body mechanics [references: [16](#ref-16), [17](#ref-17)] and projective dynamics [[reference](#ref-18)].
+
+The same structure carries into robot odometry [[notebook](../examples/estimation/odometry/odometry.ipynb)], where a pose correction is a twist and the cost differential is a forque. Information maps a twist to a forque while covariance acts in the opposite direction, yet both transport between frames by the same sandwich change of variables [[chapter](multiple_lenses.md#2-the-geometric-lens)]. Each preconditioning step then maps a forque residual directly back to a twist update.
+
+In six-dimensional spatial-vector notation [[reference](#ref-3)], motions and forces transform by $X$ and $X^* = X^{-\mathsf T}$ and evolve under separate cross-product operators $\times$ and $\times^*$.
+
+### Appendix: inertia and vorticity across dimensions
+
+In three spatial dimensions, an angular velocity has three independent components, which allows storing it as a three-component arrow along the rotation axis. That correspondence breaks down in two dimensions, where only one independent rotation exists, and in four dimensions, where six independent rotation planes exist. A plane of rotation spans two directions in every dimension.
+
+Conventional rigid-body dynamics uses a three-by-three inertia tensor for rotation about a fixed point and a six-by-six spatial inertia matrix in three dimensions to include translation [[reference](#ref-2)]. In a spinning top example [[notebook](../examples/mechanics/spinning_top/spinning_top.ipynb)], joining each weighted mass point with its commutator velocity assembles the complete projective inertia map in two lines [[chapter](extensors_and_tensors.md#from-momentum-to-inertia)].
+
+```python
+velocities = points.commutator(Bivector)                       # [...] Antivector- <- Bivector+
+inertia = (masses * points).regressive(velocities).sum()       # [] Antibivector- <- Bivector+
+```
+
+The same expression builds three-dimensional spatial inertia in a rattleback example [[notebook](../examples/mechanics/rattleback/rattleback.ipynb)]. In Euclidean space, it builds rotational inertia across three, four and five dimensions in a tennis racket example [[notebook](../examples/mechanics/tennis_racket/tennis_racket.ipynb)], handling three, six and ten rotation planes identically.
+
+Fluid vorticity exposes the same dimensional split. In a planar vortex calculation [[notebook](../examples/fluids/vortices/vortices.ipynb)], taking the geometric derivative of the velocity field yields the divergence as a scalar and the vorticity as a bivector in the plane of the flow, avoiding the three-dimensional cross-product curl. Its bivector components equal twice the antisymmetric spin rate of the velocity gradient [[reference](#ref-5)].
+
+## Continuum mechanics and structures
+
+<a id="area-elements-and-stress-measures"></a>
+
+### Appendix: area elements and stress measures
+
+The force acting on a material surface patch depends on both its area and its orientation. Stretching a sheet to twice its width doubles the total force on a parallel face under uniform traction. Quoting that force per unit reference area rather than per unit deformed area therefore differs by a factor of two.
+
+In an area transport example [[notebook](../examples/mechanics/area_transport/area_transport.ipynb)], deforming a patch's spanning edges and joining them extends a point deformation directly to oriented area patches through its outermorphism. Taking the adjugate of that area map pulls flux densities back onto the reference patches without requiring an inverse.
+
+```python
+areas = deformation.outermorphism(Antibivector)                # [] Antibivector- <- Antibivector-
+flux_pullback = areas.adjugate()                               # [] Bivector+ <- Bivector+
+```
+
+<p align="center"><a href="../examples/mechanics/area_transport/area_transport.ipynb"><img src="../plots/area_transport.gif" alt="A cube sheared and flattened to zero volume on the left, with bars tracking its three face areas and volume on the right" width="600" /></a></p>
+
+*Figure: a cube sheared and flattened to zero volume (left) while bars track its three face areas and volume (right); horizontal faces retain finite area at collapse [[notebook](../examples/mechanics/area_transport/area_transport.ipynb)].*
+
+Both maps remain well-defined at zero volume, whereas formulas dividing by the deformation inverse fail at collapse even on horizontal faces whose areas remain finite. That algebraic continuation extends area transport through singular maps; physical conversion between Cauchy and Piola–Kirchhoff stresses still requires a regular deformation. For a regular deformation, Cauchy stress maps a current area patch to its force, and composing it with `areas` yields the first Piola–Kirchhoff stress on reference patches. Pulling the resulting force back by the inverse deformation then gives the second Piola–Kirchhoff stress.
+
+In continuum mechanics, a regular orientation-preserving deformation gradient $F$ with determinant $J$ transports oriented area elements by $n\thinspace da = J F^{-\mathsf T} N\thinspace dA$ [[reference](#ref-5)], giving the first and second Piola–Kirchhoff stresses $P = J\sigma F^{-\mathsf T}$ and $S = F^{-1}P$ from Cauchy stress $\sigma$ [[reference](#ref-6)].
+
+### Appendix: stress index conventions
+
+A stress component specifies both a cut face and the direction of the force acting across that face. Under balance of angular momentum, the Cauchy stress is symmetric [[reference](#ref-6)], so swapping its two indices leaves every number unchanged and passes any check run on Cauchy stress alone.
+
+The first Piola–Kirchhoff stress exposes an index swap immediately because its two arguments live in different configurations: the cut face belongs to the reference configuration while the force belongs to the current one [[reference](#ref-6)]. Under a simple shear, the horizontal faces of a block stay horizontal while two vertical faces tilt. Uniform pressure then adds a vertical force component on each tilted vertical face without producing any horizontal force on the horizontal faces. Transposing the map therefore mixes two distinct physical roles and gives the wrong traction.
+
+In an elastic stress example [[notebook](../examples/mechanics/stress/stress.ipynb)], the Cauchy stress declares the extrinsic cut plane as input and the intrinsic traction as output directly in its map type. On oriented patches, composing a patch-typed Cauchy stress with area transport [[appendix](#area-elements-and-stress-measures)] shifts the face argument to the reference configuration while keeping the force in the current one, so composition order records which argument moved.
+
+### Appendix: elasticity and compressed tensor notation
+
+A symmetric three-dimensional strain has six independent components, so elasticity codes routinely pack stress and strain into six-component columns. Because each off-diagonal shear term occurs twice in the full contraction of stress with strain yet only once in an ordinary dot product of six-element arrays, packing introduces scaling conventions.
+
+Voigt notation doubles the shear strains while leaving shear stresses unscaled, whereas Kelvin notation multiplies both shear stresses and shear strains by the square root of two [[reference](#ref-13)]. Both conventions preserve the elastic strain-energy pairing when stress and strain use compatible shear factors, whereas mixing them corrupts the pairing.
+
+In a crystal wave example [[notebook](../examples/mechanics/crystal_waves/crystal_waves.ipynb)], the stiffness extensor takes a cut face, a displacement and a wavevector directly to the traction on that face without packing into six-component arrays. Supplying the unit wave heading as both the face and the wavevector produces the Christoffel operator on displacements in one line. Solving against the displacement metric then yields the squared phase speeds (times density) and polarizations directly.
+
+```python
+christoffel = crystal(heading, Antivector, heading)            # [] Vector+ <- Antivector-
+elastic = christoffel(Antivector) & Antivector                 # [] Scalar+ <- (Antivector-, Antivector-)
+length_squared = Antivector.dot(Antivector)                    # [] Scalar+ <- (Antivector-, Antivector-)
+values, polarizations = elastic.eigh(length_squared)           # [3] Scalar+, [3] Antivector-
+```
+
+A shear-packing convention enters only when importing material constants already stored in a compressed six-by-six table.
+
+### Appendix: vibration modes
+
+A plate suspended on springs [[notebook](../examples/mechanics/modes/modes.ipynb)] can translate and turn, and in each normal mode its elastic load and inertial load balance at one frequency. Both stiffness and inertia map a motion twist of the plate to a forque.
+
+Twist and forque coordinates can sit in different orders or carry relative signs [[chapter](adjugate.md#coordinate-matrices)], so a physically reciprocal stiffness map can still have an asymmetric raw coefficient array. Blindly averaging that raw array with its transpose to force symmetry then alters the physical stiffness.
+
+Pairing the output forque of each map with a second twist puts both arguments in the same twist space. For the suspended plate, summing spring dyads and mass-point inertias yields symmetric bilinear energy maps directly.
+
+```python
+elastic = Bivector & stiffness                                 # [] Scalar+ <- (Bivector+, Bivector+)
+kinetic = Bivector & inertia                                   # [] Scalar+ <- (Bivector+, Bivector+)
+values, modes = elastic.eigh(kinetic)                          # [3] Scalar+, [3] Bivector+
+```
+
+The resulting three mode twists are orthogonal under the inertia pairing, their eigenvalues give the squared angular frequencies, and any rigid motion unrestrained by the springs appears at zero frequency.
+
+In structural dynamics, this generalized eigenvalue problem is written as $Ku = \omega^2 Mu$, with symmetric stiffness $K$ and symmetric positive-definite mass $M$, yielding real eigenvalues and $M$-orthogonal modes [[reference](#ref-7)], while an unconstrained body can retain zero-frequency rigid modes in $K$.
+
+## Electromagnetism, gravity and particle physics
+
+### Appendix: electromagnetic constitutive laws and moving media
+
+A local linear electromagnetic medium maps six field components to six excitation components, yielding a thirty-six-component constitutive relation [[reference](#ref-14)]. Splitting spacetime into electric and magnetic three-vectors partitions that relation into four three-by-three blocks, including two magnetoelectric blocks that couple electric and magnetic quantities. When a simple dielectric moves past an observer, its rest-frame polarization mixes electric and magnetic fields in the laboratory. The conventional Minkowski relations therefore introduce velocity cross products coupling all four three-vector fields [[reference](#ref-11)].
+
+Premetric electrodynamics distinguishes field strength from excitation [[reference](#ref-14)]. In an oriented spacetime algebra [[chapter](orientation.md)], a local linear constitutive law [[notebook](../examples/electromagnetism/constitutive/constitutive.ipynb)] maps an extrinsic field bivector to an intrinsic excitation antibivector. Changing a crystal's response along its three axes modifies that map directly while keeping Maxwell's equations intact.
+
+To move the medium into the laboratory frame, a single Lorentz boost carries the laboratory field back to the rest frame, evaluates `rest_medium`, and boosts the resulting excitation back to the laboratory.
+
+```python
+moving_medium = boost >> rest_medium(boost << Bivector)        # [] Antibivector- <- Bivector+
+```
+
+Boosting only the output would leave the input field in the rest frame. The same map transport [[chapter](multiple_lenses.md#2-the-geometric-lens)] works even when input and output spaces have different dimensions. For a moving charge [[notebook](../examples/electromagnetism/moving_charge/moving_charge.ipynb)], it boosts the field gradient from a four-component displacement to a six-component field change.
+
+In matrix notation, transforming a linear map $T$ between frames reads $A_{\mathrm{out}} T A_{\mathrm{in}}^{-1}$, where separate matrices represent the same boost on each space.
+
+### Appendix: electromagnetic boosts and Thomas precession
+
+A charge at rest produces only an electric field, whereas an observer moving past it measures both electric and magnetic fields. Vector electrodynamics transforms the electric and magnetic components parallel and transverse to the velocity through separate sets of formulas [[reference](#ref-19)]. In spacetime algebra, the same observer change transforms the whole field bivector as `boost >> field` [[reference](#ref-20)].
+
+For a charge in uniform motion [[notebook](../examples/electromagnetism/moving_charge/moving_charge.ipynb)], one boost of the rest solution yields the complete field, while an accelerating charge also depends on its acceleration at the retarded time.
+
+<p align="center"><a href="../examples/electromagnetism/moving_charge/moving_charge.ipynb"><img src="../plots/radiating_charge_fast.gif" alt="A charge circling near the speed of light, sending a spiral wave of boosted electromagnetic field outward" width="300" /></a></p>
+
+*Figure: spiral radiation pattern from a charge orbiting near the speed of light, where distant points sample earlier retarded positions along the orbit [[notebook](../examples/electromagnetism/moving_charge/moving_charge.ipynb)].*
+
+Tracking full frames rather than velocities alone becomes decisive when composing non-collinear boosts. The product of two boosts in different directions is generally a boost combined with a spatial rotation, whose angle is not specified by the resultant velocity alone [[reference](#ref-21)]. In a Thomas precession example [[notebook](../examples/relativity/thomas_precession/thomas_precession.ipynb)], multiplying the boost rotors carries the entire frame forward, and dividing out the pure boost to the final velocity leaves the Wigner rotation directly. At low speeds, the accumulated rotation supplies the Thomas correction that halves the naive nonrelativistic spin–orbit term [[reference](#ref-21)].
+
+### Appendix: spacetime curvature and tidal maps
+
+Spacetime curvature measures how a frame turns when carried around an infinitesimal loop. Treating curvature as a linear map from spacetime areas to rotation and boost planes [[reference](#ref-12)] places it inside a six-by-six space of 36 components before any symmetry constraint is imposed. For a torsion-free metric connection, symmetry of the map under the spacetime pairing leaves 21 independent entries, and the algebraic Bianchi identity reduces that count to 20 [[reference](#ref-12)].
+
+In a gravitational wave example [[notebook](../examples/relativity/curvature/curvature.ipynb)], a vacuum plane wave with null `wave` vector and orthogonal transverse slices `first_slice` and `second_slice` assembles directly from two null-plane dyads with opposite weights that cancel the Ricci trace. Rotating by an eighth turn in the transverse plane maps the plus polarization straight into the cross polarization.
+
+```python
+first_plane = wave ^ first_slice                                                                       # [] Bivector+
+second_plane = wave ^ second_slice                                                                     # [] Bivector+
+curvature = first_plane * (first_plane & Antibivector) - second_plane * (second_plane & Antibivector)  # [] Bivector+ <- Antibivector-
+tidal = curvature(observer & Antivector) & observer                                                    # [] Vector+ <- Antivector-
+```
+
+Joining an observer's four-velocity with a spatial separation builds the spacetime ribbon spanned by that separation. Evaluating `curvature` yields the rotation-boost plane on that ribbon, and pairing once more with `observer` returns the tidal measurement. Converting that vector measurement into a spatial tidal acceleration then requires only one metric dual step, keeping geometric pairings separate from metric conversion.
+
+In tensor notation, the Riemann tensor $R^\alpha{}_{\beta\mu\nu}$ begins with four indices and 256 raw components. Lowering the first index with the metric exposes antisymmetry in both pairs, pair-exchange symmetry cuts the count to 21, and the algebraic Bianchi identity reduces it to 20. Forming the tidal acceleration then contracts twice against the four-velocity and once against the separation.
+
+### Appendix: electroweak masses from Higgs vacuum stiffness
+
+In a real four-dimensional internal space `s+ a+ d+ e+` [[chapter](standard_model.md)], the Higgs field is an internal vector whose vacuum aligns along `vacuum_axis` (`s`). Internal Hodge duality splits the six internal rotation planes into two commuting triples: three self-dual left weak planes and three anti-self-dual right planes, one of which carries hypercharge. The physical electroweak gauge field lives on those four gauged directions out of the six internal planes.
+
+The commutator of a gauge plane with the vacuum vector `vev * vacuum_axis` gives its infinitesimal displacement, and composing with the projection `compliance(ew_metric)` restricts that map to the four gauged planes. Pulling the Euclidean duality map on internal vectors back through `higgs_shift` via its adjugate builds the Higgs vacuum stiffness map [[notebook](../examples/standard_model/electroweak_higgs/electroweak_higgs.ipynb)]. Pairing that map with a gauge plane then yields the squared length of the vacuum displacement.
+
+```python
+higgs_shift = Bivector.commutator(vev * vacuum_axis)(compliance(ew_metric))  # [] Vector+ <- Bivector+
+higgs_stiffness = higgs_shift.adjugate()(higgs_shift(Bivector).dual())       # [] Antibivector- <- Bivector+
+```
+
+Pairing `higgs_stiffness` against the coupling-weighted gauge metric on the four gauged directions yields the same generalized eigenvalue problem used for structural vibration modes [[appendix](#appendix-vibration-modes)]. One plane (`de`) leaves the vacuum direction `s` fixed and stays massless as the photon. Two degenerate modes form the charged W bosons, and the fourth forms the heavier neutral Z boson. The mass-angle relation between the W and Z masses follows directly from the generalized eigenproblem without introducing a mixing rotation by hand.
+
+<p align="center"><img src="https://media.numga.org/articles/electroweak_higgs_mass_waves-73c9b257.webp" alt="Four-lane live nonlinear gauge-Higgs wave animation showing a light-cone photon pulse beside massive Klein-Gordon wakes for W, Z, and the radial Higgs boson" width="560" /></p>
+
+*Figure: four nonlinear gauge-Higgs wave channels evolved from rest, showing a light-cone photon pulse above oscillating massive wakes for the W, Z and radial Higgs modes [[notebook](../examples/standard_model/electroweak_higgs/electroweak_higgs.ipynb)].*
+
+In the standard complex doublet formulation, expanding the gauge-kinetic term $|D_\mu \Phi|^2$ in Pauli matrices yields a real symmetric four-by-four gauge-boson mass-squared matrix from the real part of the inner products between the gauged generator actions on the vacuum doublet. Rotating the neutral $(W^3, B)$ block through the weak mixing angle then separates the photon from the $Z$ boson.
+
+## Sign and rotation conventions
+
+### Appendix: reflections and sign rules
+
+A line lying inside a mirror can represent either a direction of travel or an axis of rotation. Because the mirror fixes every point along the line, a direction of travel stays unchanged while a sense of rotation around the line reverses.
+
+In an oriented geometric algebra [[chapter](orientation.md#a-line-in-a-mirror)], joining two points forms an intrinsic line while intersecting two planes forms an extrinsic line. Their orientations determine how `mirror >> line` acts, so one reflection operator produces the right sign for both constructions without an auxiliary determinant rule.
+
+In Cartesian matrix notation, an orthogonal transformation $M$ acts on polar vectors by $M$ and on axial vectors by $\det(M)\thinspace M$ [references: [22](#ref-22), [23](#ref-23)]. Every function taking a three-component coordinate array therefore relies on external documentation or programmer memory to apply the determinant factor on axial quantities and omit it on polar ones.
+
+### Appendix: quaternion conventions
+
+Two quaternion libraries can agree on how a single unit quaternion rotates a vector and still disagree on the order in which successive rotations compose. Applying a quarter turn about one axis followed by a quarter turn about a perpendicular axis exposes a flipped multiplication convention immediately, whereas two turns about the same axis cannot distinguish them.
+
+Quaternion conventions also vary in whether a rotation relates world coordinates to body coordinates or the reverse [[reference](#ref-24)], as well as in whether the scalar component sits first or last in memory. In geometric algebra, the basis planes x∧y, y∧z and z∧x fix the multiplication table internally through the geometric product, and `rotor >> value` versus `rotor << value` separates forward and inverse actions explicitly.
+
+Neither geometric algebra nor Lie-group `Exp`/`Log` conventions eliminate interface choices when exchanging raw numbers between software packages. External boundaries still require agreement on coefficient order, frame sense and which side an incremental pose update acts on. Within the algebra itself, however, the geometric product fixes how planes compose without choosing between competing quaternion multiplication tables.
 
 ## References
 
