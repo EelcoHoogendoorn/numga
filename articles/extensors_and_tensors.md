@@ -1,6 +1,6 @@
 # Extensors and tensors
 
-This document compares tensors and extensors [[chapter](multiple_lenses.md)], the multilinear maps between subspaces of an oriented geometric algebra. Over finite-dimensional real spaces the two descriptions are mathematically equivalent, yet they differ substantially in how physical models are computed and taught.
+Tensors and extensors [[chapter](multiple_lenses.md)] organize the language of multilinear algebra differently. Extensors let the same geometric-algebra products act on geometric objects and construct multilinear maps between them. For specified finite-dimensional real spaces, the corresponding spaces of tensors and multilinear maps are isomorphic. Even so, how each language organizes its operations shapes how physical laws are formulated, taught and implemented.
 
 A coordinate-free tensor equation often leaves the programmer to work out a coordinate representation before it can be evaluated. With extensors the geometric expression that defines a map can also serve as its numerical implementation. A student learns the products of geometric algebra once and uses them both to calculate with geometric objects and to construct maps between them.
 
@@ -32,7 +32,7 @@ solution = inertia.solve(momentum)                                              
 
 In an articulated robot [[notebook](../examples/mechanics/articulated/articulated.ipynb)], moving a joint changes the placement of several links. Each link keeps its own inertia, so the calculation in the common frame can reuse it at every step.
 
-Four implementations of inertia agree on the result [[appendix](#appendix-rigid-body-implementations)]. The practical test is how much of the calculation the programmer has to define specifically for rigid bodies.
+Four implementations of inertia agree on the result [[appendix](#appendix-rigid-body-implementations)]. Comparing them separates the operations that a mathematical language supplies from the conventions and coordinate bookkeeping a programmer must define specifically for rigid bodies.
 
 ## Products that stay inside the algebra
 
@@ -89,9 +89,13 @@ Because `dyad` returns a point, that output enters further geometric products di
 
 Pairing the output of `dyad` with a first plane recovers `pair`. Conversely, the readings of all planes on a point determine the point, so `pair` determines `dyad` as well. The two maps carry exactly the same tensor coefficients [[appendix](#rewriting-between-extensors-and-tensors)].
 
-The same choice arises for any number of factors [[appendix](#appendix-single-output-maps-and-finite-dimensional-duality)]. Keeping several factors on the output requires specifying which one enters the next operation. If all maps are written as scalar-valued functions, passing a point from one map to another requires a contraction over their arguments.
+The same choice arises for any number of factors. Keeping several factors on the output requires specifying which one enters the next operation. If all maps are written as scalar-valued functions, passing a point from one map to another requires a contraction over their arguments.
 
-An extensor can take any number of arguments and returns a single element of the algebra. A point returned by one map can therefore enter a product or another map wherever a point is expected. Keeping one geometric output available for the next operation costs nothing in finite-dimensional expressiveness [[appendix](#why-extensors-keep-one-output-space)].
+An extensor can take any number of arguments and returns a single element of the algebra. A point returned by one map can therefore enter a product or another map wherever a point is expected. Keeping one geometric output available for the next operation costs nothing in finite-dimensional expressiveness.
+
+For specified finite-dimensional real input and output spaces, duality makes the corresponding spaces of tensors and multilinear maps isomorphic [[appendix](#appendix-single-output-maps-and-finite-dimensional-duality)]. That vector-space isomorphism alone supplies neither the products of geometric algebra nor the distinction between intrinsic and extrinsic orientation under reflection.
+
+On the mechanical hinge, the directed line along the pin and the turning rate around it occupy the same blades yet reflect oppositely in a mirror containing the line [[chapter](orientation.md#a-line-in-a-mirror)]. A tensor formulation can track that distinction once reflection laws are specified for each quantity, whereas the isomorphism of the spaces carries no such rule.
 
 ## The two roles of an index
 
@@ -128,11 +132,11 @@ General multilinear maps on multivectors have long appeared in advanced treatmen
 
 ## Conclusion
 
-Finite-dimensional duality allows tensors and extensors to express the same multilinear maps. The practical difference lies in which operations the programmer and student can take for granted.
+Tensors and extensors organize the language of multilinear algebra differently even where finite-dimensional duality identifies the corresponding spaces of maps. Giving multilinear maps a place alongside geometric values lets one expression define a physical law, determine how it transforms, and serve as its numerical implementation.
 
-The implementation comparisons isolate the mechanism behind that gap. The tensor product retains every pair of components and leaves the geometric operation on them to be supplied separately. Geometric algebra provides those operations, and extensors make them available on maps of any number of arguments. On that structural basis, it is no accident that more than a century of tensor calculus has not produced a general numerical library with a coordinate-free interface across geometry and physics.
+The implementation comparisons isolate the mechanism behind that divide. The tensor product retains every pair of components and leaves the geometric operation on them to be supplied separately. Geometric algebra provides those operations, and extensors make them available on maps of any number of arguments. On that structural basis, it is no accident that more than a century of tensor calculus has not produced a general numerical library with a coordinate-free interface across geometry and physics.
 
-Giving multilinear maps a place alongside geometric values extends Hestenes's programme for a common mathematical language in physics. The products a student learns to express a physical law also construct the operators needed to compute with it.
+Placing general maps inside the algebra extends Hestenes's programme for a common mathematical language in physics. The products a student learns to express a physical law also explain how its operators transform and construct the maps needed to compute with it.
 
 ## Companion documents
 
@@ -394,7 +398,7 @@ Reading out coefficients when grades are mixed requires combining the outer and 
 
 A crystal's elastic stiffness [[notebook](../examples/mechanics/crystal_waves/crystal_waves.ipynb)], for instance, takes a face, a displacement and a wavevector to the traction on that face. In the dilation term `Vector * (Antivector & Vector)` the pairing of the displacement and wavevector gives a scalar that multiplies the face plane.
 
-In the other direction, a multivector of grade k has a representation as an antisymmetric tensor of order k. The products used to build extensors can be expressed using tensor products, permutations and contractions with the metric or the volume element and its dual. A choice of basis then gives a tensor representation of the whole map.
+In the other direction, a multivector of grade k has a representation as an antisymmetric tensor of order k. The products used to build extensors can be expressed using tensor products, permutations and contractions with the metric or the volume element and its dual. A choice of basis then gives a tensor representation of the whole map. Preserving intrinsic and extrinsic orientation under reflection also requires specifying how each tensor transforms under improper transformations, since the vector-space identification alone fixes only the coefficients.
 
 In algebraic notation, this reverse rewriting uses $\Lambda^k V \subset V^{\otimes k}$ together with the Clifford quotient $\mathrm{Cl}(V, Q) = T(V) / \langle v \otimes v - Q(v) \rangle$.
 

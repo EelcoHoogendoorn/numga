@@ -1,12 +1,12 @@
 # Representations
 
-This document examines how the choice of ambient space, grade and orientation for a physical quantity determines which geometric distinctions a model preserves and which it discards. Distinct representations can agree on every calculation within a narrow setting, yet diverge under changes such as a shift in dimension, a reflection, a shear, a change of observer or an extension to further degrees of freedom.
+A physical model often admits a preferred geometric formulation in which the transformation laws of its quantities, including their behaviour under reflection, follow directly from their construction. This document examines how a quantity's geometric construction guides its ambient space, grade and orientation.
 
-Some compact representations are recoverable encodings that remain invertible as long as fixed background structure is available. Others agree only on a restricted set of states, or discard information permanently even at fixed dimension and signature.
+Alternative representations can match every calculation within a narrow setting while obscuring that geometry. They diverge when the setting changes, for instance under a shift in dimension, a reflection, a shear, a change of observer or an extension to further degrees of freedom. Comparing alternatives against the underlying geometry distinguishes recoverable encodings relying on fixed background structure, descriptions that agree only on a restricted set of states, and reductions that discard information permanently.
 
 ## Space, grade and orientation
 
-In three-dimensional Euclidean space, the rotation of a wheel can be recorded by an arrow along its axle whose length gives the angular speed. Once the three-dimensional metric and a right-hand convention are fixed, that axle determines the plane and sense of turning completely. Within that fixed setting, the arrow is a recoverable encoding of the rotation.
+A spinning wheel turns within a plane, and that turning plane remains the same geometric object in any dimension. In three-dimensional Euclidean space, the rotation can also be recorded by an arrow along its axle whose length gives the angular speed. Once the three-dimensional metric and a right-hand convention are fixed, that axle determines the plane and sense of turning completely. Within that fixed setting, the arrow is a recoverable encoding of the rotation.
 
 Leaving that setting exposes what the encoding hides. Confining the wheel to a two-dimensional plane leaves the turning plane inside the space, whereas an axle arrow would have to point out of it.
 
@@ -45,9 +45,9 @@ Under a general surface deformation, the same two objects split again, because k
 
 A planar electromagnetic problem shows why the choice of ambient space matters. A charge confined to a plane can be accelerated by an electric field along either spatial direction, while a magnetic field turns its motion in the plane.
 
-The two spatial directions span only one plane, `x∧y`, which represents the magnetic field. Extending the space with a time direction of opposite square, in signature `x+ y+ t-`, supplies the two further planes `x∧t` and `y∧t` for the electric field. All three components enter together in eddy-current braking [[notebook](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)].
+An electric field acts along a spatial direction over time, so measuring its effect pairs the field with the spacetime patch that the direction sweeps out in time [[chapter](complementarity.md#electrodynamics-and-crystal-optics)]. Two spatial directions span only one spatial plane, `x∧y`, which represents the magnetic field. Extending them with a time direction of opposite square, in signature `x+ y+ t-`, supplies the two temporal planes `x∧t` and `y∧t` for the electric field. All three components enter together in eddy-current braking [[notebook](../examples/electromagnetism/eddy_brake/eddy_brake.ipynb)].
 
-Adding a third spatial direction yields three spatial and three temporal planes, all components of a single extrinsic electromagnetic bivector. To measure the electric field along a direction, an observer pairs this bivector with the patch that the direction sweeps out in time [[chapter](complementarity.md#electrodynamics-and-crystal-optics)].
+Adding a third spatial direction yields three spatial and three temporal planes, all components of a single extrinsic electromagnetic bivector. Representing the electric field as a spatial vector can produce correct calculations within a fixed inertial frame, yet it hides the planes that spatial directions sweep out in time. That fixed-frame agreement gives no geometric justification for splitting the field.
 
 Changing observer makes electric–magnetic mixing physically unavoidable. A charge moving through a purely magnetic field in the laboratory experiences a sideways deflecting force. In its instantaneous rest frame the charge is momentarily stationary, so a purely magnetic field exerts no force and an electric field must supply it instead.
 
@@ -77,7 +77,7 @@ metric = coframe.adjugate()(coframe.dual_inverse())               # [] Vector+ <
 reflected_metric = reflected.adjugate()(reflected.dual_inverse())  # [] Vector+ <- Antivector-
 ```
 
-Both coframes have the exact same algebraic type and orientation, yet their local frames have opposite handedness, recorded by the sign of the coframe determinant. Forming the metric pulls the coframe back through its adjugate [[chapter](adjugate.md)]. The reversed ruler's component enters every squared interval twice, so its minus sign cancels. The two metrics therefore agree on every pair of displacements, while the original and reflected coframes have determinants of opposite sign.
+Both coframes have the exact same algebraic type and orientation, yet their local frames have opposite handedness, recorded by the sign of the coframe determinant. Forming the metric pulls the local flat metric back through the coframe and its adjugate [[chapter](adjugate.md)]. The reversed ruler's component enters every squared interval twice, so its minus sign cancels. The two metrics therefore agree on every pair of displacements, while the original and reflected coframes have determinants of opposite sign.
 
 In a Lorentzian frame with one time direction, the metric determinant equals minus the square of the coframe determinant. Taking the square root of the metric determinant's absolute value gives the volume of a unit coordinate cell, never its sign.
 
@@ -93,9 +93,13 @@ The transformation test checks whether applying an operation or extension to a c
 mirror >> f(a, b) == f(mirror >> a, mirror >> b)                  # [] same output type
 ```
 
+The recoverability test asks whether a representation still determines the original configuration, and whether agreement between two representations holds only on a restricted set of states. Whenever two configurations or operations share the same encoding, every calculation built from that encoding alone must give the same answer for both. Any extension of the model that separates them therefore requires information absent from the encoding.
+
+Applying these two tests yields three distinct outcomes. A compact encoding, such as a three-dimensional axle, can remain recoverable within fixed background structure yet break when that structure changes. A partial model, such as a single phase plane, can agree on a restricted set of states until further species such as a neutrino enter. A lossy reduction, such as passing from a coframe to a spacetime metric, can discard information permanently even at fixed dimension and signature.
+
 Changing dimension tests grade and orientation together. As dimensions are added, extrinsic objects keep fixed codimension, so hyperplanes stay grade one and rotation generators stay grade two. Intrinsic objects instead keep fixed geometric dimension, so their grades rise with the algebra dimension d, giving grade d − 1 for points, d − 2 for lines and d − 3 for triangles [[chapter](orientation.md#from-the-plane-to-space)].
 
-In three-dimensional Euclidean space (d = 3), an angular-momentum patch therefore has grade one. Adding a projective weight direction raises d by one, so in the projective plane (d = 3) a point and a rotation generator both have grade two. In projective three-space (d = 4), the point rises to grade three while the generator remains grade two.
+In three-dimensional Euclidean space (d = 3), an angular-momentum patch therefore has grade one. Adding a projective weight direction to the Euclidean plane gives the projective plane (d = 3), where a point and a rotation generator both have grade two. In projective three-space (d = 4), the point rises to grade three while the generator remains grade two.
 
 Orientation also governs which products close within a type [[chapter](orientation.md#generators-and-carried-objects)]. Extrinsic elements close under the geometric product and exponentiation, as when a turning rate exponentiates to a rigid motion, whereas intrinsic elements close under the regressive product.
 
@@ -105,17 +109,13 @@ Reflections expose further orientation choices whenever a physical law involves 
 
 Extending the ambient space also accommodates coupled quantities without forcing a metric between them. Internal planes supply rotations that commute with spacetime, as in the fermion model. Adding a projective weight direction lets linear maps shift a qubit's completely mixed state without a separate affine offset [[appendix](#states-and-effects)]. Adding null directions similarly lets extensive variables with distinct units, such as entropy and volume, pair directly with their conjugate potentials [[appendix](#extensive-quantities-and-potentials)].
 
-The recoverability test asks whether a representation still determines the original configuration, and whether agreement between two representations holds only on a restricted set of states. A three-dimensional axle passes this test once the ambient metric and handedness are fixed. Passing from a coframe to a spacetime metric, however, loses frame handedness permanently even at fixed dimension and signature.
-
-A representation can also stay invertible on one sector while leaving a wider model undetermined. A single phase plane reproduces an electron's phase rotations, yet agreement on electrons alone does not fix how the charge generator acts on a neutrino.
-
 ## Summary
 
-The table compares the choice of space, grade and orientation for each quantity with a common alternative.
+The table compares the choice of space, grade and orientation for each quantity with a common alternative. A force enters as an intrinsic direction when joined with a position into a torque, and as an extrinsic `Vector+` when paired directly with a velocity.
 
 | Quantity | Algebra and type | Common alternative |
 | --- | --- | --- |
-| Position, velocity, spatial force | Projective or spatial `Antivector-` | Euclidean grade-1 vector |
+| Position, velocity, force direction | Projective or spatial `Antivector-` | Euclidean grade-1 vector |
 | Rate of motion | Projective or spatial `Bivector+` | Axial three-vector |
 | Momentum, forque | Projective or spatial `Antibivector-` | Axial three-vector, or dualized bivector |
 | Electromagnetic field | Spacetime `Bivector+` | Polar and axial three-vectors, or spatial paravector |
@@ -133,11 +133,9 @@ The table compares the choice of space, grade and orientation for each quantity 
 
 ## Conclusion
 
-Whenever two configurations or operations share the same representation, every calculation built from that representation alone must give the same answer for both. Any extension of the model that separates them therefore requires information absent from the original representation.
+A quantity's geometric construction guides its ambient space, grade and orientation before any scalar measurement is formed. When those choices match the underlying geometry, the quantity's transformation and reflection laws follow directly from its construction.
 
-That obstruction takes three distinct forms. A compact representation can be a recoverable encoding that relies on fixed background structure and breaks when that structure changes. It can agree on a restricted set of states until further states or species are introduced. Or it can discard information permanently even at fixed dimension and signature.
-
-Choosing each quantity's ambient space, grade and orientation from its geometric construction keeps those distinctions intact before any scalar measurement is formed. Complementary pairings then hold across changes such as shifts in dimension, reflections, shears and observer boosts [[chapter](complementarity.md)]. Conversely, when a metric-free, reflection-safe pairing breaks down, the failure points to geometric structure that the representation has collapsed or discarded.
+A faithful representation explains how a quantity transforms and preserves the distinctions its physical relationships require across changes such as shifts in dimension, reflections, shears and observer boosts. Complementary pairings then hold across those changes [[chapter](complementarity.md)]. Conversely, when a metric-free, reflection-safe pairing breaks down, the failure points to geometric structure that the representation has collapsed or discarded.
 
 ## Companion documents
 
@@ -180,7 +178,7 @@ In computer graphics, the inverse transpose $F^{-\mathsf T}$ keeps a cutting pla
 
 Representing electric and magnetic fields as three-vectors or in a spatial algebra works within a fixed inertial frame, yet requires extra structure for reflections, boosts and lower spatial dimensions.
 
-In three-dimensional vector notation, the magnetic field is written as an arrow perpendicular to the turning plane rather than as the plane itself. It therefore follows a different reflection law from the electric field [[reference](#ref-4)], and a Lorentz boost mixes the two through separate component equations [[reference](#ref-5)].
+In three-dimensional vector notation, the electric field is written as a spatial arrow that suppresses its temporal plane. The magnetic field is written as an arrow perpendicular to its turning plane rather than as the plane itself. The two arrows therefore obey different reflection laws [[reference](#ref-4)], and a Lorentz boost mixes them through separate component equations [[reference](#ref-5)].
 
 The algebra of physical space combines the two fields into $F = \mathbf E + ic\mathbf B$, using the three-dimensional spatial pseudoscalar $i$ to convert the magnetic arrow back into a plane [[reference](#ref-6)]. Spacetime algebra represents both parts directly as planes in four-dimensional spacetime [[reference](#ref-7)]. Restricting a problem to two spatial dimensions then drops one spatial axis while keeping time and all three planar field components intact.
 

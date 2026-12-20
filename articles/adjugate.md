@@ -1,12 +1,12 @@
 # The adjugate
 
-This document describes the adjugate of a linear map in an oriented geometric algebra with extensors [[chapter](multiple_lenses.md)]. The adjugate pulls a linear measurement on the map's output back to an equivalent measurement on its input through the regressive product [[chapter](regressive_product.md)], without requiring a metric or an inverse.
+This document examines the adjugate of a linear map in an oriented geometric algebra with extensors [[chapter](multiple_lenses.md)]. Every linear map admits an equally complete dual description that pulls measurements on its output back to equivalent measurements on its input. The regressive product [[chapter](regressive_product.md)] fixes this pullback uniquely without requiring a metric or an inverse.
 
-Several map reversal operations can give identical numerical results while acting on different geometric objects. This document compares the adjugate with the matrix transpose, the metric adjoint and the Hermitian dagger.
+Moving a linear map across this complementary pairing transports physical and geometric relationships, expresses symmetry and antisymmetry directly, and carries quadratic measurements across maps even when they lose information.
 
 ## Definition and algebraic properties
 
-The adjugate exists even when a linear map loses information. A pinhole camera, for example, projects every point along a sight ray onto one pixel, leaving a scene point's depth undetermined [[notebook](../examples/geometry/projection/projection.ipynb)].
+A linear map sends objects forward from its input space to its output space, and it equally determines how linear measurements on its output pull back to its input. That dual description exists even when the forward map loses information. A pinhole camera, for example, projects every point along a sight ray onto one pixel, leaving a scene point's depth undetermined [[notebook](../examples/geometry/projection/projection.ipynb)].
 
 A straight line drawn on the sensor still determines a whole plane in the scene. The rays reaching that line sweep out the plane through the line and the pinhole.
 
@@ -30,7 +30,7 @@ A.adjugate().adjugate() == A                                       # [] Antivect
 (a * A + b * B).adjugate() == a * A.adjugate() + b * B.adjugate()  # [] Vector+ <- Vector+
 ```
 
-Taking the adjugate twice recovers the original map [[lean](../lean/Adjugate.lean)], so knowing every plane's pullback determines the camera map even though one image still leaves a point's depth undetermined. The adjugate is linear, and for an invertible map the adjugate of its inverse equals the inverse of its adjugate.
+Taking the adjugate twice recovers the original map [[lean](../lean/Adjugate.lean)], so the pullback on planes carries the exact same information as the forward camera map even though one image still leaves a point's depth undetermined. The adjugate is linear, and for an invertible map the adjugate of its inverse equals the inverse of its adjugate.
 
 ## Pullbacks, symmetry and congruences
 
@@ -67,9 +67,32 @@ The camera's sight cone is a quadratic measurement on points, so it pulls back f
 
 For a field map acting across a collection of sites, the regressive pairing sums over sites, so the global adjugate swaps site indices and takes each cell's adjugate [[chapter](fields.md#the-adjugate-across-sites-and-cells)].
 
-## Other map reversals
+The adjugate pulls a measurement back across the regressive pairing without a metric. By contrast, a metric or Hermitian adjoint uses an inner product to return an element of the input space [[appendix](#other-map-reversals)]. Changing that inner product can alter a map's adjoint or turn a self-adjoint operator skew-adjoint while leaving its adjugate unchanged [[appendix](#appendix-hermitian-adjoints-and-chosen-inner-products)]. A matrix transpose instead exchanges rows and columns of a coordinate array, matching the adjugate across any signature whenever complementary bases are paired [[appendix](#coordinate-matrices)].
 
-The adjugate, the metric adjoint, the Hermitian adjoint and the matrix transpose all reverse the direction of a linear map, yet they act on different objects. The adjugate moves a map across the metric-free regressive pairing to pull measurements back, whereas a metric or Hermitian adjoint moves it across an inner product to return an element of the input space. A matrix transpose instead exchanges rows and columns of a coordinate array regardless of what those entries represent.
+## Conclusion
+
+A linear map determines how every linear measurement on its output depends on its input. Representing those measurements by complementary elements lets the adjugate extend the metric-free regressive pairing [[chapter](regressive_product.md)] from geometric objects to linear maps. That dual description is fixed uniquely even when the forward map loses information, and taking the adjugate twice recovers the original map.
+
+Because complementary pairings recur throughout geometry and physics [[chapter](complementarity.md)], pulling linear and quadratic measurements back through the adjugate applies broadly across domains without introducing a metric or an inverse.
+
+## Companion documents
+
+- [Extensors through multiple lenses](multiple_lenses.md): linear and multilinear maps built from geometric-algebra products.
+- [Why orientation](orientation.md): intrinsic and extrinsic orientation across reflections and dimensions.
+- [The regressive product](regressive_product.md): the metric-free volume pairing, joins, contractions and dual pullbacks.
+- [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from irreversible loss.
+- [Complementarity](complementarity.md): complementary pairings and duality maps across geometry, mechanics, estimation and physics.
+- [Fields and field maps](fields.md): coupled arrays of extensors where the global adjugate swaps site indices and takes each cell's adjugate.
+- [Geometric linear algebra](geometric_linear_algebra.md): geometric interpretations of linear solving, spectral decompositions, explicit metrics, traces, map equations and coupled block elimination.
+- [Algebraic unification](frameworks.md): how matrices, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
+- [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
+- [Extensors and common practice](common_practice.md): applied comparisons including surface normals, singular area transport and vibration modes.
+
+<a id="other-map-reversals"></a>
+
+## Appendix: other map reversals
+
+The adjugate, the metric adjoint, the Hermitian adjoint and the matrix transpose all reverse the direction of a linear map, yet they act on different objects. The adjugate moves a map across the metric-free regressive pairing to pull measurements back. A metric or Hermitian adjoint instead uses an inner product to convert an output element into a measurement, pull that measurement back through the adjugate, and return an element of the input space. A matrix transpose exchanges rows and columns of a coordinate array regardless of what those entries represent.
 
 The table compares four map reversal operations, using orthonormal coordinates for the Hermitian adjoint.
 
@@ -91,7 +114,13 @@ On a nondegenerate subspace, the metric adjoint of the inclusion map gives ortho
 
 In linear algebra, *transpose* also names the coordinate-free dual map $A' : W^* \to V^*$, which composes a measurement on $W$ with $A$ [[chapter](frameworks.md#matrices-and-linear-algebra)]. Representing measurements by complementary multivectors keeps pullbacks inside the algebra for further products. Two image lines through a pixel, for instance, pull back to two planes through the pinhole whose outer product gives the pixel's sight line.
 
-### Coordinate matrices
+The name `adjugate`[^cofactor] separates map reversal across the regressive pairing from the metric adjoint. In metric geometric algebra, the adjoint $\bar{f}$ of a linear map $f$ is defined through the scalar product. In projective geometry a collineation carries points forward and its adjugate pulls planes back.
+
+In a usage count across `numga` examples built on complementary pairings, the adjugate outnumbers the metric adjoint by more than twenty to one [[appendix](#appendix-usage-in-numga-examples)].
+
+<a id="coordinate-matrices"></a>
+
+## Appendix: coordinate matrices
 
 The geometric meaning of a map reversal can be invisible in coordinates. The pinhole camera acts on points and its adjugate on planes, yet both have four-by-four matrices. That distinction between points and planes holds in every basis.
 
@@ -103,9 +132,11 @@ y & A(yz) == A.adjugate()(y) & yz       # [] Scalar+
 
 On the left, `y` reads the `zx` component of `A(yz)`, row two of column one. On the right, `yz` reads the `x` component of `A.adjugate()(y)`, row one of column two. Whenever matching complementary basis elements are ordered and signed to pair to plus one, the adjugate transposes the coefficient matrix across any signature, including degenerate ones.
 
+For a map on orthonormal Euclidean vectors, every basis vector squares to plus one, so the metric adjoint also exchanges rows and columns. In that setting, the adjugate and the metric adjoint share the exact same transposed coordinate matrix even though they act on different geometric objects.
+
 When complementary bases differ in blade order or sign, the adjugate's coefficient array also needs a permutation and sign changes [[appendix](#appendix-coefficients-in-unpaired-bases)]. A symmetric duality map `D`, such as an elastic stiffness, can then have an asymmetric coefficient array even though `D == D.adjugate()`.
 
-### Hermitian daggers and skew-adjoint maps
+## Appendix: Hermitian adjoints and chosen inner products
 
 A model can choose a symmetric positive-definite duality map as its inner product, even in a Euclidean plane. On even multivectors in that plane, the algebra's own `scalar_product` is indefinite because `1` squares to `+1` while `xy` squares to `-1`. Multiplication by `xy` acts as a quarter turn, sending `1` to `xy` and `xy` to `-1`. Under `scalar_product`, pairing `xy` against the image of `1` and the image of `xy` against `1` both give `-1`, so this quarter turn is self-adjoint.
 
@@ -122,31 +153,6 @@ Applying the inverse duality map instead converts a pulled-back measurement into
 Testing whether an operator `A` is self-adjoint or skew-adjoint needs only the forward duality map, because `A` is self-adjoint when `duality(A)` is symmetric and skew-adjoint when `duality(A)` is antisymmetric. On grade-one Euclidean vectors, `scalar_product` is already positive-definite, so `A.adjoint()` needs no separate duality map, as in a Kitaev wire's skew-adjoint generator [[notebook](../examples/quantum/kitaev_wire/kitaev_wire.ipynb)].
 
 In complex linear algebra, identifying `1` and `xy` with real and imaginary units matches reversion with complex conjugation. For complex-linear maps in orthonormal bases, the Hermitian adjoint is the conjugate transpose $A^\dagger = \bar{A}^{\mathsf T}$ and a weighted energy has matrix $A^\dagger M A$.
-
-### Naming
-
-The name `adjugate`[^cofactor] separates map reversal across the regressive pairing from the metric adjoint. In metric geometric algebra, the adjoint $\bar{f}$ of a linear map $f$ is defined through the scalar product. In projective geometry a collineation carries points forward and its adjugate pulls planes back.
-
-## Conclusion
-
-A linear map determines how every linear measurement of its output depends on its input. The regressive pairing represents those measurements by complementary elements [[chapter](regressive_product.md)], so it fixes the adjugate uniquely even when the map loses information.
-
-Pulling a measurement back requires no metric, whereas a metric adjoint uses a metric to return an element of the measured space. In paired complementary bases the matrix transpose represents the adjugate across any signature, and in an orthonormal Euclidean basis it represents the metric adjoint. The two maps can share the same transposed array even though they act on different geometric objects.
-
-In models built on complementary regressive pairings, the adjugate is the primary map reversal. In a usage count across `numga` examples, it outnumbers the metric adjoint by more than twenty to one [[appendix](#appendix-usage-in-numga-examples)].
-
-## Companion documents
-
-- [Extensors through multiple lenses](multiple_lenses.md): linear and multilinear maps built from geometric-algebra products.
-- [Why orientation](orientation.md): intrinsic and extrinsic orientation across reflections and dimensions.
-- [The regressive product](regressive_product.md): the metric-free volume pairing, joins, contractions and dual pullbacks.
-- [Representations](representations.md): choosing the ambient space, grade and orientation of a physical quantity, and distinguishing recoverable encodings from irreversible loss.
-- [Complementarity](complementarity.md): complementary pairings and duality maps across geometry, mechanics, estimation and physics.
-- [Fields and field maps](fields.md): coupled arrays of extensors where the global adjugate swaps site indices and takes each cell's adjugate.
-- [Geometric linear algebra](geometric_linear_algebra.md): geometric interpretations of linear solving, spectral decompositions, explicit metrics, traces, map equations and coupled block elimination.
-- [Algebraic unification](frameworks.md): how matrices, tensors, exterior forms and specialized algebras sit inside geometric algebra and extensors.
-- [Extensors and tensors](extensors_and_tensors.md): finite-dimensional equivalence alongside the software and pedagogical divide between extensors and tensors.
-- [Extensors and common practice](common_practice.md): applied comparisons including surface normals, singular area transport and vibration modes.
 
 ## Appendix: factor order and signs
 
