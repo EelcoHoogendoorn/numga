@@ -41,7 +41,7 @@ inner(a, b)
 
 Even for `a | b`, numga constructs the multiplication table for `Vector | Vector` and binds the coefficients of both vectors to it. Only the product and the types of its factors determine the table, so numga can reuse it as the coefficients of `a` and `b` vary.
 
-Either argument of a bilinear map can be bound independently. For example, `b ^ Vector` takes the outer product of `b` with Vectors, while `Vector ^ b` takes the outer product of Vectors with `b`. Reversing the order reverses the sign. When `b` is bound to the second argument of `Vector ^ Vector`, `Vector` acts as the identity on the first.
+Either argument of a bilinear map can be bound independently. For example, `b ^ Vector` takes the outer product of `b` with Vectors, while `Vector ^ b` takes the outer product of Vectors with `b`. Reversing the order reverses the sign. When `b` is bound to the second argument of `Vector ^ Vector`, `Vector` acts directly as the identity map on the first argument, passing each input vector through unchanged.
 
 ```python
 (Vector ^ Vector)(Vector, b)

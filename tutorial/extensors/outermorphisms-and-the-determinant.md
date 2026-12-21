@@ -1,4 +1,4 @@
-# 14. Outermorphisms and the determinant
+# Optional extension: outermorphisms and the determinant
 
 A map on vectors extends to every grade by mapping each factor of an outer product. The extension is the outermorphism: on bivectors it takes `a ^ c` to `A(a) ^ A(c)`, and on the pseudoscalar, which has one dimension, it is a multiple of the identity, the determinant. Of all maps on bivectors, the outermorphism is the one the map on vectors determines.
 
@@ -50,7 +50,7 @@ zx   0   0   0
 xy   0   0   0
 ```
 
-The determinant times the inverse of the outermorphism on bivectors carries the same coefficients as the adjugate:
+For an invertible map `A`, the determinant times the inverse of the outermorphism on bivectors carries the same coefficients as `A.adjugate()`:
 
 ```python
 A.det() * A.outermorphism(Bivector).inverse()
@@ -76,10 +76,10 @@ xy   6  12  19
 
 The outermorphism acts on extrinsic wedges `a ^ c`, while the adjugate acts on the intrinsic grade-two complements paired with vectors by `&`.
 
-In matrix notation, with each bivector named by the basis vector it lacks, the outermorphism on bivectors reads as the cofactor matrix $C$ of $A$, the outermorphism on the pseudoscalar as $\det A$, and the relation with the adjugate as Cramer's rule, $\det(A)\, C^{-1} = A^T$.
+In matrix notation, with each bivector named by the basis vector it lacks, the outermorphism on bivectors reads as the cofactor matrix $C$ of $A$ and the outermorphism on the pseudoscalar reads as $\det A$. For an invertible $A$, the relation with the complementary-pairing adjugate `A.adjugate()` reads as Cramer's rule, $\det(A)\, C^{-1} = A^T$.
 
 Example: [areas and volume through a deformation](../../examples/mechanics/area_transport/area_transport.ipynb), where the outermorphism carries oriented areas, and the determinant the volume, through a deformation that may collapse space flat.
 
 ---
 
-Previous: [13. Higher-order extensors](13-higher-order-extensors.md) · [Contents](00-introduction.md) · Next: [15. Further reading](15-further-reading.md)
+[8. Moving maps](08-moving-maps.md) · [Contents](00-introduction.md) · [13. Further reading](13-further-reading.md)

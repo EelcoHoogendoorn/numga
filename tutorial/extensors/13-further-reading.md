@@ -1,8 +1,13 @@
-# 15. Further reading
+# 13. Further reading
+
+Two optional pages extend the chapters above with operations that appear in continuum mechanics, geometry and fluid dynamics:
+
+- [Trace and contraction](trace-and-contraction.md): metric-free output–input traces, positional trace syntax on multi-argument maps, and metric contraction of two inputs.
+- [Outermorphisms and the determinant](outermorphisms-and-the-determinant.md): extending a map on vectors to oriented areas and volumes, the determinant, and the link between `A.adjugate()` and Cramer's rule.
 
 Applications of extensors run from mechanics and estimation to optics, electromagnetism, relativity and spin dynamics. The [extensor overview](../../docs/extensors.md) shows a selection, each with its picture and the lines of code that carry it, and the [index of examples](../../examples/README.md) lists every runnable example.
 
-Beyond this tutorial, the [documentation index](../../docs/README.md) collects the remaining guides: [extensor syntax and methods](../../docs/extensor_syntax.md), [orientation](../../docs/orientation.md), [fields and sparse maps](../../docs/fields.md), [topologies](../../docs/topology.md), [WebGPU shaders and rendering](../../docs/rendering.md), [conventions](../../docs/conventions.md) and [internals](../../docs/internals.md). For the conceptual motivation behind maps as geometry and metric-free pairings, see [Multiple lenses](../../articles/multiple_lenses.md) and [Complementarity](../../articles/complementarity.md).
+Beyond this tutorial, the [documentation index](../../docs/README.md) collects the remaining guides: [extensor syntax and methods](../../docs/extensor_syntax.md), [orientation](../../docs/orientation.md), [fields and sparse maps](../../docs/fields.md), [topologies](../../docs/topology.md), [WebGPU shaders and rendering](../../docs/rendering.md), [conventions](../../docs/conventions.md) and [internals](../../docs/internals.md). For the conceptual motivation behind maps as geometry and metric-free pairings, see [Extensors through multiple lenses](../../articles/multiple_lenses.md) and [Complementarity](../../articles/complementarity.md).
 
 Extensors were introduced in the foundations of geometric calculus, and their main use since has been in mathematical physics, above all in the gauge theory of gravity, where the fields themselves are linear functions of multivectors. The texts below come from that setting: they define extensors and develop their theory for readers already at home in it. Introductory and application-centred texts on extensors have yet to be written; for applications, the examples above are the place to look.
 
@@ -13,4 +18,4 @@ Extensors were introduced in the foundations of geometric calculus, and their ma
 
 ---
 
-Previous: [14. Outermorphisms and the determinant](14-outermorphisms-and-the-determinant.md) · [Contents](00-introduction.md)
+Previous: [12. Higher-order extensors](12-higher-order-extensors.md) · [Contents](00-introduction.md)

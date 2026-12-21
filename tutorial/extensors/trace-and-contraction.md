@@ -1,4 +1,4 @@
-# 12. Trace and contraction
+# Optional extension: trace and contraction
 
 The trace pairs the output of a map with one of its inputs. It needs no metric: an output and an input of the same type pair through the complement.
 
@@ -18,7 +18,9 @@ moment.trace()
 304
 ```
 
-For a map with several arguments, calling `.trace()` with no arguments binds the unique matching pair. When more than one pairing is valid, positional arguments keep each remaining input's type in place and mark the paired input with `...` (or two inputs with `...` to pair them against each other). Pairing the output of `Vector * (Vector | Vector)` with its first input gives three times the inner product of the other two; pairing it with its second input gives the inner product of the first and the third:
+For a map with several arguments, calling `.trace()` with no arguments binds the unique matching pair. When more than one pairing is valid, positional arguments keep each remaining input's type in place and mark the paired input with `...` (or two inputs with `...` to pair them against each other).
+
+Consider the three-argument map `Vector * (Vector | Vector)`, which sends `(u, v, w)` to `u * (v | w)`. Pairing the output with the first input takes the trace of the identity map `Vector`, multiplying `a | b` by the dimension `3` of space to give `3 * 32 = 96`. Pairing the output with the second input fixes the first argument to `a` and the third to `b`, leaving the rank-one dyad `a * (Vector | b)` whose trace is simply `a | b = 32`:
 
 ```python
 (Vector * (Vector | Vector)).trace(..., Vector, Vector)(a, b)
@@ -52,4 +54,4 @@ Example: [vortices in a plane of fluid](../../examples/fluids/vortices/vortices.
 
 ---
 
-Previous: [11. Eigenvalues and singular values](11-eigenvalues-and-singular-values.md) · [Contents](00-introduction.md) · Next: [13. Higher-order extensors](13-higher-order-extensors.md)
+[Contents](00-introduction.md) · [13. Further reading](13-further-reading.md)

@@ -6,7 +6,7 @@ Extensors are maps written in geometric algebra. For example, an inertia takes a
 
 Every product of geometric algebra defines a map. On pairs of vectors, for example, the inner product gives a scalar and the outer product gives an oriented area. In numga both maps can serve as factors in further geometric products.
 
-Each chapter pairs short expressions with their results. The [companion notebooks](../../examples/tutorial/README.md#extensors) reproduce the calculations with editable inputs. Links at the end of each chapter lead to applications in mathematics, physics and engineering. The [closing chapter](15-further-reading.md) lists further reading.
+Each chapter pairs short expressions with their results. The [companion notebooks](../../examples/tutorial/README.md#extensors) reproduce the calculations with editable inputs. Links at the end of each chapter lead to applications in mathematics, physics and engineering. The [closing chapter](13-further-reading.md) lists further reading and optional extensions.
 
 ## Chapters
 
@@ -21,10 +21,8 @@ Each chapter pairs short expressions with their results. The [companion notebook
 9. [The adjoint](09-the-adjoint.md)
 10. [The adjugate](10-the-adjugate.md)
 11. [Eigenvalues and singular values](11-eigenvalues-and-singular-values.md)
-12. [Trace and contraction](12-trace-and-contraction.md)
-13. [Higher-order extensors](13-higher-order-extensors.md)
-14. [Outermorphisms and the determinant](14-outermorphisms-and-the-determinant.md)
-15. [Further reading](15-further-reading.md)
+12. [Higher-order extensors](12-higher-order-extensors.md)
+13. [Further reading](13-further-reading.md)
 
 ---
 

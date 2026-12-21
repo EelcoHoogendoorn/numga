@@ -79,4 +79,4 @@ Example: [the modes of a body on springs](../../examples/mechanics/modes/modes.i
 
 ---
 
-Previous: [10. The adjugate](10-the-adjugate.md) · [Contents](00-introduction.md) · Next: [12. Trace and contraction](12-trace-and-contraction.md)
+Previous: [10. The adjugate](10-the-adjugate.md) · [Contents](00-introduction.md) · Next: [12. Higher-order extensors](12-higher-order-extensors.md)

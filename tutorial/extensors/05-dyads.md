@@ -43,7 +43,7 @@ A(2 * x - y + z) - (2 * a - b + c)
 
 The outputs `a`, `b` and `c` can be chosen freely, so this construction can give any linear map on vectors. They can also have any grade: multiplying linear scalar measurements by multivectors and adding the resulting maps builds every linear map from vectors to multivectors.
 
-Each term in the sum has one fixed output, scaled by a scalar product with the input. Such a one-direction map is a dyad: every output lies along its fixed output element, and sums of dyads build any linear map. The scalar factor can come from the inner product or from the regressive product `&` with a complementary grade.
+Each term in the sum has one fixed output, scaled by a scalar product with the input. Such a one-direction map is a dyad: every output lies along its fixed output element, and sums of dyads build any linear map. The scalar factor can come from the inner product, as in `x | Vector`, or from the regressive product `&` pairing the input space with a given complementary-grade element. For example, `Vector & p` pairs a vector input with a given antivector `p` without using an inner product ([the adjugate](10-the-adjugate.md)).
 
 In matrix notation, the first dyad is $a e_x^T$, where $e_x^T$ extracts the first input coordinate. The sum $A$ has the columns $a$, $b$ and $c$.
 

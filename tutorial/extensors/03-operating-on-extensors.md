@@ -45,7 +45,7 @@ a ^ c ^ b
 3 xyz
 ```
 
-Multiplying two maps gives each its own arguments and multiplies their outputs. Even the product of `a ^ Vector` with itself takes two vector arguments. Supplying `c` for both gives the square of `a ^ c`.
+Multiplying two maps gives each its own arguments and multiplies their outputs. Even the product of `a ^ Vector` with itself takes two vector arguments. Supplying `c` for both gives the geometric square of the Euclidean bivector `a ^ c`, a negative scalar equal to minus its squared area.
 
 ```python
 ((a ^ Vector) * (a ^ Vector))(c, c)

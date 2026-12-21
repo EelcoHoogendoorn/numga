@@ -12,7 +12,7 @@ on the top exterior power (the pseudoscalar for vector maps, or the scalar for a
 multiplication by `det`. In two dimensions, where grade `1` coincides with grade `n - 1`, the input
 side selects the exterior product with more factors in the target grade, while relative orientation
 distinguishes correlations from maps within one kind. Outermorphisms and the determinant are
-introduced in `tutorial/extensors/14-outermorphisms-and-the-determinant.md`.
+introduced in `tutorial/extensors/outermorphisms-and-the-determinant.md`.
 """
 
 from __future__ import annotations

@@ -49,7 +49,7 @@ The construction gives `adjoint(c) | v == c | A(v)` for every input vector `v` a
 
 The dyad `A` collapses all of space onto a single line, yet its adjoint exists because the solve uses the inner product. A rotation keeps inner products unchanged, so the adjoint of a rotation is its inverse.
 
-In spacetime a nonzero vector can have zero inner product with itself and still be determined by its inner products with other vectors. The solve loses uniqueness if a nonzero vector has zero inner product with *every* vector. Adding any multiple of it to a solution then leaves all the measurements unchanged. Such a metric is *degenerate*. The [adjugate](10-the-adjugate.md) works even in that case.
+In spacetime a nonzero vector can have zero inner product with itself and still be determined by its inner products with other vectors. The solve fails if a nonzero vector has zero inner product with *every* vector. Some measurements then have no solution at all, and adding any multiple of that null vector to an existing solution leaves all inner products unchanged. Such a metric is *degenerate*. The [adjugate](10-the-adjugate.md) works even in that case.
 
 In the notation of Hestenes and Sobczyk, which writes the adjoint with an overbar, the identity reads as $\bar{A}(c) \cdot v = c \cdot A(v)$.
 
