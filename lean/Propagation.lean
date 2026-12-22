@@ -5,21 +5,26 @@ import Mathlib.LinearAlgebra.Matrix.ToLin
 # Uniqueness of orientation propagation
 
 Carrying one orientation tag (`extrinsic` or `intrinsic`) per multivector lets
-reflection commute with both the outer product and the regressive product.
-`Orientation.lean` verifies one propagation table for those two products. This
-file proves that no other table satisfies the same equivariance requirement.
+reflection commute with the outer product, the regressive product, and sums of
+matching orientation. `Orientation.lean` verifies one propagation table for the
+two products. This file proves that no other propagation table satisfies the
+same equivariance requirement, and that equivariant addition preserves a shared
+orientation while ruling out mixed-orientation sums.
 
 When `2 ≠ 0`, the two reflection actions already differ on the scalar unit `1`,
 sending an extrinsic unit to `1` and an intrinsic unit to `-1`. Requiring
 reflection to commute with the outer product on `1 * 1` therefore forces the
 output orientation for every pair of input orientations. Requiring a map of
 determinant `-1` to commute with the regressive product on `volume b` and `1`
-likewise fixes the regressive rule.
+likewise fixes the regressive rule. Evaluating a sum on `(1, 0)` and `(0, 1)`
+forces like-oriented sums to keep their orientation and rules out any tag for a
+sum of an extrinsic and an intrinsic element.
 
-In positive dimension (`n ≥ 1`), negating a single basis direction supplies a
-linear map of determinant `-1`, so the uniqueness statements are nonvacuous.
-Both `n ≥ 1` and `2 ≠ 0` are necessary. In dimension zero no linear map has
-determinant `-1`, and in characteristic two the two reflection actions coincide.
+In positive dimension (`0 < n`), negating a single basis direction supplies a
+linear map of determinant `-1`, so the universally quantified product theorems
+are nonvacuous. The single-map theorems for the outer product and for sums need
+no dimension assumption. When `2 ≠ 0`, no linear map on a zero-dimensional space
+has determinant `-1`, and when `2 = 0`, the two reflection actions coincide.
 
 ## Main results
 
@@ -28,20 +33,25 @@ determinant `-1`, and in characteristic two the two reflection actions coincide.
 * `Extensors.Propagation.reflect_one_injective`: when `2 ≠ 0`, evaluating
   `reflect f` on the scalar `1` distinguishes `extrinsic` from `intrinsic`.
 * `Extensors.Propagation.wedge_unique_of`,
-  `Extensors.Propagation.meet_unique_of`: for a single map `f` (with
-  `f.det = -1` required only for `meet`), any tag rule making `reflect f`
+  `Extensors.Propagation.meet_unique_of`: when `2 ≠ 0`, for a single map `f`
+  (with `f.det = -1` required for `meet`), any tag rule making `reflect f`
   commute with the product equals `OrientationKind.wedge` or
   `OrientationKind.meet`.
 * `Extensors.Propagation.wedge_unique`, `Extensors.Propagation.meet_unique`,
   `Extensors.Propagation.table_unique`: when `2 ≠ 0` and `0 < n`, requiring all
   maps of determinant `-1` to commute with the products fixes both propagation
   rules uniquely.
+* `Extensors.Propagation.add_unique_of`, `Extensors.Propagation.no_mixed_add`:
+  when `2 ≠ 0`, for a single map `f`, a sum of elements carrying one
+  orientation can only carry that orientation, and no tag makes `reflect f`
+  commute with adding an `extrinsic` element to an `intrinsic` element.
 
 ## Implementation notes
 
 * This file introduces no new definitions. It establishes uniqueness for the
   propagation tables `Extensors.Orientation.OrientationKind.wedge` and
-  `Extensors.Orientation.OrientationKind.meet` defined in `Orientation.lean`.
+  `Extensors.Orientation.OrientationKind.meet` defined in `Orientation.lean`,
+  along with the matching-orientation requirement for addition.
 * `Mathlib.LinearAlgebra.Matrix.ToLin` is imported to construct a diagonal map
   of determinant `-1` from a basis in `exists_det_neg_one`. No metric or inner
   product appears anywhere in this file.
@@ -146,9 +156,56 @@ theorem table_unique (h2 : (2 : K) ≠ 0) (b : Basis (Fin n) K V) (hn : 0 < n)
     w = OrientationKind.wedge ∧ m = OrientationKind.meet :=
   ⟨wedge_unique h2 b hn w hw, meet_unique h2 b hn m hm⟩
 
+/-! ### Orientation under addition -/
+
+/-- Either reflection action sends `0` to `0` for any linear map `f`. -/
+theorem reflect_zero (f : V →ₗ[K] V) (p : OrientationKind) : reflect f p (0 : E K V) = 0 := by
+  cases p <;> simp [reflect]
+
+/-- When `2 ≠ 0`, if a tag `t` makes `reflect f` commute with addition on all
+pairs of elements carrying the same orientation `p` for a linear map `f`, then
+`t = p`. -/
+theorem add_unique_of (h2 : (2 : K) ≠ 0) (f : V →ₗ[K] V) (p t : OrientationKind)
+    (h : ∀ x y : E K V, reflect f t (x + y) = reflect f p x + reflect f p y) : t = p := by
+  apply reflect_one_injective h2 f
+  have h1 := h 1 0
+  rw [add_zero, reflect_zero, add_zero] at h1
+  exact h1
+
+/-- When `2 ≠ 0`, no orientation tag `t` makes `reflect f` commute with adding
+an `extrinsic` element to an `intrinsic` element on all inputs for a linear map
+`f`. -/
+theorem no_mixed_add (h2 : (2 : K) ≠ 0) (f : V →ₗ[K] V) (t : OrientationKind) :
+    ¬ ∀ x y : E K V, reflect f t (x + y) = reflect f .extrinsic x + reflect f .intrinsic y := by
+  intro h
+  have he : t = .extrinsic := by
+    apply reflect_one_injective h2 f
+    have h1 := h 1 0
+    rw [add_zero, reflect_zero, add_zero] at h1
+    exact h1
+  have hi : t = .intrinsic := by
+    apply reflect_one_injective h2 f
+    have h1 := h 0 1
+    rw [zero_add, reflect_zero, zero_add] at h1
+    exact h1
+  rw [he] at hi
+  cases hi
+
 /-- info: 'Extensors.Propagation.exists_det_neg_one' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms exists_det_neg_one
+
+/-- info: 'Extensors.Propagation.reflect_one_injective' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms reflect_one_injective
+
+/-- info: 'Extensors.Propagation.wedge_unique_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms wedge_unique_of
+
+/-- info: 'Extensors.Propagation.meet_unique_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms meet_unique_of
 
 /-- info: 'Extensors.Propagation.wedge_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -161,6 +218,14 @@ theorem table_unique (h2 : (2 : K) ≠ 0) (b : Basis (Fin n) K V) (hn : 0 < n)
 /-- info: 'Extensors.Propagation.table_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms table_unique
+
+/-- info: 'Extensors.Propagation.add_unique_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms add_unique_of
+
+/-- info: 'Extensors.Propagation.no_mixed_add' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms no_mixed_add
 
 end
 end Extensors.Propagation

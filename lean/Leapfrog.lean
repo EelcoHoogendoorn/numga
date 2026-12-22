@@ -6,7 +6,7 @@ import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 
 /-!
-# Conserved invariant, presymplectic pairing and stability of the leapfrog
+# Conserved invariant, presymplectic pairing and mode sign of the leapfrog
 
 In a staggered wave equation, the spatial and temporal halves of a field sit
 half a time step apart. One leapfrog step advances the first half `u` from `v`,
@@ -21,17 +21,22 @@ with both straddling forms `before` and `after`, and is conserved identically by
 `leapfrog` and every iterate of it. That conservation uses skew-adjointness
 alone. When `B` is also symmetric, `leapfrog` preserves the antisymmetric
 pairing `presymplectic B rate p q = B p.1 (rate q.2) - B q.1 (rate p.2)`
-between any two solutions. For nondegenerate `B`, the radical of
-`presymplectic` consists of pairs whose both halves lie in the kernel of `rate`,
-so the pairing is nondegenerate on oscillating modes and degenerate on static
-states.
+between any two solutions. When `B` is symmetric and nondegenerate and `rate` is
+skew-adjoint, the radical of `presymplectic` on the whole space `S × S` consists
+of static states (`rate p.1 = 0 ∧ rate p.2 = 0`). Over a strictly ordered field
+with skew-adjoint `rate` and positive-definite `B`, restricting `presymplectic`
+to `U × W` for any two submodules `U` and `W` exchanged by `rate` leaves it
+nondegenerate off static states, and every nonzero oscillating mode with
+`omega ≠ 0` is non-static.
 
-On an oscillating mode satisfying `rate (rate v) = -omega^2 • v`, completing
-the square rewrites `invariant` as a nonnegative square plus
-`(1 - (step * omega)^2 / 4) * B v v`. Over a strictly ordered field with
-positive-definite `B`, `invariant` is strictly positive for `|step| * omega < 2`,
-nonnegative with an explicit null line at `(step * omega)^2 = 4`, and
-indefinite beyond that limit.
+Over a strictly ordered field, when `B` is symmetric and `rate` is skew-adjoint,
+completing the square on a mode `v` satisfying `rate (rate v) = -(omega ^ 2) • v`
+rewrites `invariant` as `B (u + (step / 2) • rate v) (u + (step / 2) • rate v)`
+plus `(1 - (step * omega) ^ 2 / 4) * B v v`. When `B` is also positive-definite
+and `0 ≤ omega`, `invariant` is strictly positive on every nonzero state
+`(u, v)` for `|step| * omega < 2`, nonnegative and vanishing precisely when
+`u = -(step / 2) • rate v` at `(step * omega) ^ 2 = 4`, and indefinite for
+`4 < (step * omega) ^ 2` whenever `0 < B v v`.
 
 ## Main definitions
 
@@ -52,25 +57,38 @@ indefinite beyond that limit.
   `Extensors.Leapfrog.invariant_iterate`: exact conservation of `invariant`
   under `leapfrog` and all its iterates, from skew-adjointness alone.
 * `Extensors.Leapfrog.presymplectic_leapfrog`,
-  `Extensors.Leapfrog.presymplectic_radical`: invariance of `presymplectic`
-  under `leapfrog` for symmetric `B`, and identification of its radical with
-  static states (`rate p.1 = 0 ∧ rate p.2 = 0`).
+  `Extensors.Leapfrog.presymplectic_radical`: for symmetric `B` and skew-adjoint
+  `rate`, `leapfrog` preserves `presymplectic`; when `B` is also nondegenerate,
+  the radical of `presymplectic` on `S × S` consists of static states
+  (`rate p.1 = 0 ∧ rate p.2 = 0`).
 * `Extensors.Leapfrog.invariant_eq_squares`, `Extensors.Leapfrog.invariant_pos`,
   `Extensors.Leapfrog.invariant_nonneg_of_eq`,
   `Extensors.Leapfrog.invariant_eq_zero_iff_of_eq`,
-  `Extensors.Leapfrog.invariant_indefinite`: completed-square decomposition and
-  exact stability threshold `|step| * omega < 2` on an oscillating mode.
+  `Extensors.Leapfrog.invariant_indefinite`: for symmetric `B` and skew-adjoint
+  `rate` over a strictly ordered field, completed-square decomposition on an
+  oscillating mode `v`, strict positivity on nonzero states for `0 ≤ omega` and
+  `|step| * omega < 2` with positive-definite `B`, nonnegativity and null set at
+  `(step * omega) ^ 2 = 4`, and indefiniteness for `4 < (step * omega) ^ 2`.
+* `Extensors.Leapfrog.presymplectic_nondegenerate`,
+  `Extensors.Leapfrog.rate_ne_zero_of_mode`: over a strictly ordered field, for
+  skew-adjoint `rate` and positive-definite `B`, `presymplectic` restricted to
+  `U × W` (for submodules `U`, `W` exchanged by `rate`) is nondegenerate off
+  static states, and nonzero oscillating modes (`omega ≠ 0`) are not static.
 
 ## Implementation notes
 
 * `section Invariants` works over an arbitrary commutative ring `K`. Conservation
   of `invariant` assumes only skew-adjointness of `rate`, while preservation of
   `presymplectic` adds symmetry of `B`.
-* Because `presymplectic` degenerates on static states (`presymplectic_radical`),
-  the definition is named `presymplectic` rather than `symplectic`.
+* Because `presymplectic` degenerates on static states whenever `rate` is
+  skew-adjoint (with its full radical identified for symmetric nondegenerate `B`
+  in `presymplectic_radical`), the definition is named `presymplectic` rather
+  than `symplectic`.
 * `section Stability` introduces `[Field K] [LinearOrder K] [IsStrictOrderedRing K]`
-  for dividing by `2` and `4` in the completed square and comparing against the
-  stability limit.
+  for dividing by `2` and `4` in the completed square and comparing signs across
+  `(step * omega) ^ 2 = 4`, as well as for positive-definiteness in
+  `presymplectic_nondegenerate`. This file proves sign properties of `invariant`
+  and does not formalize dynamical boundedness or growth of iterates.
 * `Mathlib.Tactic.LinearCombination` and `Mathlib.Tactic.Linarith` (providing
   `linarith` and `nlinarith`) discharge the bilinear identities and threshold
   inequalities.
@@ -111,7 +129,9 @@ def after (p : S × S) : K :=
   B (leapfrog rate step p).1 (leapfrog rate step p).1 + B p.2 (leapfrog rate step p).2
 
 /-- Antisymmetric bilinear pairing `B p.1 (rate q.2) - B q.1 (rate p.2)` of two
-leapfrog states, preserved by `leapfrog` and degenerate exactly on static states. -/
+leapfrog states. It is preserved by `leapfrog` when `B` is symmetric and `rate`
+is skew-adjoint, and its radical consists of static states when `B` is also
+nondegenerate. -/
 def presymplectic (p q : S × S) : K := B p.1 (rate q.2) - B q.1 (rate p.2)
 
 /-- If `rate` maps submodule `U` into `W` and `W` into `U`, then `leapfrog`
@@ -161,7 +181,8 @@ theorem invariant_leapfrog (p : S × S) :
   rw [← after_eq_invariant B rate step skew, ← before_eq_after B rate step skew,
     invariant_eq_before]
 
-/-- Every iterate of `leapfrog` preserves `invariant`. -/
+/-- When `rate` is skew-adjoint under `B`, every iterate of `leapfrog` preserves
+`invariant`. -/
 theorem invariant_iterate (k : ℕ) (p : S × S) :
     invariant B rate step ((leapfrog rate step)^[k] p) = invariant B rate step p := by
   induction k with
@@ -212,8 +233,9 @@ theorem presymplectic_leapfrog (p q : S × S) :
   rw [leapfrog, leapfrog, presymplectic_temporalStep B rate step skew symm,
     presymplectic_spatialStep B rate step symm]
 
-/-- When `B` is symmetric and nondegenerate, the radical of `presymplectic`
-consists of static states with `rate p.1 = 0` and `rate p.2 = 0`. -/
+/-- When `B` is symmetric and nondegenerate and `rate` is skew-adjoint, the
+radical of `presymplectic` on `S × S` consists of static states with
+`rate p.1 = 0` and `rate p.2 = 0`. -/
 theorem presymplectic_radical (nondeg : ∀ x, (∀ y, B x y = 0) → x = 0) (p : S × S) :
     (∀ q, presymplectic B rate p q = 0) ↔ rate p.1 = 0 ∧ rate p.2 = 0 := by
   obtain ⟨u, v⟩ := p
@@ -235,7 +257,7 @@ theorem presymplectic_radical (nondeg : ∀ x, (∀ y, B x y = 0) → x = 0) (p 
 
 end Invariants
 
-/-! ### Stability threshold on an oscillating mode -/
+/-! ### Sign of the invariant on an oscillating mode and subspace nondegeneracy -/
 
 section Stability
 
@@ -245,9 +267,10 @@ variable {K S : Type} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
   (skew : ∀ x y, B x (rate y) = -B (rate x) y) (symm : ∀ x y, B x y = B y x)
 include skew symm
 
-/-- Completing the square on a mode with `rate (rate v) = -(omega ^ 2) • v`
-writes `invariant` as `B (u + (step / 2) • rate v) (u + (step / 2) • rate v)`
-plus `(1 - (step * omega) ^ 2 / 4) * B v v`. -/
+/-- When `B` is symmetric and `rate` is skew-adjoint, completing the square on
+a mode `v` with `rate (rate v) = -(omega ^ 2) • v` writes `invariant` as
+`B (u + (step / 2) • rate v) (u + (step / 2) • rate v)` plus
+`(1 - (step * omega) ^ 2 / 4) * B v v`. -/
 theorem invariant_eq_squares (u v : S) (mode : rate (rate v) = -(omega ^ 2) • v) :
     invariant B rate step (u, v) =
       B (u + (step / 2) • rate v) (u + (step / 2) • rate v) +
@@ -260,8 +283,9 @@ theorem invariant_eq_squares (u v : S) (mode : rate (rate v) = -(omega ^ 2) • 
     smul_eq_mul]
   linear_combination (step / 2) * symm u (rate v) - (step ^ 2 / 4) * key
 
-/-- Below the stability limit (`|step| * omega < 2`), `invariant` is strictly
-positive on every nonzero state `(u, v)` whenever `B` is positive-definite. -/
+/-- When `B` is symmetric and positive-definite, `rate` is skew-adjoint,
+`rate (rate v) = -(omega ^ 2) • v`, `0 ≤ omega`, and `|step| * omega < 2`,
+`invariant` is strictly positive on every nonzero state `(u, v)`. -/
 theorem invariant_pos (pos : ∀ x, x ≠ 0 → 0 < B x x) (u v : S)
     (mode : rate (rate v) = -(omega ^ 2) • v) (homega : 0 ≤ omega) (hstep : |step| * omega < 2)
     (huv : (u, v) ≠ 0) : 0 < invariant B rate step (u, v) := by
@@ -281,32 +305,37 @@ theorem invariant_pos (pos : ∀ x, x ≠ 0 → 0 < B x x) (u v : S)
     simpa using pos u hu
   · exact add_pos_of_nonneg_of_pos (nonneg _) (mul_pos hc (pos v hv))
 
-/-- Evaluating `invariant` along the critical line `u = -(step / 2) • rate v`
-cancels the first square and leaves `(1 - (step * omega) ^ 2 / 4) * B v v`. -/
+/-- When `B` is symmetric and `rate` is skew-adjoint, evaluating `invariant` at
+`(-(step / 2) • rate v, v)` on a mode `v` cancels the first square and leaves
+`(1 - (step * omega) ^ 2 / 4) * B v v`. -/
 theorem invariant_critical (v : S) (mode : rate (rate v) = -(omega ^ 2) • v) :
     invariant B rate step (-(step / 2) • rate v, v) =
       (1 - (step * omega) ^ 2 / 4) * B v v := by
   rw [invariant_eq_squares B rate step omega skew symm _ v mode]
   simp
 
-/-- Beyond the stability limit (`4 < (step * omega) ^ 2`), `invariant` is
-strictly negative on `(-(step / 2) • rate v, v)` whenever `0 < B v v`. -/
+/-- When `B` is symmetric, `rate` is skew-adjoint, `0 < B v v`,
+`rate (rate v) = -(omega ^ 2) • v`, and `4 < (step * omega) ^ 2`, `invariant`
+is strictly negative at `(-(step / 2) • rate v, v)`. -/
 theorem invariant_neg (v : S) (hv : 0 < B v v)
     (mode : rate (rate v) = -(omega ^ 2) • v) (hstep : 4 < (step * omega) ^ 2) :
     invariant B rate step (-(step / 2) • rate v, v) < 0 := by
   rw [invariant_critical B rate step omega skew symm v mode]
   exact mul_neg_of_neg_of_pos (by linarith) hv
 
-/-- Beyond the stability limit (`4 < (step * omega) ^ 2`), `invariant` takes
-both strictly negative and strictly positive values whenever `0 < B v v`. -/
+/-- When `B` is symmetric, `rate` is skew-adjoint, `0 < B v v`,
+`rate (rate v) = -(omega ^ 2) • v`, and `4 < (step * omega) ^ 2`, `invariant`
+is strictly negative at `(-(step / 2) • rate v, v)` and strictly positive at
+`(0, v)`. -/
 theorem invariant_indefinite (v : S) (hv : 0 < B v v)
     (mode : rate (rate v) = -(omega ^ 2) • v) (hstep : 4 < (step * omega) ^ 2) :
     invariant B rate step (-(step / 2) • rate v, v) < 0 ∧ 0 < invariant B rate step (0, v) := by
   refine ⟨invariant_neg B rate step omega skew symm v hv mode hstep, ?_⟩
   simpa [invariant] using hv
 
-/-- At the stability boundary `(step * omega) ^ 2 = 4`, `invariant` remains
-nonnegative whenever `B` is positive-semidefinite. -/
+/-- At `(step * omega) ^ 2 = 4`, when `B` is symmetric and positive-semidefinite,
+`rate` is skew-adjoint, and `rate (rate v) = -(omega ^ 2) • v`, `invariant` is
+nonnegative on `(u, v)`. -/
 theorem invariant_nonneg_of_eq (nonneg : ∀ x, 0 ≤ B x x) (u v : S)
     (mode : rate (rate v) = -(omega ^ 2) • v) (hcrit : (step * omega) ^ 2 = 4) :
     0 ≤ invariant B rate step (u, v) := by
@@ -314,8 +343,9 @@ theorem invariant_nonneg_of_eq (nonneg : ∀ x, 0 ≤ B x x) (u v : S)
   rw [invariant_eq_squares B rate step omega skew symm u v mode, hcrit, hc, zero_mul, add_zero]
   exact nonneg _
 
-/-- At the stability boundary `(step * omega) ^ 2 = 4` with positive-definite
-`B`, `invariant` vanishes precisely along the line `u = -(step / 2) • rate v`. -/
+/-- At `(step * omega) ^ 2 = 4`, when `B` is symmetric and positive-definite,
+`rate` is skew-adjoint, and `rate (rate v) = -(omega ^ 2) • v`, `invariant`
+vanishes on `(u, v)` if and only if `u = -(step / 2) • rate v`. -/
 theorem invariant_eq_zero_iff_of_eq (pos : ∀ x, x ≠ 0 → 0 < B x x) (u v : S)
     (mode : rate (rate v) = -(omega ^ 2) • v) (hcrit : (step * omega) ^ 2 = 4) :
     invariant B rate step (u, v) = 0 ↔ u = -(step / 2) • rate v := by
@@ -331,7 +361,61 @@ theorem invariant_eq_zero_iff_of_eq (pos : ∀ x, x ≠ 0 → 0 < B x x) (u v : 
     rw [h, neg_smul, neg_add_cancel]
     simp
 
+omit symm in
+/-- When `rate` is skew-adjoint under `B`, pairing any state `p` with
+`(-rate p.2, -rate p.1)` under `presymplectic` equals
+`B (rate p.1) (rate p.1) + B (rate p.2) (rate p.2)`. -/
+theorem presymplectic_witness (p : S × S) :
+    presymplectic B rate p (-rate p.2, -rate p.1) =
+      B (rate p.1) (rate p.1) + B (rate p.2) (rate p.2) := by
+  simp only [presymplectic, map_neg, LinearMap.neg_apply]
+  linear_combination -skew p.1 (rate p.1)
+
+omit symm in
+/-- Over a strictly ordered field, when `rate` is skew-adjoint under a
+positive-definite `B` and exchanges two submodules `U` and `W`, every
+non-static state `p` in `U × W` (`rate p.1 ≠ 0 ∨ rate p.2 ≠ 0`) has a state
+`q` in `U × W` with `0 < presymplectic B rate p q`. -/
+theorem presymplectic_nondegenerate (pos : ∀ x, x ≠ 0 → 0 < B x x) (U W : Submodule K S)
+    (hU : ∀ x ∈ U, rate x ∈ W) (hW : ∀ x ∈ W, rate x ∈ U) (p : S × S)
+    (h1 : p.1 ∈ U) (h2 : p.2 ∈ W) (hp : rate p.1 ≠ 0 ∨ rate p.2 ≠ 0) :
+    ∃ q : S × S, q.1 ∈ U ∧ q.2 ∈ W ∧ 0 < presymplectic B rate p q := by
+  refine ⟨(-rate p.2, -rate p.1), U.neg_mem (hW _ h2), W.neg_mem (hU _ h1), ?_⟩
+  rw [presymplectic_witness B rate skew]
+  have nonneg : ∀ x, 0 ≤ B x x := fun x => by
+    by_cases hx : x = 0
+    · simp [hx]
+    · exact (pos x hx).le
+  rcases hp with hp | hp
+  · exact add_pos_of_pos_of_nonneg (pos _ hp) (nonneg _)
+  · exact add_pos_of_nonneg_of_pos (nonneg _) (pos _ hp)
+
+omit skew symm in
+/-- Any nonzero oscillating mode `x` satisfying `rate (rate x) = -(omega ^ 2) • x`
+with `omega ≠ 0` has `rate x ≠ 0`, so it is not static. -/
+theorem rate_ne_zero_of_mode (homega : omega ≠ 0) (x : S)
+    (mode : rate (rate x) = -(omega ^ 2) • x) (hx : x ≠ 0) : rate x ≠ 0 := by
+  intro h
+  rw [h, map_zero] at mode
+  exact hx ((smul_eq_zero.mp mode.symm).resolve_left (neg_ne_zero.mpr (pow_ne_zero 2 homega)))
+
 end Stability
+
+/-- info: 'Extensors.Leapfrog.leapfrog_mem' does not depend on any axioms -/
+#guard_msgs in
+#print axioms leapfrog_mem
+
+/-- info: 'Extensors.Leapfrog.invariant_eq_before' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms invariant_eq_before
+
+/-- info: 'Extensors.Leapfrog.before_eq_after' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms before_eq_after
+
+/-- info: 'Extensors.Leapfrog.after_eq_invariant' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms after_eq_invariant
 
 /-- info: 'Extensors.Leapfrog.invariant_leapfrog' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
@@ -361,8 +445,20 @@ end Stability
 #guard_msgs in
 #print axioms invariant_indefinite
 
+/-- info: 'Extensors.Leapfrog.invariant_nonneg_of_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms invariant_nonneg_of_eq
+
 /-- info: 'Extensors.Leapfrog.invariant_eq_zero_iff_of_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms invariant_eq_zero_iff_of_eq
+
+/-- info: 'Extensors.Leapfrog.presymplectic_nondegenerate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms presymplectic_nondegenerate
+
+/-- info: 'Extensors.Leapfrog.rate_ne_zero_of_mode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rate_ne_zero_of_mode
 
 end Extensors.Leapfrog

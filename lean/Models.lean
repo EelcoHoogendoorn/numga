@@ -21,12 +21,14 @@ outer multiplication `wedgeBlade` matches multiplication in `ExteriorAlgebra K V
 and coordinate regressive multiplication `meetBlade` matches the contraction
 definition `Orientation.meet b`.
 
-Taking the right complement into `E K (Dual K V)` turns `meet b` into the outer
-product of the complements (`complement_meet`). Associativity of `meet b`, its
-right unit `volume b`, the grade law (`j + k = n + g`, vanishing when
-`j + k < n`), and the agreement of `Adjugate.pairing` with both the scalar part
-of `meet b` and the volume coefficient of the outer product all follow from
-that single identity.
+Taking the right complement into `E K (Dual K V)` is injective and turns
+`meet b` into the outer product of the complements (`complement_meet`).
+Because the complement of `volume b` is `1`, associativity of `meet b` and its
+right unit `volume b` follow directly. Expanding elements in the basis blades
+gives the grade law for `meet b` (`j + k = n + g`, vanishing when `j + k < n`),
+and transporting `Adjugate.pairing` across `bladeEquiv b` shows that the volume
+pairing agrees both with the scalar part of `meet b` and with the unit-volume
+coefficient of the outer product.
 
 ## Main definitions
 
@@ -43,13 +45,15 @@ that single identity.
 
 * `Extensors.Models.bladeOf_eq_ιMulti`, `Extensors.Models.bladeOf_mul`:
   `bladeOf` agrees with Mathlib's `ιMulti` on the increasing embedding of `s`,
-  and multiplies ordered basis blades by the inversion sign `sign K s t`.
+  and multiplies ordered blades by `sign K s t` for disjoint subsets and `0`
+  for overlapping ones.
 * `Extensors.Models.bladeEquiv_wedgeBlade`,
   `Extensors.Models.bladeEquiv_meetBlade`: `bladeEquiv b` intertwines both
   `wedgeBlade` and `meetBlade` with multiplication and `Orientation.meet b`.
 * `Extensors.Models.complement_meet`, `Extensors.Models.meet_assoc`,
   `Extensors.Models.meet_volume`: the right complement sends `meet b` to the
-  dual outer product, making `meet b` associative with right unit `volume b`.
+  dual outer product, and together with injectivity and `complement_volume`
+  yields associativity and the right unit `volume b`.
 * `Extensors.Models.meet_mem`, `Extensors.Models.meet_eq_zero_of_lt`: the
   regressive product of grades `j` and `k` has grade `g` when `j + k = n + g`
   and vanishes when `j + k < n`.
@@ -531,8 +535,9 @@ theorem complement_remove (T : E K (Dual K V)) (hT : ∀ d, ι K d * T = 0) (d :
     simp only [cut, LinearMap.comp_apply, CliffordAlgebra.contractLeft_ι_mul, Dual.eval_apply]
     abel
 
-/-- Taking the complement of `contract y a` multiplies `Orientation.complement T y`
-on the left by `a`, extending `complement_remove` by left induction. -/
+/-- For any dual element `T` satisfying `∀ d, ι K d * T = 0`, taking the
+complement of `contract y a` multiplies `Orientation.complement T y` on the
+left by `a`. -/
 theorem complement_contract (T : E K (Dual K V)) (hT : ∀ d, ι K d * T = 0) (y : E K V)
     (a : E K (Dual K V)) :
     Orientation.complement T (contract y a) = a * Orientation.complement T y := by
@@ -743,6 +748,10 @@ theorem pairingE_eq_coeff (b : Basis (Fin n) K V) (x y : E K V) :
   rw [LinearEquiv.apply_symm_apply, LinearEquiv.apply_symm_apply] at h
   exact h
 
+/-- info: 'Extensors.Models.bladeOf_eq_ιMulti' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bladeOf_eq_ιMulti
+
 /-- info: 'Extensors.Models.bladeOf_mul' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms bladeOf_mul
@@ -754,10 +763,6 @@ theorem pairingE_eq_coeff (b : Basis (Fin n) K V) (x y : E K V) :
 /-- info: 'Extensors.Models.bladeEquiv_wedgeBlade' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms bladeEquiv_wedgeBlade
-
-/-- info: 'Extensors.Models.bladeEquiv_meetBlade' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms bladeEquiv_meetBlade
 
 /-- info: 'Extensors.Models.coeff_eq_zero_of_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -774,6 +779,10 @@ theorem pairingE_eq_coeff (b : Basis (Fin n) K V) (x y : E K V) :
 /-- info: 'Extensors.Models.meet_volume' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms meet_volume
+
+/-- info: 'Extensors.Models.bladeEquiv_meetBlade' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bladeEquiv_meetBlade
 
 /-- info: 'Extensors.Models.meet_bladeOf' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

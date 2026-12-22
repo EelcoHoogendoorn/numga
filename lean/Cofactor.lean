@@ -7,10 +7,12 @@ import Mathlib.LinearAlgebra.Matrix.ToLin
 # Coordinate matrices and the classical adjugate
 
 The adjugate of a linear map pulls measurements on its output back to
-measurements on its input. Two familiar matrix constructions arise directly
-from this metric-free reversal. In paired bases it gives the matrix transpose,
-and on an outermorphism acting on vectors it gives the classical adjugate
-matrix `Matrix.adjugate`, the transpose of the cofactor matrix.
+measurements on its input. Two matrix constructions arise from this metric-free
+reversal. In finite paired bases, the adjugate of a linear map `A` has the
+transposed coordinate matrix of `A`. Across the volume pairing `pairingE b` on
+the exterior algebra of a finite-dimensional space, evaluating the adjugate of
+the outermorphism `ExteriorAlgebra.map f` on vector inputs gives the classical
+adjugate matrix `Matrix.adjugate`, the transpose of the cofactor matrix.
 
 When measurement bases are paired with primal bases so that matching basis
 elements read `1` and distinct ones read `0`, the coordinate matrix of
@@ -42,9 +44,9 @@ linear map represented in basis `b` by `Matrix.adjugate`. Composing `f` with
 * `Extensors.Cofactor.adj_map_map`: composing the adjugate of
   `ExteriorAlgebra.map f` with `ExteriorAlgebra.map f` equals `f.det • id` on
   every grade, including for singular `f`.
-* `Extensors.Cofactor.ι_adjugateMap_mul`: pairing `ι K (adjugateMap b f v)`
-  against a product of `n - 1` basis vectors equals pairing `ι K v` against the
-  outermorphism of that product.
+* `Extensors.Cofactor.ι_adjugateMap_mul`: wedging `ι K (adjugateMap b f v)`
+  with the increasing complementary basis blade `bladeOf b {i}ᶜ` equals wedging
+  `ι K v` with `ExteriorAlgebra.map f (bladeOf b {i}ᶜ)`.
 * `Extensors.Cofactor.adj_map_ι`: on grade-one vectors, the adjugate of
   `ExteriorAlgebra.map f` coincides with `adjugateMap b f`.
 * `Extensors.Cofactor.adjugateMap_comp`, `Extensors.Cofactor.comp_adjugateMap`,
@@ -214,9 +216,9 @@ theorem ι_mul_bladeOf_compl (w : Fin n → V) (u : V) (i : Fin n) :
       (fun j hj => Function.update_of_ne (by simpa using hj) u w)] at h
   exact h
 
-/-- Wedging `ι K (adjugateMap b f v)` with any complementary `(n - 1)`-basis
-blade equals wedging `ι K v` with the image of that blade under
-`ExteriorAlgebra.map f`. -/
+/-- Wedging `ι K (adjugateMap b f v)` with the increasing complementary
+`(n - 1)`-basis blade `bladeOf b {i}ᶜ` equals wedging `ι K v` with the image
+of that blade under `ExteriorAlgebra.map f`. -/
 theorem ι_adjugateMap_mul (b : Basis (Fin n) K V) (f : V →ₗ[K] V) (v : V) (i : Fin n) :
     ι K (adjugateMap b f v) * bladeOf b {i}ᶜ =
       ι K v * ExteriorAlgebra.map f (bladeOf b {i}ᶜ) := by
@@ -267,6 +269,14 @@ theorem map_adj_map_ι (b : Basis (Fin n) K V) (f : V →ₗ[K] V) (v : V) :
 /-- info: 'Extensors.Cofactor.adj_map_map' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms adj_map_map
+
+/-- info: 'Extensors.Cofactor.adjugateMap_comp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms adjugateMap_comp
+
+/-- info: 'Extensors.Cofactor.comp_adjugateMap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms comp_adjugateMap
 
 /-- info: 'Extensors.Cofactor.ι_adjugateMap_mul' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

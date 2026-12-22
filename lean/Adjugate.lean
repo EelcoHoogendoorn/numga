@@ -54,9 +54,10 @@ therefore vary from one entry to the next.
 ## Implementation notes
 
 * Here `adj` denotes the metric-free dual-space pullback transported from
-  `A.dualMap` by `P` and `Q`. On an outermorphism acting on vectors, it
-  recovers Mathlib's classical cofactor transpose `Matrix.adjugate`, proved in
-  `Cofactor.lean` (`Extensors.Cofactor.adj_map_ι`).
+  `A.dualMap` by `P` and `Q`. In finite dimension, evaluating the adjugate of
+  the outermorphism `ExteriorAlgebra.map f` across the volume pairing
+  `pairingE b` on vector inputs recovers Mathlib's classical cofactor transpose
+  `Matrix.adjugate`, proved in `Cofactor.lean` (`Extensors.Cofactor.adj_map_ι`).
 * The abstract section works on arbitrary linear equivalences into `Dual K _`
   (identifying measurements with the full dual) with no metric, inner product,
   or basis choice; finite dimensionality is assumed only in `FiniteDim`

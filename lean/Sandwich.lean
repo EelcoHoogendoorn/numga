@@ -14,23 +14,29 @@ to give `m * (u * v) * m⁻¹`, and each further factor contributes another minu
 sign. Reflecting a multivector `x` of arbitrary grade therefore negates its odd
 grades via the grade involution `involute x`.
 
-For any vector `m` whose quadratic form value `Q m` is invertible, the
-Householder reflection `mirror Q m` is an isometry of `Q` of determinant `-1`.
-Because invertibility is required only on `Q m`, the construction covers
-degenerate quadratic forms such as projective geometric algebra. On every
-element `x` of `CliffordAlgebra Q`, the sandwich `ι Q m * involute x * ⅟(ι Q m)`
-agrees with the induced algebra map `CliffordAlgebra.map (mirror Q m) x`, and
-applying two reflections in succession cancels both involutions.
+For any vector `m` whose quadratic form value `Q m` is invertible over a
+commutative ring `R`, the reflection map
+`mirror Q m v = v - (⅟(Q m) * QuadraticMap.polar Q m v) • m` is an isometry of
+`Q`. In any finite basis, `mirror Q m` has determinant `-1`. Because
+invertibility is required only on `Q m`, the construction covers degenerate
+quadratic forms, such as the quadratic form of projective geometric algebra. On
+every element `x` of `CliffordAlgebra Q`, the sandwich
+`ι Q m * involute x * ⅟(ι Q m)` agrees with the induced algebra map
+`CliffordAlgebra.map (mirror Q m) x`, and applying two reflections in
+succession cancels both involutions.
 
-When `2` is invertible, Mathlib's linear equivalence `equivExterior Q` commutes
-with every isometry of `Q`. Transporting the sandwich across `equivExterior Q`
-therefore yields `Orientation.reflect` on extrinsic elements, while its negative
-yields `Orientation.reflect` on intrinsic elements.
+Over a commutative ring with `2` invertible, Mathlib's linear equivalence
+`equivExterior Q` commutes with every isometry of `Q`, so transporting the
+sandwich across `equivExterior Q` yields
+`ExteriorAlgebra.map (mirror Q m).toLinearMap`. Over a field with `2`
+invertible, the transported sandwich gives `Orientation.reflect` on extrinsic
+elements, and its negative gives `Orientation.reflect` on intrinsic elements.
 
 ## Main definitions
 
-* `Extensors.Sandwich.mirror`: the Householder reflection in `m` as an isometry
-  `Q →qᵢ Q`, requiring only `[Invertible (Q m)]`.
+* `Extensors.Sandwich.mirror`: the reflection isometry `Q →qᵢ Q` sending `v` to
+  `v - (⅟(Q m) * QuadraticMap.polar Q m v) • m`, requiring only
+  `[Invertible (Q m)]`.
 
 ## Main results
 
@@ -41,11 +47,15 @@ yields `Orientation.reflect` on intrinsic elements.
   cancels the two grade involutions.
 * `Extensors.Sandwich.det_mirror`: `mirror Q m` has determinant `-1` in any
   finite basis.
-* `Extensors.Sandwich.equivExterior_map`: Mathlib's `equivExterior Q` commutes
-  with `CliffordAlgebra.map f` for every isometry `f : Q →qᵢ Q`.
+* `Extensors.Sandwich.equivExterior_map`: over a commutative ring with `2`
+  invertible, Mathlib's `equivExterior Q` commutes with `CliffordAlgebra.map f`
+  for every isometry `f : Q →qᵢ Q`.
 * `Extensors.Sandwich.sandwich_exterior`, `Extensors.Sandwich.sandwich_reflect`,
-  `Extensors.Sandwich.neg_sandwich_reflect`: the grade-involution sandwich and
-  its negative realize `Orientation.reflect` on extrinsic and intrinsic elements.
+  `Extensors.Sandwich.neg_sandwich_reflect`: over a commutative ring with `2`
+  invertible, transporting the sandwich across `equivExterior Q` gives
+  `ExteriorAlgebra.map (mirror Q m).toLinearMap`; over a field with `2`
+  invertible, the sandwich and its negative realize `Orientation.reflect` on
+  extrinsic and intrinsic elements.
 
 ## Implementation notes
 
@@ -54,9 +64,10 @@ yields `Orientation.reflect` on intrinsic elements.
   `Mathlib.LinearAlgebra.CliffordAlgebra.Inversion`.
 * `mirror`, `sandwich`, `sandwich_sandwich`, and `det_mirror` require no
   nondegeneracy hypothesis on `Q` beyond `[Invertible (Q m)]`.
-* `[Invertible (2 : R)]` enters only in `section Exterior` and
-  `section Reflection` because Mathlib's `equivExterior` requires `2` to be
-  invertible.
+* `[Invertible (2 : R)]` enters in `section Exterior` (over a commutative ring
+  `R`) because Mathlib's `equivExterior` requires `2` to be invertible.
+  `section Reflection` additionally assumes a field `K` because
+  `Orientation.reflect` is defined over a field.
 * `Mathlib.LinearAlgebra.Matrix.SchurComplement` is imported for the rank-one
   determinant identity `Matrix.det_one_add_replicateCol_mul_replicateRow` in
   `det_mirror`, alongside `Matrix.ToLin`, `Tactic.Abel`, and
@@ -69,14 +80,15 @@ open CliffordAlgebra Module
 set_option autoImplicit false
 noncomputable section
 
-/-! ### Householder reflection and Clifford sandwich -/
+/-! ### Reflection isometry and Clifford sandwich -/
 
 section Mirror
 
 variable {R M : Type} [CommRing R] [AddCommGroup M] [Module R M] (Q : QuadraticForm R M)
 
-/-- Householder reflection across the hyperplane orthogonal to `m`, defined as
-an isometry `Q →qᵢ Q` whenever `Q m` is invertible (including degenerate `Q`). -/
+/-- Isometry `Q →qᵢ Q` sending `v` to
+`v - (⅟(Q m) * QuadraticMap.polar Q m v) • m`, defined whenever `Q m` is
+invertible (including degenerate `Q`). -/
 def mirror (m : M) [Invertible (Q m)] : Q →qᵢ Q where
   toFun v := v - (⅟(Q m) * QuadraticMap.polar Q m v) • m
   map_add' v w := by
@@ -93,11 +105,11 @@ def mirror (m : M) [Invertible (Q m)] : Q →qᵢ Q where
     simp only [smul_eq_mul]
     linear_combination (QuadraticMap.polar Q m v) ^ 2 * ⅟(Q m) * hq
 
-/-- Explicit formula for the Householder reflection `mirror Q m v`. -/
+/-- Explicit formula for `mirror Q m v`. -/
 theorem mirror_apply (m : M) [Invertible (Q m)] (v : M) :
     mirror Q m v = v - (⅟(Q m) * QuadraticMap.polar Q m v) • m := rfl
 
-/-- Reflecting the mirror normal `m` in itself negates `m`. -/
+/-- Applying `mirror Q m` to `m` negates `m`. -/
 theorem mirror_self (m : M) [Invertible (Q m)] : mirror Q m m = -m := by
   rw [mirror_apply, QuadraticMap.polar_self, two_smul, ← two_mul, mul_left_comm, invOf_mul_self,
     mul_one, two_smul]
@@ -141,7 +153,7 @@ theorem sandwich_sandwich (m₁ m₂ : M) [Invertible (Q m₁)] [Invertible (ι 
   rw [involute_involute] at h₁
   rw [h₁, h₂, map_involute, map_involute, map_involute, involute_involute]
 
-/-- In any finite basis `b`, the Householder reflection `mirror Q m` has
+/-- In any finite basis `b`, the reflection isometry `mirror Q m` has
 determinant `-1`. -/
 theorem det_mirror {ι : Type} [Fintype ι] (b : Basis ι R M) (m : M) [Invertible (Q m)] :
     LinearMap.det (mirror Q m).toLinearMap = -1 := by
@@ -257,6 +269,10 @@ theorem neg_sandwich_reflect (m : V) [Invertible (Q m)] [Invertible (ι Q m)]
 
 end Reflection
 
+/-- info: 'Extensors.Sandwich.mirror_self' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms mirror_self
+
 /-- info: 'Extensors.Sandwich.sandwich' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sandwich
@@ -264,6 +280,10 @@ end Reflection
 /-- info: 'Extensors.Sandwich.sandwich_sandwich' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms sandwich_sandwich
+
+/-- info: 'Extensors.Sandwich.det_mirror' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms det_mirror
 
 /-- info: 'Extensors.Sandwich.equivExterior_map' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -273,9 +293,9 @@ end Reflection
 #guard_msgs in
 #print axioms sandwich_exterior
 
-/-- info: 'Extensors.Sandwich.det_mirror' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Extensors.Sandwich.sandwich_reflect' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms det_mirror
+#print axioms sandwich_reflect
 
 /-- info: 'Extensors.Sandwich.neg_sandwich_reflect' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

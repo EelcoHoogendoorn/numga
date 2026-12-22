@@ -57,7 +57,7 @@ output factor (`outputEquiv₂`).
 ## Implementation notes
 
 * No metric or inner product appears anywhere in this file. Only the
-  dual-identifying equivalences `Q` and `Q₂` enter.
+  dual-identifying equivalences `Q`, `Q'`, and `Q₂` enter.
 * Finite dimensionality is required only on each moved output factor (`Y`, and
   `Y₂` in `outputEquiv₂`). The input space `X` and kept output `Z` need not be
   finite-dimensional.
@@ -240,13 +240,25 @@ theorem outputEquiv₂_tmul (T : X →ₗ[K] Y ⊗[K] (Y₂ ⊗[K] Z)) (c : F) (
 
 end Iteration
 
-/-- info: 'Extensors.TensorOutputs.outputEquiv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Extensors.TensorOutputs.read_tmul' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms outputEquiv
+#print axioms read_tmul
 
 /-- info: 'Extensors.TensorOutputs.transfer_map' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms transfer_map
+
+/-- info: 'Extensors.TensorOutputs.rebuild_transfer' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rebuild_transfer
+
+/-- info: 'Extensors.TensorOutputs.transfer_rebuild' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms transfer_rebuild
+
+/-- info: 'Extensors.TensorOutputs.outputEquiv' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms outputEquiv
 
 /-- info: 'Extensors.TensorOutputs.outputEquiv_symm_apply' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

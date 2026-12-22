@@ -27,24 +27,29 @@ quadratic vertex charge `q * B (site x ψ) ψ` exactly at the midpoint `mid`.
 Discrete local charge continuity and total charge conservation follow directly.
 Pairing that midpoint current with a Yee electric kick preserves the Gauss
 residual `gauss tail head electric ρ = -inflow tail head electric - ρ` at every
-vertex. Filtering the electric field with any map `P` whose image has zero
-inflow leaves the Gauss residual unchanged, and on a finite graph whose vertex
-count is invertible in a field `k`, subtracting the mean charge yields a
-zero-sum background density whose Gauss residual is equally preserved.
+vertex. For any map `P` whose outputs all have zero inflow, replacing the
+`P electric` component of `electric` by `P (damp * P electric)` leaves both the
+vertex inflow and the Gauss residual unchanged (`damped`, `gauss_damped`). Over
+a field `k` on a finite graph, any update that preserves the raw Gauss residual
+also preserves the Gauss residual against `neutral ρ`, which subtracts
+`(Fintype.card V : k)⁻¹ * ∑ y, ρ y` from `ρ` (`gauss_neutral`). When
+`(Fintype.card V : k) ≠ 0`, `neutral ρ` also has zero total sum (`sum_neutral`,
+`neutral_background`).
 
 ## Main definitions
 
 * `Extensors.Gauss.coboundary`, `Extensors.Gauss.inflow`: discrete edge
   difference and its transpose, the net inflow at each vertex.
-* `Extensors.Gauss.Paired`: algebraic hypotheses on the pairing `B`, vertex
-  projections `site`, edge hops `hop` and `hopAdj`, and onsite term `onsite`.
+* `Extensors.Gauss.Paired`: algebraic hypotheses on the pairing `B`,
+  self-adjoint vertex maps `site`, edge hops `hop` and `hopAdj`, and onsite
+  term `onsite`.
 * `Extensors.Gauss.generator`, `Extensors.Gauss.charge`,
-  `Extensors.Gauss.flux`, `Extensors.Gauss.current`: skew-adjoint matter
-  generator, quadratic vertex charge, edge flux, and midpoint edge current.
+  `Extensors.Gauss.flux`, `Extensors.Gauss.current`: matter generator,
+  quadratic vertex charge, edge flux, and midpoint edge current.
 * `Extensors.Gauss.kick`, `Extensors.Gauss.gauss`, `Extensors.Gauss.damped`:
   Yee electric kick, vertex Gauss residual, and transverse-damped electric field.
-* `Extensors.Gauss.neutral`: zero-mean vertex charge density obtained by
-  subtracting the uniform background average.
+* `Extensors.Gauss.neutral`: vertex charge density shifted by subtracting
+  `(Fintype.card V : k)⁻¹ * ∑ y, ρ y` at every vertex.
 
 ## Main results
 
@@ -58,19 +63,26 @@ zero-sum background density whose Gauss residual is equally preserved.
   `Extensors.Gauss.gauss_coupled`: invariance of the discrete Gauss residual
   under the Yee kick, under transverse damping, and under the full coupled step.
 * `Extensors.Gauss.sum_neutral`, `Extensors.Gauss.gauss_neutral`,
-  `Extensors.Gauss.neutral_background`: zero net charge and preserved Gauss
-  residual against the neutralizing uniform background.
+  `Extensors.Gauss.neutral_background`: preservation of the Gauss residual
+  against `neutral` whenever the raw Gauss residual is preserved, and zero total
+  sum of `neutral` when `(Fintype.card V : k) ≠ 0`.
 
 ## Implementation notes
 
 * `section Incidence`, `section Matter`, and `section Field` work over an
   arbitrary commutative ring `K` without division by `2`. The midpoint relation
   is written `mid + mid = ψ + ψ'`, avoiding any `2⁻¹` hypothesis.
+* In `Paired`, each `site x` is assumed self-adjoint under `B` (not idempotent
+  or summing to the identity), and `onsite` is assumed only to satisfy
+  `B (site x (onsite a)) a = 0`, so `generator` need not be skew-adjoint under
+  `B`.
 * `damped`, `inflow_damped`, and `gauss_damped` assume only that every output
   of `P` has zero inflow (`∀ a, inflow tail head (P a) = 0`). The proof does
   not require or show that `P` is a linear projection.
-* `section Background` switches to a field `k` with `(Fintype.card V : k) ≠ 0`
-  so that the mean charge `(Fintype.card V : k)⁻¹ * ∑ y, ρ y` is defined.
+* `section Background` switches to a field `k` on a finite vertex set `V`. Both
+  `neutral` and `gauss_neutral` require no condition on `Fintype.card V`,
+  whereas `sum_neutral` and `neutral_background` assume
+  `(Fintype.card V : k) ≠ 0` so that the uniform shift cancels the total sum.
 * The `BigOperators`, `Module.Pi`, `BilinearMap`, `Tactic.Abel`, and
   `Tactic.LinearCombination` imports supply finite-sum manipulations and linear
   rearrangements across vertex and edge function spaces.
@@ -161,13 +173,13 @@ section Matter
 variable (B : S →ₗ[K] S →ₗ[K] K) (site : V → S →ₗ[K] S) (tail head : E → V)
   (hop hopAdj : E → S →ₗ[K] S) (onsite : S →ₗ[K] S)
 
-/-- Algebraic pairing conditions on `B`, vertex projections `site`, directed
-edge hops `hop` and `hopAdj`, and local term `onsite` that guarantee local
-discrete charge continuity. -/
+/-- Algebraic pairing conditions on `B`, self-adjoint vertex maps `site`,
+directed edge hops `hop` and `hopAdj`, and local term `onsite` that guarantee
+local discrete charge continuity. -/
 structure Paired : Prop where
   /-- The bilinear pairing `B` is symmetric. -/
   symm : ∀ a b, B a b = B b a
-  /-- Each vertex projection `site x` is self-adjoint under `B`. -/
+  /-- Each vertex map `site x` is self-adjoint under `B`. -/
   site_adjoint : ∀ x a b, B (site x a) b = B a (site x b)
   /-- Each reverse hop `hopAdj e` is the `B`-adjoint of the forward hop `hop e`. -/
   hop_adjoint : ∀ e a b, B (hop e a) b = B a (hopAdj e b)
@@ -188,14 +200,14 @@ def charge (q : K) (ψ : S) : V → K := fun x => q * B (site x ψ) ψ
 /-- Edge flux `B (hop e m) m` paired across each directed edge `e`. -/
 def flux (m : S) : E → K := fun e => B (hop e m) m
 
-/-- Variational midpoint edge current `(2 * q) • flux B hop m`. -/
+/-- Midpoint edge current `(2 * q) • flux B hop m`. -/
 def current (q : K) (m : S) : E → K := (2 * q) • flux B hop m
 
 variable {B site tail head hop hopAdj onsite}
 
 omit [Fintype E] in
-/-- Each paired edge hop `hop e - hopAdj e` contributes `+flux` at `head e` and
-`-flux` at `tail e`. -/
+/-- Under `Paired`, each paired edge hop `hop e - hopAdj e` contributes `+flux`
+at `head e` and `-flux` at `tail e`. -/
 theorem site_flux (hP : Paired B site tail head hop hopAdj onsite) (e : E) (x : V) (m : S) :
     B (site x ((hop e - hopAdj e) m)) m =
       (if head e = x then flux B hop m e else 0) - (if tail e = x then flux B hop m e else 0) := by
@@ -208,8 +220,8 @@ theorem site_flux (hP : Paired B site tail head hop hopAdj onsite) (e : E) (x : 
   rw [LinearMap.sub_apply, map_sub, map_sub, LinearMap.sub_apply, h1, h2]
   rfl
 
-/-- Evaluating the generator rate at vertex `x` equals the net vertex inflow of
-`flux B hop m`. -/
+/-- Under `Paired`, evaluating the generator rate at vertex `x` equals the net
+vertex inflow of `flux B hop m`. -/
 theorem site_generator (hP : Paired B site tail head hop hopAdj onsite) (x : V) (m : S) :
     B (site x (generator hop hopAdj onsite m)) m = inflow tail head (flux B hop m) x := by
   rw [inflow_apply]
@@ -218,9 +230,10 @@ theorem site_generator (hP : Paired B site tail head hop hopAdj onsite) (x : V) 
   exact Finset.sum_congr rfl fun e _ => site_flux hP e x m
 
 omit [Fintype E] in
-/-- The change in quadratic vertex weight `B (site x ψ) ψ` across any step
-equals `2 * B (site x (ψ' - ψ)) mid` whenever `mid + mid = ψ + ψ'`, requiring
-no division by `2`. -/
+/-- Under `Paired` (using symmetry of `B` and self-adjointness of `site x`),
+the change in `B (site x ψ) ψ` across any step equals
+`2 * B (site x (ψ' - ψ)) mid` whenever `mid + mid = ψ + ψ'`, requiring no
+division by `2`. -/
 theorem midpoint_exact (hP : Paired B site tail head hop hopAdj onsite) (x : V)
     (ψ ψ' mid : S) (hmid : mid + mid = ψ + ψ') :
     B (site x ψ') ψ' - B (site x ψ) ψ = 2 * B (site x (ψ' - ψ)) mid := by
@@ -233,8 +246,9 @@ theorem midpoint_exact (hP : Paired B site tail head hop hopAdj onsite) (x : V)
   simp only [map_sub, map_add, LinearMap.sub_apply]
   linear_combination -e1 - e2
 
-/-- Over an implicit-midpoint matter step, the change in vertex charge equals
-`step` times the net vertex inflow of the midpoint edge current. -/
+/-- Under `Paired`, over an implicit-midpoint matter step (`mid + mid = ψ + ψ'`
+and `ψ' = ψ + step • generator hop hopAdj onsite mid`), the change in vertex
+charge equals `step` times the net vertex inflow of the midpoint edge current. -/
 theorem continuity (hP : Paired B site tail head hop hopAdj onsite) (q step : K)
     (ψ ψ' mid : S) (hmid : mid + mid = ψ + ψ')
     (hstep : ψ' = ψ + step • generator hop hopAdj onsite mid) :
@@ -247,8 +261,8 @@ theorem continuity (hP : Paired B site tail head hop hopAdj onsite) (q step : K)
     LinearMap.smul_apply, smul_eq_mul, site_generator hP]
   ring
 
-/-- Total charge summed over all vertices is conserved exactly by the
-implicit-midpoint step. -/
+/-- Under `Paired`, total charge summed over all vertices of a finite graph is
+conserved by the implicit-midpoint step. -/
 theorem total_charge [Fintype V] (hP : Paired B site tail head hop hopAdj onsite) (q step : K)
     (ψ ψ' mid : S) (hmid : mid + mid = ψ + ψ')
     (hstep : ψ' = ψ + step • generator hop hopAdj onsite mid) :
@@ -338,8 +352,9 @@ section Background
 
 variable {k : Type} [Field k] [Fintype V] (tail head : E → V)
 
-/-- Vertex charge density neutralized by subtracting its uniform average over
-all vertices. -/
+/-- Vertex charge density obtained by subtracting
+`(Fintype.card V : k)⁻¹ * ∑ y, ρ y` at every vertex (its uniform average when
+`(Fintype.card V : k) ≠ 0`). -/
 def neutral (ρ : V → k) : V → k := fun x => ρ x - (Fintype.card V : k)⁻¹ * ∑ y, ρ y
 
 omit [DecidableEq V] [Fintype E] in
@@ -366,8 +381,9 @@ theorem gauss_neutral (electric electric' : E → k) (ρ ρ' : V → k)
   rw [total]
   linear_combination hx
 
-/-- On a finite graph with invertible vertex count, `neutral ρ'` has zero total
-charge and preserves the discrete Gauss residual at every vertex. -/
+/-- On a finite graph with `(Fintype.card V : k) ≠ 0`, any step preserving the
+raw discrete Gauss residual also preserves the Gauss residual against `neutral`,
+and `neutral ρ'` sums to `0`. -/
 theorem neutral_background (hV : (Fintype.card V : k) ≠ 0) (electric electric' : E → k)
     (ρ ρ' : V → k) (h : gauss tail head electric' ρ' = gauss tail head electric ρ) :
     ∑ x, neutral ρ' x = 0 ∧
@@ -380,9 +396,17 @@ end Background
 #guard_msgs in
 #print axioms sum_inflow
 
+/-- info: 'Extensors.Gauss.sum_mul_inflow' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sum_mul_inflow
+
 /-- info: 'Extensors.Gauss.inflow_transpose_eq_zero' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms inflow_transpose_eq_zero
+
+/-- info: 'Extensors.Gauss.midpoint_exact' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms midpoint_exact
 
 /-- info: 'Extensors.Gauss.continuity' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
@@ -403,6 +427,10 @@ end Background
 /-- info: 'Extensors.Gauss.gauss_coupled' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms gauss_coupled
+
+/-- info: 'Extensors.Gauss.sum_neutral' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sum_neutral
 
 /-- info: 'Extensors.Gauss.gauss_neutral' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

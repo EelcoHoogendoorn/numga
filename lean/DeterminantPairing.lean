@@ -21,11 +21,13 @@ of `k`-fold outer products weighted by the scalar readings
 extra sign depending on `k` or `n`.
 
 Two subsimplex-selection results follow from this machinery. First, given
-vectors whose readings on simplex corners form a Kronecker delta, their `k`-fold
-outer products pair to `1` on the matching `k`-corner join and `0` on every
-other. Second, for an `n`-corner simplex in dimension `n`, normalizing the join
-of the complementary corners by its own value pairs to `1` on the target
-subsimplex and `0` on every other subsimplex of the same cardinality.
+vectors whose readings on simplex corners form a Kronecker delta, the `k`-fold
+outer product of `k` distinct corner vectors pairs to `1` on the join of the
+same corners in the same order, and to `0` on any `k`-corner join that omits at
+least one of them. Second, for a nondegenerate `n`-corner simplex in dimension
+`n` (`b.dualBasis.det c ≠ 0`), normalizing the join of the complementary
+corners by its own value pairs to `1` on the target subsimplex and `0` on every
+other subsimplex of the same cardinality.
 
 ## Main definitions
 
@@ -59,8 +61,10 @@ subsimplex and `0` on every other subsimplex of the same cardinality.
   Kronecker-dual corner vectors select subsimplices of any degree `k`.
 * `Extensors.DeterminantPairing.facet_other`,
   `Extensors.DeterminantPairing.facet_self`,
-  `Extensors.DeterminantPairing.facet_normalized`: normalized complementary
-  corner joins select subsimplices of an `n`-corner simplex.
+  `Extensors.DeterminantPairing.facet_normalized`: complementary corner joins
+  vanish on distinct same-size subsimplices, evaluate to
+  `sign K sᶜ s * b.dualBasis.det c` on their own subsimplex, and normalize to a
+  Kronecker delta when `b.dualBasis.det c ≠ 0`.
 
 ## Implementation notes
 
@@ -219,25 +223,24 @@ theorem complement_algebraMap (a : E K (Dual K V)) (r : K) :
     Orientation.complement a (algebraMap K (E K V) r) = r • a := by
   simp [Orientation.complement]
 
-/-- Graded Leibniz rule for `contractLeft d` on `ι K v * x` in `E K V`. -/
-theorem contractLeft_ι_mul' (d : Dual K V) (v : V) (x : E K V) :
+-- Graded Leibniz rule for `contractLeft d` on `ι K v * x` in `E K V`.
+private theorem contractLeft_ι_mul' (d : Dual K V) (v : V) (x : E K V) :
     contractLeft d (ι K v * x) = d v • x - ι K v * contractLeft d x :=
   CliffordAlgebra.contractLeft_ι_mul d v x
 
-/-- `Orientation.complement a` preserves subtraction in its second argument. -/
-theorem complement_sub_right (a : E K (Dual K V)) (x y : E K V) :
+-- `Orientation.complement a` preserves subtraction in its second argument.
+private theorem complement_sub_right (a : E K (Dual K V)) (x y : E K V) :
     Orientation.complement a (x - y) =
       Orientation.complement a x - Orientation.complement a y :=
   map_sub _ _ _
 
-/-- `Orientation.complement a` preserves scalar multiplication in its second
-argument. -/
-theorem complement_smul_right (a : E K (Dual K V)) (r : K) (x : E K V) :
+-- `Orientation.complement a` preserves scalar multiplication in its second argument.
+private theorem complement_smul_right (a : E K (Dual K V)) (r : K) (x : E K V) :
     Orientation.complement a (r • x) = r • Orientation.complement a x :=
   map_smul _ _ _
 
-/-- Negating the reference dual element `a` negates `Orientation.complement a x`. -/
-theorem complement_neg (a : E K (Dual K V)) (x : E K V) :
+-- Negating the reference dual element `a` negates `Orientation.complement a x`.
+private theorem complement_neg (a : E K (Dual K V)) (x : E K V) :
     Orientation.complement (-a) x = -Orientation.complement a x := by
   rw [map_neg, LinearMap.neg_apply]
 
@@ -441,8 +444,8 @@ theorem pairing_det (b : Basis (Fin n) K V) {k : ℕ} (h : Fin k → V) (d : Fin
 /-! ### Subsimplices -/
 
 /-- Given vectors whose readings on simplex corners form a Kronecker delta, the
-outer product of any `k` distinct corner vectors pairs to `1` on the join of the
-same `k` corners. -/
+outer product of `k` distinct corner vectors indexed by an injection `σ` pairs
+to `1` on the join of the same `k` corners taken in the same order. -/
 theorem wedge_reading_self (b : Basis (Fin n) K V) {m k : ℕ} (g : Fin m → V)
     (c : Fin m → Dual K V)
     (hgc : ∀ i j, reading b (g i) (point b (c j)) = if i = j then 1 else 0)
@@ -515,17 +518,25 @@ theorem facet_normalized (b : Basis (Fin n) K V) (c : Fin n → Dual K V)
       inv_mul_cancel₀ (mul_ne_zero (sign_ne_zero _ _) hc), map_one]
   · rw [facet_other b c s t hcard hts, smul_zero]
 
-/-- info: 'Extensors.DeterminantPairing.complement_mul_ι' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms complement_mul_ι
-
 /-- info: 'Extensors.DeterminantPairing.contractLeft_ιMulti' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms contractLeft_ιMulti
 
+/-- info: 'Extensors.DeterminantPairing.complement_mul_ι' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms complement_mul_ι
+
+/-- info: 'Extensors.DeterminantPairing.complement_point' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms complement_point
+
 /-- info: 'Extensors.DeterminantPairing.point_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms point_mem
+
+/-- info: 'Extensors.DeterminantPairing.point_meet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms point_meet
 
 /-- info: 'Extensors.DeterminantPairing.meet_wedge_point' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -542,6 +553,14 @@ theorem facet_normalized (b : Basis (Fin n) K V) (c : Fin n → Dual K V)
 /-- info: 'Extensors.DeterminantPairing.wedge_reading_other' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms wedge_reading_other
+
+/-- info: 'Extensors.DeterminantPairing.facet_other' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms facet_other
+
+/-- info: 'Extensors.DeterminantPairing.facet_self' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms facet_self
 
 /-- info: 'Extensors.DeterminantPairing.facet_normalized' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
