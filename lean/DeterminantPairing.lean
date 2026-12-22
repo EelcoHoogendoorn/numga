@@ -1,5 +1,7 @@
 import Models
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import Mathlib.Tactic.Abel
+import Mathlib.Tactic.Ring
 
 namespace Extensors.DeterminantPairing
 
@@ -80,6 +82,30 @@ theorem involute_contractLeft (δ : Dual K W) (a : E K W) :
     simp only [CliffordAlgebra.contractLeft_ι_mul, map_sub, map_smul, map_mul,
       CliffordAlgebra.involute_ι, ha, neg_mul, mul_neg, map_neg, neg_neg]
 
+theorem ιMulti_succAbove_succ {k : ℕ} (h : Fin (k + 1 + 1) → W) (i : Fin (k + 1)) :
+    ιMulti K (k + 1) (fun j => h (i.succ.succAbove j)) =
+      ι K (h 0) * ιMulti K k (fun j => h (i.succAbove j).succ) := by
+  rw [ιMulti_succ_apply]
+  simp only [Matrix.vecTail, Function.comp_def, Fin.succ_succAbove_zero, Fin.succ_succAbove_succ]
+
+theorem contractLeft_ιMulti {k : ℕ} (δ : Dual K W) (h : Fin (k + 1) → W) :
+    contractLeft δ (ιMulti K (k + 1) h) =
+      ∑ i : Fin (k + 1), ((-1 : K) ^ (i : ℕ) * δ (h i)) •
+        ιMulti K k fun j => h (i.succAbove j) := by
+  induction k with
+  | zero =>
+    simp only [ιMulti_succ_apply, ιMulti_zero_apply, mul_one, CliffordAlgebra.contractLeft_ι,
+      Fin.sum_univ_succ, Finset.univ_eq_empty, Finset.sum_empty, add_zero, Fin.val_zero, pow_zero,
+      one_mul, Algebra.algebraMap_eq_smul_one]
+  | succ k ih =>
+    have e0 : ιMulti K (k + 1 + 1) h = ι K (h 0) * ιMulti K (k + 1) (fun j => h j.succ) :=
+      ιMulti_succ_apply h
+    rw [e0, CliffordAlgebra.contractLeft_ι_mul, ih (fun j => h j.succ), Finset.mul_sum]
+    conv_rhs => rw [Fin.sum_univ_succ]
+    simp only [Fin.val_zero, pow_zero, one_mul, Fin.zero_succAbove, ιMulti_succAbove_succ,
+      Fin.val_succ, pow_succ, mul_neg_one, neg_mul, neg_smul, Finset.sum_neg_distrib,
+      mul_smul_comm, sub_eq_add_neg]
+
 end Signs
 
 /-! ### The complement of a product with a vector -/
@@ -98,6 +124,19 @@ theorem complement_ι_mul (a : E K (Dual K V)) (v : V) (x : E K V) :
 theorem complement_algebraMap (a : E K (Dual K V)) (r : K) :
     Orientation.complement a (algebraMap K (E K V) r) = r • a := by
   simp [Orientation.complement]
+
+theorem contractLeft_ι_mul' (d : Dual K V) (v : V) (x : E K V) :
+    contractLeft d (ι K v * x) = d v • x - ι K v * contractLeft d x :=
+  CliffordAlgebra.contractLeft_ι_mul d v x
+
+theorem complement_sub_right (a : E K (Dual K V)) (x y : E K V) :
+    Orientation.complement a (x - y) =
+      Orientation.complement a x - Orientation.complement a y :=
+  map_sub _ _ _
+
+theorem complement_smul_right (a : E K (Dual K V)) (r : K) (x : E K V) :
+    Orientation.complement a (r • x) = r • Orientation.complement a x :=
+  map_smul _ _ _
 
 theorem complement_neg (a : E K (Dual K V)) (x : E K V) :
     Orientation.complement (-a) x = -Orientation.complement a x := by
@@ -122,62 +161,34 @@ theorem complement_involute_cut (v : V) (a : E K (Dual K V)) (x : E K V) :
       -Orientation.complement (cut v (involute a)) x := by
   rw [involute_cut, complement_neg]
 
-theorem ιMulti_succAbove_succ {k : ℕ} (h : Fin (k + 1 + 1) → V) (i : Fin (k + 1)) :
-    ιMulti K (k + 1) (fun j => h (i.succ.succAbove j)) =
-      ι K (h 0) * ιMulti K k (fun j => h (i.succAbove j).succ) := by
-  rw [ιMulti_succ_apply]
-  simp only [Matrix.vecTail, Function.comp_def, Fin.succ_succAbove_zero, Fin.succ_succAbove_succ]
+private theorem complement_mul_ι_step (a : E K (Dual K V)) (d : Dual K V) (v : V) (x : E K V)
+    (hx : Orientation.complement (cut v a) x * ι K d =
+      Orientation.complement (cut v a * ι K d) x -
+        Orientation.complement (involute (cut v a)) (contractLeft d x)) :
+    Orientation.complement a (ι K v * x) * ι K d =
+      Orientation.complement (a * ι K d) (ι K v * x) -
+        Orientation.complement (involute a) (contractLeft d (ι K v * x)) := by
+  have hr : Orientation.complement (involute a) (contractLeft d (ι K v * x)) =
+      d v • Orientation.complement (involute a) x -
+        Orientation.complement (cut v (involute a)) (contractLeft d x) := by
+    rw [contractLeft_ι_mul', complement_sub_right, complement_smul_right, complement_ι_mul]
+  rw [complement_ι_mul, complement_ι_mul, hx, complement_cut_mul_ι, complement_involute_cut, hr,
+    sub_neg_eq_add, sub_sub_eq_add_sub, sub_add_eq_add_sub]
 
-theorem sum_succ_complement {k : ℕ} (c : E K (Dual K V)) (h : Fin (k + 1 + 1) → V)
-    (d : Dual K V) :
-    ∑ i : Fin (k + 1), ((-1 : K) ^ (i.succ : ℕ) * d (h i.succ)) •
-        Orientation.complement c (ιMulti K (k + 1) fun j => h (i.succ.succAbove j)) =
-      -∑ i : Fin (k + 1), ((-1 : K) ^ (i : ℕ) * d (h i.succ)) •
-        Orientation.complement (cut (h 0) c) (ιMulti K k fun j => h (i.succAbove j).succ) := by
-  rw [← Finset.sum_neg_distrib]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [ιMulti_succAbove_succ, complement_ι_mul, Fin.val_succ, pow_succ, mul_neg_one, neg_mul,
-    neg_smul]
-
-theorem sum_split_complement {k : ℕ} (c : E K (Dual K V)) (h : Fin (k + 1 + 1) → V)
-    (d : Dual K V) :
-    ∑ i : Fin (k + 1 + 1), ((-1 : K) ^ (i : ℕ) * d (h i)) •
-        Orientation.complement c (ιMulti K (k + 1) fun j => h (i.succAbove j)) =
-      d (h 0) • Orientation.complement c (ιMulti K (k + 1) fun j => h j.succ) -
-        ∑ i : Fin (k + 1), ((-1 : K) ^ (i : ℕ) * d (h i.succ)) •
-          Orientation.complement (cut (h 0) c) (ιMulti K k fun j => h (i.succAbove j).succ) := by
-  rw [Fin.sum_univ_succ, sum_succ_complement, sub_eq_add_neg]
-  simp only [Fin.val_zero, pow_zero, one_mul, Fin.zero_succAbove]
-
-theorem complement_mul_ι_succ {k : ℕ} (a : E K (Dual K V)) (h : Fin (k + 1 + 1) → V)
-    (d : Dual K V)
-    (ih : Orientation.complement (cut (h 0) a) (ιMulti K (k + 1) fun j => h j.succ) * ι K d =
-      Orientation.complement (cut (h 0) a * ι K d) (ιMulti K (k + 1) fun j => h j.succ) -
-        ∑ i : Fin (k + 1), ((-1 : K) ^ (i : ℕ) * d (h i.succ)) •
-          Orientation.complement (involute (cut (h 0) a))
-            (ιMulti K k fun j => h (i.succAbove j).succ)) :
-    Orientation.complement a (ιMulti K (k + 1 + 1) h) * ι K d =
-      Orientation.complement (a * ι K d) (ιMulti K (k + 1 + 1) h) -
-        ∑ i : Fin (k + 1 + 1), ((-1 : K) ^ (i : ℕ) * d (h i)) •
-          Orientation.complement (involute a) (ιMulti K (k + 1) fun j => h (i.succAbove j)) := by
-  have e0 : ιMulti K (k + 1 + 1) h = ι K (h 0) * ιMulti K (k + 1) (fun j => h j.succ) :=
-    ιMulti_succ_apply h
-  rw [e0, complement_ι_mul, complement_ι_mul, ih, complement_cut_mul_ι, sum_split_complement]
-  simp only [complement_involute_cut, smul_neg, Finset.sum_neg_distrib]
-  rw [sub_neg_eq_add, sub_sub_eq_add_sub, sub_add_eq_add_sub]
-
-theorem complement_mul_ι {k : ℕ} (a : E K (Dual K V)) (h : Fin (k + 1) → V) (d : Dual K V) :
-    Orientation.complement a (ιMulti K (k + 1) h) * ι K d =
-      Orientation.complement (a * ι K d) (ιMulti K (k + 1) h) -
-        ∑ i : Fin (k + 1), ((-1 : K) ^ (i : ℕ) * d (h i)) •
-          Orientation.complement (involute a) (ιMulti K k fun j => h (i.succAbove j)) := by
-  induction k generalizing a with
-  | zero =>
-    simp only [ιMulti_succ_apply, ιMulti_zero_apply, mul_one, complement_ι, complement_one,
-      Fin.sum_univ_succ, Finset.univ_eq_empty, Finset.sum_empty, add_zero, Fin.val_zero, pow_zero,
-      one_mul, cut_mul_ι]
-    abel
-  | succ k ih => exact complement_mul_ι_succ a h d (ih (a := cut (h 0) a) (h := fun j => h j.succ))
+theorem complement_mul_ι (a : E K (Dual K V)) (d : Dual K V) (x : E K V) :
+    Orientation.complement a x * ι K d =
+      Orientation.complement (a * ι K d) x -
+        Orientation.complement (involute a) (contractLeft d x) := by
+  induction x using CliffordAlgebra.left_induction generalizing a with
+  | algebraMap r =>
+    change Orientation.complement a (algebraMap K (E K V) r) * ι K d =
+      Orientation.complement (a * ι K d) (algebraMap K (E K V) r) -
+        Orientation.complement (involute a) (contractLeft d (algebraMap K (E K V) r))
+    rw [CliffordAlgebra.contractLeft_algebraMap, map_zero, sub_zero, complement_algebraMap,
+      complement_algebraMap, smul_mul_assoc]
+  | add x y hx hy =>
+    rw [map_add, map_add, map_add, map_add, add_mul, hx, hy, add_sub_add_comm]
+  | ι_mul x v hx => exact complement_mul_ι_step a d v x (hx (cut v a))
 
 theorem volume_mul_ι (b : Basis (Fin n) K V) (v : V) : volume b * ι K v = 0 := by
   rw [volume, ιMulti_mul_ι]
@@ -194,9 +205,9 @@ theorem complement_wedge_mul_ι (b : Basis (Fin n) K V) {k : ℕ} (h : Fin (k + 
       ∑ i : Fin (k + 1), ((-1 : K) ^ (i : ℕ) * ((-1) ^ (n + 1) * d (h i))) •
         Orientation.complement (volume b.dualBasis) (ιMulti K k fun j => h (i.succAbove j)) := by
   rw [complement_mul_ι, volume_mul_ι, map_zero, LinearMap.zero_apply, zero_sub,
-    involute_volume, ← Finset.sum_neg_distrib]
+    involute_volume, contractLeft_ιMulti, map_sum, ← Finset.sum_neg_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [map_smul, LinearMap.smul_apply, smul_smul, ← neg_smul]
+  rw [map_smul, map_smul, LinearMap.smul_apply, smul_smul, ← neg_smul]
   congr 1
   ring
 
@@ -207,6 +218,23 @@ def point (b : Basis (Fin n) K V) (d : Dual K V) : E K V := remove d (volume b)
 theorem complement_point (b : Basis (Fin n) K V) (d : Dual K V) :
     Orientation.complement (volume b.dualBasis) (point b d) = ι K d := by
   rw [point, complement_remove _ (ι_mul_volume b.dualBasis), complement_volume, mul_one]
+
+theorem point_mem (b : Basis (Fin n) K V) (d : Dual K V) : point b d ∈ ⋀[K]^(n - 1) V := by
+  obtain ⟨m, hm⟩ := ofBlades_surjective b (point b d)
+  have hk : ofBlades b.dualBasis (complement m) ∈ ⋀[K]^1 (Dual K V) := by
+    rw [← complement_ofBlades, hm, complement_point]
+    simpa only [pow_one] using LinearMap.mem_range_self (ι K) d
+  rw [← hm, ofBlades_apply]
+  refine Submodule.sum_mem _ fun s _ => ?_
+  by_cases hs : s.card = n - 1
+  · exact Submodule.smul_mem _ _ (hs ▸ bladeOf_mem b s)
+  · have hle := Finset.card_le_univ s
+    rw [Fintype.card_fin] at hle
+    have h0 := coeff_eq_zero_of_mem b.dualBasis (complement m) hk (s := sᶜ)
+      (by rw [Finset.card_compl, Fintype.card_fin]; omega)
+    simp only [complement, compl_compl] at h0
+    rw [(mul_eq_zero.mp h0).resolve_right (sign_ne_zero s sᶜ), zero_smul]
+    exact Submodule.zero_mem _
 
 theorem point_meet (b : Basis (Fin n) K V) (d : Dual K V) (x : E K V) :
     meet b (point b d) x = remove d x := by
@@ -335,6 +363,14 @@ theorem facet_normalized (b : Basis (Fin n) K V) (c : Fin n → Dual K V)
 /-- info: 'Extensors.DeterminantPairing.complement_mul_ι' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms complement_mul_ι
+
+/-- info: 'Extensors.DeterminantPairing.contractLeft_ιMulti' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms contractLeft_ιMulti
+
+/-- info: 'Extensors.DeterminantPairing.point_mem' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms point_mem
 
 /-- info: 'Extensors.DeterminantPairing.meet_wedge_point' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

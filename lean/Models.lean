@@ -2,6 +2,7 @@ import Adjugate
 import Orientation
 import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.ExteriorAlgebra.Grading
+import Mathlib.Tactic.Abel
 
 namespace Extensors.Models
 
@@ -196,14 +197,14 @@ theorem ext_blade {W : Type} [AddCommGroup W] [Module K W] {φ ψ : MV K n →�
 
 theorem ιMulti_eq_det_smul (b : Basis (Fin n) K V) (w : Fin n → V) :
     ιMulti K n w = b.det w • volume b := by
-  have h : ιMulti K n (M := V) = b.det.smulRight (volume b) := by
-    refine b.ext_alternating fun i hi => ?_
-    let σ : Equiv.Perm (Fin n) := Equiv.ofBijective i (Finite.injective_iff_bijective.1 hi)
-    change ιMulti K n (b ∘ σ) = (b.det.smulRight (volume b)) (b ∘ σ)
-    rw [AlternatingMap.map_perm, AlternatingMap.map_perm]
-    simp [volume, Basis.det_self]
-  rw [h]
-  rfl
+  have hc : ⇑(b.constr K w) ∘ ⇑b = w := funext fun i => b.constr_basis K w i
+  have hd : LinearMap.det (b.constr K w) = b.det w := by
+    have h := b.det_comp (b.constr K w) b
+    rw [hc, b.det_self, mul_one] at h
+    exact h.symm
+  have h := Orientation.volume_map b (b.constr K w)
+  rw [volume, map_apply_ιMulti, hc, hd] at h
+  exact h
 
 theorem volume_ne_zero (b : Basis (Fin n) K V) : volume b ≠ 0 := fun h => by
   have h1 := Orientation.unit_meet b (1 : E K V)
@@ -301,7 +302,7 @@ theorem coeff_eq_zero_of_mem (b : Basis (Fin n) K V) {k : ℕ} (x : MV K n)
 
 /-! ### The complement and the regressive product -/
 
-theorem cut_bladeOf_mul (v : V) (d : Fin n → Dual K V) (u : Blade n) (a : E K (Dual K V))
+private theorem cut_bladeOf_mul (v : V) (d : Fin n → Dual K V) (u : Blade n) (a : E K (Dual K V))
     (hd : ∀ j ∈ u, d j v = 0) (ha : cut v a = 0) : cut v (bladeOf d u * a) = 0 := by
   induction u using Finset.induction_on_min with
   | h0 => simpa using ha
@@ -312,7 +313,7 @@ theorem cut_bladeOf_mul (v : V) (d : Fin n → Dual K V) (u : Blade n) (a : E K 
     simp only [cut, LinearMap.comp_apply, CliffordAlgebra.contractLeft_ι_mul, ht,
       Dual.eval_apply, hd j (Finset.mem_insert_self j u), zero_smul, mul_zero, sub_zero]
 
-theorem complement_bladeOf_mul (w : Fin n → V) (d : Fin n → Dual K V) (s : Blade n)
+private theorem complement_bladeOf_mul (w : Fin n → V) (d : Fin n → Dual K V) (s : Blade n)
     (a : E K (Dual K V))
     (hdual : ∀ i ∈ s, ∀ j ∈ s, d i (w j) = if j = i then 1 else 0)
     (ha : ∀ i ∈ s, cut (w i) a = 0) :
@@ -551,6 +552,36 @@ theorem pairing_eq_meet (b : Basis (Fin n) K V) (x y : MV K n) :
   rw [hφ]
   rfl
 
+/-! ### The volume pairing on the exterior algebra -/
+
+def pairingE (b : Basis (Fin n) K V) : E K V ≃ₗ[K] Dual K (E K V) :=
+  (bladeEquiv b).symm.trans ((Adjugate.pairing K n).trans (bladeEquiv b).symm.dualMap)
+
+theorem pairingE_apply (b : Basis (Fin n) K V) (x y : E K V) :
+    pairingE b x y = algebraMapInv (meet b x y) := by
+  have h := pairing_eq_meet b ((bladeEquiv b).symm x) ((bladeEquiv b).symm y)
+  rw [← bladeEquiv_apply, ← bladeEquiv_apply, LinearEquiv.apply_symm_apply,
+    LinearEquiv.apply_symm_apply] at h
+  exact h
+
+theorem pairing_eq_coeff (b : Basis (Fin n) K V) (x y : MV K n) :
+    Adjugate.pairing K n x y = (bladeEquiv b).symm (bladeEquiv b x * bladeEquiv b y) univ := by
+  have h : Adjugate.pairing K n x =
+      (LinearMap.proj univ : MV K n →ₗ[K] K) ∘ₗ (bladeEquiv b).symm.toLinearMap ∘ₗ
+        LinearMap.mulLeft K (bladeEquiv b x) ∘ₗ (bladeEquiv b).toLinearMap := by
+    refine ext_blade fun s => ?_
+    rw [Adjugate.wedge_reading]
+    simp only [LinearMap.comp_apply, LinearEquiv.coe_coe, LinearMap.mulLeft_apply,
+      LinearMap.proj_apply, ← bladeEquiv_wedgeBlade, LinearEquiv.symm_apply_apply]
+  rw [h]
+  rfl
+
+theorem pairingE_eq_coeff (b : Basis (Fin n) K V) (x y : E K V) :
+    pairingE b x y = (bladeEquiv b).symm (x * y) univ := by
+  have h := pairing_eq_coeff b ((bladeEquiv b).symm x) ((bladeEquiv b).symm y)
+  rw [LinearEquiv.apply_symm_apply, LinearEquiv.apply_symm_apply] at h
+  exact h
+
 /-- info: 'Extensors.Models.bladeOf_mul' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms bladeOf_mul
@@ -598,6 +629,14 @@ theorem pairing_eq_meet (b : Basis (Fin n) K V) (x y : MV K n) :
 /-- info: 'Extensors.Models.pairing_eq_meet' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms pairing_eq_meet
+
+/-- info: 'Extensors.Models.pairingE_apply' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pairingE_apply
+
+/-- info: 'Extensors.Models.pairingE_eq_coeff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms pairingE_eq_coeff
 
 end
 end Extensors.Models

@@ -174,6 +174,11 @@ theorem gauss_kick (curlT : (F → K) →ₗ[K] (E → K))
   simp only [gauss, kick, map_add, map_smul, map_sub, closed, hρ', zero_sub, smul_neg]
   abel
 
+theorem sum_gauss [Fintype V] (electric : E → K) (ρ : V → K) :
+    ∑ x, gauss tail head electric ρ x = -∑ x, ρ x := by
+  simp only [gauss, Pi.sub_apply, Pi.neg_apply, Finset.sum_sub_distrib, Finset.sum_neg_distrib,
+    sum_inflow, neg_zero, zero_sub]
+
 theorem inflow_damped (P : (E → K) → (E → K)) (transverse : ∀ a, inflow tail head (P a) = 0)
     (damp electric : E → K) :
     inflow tail head (damped P damp electric) = inflow tail head electric := by
@@ -215,14 +220,23 @@ theorem sum_neutral (hV : (Fintype.card V : k) ≠ 0) (ρ : V → k) : ∑ x, ne
 variable {tail head}
 
 theorem gauss_neutral (electric electric' : E → k) (ρ ρ' : V → k)
-    (h : gauss tail head electric' ρ' = gauss tail head electric ρ)
-    (total : ∑ x, ρ' x = ∑ x, ρ x) :
+    (h : gauss tail head electric' ρ' = gauss tail head electric ρ) :
     gauss tail head electric' (neutral ρ') = gauss tail head electric (neutral ρ) := by
+  have total : ∑ x, ρ' x = ∑ x, ρ x := by
+    have hs := congrArg (fun g : V → k => ∑ x, g x) h
+    simp only [sum_gauss] at hs
+    exact neg_injective hs
   funext x
   have hx := congrFun h x
   simp only [gauss, neutral, Pi.sub_apply, Pi.neg_apply] at hx ⊢
   rw [total]
   linear_combination hx
+
+theorem neutral_background (hV : (Fintype.card V : k) ≠ 0) (electric electric' : E → k)
+    (ρ ρ' : V → k) (h : gauss tail head electric' ρ' = gauss tail head electric ρ) :
+    ∑ x, neutral ρ' x = 0 ∧
+      gauss tail head electric' (neutral ρ') = gauss tail head electric (neutral ρ) :=
+  ⟨sum_neutral hV ρ', gauss_neutral electric electric' ρ ρ' h⟩
 
 end Background
 
@@ -257,5 +271,9 @@ end Background
 /-- info: 'Extensors.Gauss.gauss_neutral' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms gauss_neutral
+
+/-- info: 'Extensors.Gauss.neutral_background' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms neutral_background
 
 end Extensors.Gauss

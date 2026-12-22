@@ -27,7 +27,7 @@ def before (p : S × S) : K := B p.1 (spatialStep rate step p).1 + B p.2 p.2
 def after (p : S × S) : K :=
   B (leapfrog rate step p).1 (leapfrog rate step p).1 + B p.2 (leapfrog rate step p).2
 
-def symplectic (p q : S × S) : K := B p.1 (rate q.2) - B q.1 (rate p.2)
+def presymplectic (p q : S × S) : K := B p.1 (rate q.2) - B q.1 (rate p.2)
 
 theorem leapfrog_mem (U W : Submodule K S) (hU : ∀ x ∈ U, rate x ∈ W) (hW : ∀ x ∈ W, rate x ∈ U)
     (p : S × S) (h1 : p.1 ∈ U) (h2 : p.2 ∈ W) :
@@ -71,52 +71,57 @@ theorem invariant_iterate (k : ℕ) (p : S × S) :
   | succ k ih => rw [Function.iterate_succ_apply', invariant_leapfrog B rate step skew, ih]
 
 omit skew in
-theorem symplectic_antisymm (p q : S × S) : symplectic B rate p q = -symplectic B rate q p := by
-  simp only [symplectic, neg_sub]
+theorem presymplectic_antisymm (p q : S × S) :
+    presymplectic B rate p q = -presymplectic B rate q p := by
+  simp only [presymplectic, neg_sub]
+
+omit skew in
+theorem presymplectic_self (p : S × S) : presymplectic B rate p p = 0 := sub_self _
 
 variable (symm : ∀ x y, B x y = B y x)
 include symm
 
 omit skew in
-theorem symplectic_spatialStep (p q : S × S) :
-    symplectic B rate (spatialStep rate step p) (spatialStep rate step q) =
-      symplectic B rate p q := by
+theorem presymplectic_spatialStep (p q : S × S) :
+    presymplectic B rate (spatialStep rate step p) (spatialStep rate step q) =
+      presymplectic B rate p q := by
   obtain ⟨u, v⟩ := p
   obtain ⟨u', v'⟩ := q
-  simp only [symplectic, spatialStep, map_add, map_smul, LinearMap.add_apply,
+  simp only [presymplectic, spatialStep, map_add, map_smul, LinearMap.add_apply,
     LinearMap.smul_apply, smul_eq_mul]
   linear_combination step * symm (rate v) (rate v')
 
-theorem symplectic_temporalStep (p q : S × S) :
-    symplectic B rate (temporalStep rate step p) (temporalStep rate step q) =
-      symplectic B rate p q := by
+theorem presymplectic_temporalStep (p q : S × S) :
+    presymplectic B rate (temporalStep rate step p) (temporalStep rate step q) =
+      presymplectic B rate p q := by
   obtain ⟨u, v⟩ := p
   obtain ⟨u', v'⟩ := q
-  simp only [symplectic, temporalStep, map_add, map_smul, smul_eq_mul]
+  simp only [presymplectic, temporalStep, map_add, map_smul, smul_eq_mul]
   linear_combination step * skew u (rate u') - step * skew u' (rate u)
     - step * symm (rate u) (rate u')
 
-theorem symplectic_leapfrog (p q : S × S) :
-    symplectic B rate (leapfrog rate step p) (leapfrog rate step q) = symplectic B rate p q := by
-  rw [leapfrog, leapfrog, symplectic_temporalStep B rate step skew symm,
-    symplectic_spatialStep B rate step symm]
+theorem presymplectic_leapfrog (p q : S × S) :
+    presymplectic B rate (leapfrog rate step p) (leapfrog rate step q) =
+      presymplectic B rate p q := by
+  rw [leapfrog, leapfrog, presymplectic_temporalStep B rate step skew symm,
+    presymplectic_spatialStep B rate step symm]
 
-theorem symplectic_radical (nondeg : ∀ x, (∀ y, B x y = 0) → x = 0) (p : S × S) :
-    (∀ q, symplectic B rate p q = 0) ↔ rate p.1 = 0 ∧ rate p.2 = 0 := by
+theorem presymplectic_radical (nondeg : ∀ x, (∀ y, B x y = 0) → x = 0) (p : S × S) :
+    (∀ q, presymplectic B rate p q = 0) ↔ rate p.1 = 0 ∧ rate p.2 = 0 := by
   obtain ⟨u, v⟩ := p
   constructor
   · intro h
     refine ⟨nondeg _ fun y => ?_, nondeg _ fun x => ?_⟩
     · have hy := h (0, y)
-      simp only [symplectic, LinearMap.map_zero, LinearMap.zero_apply, sub_zero] at hy
+      simp only [presymplectic, LinearMap.map_zero, LinearMap.zero_apply, sub_zero] at hy
       rw [skew u y, neg_eq_zero] at hy
       exact hy
     · have hx := h (x, 0)
-      simp only [symplectic, LinearMap.map_zero, zero_sub, neg_eq_zero] at hx
+      simp only [presymplectic, LinearMap.map_zero, zero_sub, neg_eq_zero] at hx
       rw [symm]
       exact hx
   · rintro ⟨hu, hv⟩ q
-    simp only [symplectic] at hu hv ⊢
+    simp only [presymplectic] at hu hv ⊢
     rw [skew u q.2, hu, hv]
     simp
 
@@ -167,11 +172,39 @@ theorem invariant_critical (v : S) (mode : rate (rate v) = -(omega ^ 2) • v) :
   rw [invariant_eq_squares B rate step omega skew symm _ v mode]
   simp
 
-theorem invariant_neg (pos : ∀ x, x ≠ 0 → 0 < B x x) (v : S) (hv : v ≠ 0)
+theorem invariant_neg (v : S) (hv : 0 < B v v)
     (mode : rate (rate v) = -(omega ^ 2) • v) (hstep : 4 < (step * omega) ^ 2) :
     invariant B rate step (-(step / 2) • rate v, v) < 0 := by
   rw [invariant_critical B rate step omega skew symm v mode]
-  exact mul_neg_of_neg_of_pos (by linarith) (pos v hv)
+  exact mul_neg_of_neg_of_pos (by linarith) hv
+
+theorem invariant_indefinite (v : S) (hv : 0 < B v v)
+    (mode : rate (rate v) = -(omega ^ 2) • v) (hstep : 4 < (step * omega) ^ 2) :
+    invariant B rate step (-(step / 2) • rate v, v) < 0 ∧ 0 < invariant B rate step (0, v) := by
+  refine ⟨invariant_neg B rate step omega skew symm v hv mode hstep, ?_⟩
+  simpa [invariant] using hv
+
+theorem invariant_nonneg_of_eq (nonneg : ∀ x, 0 ≤ B x x) (u v : S)
+    (mode : rate (rate v) = -(omega ^ 2) • v) (hcrit : (step * omega) ^ 2 = 4) :
+    0 ≤ invariant B rate step (u, v) := by
+  have hc : (1 : K) - 4 / 4 = 0 := by norm_num
+  rw [invariant_eq_squares B rate step omega skew symm u v mode, hcrit, hc, zero_mul, add_zero]
+  exact nonneg _
+
+theorem invariant_eq_zero_iff_of_eq (pos : ∀ x, x ≠ 0 → 0 < B x x) (u v : S)
+    (mode : rate (rate v) = -(omega ^ 2) • v) (hcrit : (step * omega) ^ 2 = 4) :
+    invariant B rate step (u, v) = 0 ↔ u = -(step / 2) • rate v := by
+  have hc : (1 : K) - 4 / 4 = 0 := by norm_num
+  rw [invariant_eq_squares B rate step omega skew symm u v mode, hcrit, hc, zero_mul, add_zero]
+  constructor
+  · intro h
+    by_contra hne
+    have hw : u + (step / 2) • rate v ≠ 0 := fun e =>
+      hne (by rw [neg_smul]; exact eq_neg_of_add_eq_zero_left e)
+    exact (pos _ hw).ne' h
+  · intro h
+    rw [h, neg_smul, neg_add_cancel]
+    simp
 
 end Stability
 
@@ -183,13 +216,13 @@ end Stability
 #guard_msgs in
 #print axioms invariant_iterate
 
-/-- info: 'Extensors.Leapfrog.symplectic_leapfrog' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'Extensors.Leapfrog.presymplectic_leapfrog' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
-#print axioms symplectic_leapfrog
+#print axioms presymplectic_leapfrog
 
-/-- info: 'Extensors.Leapfrog.symplectic_radical' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'Extensors.Leapfrog.presymplectic_radical' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
-#print axioms symplectic_radical
+#print axioms presymplectic_radical
 
 /-- info: 'Extensors.Leapfrog.invariant_eq_squares' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -199,8 +232,12 @@ end Stability
 #guard_msgs in
 #print axioms invariant_pos
 
-/-- info: 'Extensors.Leapfrog.invariant_neg' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'Extensors.Leapfrog.invariant_indefinite' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms invariant_neg
+#print axioms invariant_indefinite
+
+/-- info: 'Extensors.Leapfrog.invariant_eq_zero_iff_of_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms invariant_eq_zero_iff_of_eq
 
 end Extensors.Leapfrog

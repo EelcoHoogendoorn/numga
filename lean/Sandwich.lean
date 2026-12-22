@@ -2,6 +2,8 @@ import Orientation
 import Mathlib.LinearAlgebra.CliffordAlgebra.Inversion
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.LinearAlgebra.Matrix.ToLin
+import Mathlib.Tactic.Abel
+import Mathlib.Tactic.LinearCombination
 
 namespace Extensors.Sandwich
 
@@ -68,6 +70,36 @@ theorem sandwich_sandwich (m₁ m₂ : M) [Invertible (Q m₁)] [Invertible (ι 
   rw [involute_involute] at h₁
   rw [h₁, h₂, map_involute, map_involute, map_involute, involute_involute]
 
+theorem det_mirror {ι : Type} [Fintype ι] (b : Basis ι R M) (m : M) [Invertible (Q m)] :
+    LinearMap.det (mirror Q m).toLinearMap = -1 := by
+  classical
+  let φ : M →ₗ[R] R := ⅟(Q m) • QuadraticMap.polarBilin Q m
+  have hφ : ∀ v, φ v = ⅟(Q m) * QuadraticMap.polar Q m v := fun v => rfl
+  have hm : φ m = 2 := by
+    rw [hφ, QuadraticMap.polar_self, two_smul, ← two_mul, mul_left_comm, invOf_mul_self, mul_one]
+  have hmat : LinearMap.toMatrix b b (mirror Q m).toLinearMap =
+      1 + Matrix.replicateCol Unit (fun i => -b.repr m i) *
+        Matrix.replicateRow Unit (fun j => φ (b j)) := by
+    ext i j
+    rw [LinearMap.toMatrix_apply]
+    change b.repr (mirror Q m (b j)) i = _
+    rw [mirror_apply, ← hφ]
+    simp only [map_sub, map_smul, Finsupp.sub_apply, Finsupp.smul_apply, Basis.repr_self,
+      smul_eq_mul, Matrix.add_apply, Matrix.mul_apply, Matrix.replicateCol_apply,
+      Matrix.replicateRow_apply, Finset.univ_unique, Finset.sum_singleton, Matrix.one_apply,
+      Finsupp.single_apply]
+    by_cases hij : i = j
+    · simp [hij]
+      ring
+    · simp [hij, Ne.symm hij]
+      ring
+  have hsum : ∑ j, φ (b j) * b.repr m j = φ m := by
+    conv_rhs => rw [← b.sum_repr m]
+    simp only [map_sum, map_smul, smul_eq_mul, mul_comm]
+  rw [← LinearMap.det_toMatrix b, hmat, Matrix.det_one_add_replicateCol_mul_replicateRow]
+  simp only [dotProduct, mul_neg, Finset.sum_neg_distrib, hsum, hm]
+  norm_num
+
 theorem contractLeft_map (g : M →ₗ[R] M) (d : Dual R M) (y : ExteriorAlgebra R M) :
     contractLeft d (ExteriorAlgebra.map g y) =
       ExteriorAlgebra.map g (contractLeft (d ∘ₗ g) y) := by
@@ -116,40 +148,10 @@ end Exterior
 
 end Mirror
 
-section Determinant
+section Reflection
 
 variable {K V : Type} [Field K] [AddCommGroup V] [Module K V] (Q : QuadraticForm K V)
-
-theorem det_mirror {ι : Type} [Fintype ι] [DecidableEq ι] (b : Basis ι K V) (m : V)
-    [Invertible (Q m)] : LinearMap.det (mirror Q m).toLinearMap = -1 := by
-  let φ : V →ₗ[K] K := ⅟(Q m) • QuadraticMap.polarBilin Q m
-  have hφ : ∀ v, φ v = ⅟(Q m) * QuadraticMap.polar Q m v := fun v => rfl
-  have hm : φ m = 2 := by
-    rw [hφ, QuadraticMap.polar_self, two_smul, ← two_mul, mul_left_comm, invOf_mul_self, mul_one]
-  have hmat : LinearMap.toMatrix b b (mirror Q m).toLinearMap =
-      1 + Matrix.replicateCol Unit (fun i => -b.repr m i) *
-        Matrix.replicateRow Unit (fun j => φ (b j)) := by
-    ext i j
-    rw [LinearMap.toMatrix_apply]
-    change b.repr (mirror Q m (b j)) i = _
-    rw [mirror_apply, ← hφ]
-    simp only [map_sub, map_smul, Finsupp.sub_apply, Finsupp.smul_apply, Basis.repr_self,
-      smul_eq_mul, Matrix.add_apply, Matrix.mul_apply, Matrix.replicateCol_apply,
-      Matrix.replicateRow_apply, Finset.univ_unique, Finset.sum_singleton, Matrix.one_apply,
-      Finsupp.single_apply]
-    by_cases hij : i = j
-    · simp [hij]
-      ring
-    · simp [hij, Ne.symm hij]
-      ring
-  have hsum : ∑ j, φ (b j) * b.repr m j = φ m := by
-    conv_rhs => rw [← b.sum_repr m]
-    simp only [map_sum, map_smul, smul_eq_mul, mul_comm]
-  rw [← LinearMap.det_toMatrix b, hmat, Matrix.det_one_add_replicateCol_mul_replicateRow]
-  simp only [dotProduct, mul_neg, Finset.sum_neg_distrib, hsum, hm]
-  norm_num
-
-variable {n : ℕ} [Invertible (2 : K)]
+  [Invertible (2 : K)]
 
 open Extensors.Orientation in
 theorem sandwich_reflect (m : V) [Invertible (Q m)] [Invertible (ι Q m)]
@@ -166,7 +168,7 @@ theorem neg_sandwich_reflect (m : V) [Invertible (Q m)] [Invertible (ι Q m)]
   rw [map_neg, sandwich_exterior]
   rfl
 
-end Determinant
+end Reflection
 
 /-- info: 'Extensors.Sandwich.sandwich' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

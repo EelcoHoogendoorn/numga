@@ -33,10 +33,6 @@ def transfer : (X →ₗ[K] Y ⊗[K] Z) →ₗ[K] F →ₗ[K] X →ₗ[K] Z :=
 theorem transfer_apply (T : X →ₗ[K] Y ⊗[K] Z) (c : F) (x : X) :
     transfer Q T c x = read Q c (T x) := rfl
 
-theorem transfer_tmul (T : X →ₗ[K] Y ⊗[K] Z) (c : F) (x : X) (y : Y) (z : Z)
-    (hT : T x = y ⊗ₜ[K] z) : transfer Q T c x = Q c y • z := by
-  rw [transfer_apply, hT, read_tmul]
-
 theorem transfer_comp {X' : Type} [AddCommGroup X'] [Module K X'] (T : X →ₗ[K] Y ⊗[K] Z)
     (G : X' →ₗ[K] X) (c : F) : transfer Q (T ∘ₗ G) c = transfer Q T c ∘ₗ G := rfl
 

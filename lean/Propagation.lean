@@ -24,55 +24,35 @@ theorem one_ne_neg_one (h2 : (2 : K) ≠ 0) : (1 : E K V) ≠ -1 := by
     ExteriorAlgebra.algebraMap_eq_zero_iff] at h3
   exact h2 h3
 
-theorem reflect_extrinsic_one (f : V →ₗ[K] V) : reflect f .extrinsic (1 : E K V) = 1 :=
-  map_one _
-
-theorem reflect_intrinsic_one (f : V →ₗ[K] V) : reflect f .intrinsic (1 : E K V) = -1 :=
-  congrArg Neg.neg (map_one _)
-
-theorem meet_neg_left (b : Basis (Fin n) K V) (x y : E K V) : meet b (-x) y = -meet b x y := by
-  simp [meet]
-
-theorem meet_neg_right (b : Basis (Fin n) K V) (x y : E K V) : meet b x (-y) = -meet b x y := by
-  simp [meet]
-
-theorem reflect_extrinsic_volume (b : Basis (Fin n) K V) (f : V →ₗ[K] V) (hf : f.det = -1) :
-    reflect f .extrinsic (volume b) = -volume b := by
-  change ExteriorAlgebra.map f (volume b) = -volume b
-  rw [volume_map, hf, neg_one_smul]
-
-theorem reflect_intrinsic_volume (b : Basis (Fin n) K V) (f : V →ₗ[K] V) (hf : f.det = -1) :
-    reflect f .intrinsic (volume b) = volume b := by
-  change -ExteriorAlgebra.map f (volume b) = volume b
-  rw [volume_map, hf, neg_one_smul, neg_neg]
+theorem reflect_one_injective (h2 : (2 : K) ≠ 0) (f : V →ₗ[K] V) :
+    Function.Injective fun p => reflect f p (1 : E K V) := by
+  have ne := one_ne_neg_one (V := V) h2
+  have e : reflect f .extrinsic (1 : E K V) = 1 := map_one _
+  have i : reflect f .intrinsic (1 : E K V) = -1 := congrArg Neg.neg (map_one _)
+  intro p q h
+  cases p <;> cases q <;> simp only [e, i] at h <;>
+    first | rfl | exact absurd h ne | exact absurd h.symm ne
 
 theorem wedge_unique_of (h2 : (2 : K) ≠ 0) (f : V →ₗ[K] V)
     (w : OrientationKind → OrientationKind → OrientationKind)
     (hw : ∀ p q (x y : E K V), reflect f (w p q) (x * y) = reflect f p x * reflect f q y) :
     w = OrientationKind.wedge := by
-  have ne := one_ne_neg_one (V := V) h2
   funext p q
+  apply reflect_one_injective h2 f
   have h := hw p q 1 1
-  rw [mul_one] at h
-  generalize w p q = r at h ⊢
-  cases p <;> cases q <;> cases r <;>
-    simp only [reflect_extrinsic_one, reflect_intrinsic_one, mul_one, mul_neg, neg_neg] at h <;>
-    first | rfl | exact absurd h ne | exact absurd h.symm ne
+  rw [← reflect_wedge, mul_one] at h
+  exact h
 
 theorem meet_unique_of (h2 : (2 : K) ≠ 0) (b : Basis (Fin n) K V) (f : V →ₗ[K] V)
     (hf : f.det = -1) (m : OrientationKind → OrientationKind → OrientationKind)
     (hm : ∀ p q (x y : E K V),
       reflect f (m p q) (meet b x y) = meet b (reflect f p x) (reflect f q y)) :
     m = OrientationKind.meet := by
-  have ne := one_ne_neg_one (V := V) h2
   funext p q
+  apply reflect_one_injective h2 f
   have h := hm p q (volume b) 1
-  rw [unit_meet] at h
-  generalize m p q = r at h ⊢
-  cases p <;> cases q <;> cases r <;>
-    simp only [reflect_extrinsic_one, reflect_intrinsic_one, reflect_extrinsic_volume b f hf,
-      reflect_intrinsic_volume b f hf, meet_neg_left, meet_neg_right, unit_meet, neg_neg] at h <;>
-    first | rfl | exact absurd h ne | exact absurd h.symm ne
+  rw [← reflect_meet b f hf, unit_meet] at h
+  exact h
 
 theorem wedge_unique (h2 : (2 : K) ≠ 0) (b : Basis (Fin n) K V) (hn : 0 < n)
     (w : OrientationKind → OrientationKind → OrientationKind)
