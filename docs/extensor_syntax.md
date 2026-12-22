@@ -1,66 +1,94 @@
 # Extensor syntax and methods
 
-This document is the reference for building, calling and solving extensors in numga. Multivectors, linear maps and multilinear maps share a single representation, distinguished by how many input spaces they take:
+This document is the reference for building, inspecting, calling and solving extensors in numga. Multivectors, linear maps and multilinear maps share a single representation, distinguished by how many input spaces they take:
 
 * **Arity 0**: multivectors and scalars (`Output`).
 * **Arity 1**: unary linear maps (`Output <- Input`).
 * **Arity n**: multilinear maps and forms (`Output <- (Input1, ..., Inputn)`).
 
-Every algebraic operation acts on an extensor's output type and keeps its inputs, so maps are built with the same products as multivectors. Capitalized names such as `Point` and `Potential` are types acting as identity maps on their spaces, while lowercase names are concrete values. [Conventions](conventions.md) states the defining identities, [Orientation in numga](orientation.md) covers `+` and `-` orientation propagation, and [Geometric linear algebra](../articles/geometric_linear_algebra.md) develops the conceptual model behind typed linear-algebra operations on extensors.
+Every algebraic operation acts on an extensor's output and keeps its inputs, so maps are built with the same products as multivectors. Capitalized names such as `Point` and `Plane` are types acting as identity maps on their spaces, while lowercase names are concrete values. [Conventions](conventions.md) states the defining identities, and [Orientation in numga](orientation.md) covers `+` and `-` orientation propagation. [Fields and field maps](fields.md) covers coupled site axes and sparse operators, [Internals](internals.md) covers execution and backends, and [Geometric linear algebra](../articles/geometric_linear_algebra.md) develops the conceptual model.
+
+## Setup, contexts and inspection
+
+An algebra (`Algebra("x+y+z+")` or a stock algebra from `numga.algebras` such as `VGA3D`, `STA`, `PGA2D` or `PGA3D`) defines the basis blades and their metric squares. A backend context (`NumpyContext`, `JaxContext` or `TorchContext`; [Internals](internals.md#backends-and-execution)) allocates numerical multivectors through `.multivector` and wraps raw arrays through `.extensor(...)`:
 
 ```python
+import numpy as np
+from numga import NumpyContext
+from numga.algebras import PGA3D
+
+ga = PGA3D
+ctx = NumpyContext(ga)
+mv = ctx.multivector
+
+Plane = ga.gatype.vector()                                   # Vector+
+Point = ga.gatype.antivector()                               # Antivector-
+
+light = mv.point([0.0, 0.0, 4.0])                            # [] Antivector-
+ground = mv.z                                                # [] Vector+
 # Sending each point along its ray from the light to the ground plane builds a projection map.
-shadow = (light & Point) ^ ground                            # [] Point- <- Point-
-vertex = mv.point([1.0, 0.0, 2.0])                           # [] Point-
-projected = shadow(vertex)                                   # [] Point-
+shadow = (light & Point) ^ ground                            # [] Antivector- <- Antivector-
+vertex = mv.point([1.0, 0.0, 2.0])                           # [] Antivector-
+projected = shadow(vertex)                                   # [] Antivector-
 ```
 
-Chaining products and map calls composes stages without index bookkeeping:
+Types and batch shapes can be inspected directly on any extensor:
 
-```python
-# Potential to electromagnetic field, through the medium to excitation, and wedged with k to current residual.
-field = k ^ Potential                                        # [speeds] Bivector+ <- Vector+
-excitation = medium(field)                                   # [speeds] Antibivector- <- Vector+
-wave = k ^ excitation                                        # [speeds] Antivector- <- Vector+
-```
+| Expression | Meaning |
+| --- | --- |
+| `expr.gatype` | full structural signature across output and all inputs (`Antivector- <- Antivector-`) |
+| `ga.gatype(expr)` | output `GAType` alone (`Antivector-`) |
+| `expr.shape` | leading batch shape only, excluding blade and site axes |
+| `expr.pretty()`, `expr.formula()` | blade-labelled coefficient table or symbolic polynomial expression |
 
 ## Maps from products and GATypes
 
 ### Products as maps
 
-A `GAType` (`Vector`, `Point`, `Twist`, `Plane`) is the identity map on its space. Products containing one or more `GAType` operands build linear or multilinear maps:
+Any nullary `GAType` (`Vector`, `Plane`, `Point`, `Bivector`) acts as the identity map on its space ([Products as maps](../tutorial/extensors/01-products-as-maps.md)). Products combine independent inputs in order, whereas addition shares matching inputs. Multiplying an existing map by a bare `GAType` therefore applies the product to the map's output and appends the new input, raising arity by one:
 
 ```python
-ray_from_origin = origin & Point                             # [] Line- <- Point-
-join_map = Point & Point                                     # [] Line- <- (Point-, Point-)
-velocity_map = body.commutator(Twist)                        # [] Point- <- Twist+
+ray = light & Point                                          # [] Antibivector- <- Antivector-
+# Regressive product with a second Point keeps ray's input first and appends the new Point input (arity 1 -> 2).
+plane_from_two = ray & Point                                 # [] Antitrivector- <- (Antivector-, Antivector-)
+join_map = Point & Point                                     # [] Antibivector- <- (Antivector-, Antivector-)
 ```
 
 ### Identity maps and dyads
 
-Because a bare `GAType` is the identity map on its subspace, projectors and their complements are written as arithmetic on types, `Bivector.reverse()` is the reversion map on bivectors, and derived types live under `.derive`:
+Because a bare `GAType` is the identity map on its space, projectors and their complements are written as arithmetic on types, and `Bivector.reverse()` is the reversion map on bivectors. Derived subtypes live under `.derive` ([Orientation in numga](orientation.md#constructing-and-deriving-types)):
 
 ```python
-# Spacetime observer split of bivectors into electric and magnetic parts.
-electric = Bivector.commutator(t) ^ t                        # [] Bivector+ <- Bivector+
+from numga.algebras import STA
+
+sta_mv = NumpyContext(STA).multivector
+Bivector = STA.gatype.bivector()                             # Bivector+
+t = sta_mv.t                                                 # [] Vector+
+# Spacetime observer split of bivectors into electric and magnetic parts (t^2 == -1).
+electric = t.commutator(Bivector) ^ t                        # [] Bivector+ <- Bivector+
 magnetic = Bivector - electric                               # [] Bivector+ <- Bivector+
 ```
 
-Multiplying a multivector by a scalar-valued linear form builds a rank-one dyad. Sums of dyads build stiffness, inertia, constitutive media and quadric error metrics:
+Multiplying a multivector by a scalar-valued linear form builds a rank-one dyad ([Dyads](../tutorial/extensors/05-dyads.md)). Sums of dyads build stiffness, inertia, constitutive media and quadric error metrics:
 
 ```python
-spring = lines * (Twist & lines) * spring_constants          # [springs] Forque- <- Twist+
-plus = nx * (nx | Bivector) - ny * (ny | Bivector)           # [] Bivector+ <- Bivector+
+# In PGA3D, each line-of-action dyad maps a bivector rate to an intrinsic moment.
+lines = mv.point([[1, 0, 0], [0, 1, 0]]) & mv.point([[1, 0, 1], [0, 1, 1]])  # [2] Antibivector-
+spring_constants = np.array([2.0, 5.0])
+Rate = ga.gatype.bivector()                                  # Bivector+
+stiffness = (lines * (Rate & lines) * spring_constants).sum(axis=0)  # [] Antibivector- <- Bivector+
 ```
 
-### Numerical construction and axis order
+### Subspace alignment, casting and numerical construction
 
-When a map is given directly by numerical coefficients in a basis, `ctx.extensor(gatype, array)` wraps the coefficient array with its map type:
+When binding an argument into a map, three lossless alignments happen implicitly: identical blade layout, identical blades in another order or sign convention, and embedding a subset of blades with structural zeros. Dropping blades or changing orientation is never implicit:
 
-```python
-PointMap = PGA3D.gatype((Point, Point))                      # Point- <- Point-
-scale = ctx.extensor(PointMap, np.diag([sx, sy, sz, 1.0]))   # [] Point- <- Point-
-```
+| Operation | Behaviour |
+| --- | --- |
+| `x.cast(target)` | projects or zero-fills output blades to match `target` (`SubSpace` or `GAType` of the same orientation) without copying traits |
+| `x.select[k]`, `x.select.<name>()` | projects onto grade `k`, a named subspace (`x.select.bivector()`), or a blade layout (`x.select.yz_zx_xy`), zero-filling missing blades |
+| `x.restrict[k]`, `x.restrict.<name>()` | intersects existing output blades with grade `k`, a named subspace, or a blade layout without zero-filling |
+| `ctx.extensor(gatype, array)` | wraps a raw backend coefficient array in a typed extensor |
 
 Structural axes follow output-first order after any leading batch axes:
 
@@ -70,72 +98,76 @@ Arity 1 (unary map):         [batch..., Output, Input]
 Arity 2 (bilinear map/form): [batch..., Output, Input1, Input2]
 ```
 
-For an arity-1 extensor, the trailing kernel axes match the output and input blade dimensions `kernel[..., out, in]`.
+For a unary map, the trailing kernel axes match the output and input blade counts `kernel[..., out, in]`:
 
-## Binding, composition, frames and batches
+```python
+PointMap = ga.gatype((Point, Point))                         # Antivector- <- Antivector-
+scale = ctx.extensor(PointMap, np.diag([2.0, 3.0, 4.0, 1.0]))  # [] Antivector- <- Antivector-
+```
+
+## Binding, composition, batches and frames
 
 ### Calling and partial binding
 
-Calling an extensor on multivectors binds its inputs in order. Supplying fewer arguments than the arity binds the leading inputs and returns a map on the remaining inputs, while passing a `GAType` passes its identity map or restricts that input's domain to a subtype:
+Calling an extensor on multivectors binds its inputs in order ([Binding](../tutorial/extensors/02-binding.md)). Supplying fewer arguments than the arity binds the leading inputs and returns a map on the remaining inputs, while passing a `GAType` keeps that argument as an identity map or narrows its input domain to a subtype:
 
 ```python
-join_map = Point & Point                                     # [] Line- <- (Point-, Point-)
-origin = mv.point([0.0, 0.0, 0.0])                           # [] Point-
-target = mv.point([1.0, 2.0, 3.0])                           # [] Point-
+origin = mv.point([0.0, 0.0, 0.0])                           # [] Antivector-
+target = mv.point([1.0, 2.0, 3.0])                           # [] Antivector-
 
-line = join_map(origin, target)                              # [] Line-
-ray_from_origin = join_map(origin)                           # [] Line- <- Point-
+line = join_map(origin, target)                              # [] Antibivector-
+ray_from_origin = join_map(origin)                           # [] Antibivector- <- Antivector-
 # Passing Point as the first argument binds only the second input.
-ray_to_target = join_map(Point, target)                      # [] Line- <- Point-
+ray_to_target = join_map(Point, target)                      # [] Antibivector- <- Antivector-
 # Passing a subtype restricts the map's input domain.
-electric_response = medium(Electric)                         # [] Antibivector- <- Electric+
+Ideal = Point.derive.degenerate                              # Antivector-
+ideal_shadow = shadow(Ideal)                                 # [] Antivector- <- Antivector-
 ```
 
 ### Composition
 
-Calling a map `M` (`C <- B`) on another map `T` (`B <- A`) composes them into `M(T)` (`C <- A`), feeding `T`'s output into `M`'s input:
+Calling a map `M` (`C <- B`) on another map `T` (`B <- A`) composes them into `M(T)` (`C <- A`), feeding `T`'s output into `M`'s input and substituting `T`'s inputs into that position ([Composition](../tutorial/extensors/06-composition.md)):
 
 ```python
-# Material response composed with the potential-to-field map.
-field = k ^ Potential                                        # [speeds] Bivector+ <- Vector+
-excitation = medium(field)                                   # [speeds] Antibivector- <- Vector+
-
-# Camera projection composed across a batch of body placements.
-local_to_pixel = world_to_pixel(bodies_to_world)             # [bodies] Point- <- Point-
-
-# A trajectory (Point- <- Time+) composed into the first input of join_map.
-moving_ray = join_map(trajectory)                            # [] Line- <- (Time+, Point-)
+scaled_shadow = shadow(scale)                                # [] Antivector- <- Antivector-
+# Composing a unary map into the first input of join_map keeps both inputs in order.
+projected_join = join_map(shadow)                            # [] Antibivector- <- (Antivector-, Antivector-)
 ```
 
-In matrix notation this reads as the product $C = AB$, feeding the output of $B$ into the input of $A$.
-
-### Frame transport
-
-Because algebraic operations act on an extensor's output, `motor >> T` transforms only the output space, while `T(motor << In)` pulls back the input space:
-
-```python
-world_emitter = motor >> local_emitter                       # [] WorldOut <- LocalIn
-pulled_T = local_T(motor << In)                              # [] LocalOut <- WorldIn
-world_T = motor >> local_T(motor << In)                      # [] WorldOut <- WorldIn
-
-# A quadric as a polarity map transforms on both output and input; as a form it transforms on both inputs.
-world_cone = pose >> local_cone(pose << Point)               # [] Plane+ <- Point-
-world_form = local_form(pose << Point, pose << Point)        # [] Scalar+ <- (Point-, Point-)
-```
-
-An extensor built from transformed elements equals the extensor built in the reference frame and transported by `motor >> T(motor << In)`.
+In matrix notation, unary composition reads as the product $P = M T$, feeding the output of $T$ into the input of $M$.
 
 ### Batching and broadcasting
 
 Batch axes lead the structural axes and index independent copies of an expression. `stack` creates a batch axis, `.sum(axis)` reduces one, indexing follows NumPy, and calling a batched map on a batched argument broadcasts their batch shapes:
 
 ```python
-waves = stack((plus_wave, cross_wave, plus_wave + cross_wave), axis=1)  # [times, 3] Bivector+ <- Bivector+
-stiffness = spring_stiffness.sum(axis=0)                                # [] Forque- <- Twist+
-acceleration = response[:, :, None](reference)                          # [times, 3, beads] Vector+
+from numga import stack
+
+angles = np.linspace(0.0, np.pi / 2, 4)
+turns = (mv.xy * (angles / 2)).exp()                         # [4] Rotor+
+turn_maps = turns >> Point                                   # [4] Antivector- <- Antivector-
+pair = stack((origin, target), axis=0)                       # [2] Antivector-
+orbit = turn_maps[:, None](pair[None, :])                    # [4, 2] Antivector-
 ```
 
-When sites are coupled rather than independent (such as surface vertices or chain links), a field axis (`Type[sites]`, toggled by `.field()` and `.batch()`) puts site connectivity inside the type so dense or sparse field maps (`Out[rows] <- In[cols]`) sum over paired sites when called or solved. See [Fields and field maps](fields.md).
+When sites are coupled rather than independent, such as surface vertices or chain links, a field axis `Type[sites]` (toggled by `.field()` and `.batch()`) puts site connectivity inside the type. Dense or sparse field maps `Out[rows] <- In[cols]` then sum over paired sites when called or solved ([Fields and field maps](fields.md)).
+
+### Frame transport
+
+Because algebraic operations act on an extensor's output, `motor >> T` transforms only the output space, while `T(motor << Point)` pulls back the input space ([Moving maps](../tutorial/extensors/08-moving-maps.md)):
+
+```python
+motor = (0.3 * mv.xy + 0.5 * mv.wx).exp()                    # [] Motor+
+moved_shadow = motor >> shadow(motor << Point)               # [] Antivector- <- Antivector-
+
+# A quadric polarity map transforms on both output and input; a bilinear form transforms on both inputs.
+unit_sphere = mv.x * (mv.x & Point) + mv.y * (mv.y & Point) + mv.z * (mv.z & Point) - mv.w * (mv.w & Point)  # [] Vector+ <- Antivector-
+moved_sphere = motor >> unit_sphere(motor << Point)          # [] Vector+ <- Antivector-
+sphere_form = unit_sphere & Point                            # [] Scalar+ <- (Antivector-, Antivector-)
+moved_form = sphere_form(motor << Point, motor << Point)     # [] Scalar+ <- (Antivector-, Antivector-)
+```
+
+An extensor built from transformed elements equals the extensor built in the reference frame and transported by `motor >> T(motor << In)`.
 
 ## Extension methods
 
@@ -144,9 +176,10 @@ When sites are coupled rather than independent (such as surface vertices or chai
 * **Elementwise scalar math and predicates**: `.abs()`, `.clip()`, `.square_root()`, `.inverse_square_root()`, `.exp()`, `.log()`, trigonometric and hyperbolic functions (`.sin()`, `.cos()`, `.tan()`, `.arcsin()`, `.arccos()`, `.arctan()`, `.sinh()`, `.cosh()`, `.tanh()`, `.arcsinh()`, `.arccosh()`, `.arctanh()`), and predicates (`.isnan()`, `.isfinite()`, `.isinf()`) chain directly on `Scalar` extensors. Predicates and comparisons (`<`, `<=`, `>`, `>=`) return backend boolean arrays directly.
 * **Scalar reductions and array readout**: `.min()`, `.max()`, `.argmin()`, `.argmax()`, `.argsort()` and `.to_array()` operate on `Scalar` extensors, with index reductions returning backend integer arrays directly:
   ```python
-  frequencies = eigenvalues.clip(0, np.inf).square_root() / (2 * np.pi)  # [modes] Scalar+
-  best_speed = speeds[residuals.argmin()]                                # [] float
-  raw_array = frequencies.to_array()                                     # [modes] ndarray
+  values = mv.scalar([[4.0], [1.0], [9.0]])                  # [3] Scalar+
+  roots = values.clip(0, np.inf).square_root()               # [3] Scalar+
+  smallest = values.argmin()                                 # [] int
+  raw_array = roots.to_array()                               # [3] ndarray
   ```
 * **`.real()`**: takes the real part of every coefficient in a real context, on an extensor of any arity, for results of `.eig()` known to be real.
 * **Bivectors, rotors and motors**:
@@ -155,109 +188,128 @@ When sites are coupled rather than independent (such as surface vertices or chai
   * `rotor.square_root()` / `rotor.geometric_mean(other)`: principal rotor or Study square root, and normalized bisector `(rotor + other).normalized()`.
   * `bivector.decompose_polar()` / `bivector.decompose_invariant()`: factors `b == direction * scale` with Study `scale`, and splits a bivector whose square is a Study number into commuting simple bivectors `(b_plus, b_minus)`.
   * `motor.motor_translator()`, `motor.motor_rotor()`, `motor.motor_split(origin)`: splits a motor into translation and rotation about the canonical origin, or about a supplied `origin` antivector (`translator, rotor = motor.motor_split(origin)`).
-* **`.dot(other)`**: symmetric metric pairing between two operands of the same orientation (`Scalar+`), using the signature on extrinsic values and dualizing intrinsic values (`a.dual().dot(b.dual())`). On types it builds the metric form:
+* **`.dot(other)`**: symmetric metric pairing between two operands of the same orientation (`Scalar+`), using the signature on extrinsic values and dualizing intrinsic values (`a.dual().dot(b.dual())`). On types it builds the metric form `Point.dot(Point)` (`Scalar+ <- (Antivector-, Antivector-)`).
+* **`.norm()`, `.normalized()`, `.antinorm()`, `.study_norm()`**: `.norm()` takes the root of `x * ~x` and `.normalized()` divides by it (giving unit weight on a projective point or unit versor normalization `v * ~v == 1`). `.antinorm()` takes the root of `x.dot(x)` (giving a direction's length or a point's bulk), and `.study_norm()` computes a Study number's norm ([Conventions](conventions.md#norms)):
   ```python
-  length_form = Point.dot(Point)                             # [] Scalar+ <- (Point-, Point-)
+  length = (target - origin).antinorm()                      # [] Scalar+
   ```
-* **`.norm()`, `.normalized()`, `.antinorm()`, `.study_norm()`**: `.norm()` takes the root of `x * ~x` (giving a projective point's weight, so `.normalized()` sets unit weight or unit versor normalization `v * ~v == 1`), `.antinorm()` takes the root of `x.dot(x)` (giving a direction's length and a projective point's bulk), and `.study_norm()` computes the norm of a Study number:
-  ```python
-  length = (head - tail).antinorm()                          # [] Scalar+
-  ```
-* **`.inverse()` and `.power(n)`**: geometric-product inverse (`x * x.inverse() == 1`, with explicit formulas `.inverse_shirokov()`, `.inverse_factor()`, `.inverse_hitzer()`) and integer power `x ** n`.
+* **`.inverse()` and `.power(n)`**: geometric-product inverse (`x * x.inverse() == 1`, with explicit formulas `.inverse_shirokov()` and `.inverse_hitzer()`, plus the scalarizing cofactor `.inverse_factor()`) and integer power `x ** n`.
 
 ### Unary maps
 
-The sections below give the method signatures, type guards and coordinate conventions for linear algebra on extensors in numga; for the conceptual motivation across geometry, metrics and coupled systems, see [Geometric linear algebra](../articles/geometric_linear_algebra.md).
+This section gives the method signatures, type guards and conventions for unary linear maps (`Output <- Input`); see [Solving](../tutorial/extensors/07-solving.md) and [Eigenvalues and singular values](../tutorial/extensors/11-eigenvalues-and-singular-values.md) for worked derivations. For `.trace()`, `.contract()` and multi-argument `.lstsq()`, see [Multilinear maps](#multilinear-maps).
 
-* **`.solve(rhs)`**: solves `T(x) == rhs` for `x`, the inverse of composing into `T`'s input (`T.solve(T(x)) == x`). `rhs` must match `T`'s output orientation and lie inside `T`'s output subspace (an orientation mismatch raises `GATypeError`), and any inputs on `rhs` are preserved on the solution (`T.solve(T(Y)) == Y`):
+**Solvers and inverses:**
+
+| Method | Action | Type guards & notes |
+| --- | --- | --- |
+| `T.solve(rhs)` | solves `T(x) == rhs` for square invertible `T` | checks output orientation and subspace (`GATypeError`); preserves `rhs` inputs (`T.solve(T(Y)) == Y`) |
+| `T.lstsq(rhs, rcond=1e-15)` | minimum-coefficient-norm least-squares solve in blade coordinates | metric-independent; checks output orientation on unary maps; preserves `rhs` inputs |
+| `T.inverse()` | composition inverse `Input <- Output` for square `T` | `T.inverse()(T)` is the identity on `Input` |
+| `T.pinv(rcond=1e-15)` | Moore–Penrose pseudoinverse `Input <- Output` | discards singular values `<= rcond * sigma_max`; handles rectangular or rank-deficient maps |
+
+On a batched multivector `basis`, `basis.lstsq(rhs)` fits scalar weights along the trailing batch axis so `(c * basis).sum(axis=-1)` matches `rhs`, whereas `basis.inverse()` takes each element's geometric-product inverse rather than a reciprocal frame.
+
+```python
+# Exact solve on a square map and pseudoinverse on a singular stiffness map.
+restored = scale.solve(scale(target))                        # [] Antivector-
+compliance = stiffness.pinv()                                # [] Bivector+ <- Antibivector-
+```
+
+* **`.adjugate()`**: the map on complementary spaces carried over by the regressive product, with both pairings read extrinsic first (`T.adjugate()(c) & x == c & T(x)` between intrinsic spaces; [The adjugate](../tutorial/extensors/10-the-adjugate.md), [Conventions](conventions.md#maps)). Needs no metric and exists for singular maps:
   ```python
-  step = stiffness.solve(forque)                             # [] Twist+
+  # From Antibivector- <- Antivector- to Vector+ <- Bivector+ in PGA3D.
+  pullback = ray.adjugate()                                  # [] Vector+ <- Bivector+
   ```
-* **`.lstsq(rhs, rcond=1e-15)`**: minimum-coefficient-norm least-squares solve in blade coordinates, independent of the Clifford metric. On a unary map it checks output orientation and preserves any inputs on `rhs`; on a batched multivector `basis` it fits scalar weights along the trailing batch axis so `(c * basis).sum(axis=-1)` matches `rhs`; on a multilinear construction (`arity > 1`) it matches `rhs`'s inputs to a unique ordered subsequence of `T`'s inputs without projection and solves linearly over the tensor product of the remaining inputs:
+* **`.adjoint()`**: the metric adjoint of Hestenes and Sobczyk (`Input <- Output`), satisfying `T.adjoint()(b).scalar_product(a) == b.scalar_product(T(a))` ([The adjoint](../tutorial/extensors/09-the-adjoint.md)). Requires an invertible scalar-product pairing on the input space:
   ```python
-  # Recovers Point- <- Plane+ from a construction of type Antibivector- <- (Point-, Plane+, Bivector+).
-  moment = Point.regressive(Plane.dual().commutator(Bivector)).lstsq(inertia)  # [] Point- <- Plane+
-  ```
-* **`.inverse()`**: composition inverse of a map between spaces of equal dimension, swapping input and output types (`T.inverse()(T)` is the identity on `T`'s input). On a batch of multivectors the same method computes each element's geometric-product inverse, not a reciprocal frame.
-* **`.pinv(rcond=1e-15)`**: Moore–Penrose pseudoinverse, swapping input and output spaces and discarding singular values at or below `rcond` times the largest:
-  ```python
-  compliance = stiffness.pinv()                              # [] Twist+ <- Forque-
-  ```
-* **`.adjugate()`**: the map on complementary spaces carried over by the regressive product, with both pairings read extrinsic first (`T.adjugate()(c) & x == c & T(x)` between intrinsic spaces; [Conventions](conventions.md#maps)). It needs no metric and exists for singular maps:
-  ```python
-  # From Point- <- Twist+ to Line- <- Plane+ in PGA3D.
-  readout = shift.adjugate()                                 # [] Line- <- Plane+
-  ```
-* **`.adjoint()`**: the metric adjoint of Hestenes and Sobczyk, from output space to input space, satisfying `T.adjoint()(b).scalar_product(a) == b.scalar_product(T(a))`. Requires an invertible scalar-product pairing on the input space:
-  ```python
+  from numga.algebras import VGA3D
+
+  vga_mv = NumpyContext(VGA3D).multivector
+  Vector = VGA3D.gatype.vector()                             # Vector+
+  rotor = (0.4 * vga_mv.xy).exp()                            # [] Rotor+
   undo = (rotor >> Vector).adjoint()                         # [] Vector+ <- Vector+
   ```
-* **`.outermorphism(Type)`**: extends a map between vectors or antivectors to wedge or regressive products of grade `Type` ([Conventions](conventions.md#maps)):
+* **`.outermorphism(Type)`**: extends a map between vectors or antivectors to wedge or regressive products of input grade `Type` ([Outermorphisms and the determinant](../tutorial/extensors/outermorphisms-and-the-determinant.md), [Conventions](conventions.md#maps)):
   ```python
-  areas = deformation.outermorphism(Patch)                   # [frames] Patch- <- Patch-
+  Bivector3 = VGA3D.gatype.bivector()                        # Bivector+
+  area_map = (rotor >> Vector).outermorphism(Bivector3)      # [] Bivector+ <- Bivector+
   ```
 * **`.det()`**: basis-independent determinant of an endomorphism (`Space <- Space`), aligning the output blade layout and signs to the input subspace first and refusing cross-space maps.
-* **`.trace()` / `.trace(*slots)`**: pairs two axes through the regressive product (extrinsic factor first) and drops both. Calling `.trace()` with no arguments binds the unique type- and orientation-matched pair (or the sole valid pair when none preserves orientation) and raises `TypeError` when zero or multiple pairs qualify. When several pairings are valid, pass one argument per input: `...` marks an input to pair away and each remaining input takes its matching `GAType` (one `...` pairs the non-scalar output against that input; two `...` pair those two inputs against each other). On `Space <- Space` this equals the matrix trace:
+* **`.svd()` / `.svdvals()`**: reduced singular value decomposition `(left_vectors, singular_values, right_vectors)` in blade coordinates in descending order, or singular values `[..., k] Scalar+` alone. `left_vectors` lie in the output space and `right_vectors` lie in the input space (`V`, not `Vh`, satisfying `A(v_i) == s_i * u_i`):
   ```python
-  trace = f.trace()                                          # [] Scalar+
-  # Equivalent trace after pairing output with Antivector- into a form.
-  from_form = (f & Antivector).trace()                       # [] Scalar+
-  ricci = Vector.commutator(R(Vector ^ Vector)).trace(Vector, ..., Vector)  # [] Scalar+ <- (Vector+, Vector+)
-  incidence_trace = (Plane & g(Point)).trace()               # [] Scalar+
+  # Rectangular map from 4D PGA3D points to 6D lines.
+  left, singular_values, right = ray.svd()                   # [4] Antibivector-, [4] Scalar+, [4] Antivector-
   ```
-* **`.contract()` / `.contract(*slots)`**: pairs two axes through the inner product, requiring an invertible metric on the paired input space, using the same zero-argument inference and positional `GAType` / `...` arguments as `.trace()`. On `Space <- Space` the metric and its inverse cancel, matching `.trace()`; contracting products of `Vector` with a vector map gives its divergence and curl:
+* **`.eig()` / `.eigvals()`** and **`.eigh()` / `.eigvalsh()`**: general or coefficient-Hermitian spectrum of a site-free endomorphism (`Space <- Space`), aligning output blade layout and signs to the input subspace (`T.cast(T.axes[1])`). Site-free cross-space maps such as duality maps (`Antibivector- <- Bivector+`) are refused, whereas coupled field duality maps can call `.eigh(metric)` directly ([Fields and field maps](fields.md#dense-field-maps-and-linear-algebra)). `.eig()` and `.eigh()` return `(values, eigenvectors)` pairs with modes on the trailing batch axis `[..., n]`, while `.eigvals()` and `.eigvalsh()` return eigenvalues alone (which may be complex for `.eig()` / `.eigvals()`):
   ```python
-  divergence = (Vector | f(Vector)).contract()               # [] Scalar+
-  curl = (Vector ^ f(Vector)).contract()                     # [] Bivector+
-  ricci = ((Vector ^ Vector) | R(Vector ^ Vector)).contract(..., Vector, ..., Vector)  # [] Scalar+ <- (Vector+, Vector+)
-  ```
-* **`.svd()` / `.svdvals()`**: reduced singular value decomposition `(left_vectors, singular_values, right_vectors)` in blade coordinates in descending singular-value order, where `left_vectors` are output-space extensors and `right_vectors` are input-space extensors (`V`, not `Vh`, satisfying `A(v_i) == s_i * u_i`), or singular values `[..., k] Scalar+` alone:
-  ```python
-  residuals = wave.svdvals()[..., -1]                        # [speeds] Scalar+
-  _, _, potentials = wave.svd()                              # [speeds, 4] Vector+
-  mode = potentials[..., -1]                                 # [speeds] Vector+
-  ```
-* **`.eig()` / `.eigvals()`** and **`.eigh()` / `.eigvalsh()`**: general or coefficient-Hermitian spectrum of an endomorphism (`Space <- Space`), aligning output blade layout and signs to the input subspace (`T.cast(T.axes[1])`) and refusing cross-space maps such as duality maps (`Forque- <- Twist+`). Modes sit on the trailing batch axis `[..., n]`; `.eig()` and `.eigvals()` return complex `[..., n] Scalar+` eigenvalues and `[..., n] Space` right eigenvectors:
-  ```python
+  values, modes = (rotor >> Vector).eig()                    # [3] Scalar+, [3] Vector+
   eigenvalues = (rotor >> Vector).eigvals()                  # [3] Scalar+
   ```
 * **`.cholesky()`**: lower-triangular Cholesky factor of a coefficient-Hermitian positive-definite endomorphism or square form.
 
 ### Bilinear and quadratic forms
 
-A form `Scalar+ <- (Space, Space)` has two inputs, so its spectrum, determinant and contraction are defined relative to a partner metric form on `Space`. Omitting the partner supplies `Space`'s canonical metric `Space.scalar_product(Space.reverse())` (which equals `Space.dot(Space)` on extrinsic spaces and measures projective weight or rotor norm on intrinsic and motor spaces). Exact symbolic partners are classified once and cached as identity, positive-definite, positive-semidefinite, indefinite or singular to govern solver dispatch and guards.
+A square form `Scalar+ <- (Space, Space)` takes two inputs from one space, so its spectrum, determinant and contraction are defined relative to a partner metric form on `Space`. Omitting the partner supplies `Space`'s canonical metric `Space.scalar_product(Space.reverse())` (which equals `Space.dot(Space)` on extrinsic spaces and measures projective weight or rotor norm on intrinsic and motor spaces). Symmetric forms support `.eigh()`, `.eigvalsh()` and `.cholesky()`; general square forms support `.eig()`, `.eigvals()`, `.det()`, `.solve()`, `.lstsq()` and `.contract()`.
 
-* **`.eigh()` / `.eigvalsh()`**: symmetric eigensolve against `Space`'s canonical metric. A positive-definite metric gives one mode per blade; a positive-semidefinite exact partner (such as motors in `PGA3D`, whose canonical metric measures only the Euclidean rotor blades) eliminates the zero-weight null blades automatically by a Schur complement that makes the form stationary along the unmeasured subspace, returning one finite mode per measured blade; indefinite and singular partners raise `GATypeError`:
+* **`.eigh()` / `.eigvalsh()`**: symmetric eigensolve against `Space`'s canonical metric, returning one mode per blade when that metric is positive-definite. When the exact canonical metric is positive-semidefinite, as on `PGA3D` motors whose metric measures only the four Euclidean rotor blades, `.eigh()` eliminates the zero-weight null blades by a Schur complement provided the form's null-blade block is invertible. It then returns one finite mode per measured blade ([Conventions](conventions.md#maps)). Indefinite and other non-PSD singular exact partners raise `GATypeError`:
   ```python
-  values, rotors = alignment.eigh()                          # [4] Scalar+, [4] Rotor+
-  values, motors = misfit.eigh()                             # [4] Scalar+, [4] Motor+
-  motor = motors[values.argmin()].normalized()               # [] Motor+
+  Motor = ga.gatype.motor()                                  # Motor+
+  source = mv.point([[0, 0, 0], [1, 0, 0], [0, 1, 0]])       # [3] Antivector-
+  dest = mv.point([[1, 2, 0], [1, 3, 0], [0, 2, 0]])         # [3] Antivector-
+  residual = dest * Motor - Motor * source                   # [3] Odd- <- Even+
+  misfit = (residual.scalar_norm_squared() + residual.dual().scalar_norm_squared()).sum(axis=0)  # [] Scalar+ <- (Even+, Even+)
+  values, motors = misfit.eigh()                             # [4] Scalar+, [4] Even+
+  best_motor = motors[values.argmin()].normalized()          # [] Even+
   ```
-* **`.eigh(metric)` / `.eigvalsh(metric)`**: generalized symmetric eigensolve of one form against a positive-definite `metric` form, without inverting `metric`:
+* **`.eigh(metric)` / `.eigvalsh(metric)`**: generalized symmetric eigensolve of one symmetric form against a positive-definite `metric` form, without inverting `metric`:
   ```python
-  elastic = Twist & stiffness(Twist)                         # [] Scalar+ <- (Twist+, Twist+)
-  kinetic = Twist & inertia(Twist)                           # [] Scalar+ <- (Twist+, Twist+)
-  values, modes = elastic.eigh(kinetic)                      # [6] Scalar+, [6] Twist+
+  # Pair duality maps (Antibivector- <- Bivector+) into symmetric forms on Bivector+.
+  inertia = source.regressive(source.commutator(Rate)).sum(axis=0)  # [] Antibivector- <- Bivector+
+  elastic = Rate & stiffness                                 # [] Scalar+ <- (Bivector+, Bivector+)
+  kinetic = Rate & inertia                                   # [] Scalar+ <- (Bivector+, Bivector+)
+  values, modes = elastic.eigh(kinetic)                      # [6] Scalar+, [6] Bivector+
   ```
 
   In matrix notation this reads as $K v = \lambda M v$, solved without forming $M^{-1} K$.
-* **`.eig()` / `.eigvals()`**: general eigensolve against `Space`'s metric or a supplied `metric` form; directions unmeasured by a singular metric go to infinity.
-* **`.det()` / `.det(metric)`**: determinant of the form relative to `Space`'s metric or an invertible `metric`.
-
-  In matrix notation this reads as $\det(G^{-1} A)$ for metric $G$ and form $A$.
-* **`.contract()` and `.trace()`**: `.contract()` raises one input with `Space`'s invertible metric and traces; `.trace()` pairs two inputs of complementary spaces through `&`. A form has no singular values because its coefficient matrix depends on basis scaling; evaluate `form(a, b)` to test whether it vanishes.
+* **`.eig()` / `.eigvals()`** and **`.eig(metric)` / `.eigvals(metric)`**: general eigensolve against `Space`'s metric or a supplied `metric` form; directions unmeasured by a singular metric go to infinity.
+* **`.det()` / `.det(metric)`**: determinant of the form relative to `Space`'s metric or an invertible `metric` ($\det(G^{-1} A)$ in matrix notation).
+* **`.contract()` and `.trace()`**: `.contract()` pairs two inputs on `Space` through its invertible metric; `.trace()` pairs two inputs on complementary spaces through `&`. A form has no singular values because its coefficient matrix depends on basis scaling; evaluate `form(a, b)` to test whether it vanishes.
 * **`.solve(linear)` / `.lstsq(linear, rcond=1e-15)` / `.lstsq(linear, metric, rcond=1e-15)`**: solves `form(x, ·) == linear(..., ·)` for `x` in the form's first input (`form.solve(form(x)) == x`), preserving any leading inputs on `linear`. Supplying a positive-definite `metric` form diagonalizes `form` against `metric`, drops modes with curvature ratio at most `rcond`, and returns the minimum-metric solution:
   ```python
-  points = (splats + (w & Point) * (w & Point)).solve(w & Point)  # [splats] Point-
-  response = h_pt.lstsq(h_cross, rcond=1e-4)                      # [] Point- <- Twist+
-  step = curvature.lstsq(descent, energy, rcond=1e-4)             # [] Twist+
+  # Shift the sphere's weight term positive and solve for its unit-weight centre.
+  point_form = sphere_form + 2 * (mv.w & Point) * (mv.w & Point)  # [] Scalar+ <- (Antivector-, Antivector-)
+  centre = point_form.solve(mv.w & Point)                    # [] Antivector-
   ```
-* **Normal forms without a metric**: pairing a polarity map `cones` (`Plane+ <- Point-`) with its motion Jacobian builds curvature `cones(motion) & motion` directly, and squaring a scalar residual's Jacobian form `j` (`Scalar+ <- Space`) builds `(j * j).sum(axis=0)`.
+* **Normal forms without a metric**: pairing a polarity map `cones` (`Vector+ <- Antivector-`) with a motion Jacobian `motion` builds curvature `cones(motion) & motion` directly. Squaring a scalar residual's Jacobian form `j` (`Scalar+ <- Space`) likewise builds `(j * j).sum(axis=0)`.
 
 ### Multilinear maps
 
-Multilinear maps (`Output <- (In1, ..., Inn)`) allow any output type, bind leading inputs on partial calls, restrict input domains when passed subtypes, pair chosen axes under `.trace(...)` and `.contract(...)`, and broadcast batch dimensions:
+Multilinear maps (`Output <- (In1, ..., Inn)`) allow any output type, bind leading inputs on partial calls, restrict input domains when passed subtypes and broadcast batch dimensions ([Higher-order extensors](../tutorial/extensors/12-higher-order-extensors.md)):
 
 ```python
-tidal = Vector.commutator(R(Vector ^ Vector))                # [] Vector+ <- (Vector+, Vector+, Vector+)
+# Elastic stiffness on VGA3D vectors: binding a heading along z twice produces the acoustic map on polarizations.
+T = 2 * Vector * (Vector | Vector) + 2 * (Vector | Vector) * Vector - (Vector | (Vector ^ Vector))  # [] Vector+ <- (Vector+, Vector+, Vector+)
+acoustic = T(vga_mv.z, Vector, vga_mv.z)                     # [] Vector+ <- Vector+
 ```
+
+* **`.trace()` and positional `.trace(Type1, ..., ...)`**: pairs two axes through the metric-free regressive product `&` (extrinsic factor first) and drops both ([Trace and contraction](../tutorial/extensors/trace-and-contraction.md), [Conventions](conventions.md#maps)). Calling `.trace()` with no arguments selects the unique type- and orientation-matched pair, falling back to the sole valid pair when none preserves orientation, and raises `TypeError` when zero or multiple pairs qualify. When several pairings are valid, pass one argument per input, using `...` for each paired input and the matching `GAType` for each remaining input. One `...` pairs the non-scalar output against that input, whereas two `...` pair those two inputs against each other:
+  ```python
+  # On a unary map Space <- Space, .trace() equals the basis-independent matrix trace.
+  total = acoustic.trace()                                   # [] Scalar+
+  from_form = (acoustic & VGA3D.gatype.antivector()).trace()  # [] Scalar+
+  # On a three-vector map, pair the output against the second input while keeping the first and third.
+  reduced = T.trace(Vector, ..., Vector)                     # [] Scalar+ <- (Vector+, Vector+)
+  ```
+* **`.contract()` and positional `.contract(Type1, ..., ...)`**: uses the same zero-argument inference and positional `GAType` / `...` syntax as `.trace()`. Pairing the output against a matching input gives the same basis-independent matrix trace as `.trace()` even on spaces with null blades. Pairing two inputs on one space sums through `Space.scalar_product(Space.reverse())` and requires an invertible metric on that space:
+  ```python
+  divergence = (Vector | acoustic(Vector)).contract()        # [] Scalar+
+  curl = (Vector ^ acoustic(Vector)).contract()              # [] Bivector+
+  contracted = (Vector | T).contract(..., Vector, ..., Vector)  # [] Scalar+ <- (Vector+, Vector+)
+  ```
+* **Multi-argument `.lstsq(rhs, rcond=1e-15)`**: on a map of arity greater than one, matches `rhs`'s inputs to a unique ordered subsequence of the map's inputs without projection and solves linearly over the tensor product of the remaining inputs:
+  ```python
+  # Recovers Antivector- <- Vector+ from a construction of type Antibivector- <- (Antivector-, Vector+, Bivector+).
+  moment_op = Point.regressive(Plane.dual().commutator(Rate))  # [] Antibivector- <- (Antivector-, Vector+, Bivector+)
+  fitted = moment_op.lstsq(stiffness)                        # [] Antivector- <- Vector+
+  ```
