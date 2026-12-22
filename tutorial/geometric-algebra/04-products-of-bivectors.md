@@ -28,7 +28,9 @@ In numga, `*` denotes the geometric product. Both expressions use the basis vect
 xz
 ```
 
-Example: [fractals of the even subalgebra](../../examples/math/fractals/fractals.ipynb), where a scalar plus a multiple of $xy$ multiplies as a complex number, since $xy$ squares to $-1$, and squaring it over and over draws the Mandelbrot set.
+Because $xy$ squares to $-1$, sums of a scalar and a multiple of $xy$ multiply exactly like complex numbers, with $xy$ taking the role of the imaginary unit inside one plane of three-dimensional space.
+
+Example: [fractals of the even subalgebra](../../examples/math/fractals/fractals.ipynb), where repeatedly squaring a scalar plus a multiple of $xy$ and adding a constant parameter draws the Mandelbrot set.
 
 ---
 

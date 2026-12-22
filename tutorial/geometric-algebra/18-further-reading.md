@@ -4,11 +4,11 @@ The [square of a unit vector](02-the-geometric-product.md) already determines ho
 
 Several further topics build on the geometric product and the [construction of rotations from reflections](16-reflections-and-rotations.md).
 
-1. The exponential of a bivector, which turns by any angle in the bivector's plane, much as the exponential of an imaginary number turns in the complex plane.
+1. The exponential of a bivector, which in Euclidean space turns by any angle in the bivector's plane, much as the exponential of an imaginary number turns in the complex plane.
 2. Projective geometric algebra, which adds a basis vector that squares to zero, so that points, lines and planes anywhere in space, and the rigid motions between them, are elements of the algebra.
 3. Conformal geometric algebra, which adds two basis vectors, so that circles and spheres are elements as well.
-4. Geometric calculus, in which the derivative is a vector, and its geometric product with a field gives the divergence and the curl together.
-5. Extensors, linear maps written in the algebra, which the [extensor tutorial](../extensors/00-introduction.md) takes up from here.
+4. Geometric calculus, in which the derivative is a vector, and its geometric product with a vector field gives the divergence and the curl together.
+5. Extensors, linear and multilinear maps written in the algebra (such as `a ^ Vector`), which the [extensor tutorial](../extensors/00-introduction.md) takes up from here.
 
 The definitions numga uses for these operations, the regressive product and the dual among them, are collected in [Conventions](../../docs/conventions.md), and [Orientation in numga](../../docs/orientation.md) sets out how intrinsic and extrinsic orientations are typed and checked. The [conceptual articles](../../articles/README.md) develop the motivation behind orientation, the regressive product and complementarity in depth.
 

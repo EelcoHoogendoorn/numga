@@ -46,6 +46,8 @@ Selecting grade 2 gives the remaining part of the product.
 -3 xy - 6 xz - 3 yz
 ```
 
+Each bivector coefficient is a signed area projected onto its coordinate plane. For instance, the $xy$ coefficient $1 \times 5 - 2 \times 4 = -3$ is the signed area of the parallelogram spanned by the projections of $a$ and $b$ onto the $xy$ plane, and reversing the order of the two edges flips its sign.
+
 Exchanging $a$ and $b$ leaves the scalar part unchanged and reverses the sign of the bivector part. Averaging the two orders therefore recovers the scalar product in any basis ([Lean proof](../../lean/VectorProducts.lean)).
 
 $$a \cdot b = \frac{ab + ba}{2}$$

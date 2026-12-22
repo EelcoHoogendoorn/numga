@@ -28,7 +28,7 @@ The vertical mirror has unit normal $m = x$. Since $x$ and $z$ are perpendicular
 
 For any mirror, its unit normal $m$ and two perpendicular unit vectors in the mirror form a basis. The first calculation uses only $m^2 = 1$, and the second applies to either of the other two basis vectors. Since both formulas are linear in $a$, they hold for any vector at any angle to the mirror.
 
-In numga, `side` and `winding` have the same coefficients. Their types record their different orientations, so `m >> a` gives each normal the appropriate sign. For example, the horizontal mirror reverses only the normal marking the chosen side.
+In numga, `side` and `winding` have the same coefficients, so the bare product `z * a * z` treats them identically. Their types record their different orientations, so `m >> a` applies the sign each orientation needs (`-m * a * m` for extrinsic vectors, `m * a * m` for intrinsic normals). For example, the horizontal mirror reverses only the normal marking the chosen side.
 
 ```python
 z >> side
@@ -58,11 +58,11 @@ Each further vector in an outer product contributes one more minus sign. For an 
 
 ## Rotation about a line
 
-A second reflection brings the two normals back together. Each sign due to grade or orientation occurs twice, so reflecting first in a mirror with unit normal $m$ and then in one with unit normal $n$ gives both normals the same transformation.
+A second reflection brings the two normals back together. Each sign due to grade or orientation occurs twice and cancels. For an extrinsic normal, reflecting first in a mirror with unit normal $m$ and then in one with unit normal $n$ gives $-n(-m a m)n = n(m a m)n$, matching the intrinsic winding normal directly.
 
 $$n(m a m)n = (n m)\,a\,(m n)$$
 
-The product $R = n m$ is a *rotor*. Since both unit normals square to one, its [reverse](12-the-reverse.md) $m n$ is also its [inverse](13-inverses.md), so the rotation of $a$ is $R a R^{-1}$.
+The product $R = n m$ is a *rotor*, a scalar plus a bivector in the [algebra of scalars and bivectors](05-the-algebra-of-scalars-and-bivectors.md). Since both unit normals square to one, its [reverse](12-the-reverse.md) $m n$ is also its [inverse](13-inverses.md), so the rotation of $a$ is $R a R^{-1}$.
 
 For example, normalizing $z + x$ gives the unit normal of a second mirror meeting the horizontal mirror at $45^\circ$. After the first reflection the side normal points along $-z$ and the winding normal along $z$. The second reflection sends both to $x$.
 
@@ -84,7 +84,7 @@ rotor >> winding
 x
 ```
 
-Together the two reflections turn both normals through $90^\circ$. More generally, [two intersecting mirrors](../../examples/math/reflections/kaleidoscope.ipynb) produce a rotation through twice the angle between them. Every point on their intersection stays fixed under both reflections, so that line is the axis of rotation.
+Together the two reflections turn both normals through $90^\circ$ from the first mirror normal `z` toward the second mirror normal `tilted`. More generally, reflecting first in $m$ and then in $n$ builds the rotor $R = n m$, which turns from $m$ toward $n$ through twice the angle between the two mirrors ([two mirrors](../../examples/math/reflections/kaleidoscope.ipynb)). Every point on their intersection stays fixed under both reflections, so that line is the axis of rotation.
 
 ---
 

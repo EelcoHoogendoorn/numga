@@ -52,6 +52,8 @@ a ^ b
 -3 xy - 6 xz - 3 yz
 ```
 
+Geometrically, $a \wedge b$ represents the oriented parallelogram spanned by $a$ and $b$. Its three coefficients are the signed areas of that parallelogram projected onto the $xy$, $xz$ and $yz$ planes, and swapping $a$ and $b$ reverses the orientation.
+
 The products $a b$ and $b a$:
 
 ```python
@@ -95,6 +97,8 @@ a ^ b ^ d
 -3 xyz
 ```
 
+Geometrically, $a \wedge b \wedge d$ represents the oriented parallelepiped spanned by $a$, $b$ and $d$, whose signed volume is $-3$.
+
 The vector $c = 2 b - a$ is a sum of multiples of $a$ and $b$. Its outer product with them:
 
 ```python
@@ -106,7 +110,7 @@ a ^ b ^ c
 0
 ```
 
-It is zero. The outer product of vectors is zero exactly when the vectors are linearly dependent; otherwise its grade is the number of vectors.
+It is zero because $c$ lies in the plane of $a$ and $b$, giving the parallelepiped zero height and zero volume. More generally, the outer product of vectors is zero exactly when the vectors are linearly dependent; otherwise its grade is the number of vectors.
 
 In matrix notation, the coefficient of $xyz$ in $a \wedge b \wedge d$ reads as the determinant of the matrix with rows $a$, $b$ and $d$:
 

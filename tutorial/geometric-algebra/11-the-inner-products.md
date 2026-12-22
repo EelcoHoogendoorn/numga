@@ -95,9 +95,29 @@ The vector part, of grade $2 - 1$, is the inner product, and the trivector part,
 
 $$a B = a \cdot B + a \wedge B$$
 
-Here the halves trade places: the outer product of a vector and a bivector is half the sum $\tfrac{1}{2} (a B + B a)$, and the inner product half the difference. The grades, not the order of the factors, define the two products.
+Compare the two orders $u B$ and $B u$ for $u = x + z$ and $B = xy$:
 
-The literature defines several inner products: the left contraction, the right contraction, Hestenes' inner product and the scalar product among them. They differ in which grade they select, mostly when the left factor has the higher grade. All of them are grade selections of the geometric product.
+```python
+u = x + z
+B = x * y
+u * B
+```
+
+```text
+y + xyz
+```
+
+```python
+B * u
+```
+
+```text
+-y + xyz
+```
+
+Passing the in-plane component $x$ past $xy$ takes one swap ($xyx = -xxy = -y$), which flips the sign of the contracted part. Passing the perpendicular component $z$ past $xy$ takes two swaps ($xyz = zxy$), leaving the outer part unchanged. Here the halves therefore trade places: the outer product of a vector and a bivector is half the sum $\tfrac{1}{2} (a B + B a)$, and the inner product half the difference $\tfrac{1}{2} (a B - B a)$. The grades, not the order of the factors, define the two products.
+
+The literature defines several inner products: the left contraction, the right contraction, Hestenes' inner product and the scalar product among them. They differ only in which grade pairs they keep, and all of them are grade selections of the geometric product.
 
 Example: [potential flow past a Joukowski wing](../../examples/fluids/wing/wing.ipynb), where the divergence and the vorticity of a flow are the scalar and the bivector part of its geometric derivative, and both vanish around the wing.
 

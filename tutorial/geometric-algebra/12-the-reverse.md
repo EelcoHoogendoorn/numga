@@ -40,7 +40,7 @@ b = 4 * x + 5 * y + 6 * z
 1078
 ```
 
-The product of a product of vectors with its reverse is a scalar, the product of the squares of the vectors.
+The product of a product of vectors with its reverse is a scalar, the product of the squares of the vectors. In particular, when each vector in the product is a unit vector in Euclidean space, the product with its reverse equals $1$.
 
 Example: [close Kepler passages](../../examples/mechanics/kepler/kepler.ipynb), where a spinor times its reverse is the distance from the attracting centre, and its sandwich places the orbiting body.
 

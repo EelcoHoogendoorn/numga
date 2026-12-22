@@ -10,7 +10,7 @@ x.dual()
 yz
 ```
 
-The sign of a complement is fixed by the unit volume. In the Euclidean algebra of this tutorial, each unit basis blade followed by its dual in the outer product gives the positive unit volume $xyz$:
+The sign of a complement is fixed by the unit volume. Writing $C$ for the *right volume complement*, chosen on each basis blade $e$ so that $e \wedge C(e)$ is the positive unit volume $xyz$, the Euclidean `.dual()` agrees with $C$:
 
 ```python
 y.dual()
@@ -40,7 +40,7 @@ Duality acts linearly on sums and sends grade $k$ to grade $n - k$ in $n$ dimens
 z
 ```
 
-Taking the dual also flips [orientation](../../articles/orientation.md#orientation). An extrinsic vector such as `x` has an intrinsic antivector as its dual. In numga the signs in `Vector+` and `Antivector-` record these two orientations, which behave differently under [reflection](16-reflections-and-rotations.md).
+Taking the dual also flips [orientation](../../articles/orientation.md#orientation). An extrinsic vector such as `x` has an intrinsic antivector as its dual. For example, `z.dual()` and `x ^ y` both print as `xy`, yet `x ^ y` is an extrinsic `Bivector+` whereas `z.dual()` is an intrinsic `Antivector-`. In numga the signs in `Vector+`, `Bivector+` and `Antivector-` record these orientations, which behave differently under [reflection](16-reflections-and-rotations.md).
 
 The inverse dual returns to the starting element:
 
@@ -53,7 +53,7 @@ direction.dual_inverse() - x
 0
 ```
 
-In a nondegenerate algebra, `.dual()` is the metric dual, carrying the metric's signs together with the blade complement. In the positive Euclidean signature used here, it agrees with the volume complement; in projective algebras with a degenerate metric, `.dual()` remains invertible as a blade complement without inverting the metric.
+In a nondegenerate algebra, `.dual()` is the metric dual: it multiplies the [reverse](12-the-reverse.md) by the unit volume $I = xyz$, carrying each basis vector's square alongside the blade complement and flipping orientation ([conventions](../../docs/conventions.md#products)). In the positive Euclidean signature used here every basis square is $1$, so `.dual()` agrees with the volume complement $C$.
 
 Example: [crystal diffraction](../../examples/optics/crystal_diffraction/crystal_diffraction.ipynb), where a wavevector is an extrinsic vector, the position of an atom in spacetime is an intrinsic antivector, and their [regressive product](15-the-regressive-product.md) gives the phase of the wave at the atom.
 

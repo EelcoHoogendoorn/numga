@@ -26,7 +26,7 @@ a * b * d
 140 x + 247 y + 386 z - 3 xyz
 ```
 
-It has a part of grade 1 and a part of grade 3, where the product of two vectors has parts of grade 0 and 2. A product of an even number of vectors has only even grades, and a product of an odd number only odd ones.
+It has a part of grade 1 and a part of grade 3, where the product of two vectors has parts of grade 0 and 2. A product of an even number of vectors has only even grades, and a product of an odd number only odd ones. Whenever two matching basis vectors meet and square to a scalar, they cancel in pairs and leave the parity of the grade unchanged.
 
 A general element of the algebra is a sum of parts of every grade: a scalar, a vector, a bivector and a trivector. It is called a multivector.
 

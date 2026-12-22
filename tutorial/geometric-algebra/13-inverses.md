@@ -1,6 +1,6 @@
 # 13. Inverses
 
-The row for $xy$ in the multiplication table contains every basis blade once, up to sign. Multiplying a multivector by $xy$ rearranges its coefficients:
+The row for $xy$ in the [multiplication table](08-the-multiplication-table-of-three-dimensional-space.md) contains every basis blade once, up to sign. Multiplying a multivector by $xy$ rearranges its coefficients:
 
 ```python
 blade = x * y
@@ -56,7 +56,7 @@ blade.inverse() * (blade * value)
 2 + x + 3 y + 4 yz
 ```
 
-The diagonal of the multiplication table gives the inverse of every basis blade. A basis blade that squares to $1$ is its own inverse; one that squares to $-1$ has its negative as its inverse.
+The diagonal of the multiplication table gives the inverse of every basis blade. A basis blade that squares to $1$ is its own inverse; one that squares to $-1$ has its negative as its inverse. In both cases, because the factors are unit vectors, the inverse of a Euclidean basis blade equals its [reverse](12-the-reverse.md). More generally, for any product of vectors $M$ whose product with its reverse $M \tilde{M}$ is a nonzero scalar, dividing the reverse by that scalar gives the inverse $M^{-1} = \tilde{M} / (M \tilde{M})$.
 
 Example: [one star, several images](../../examples/relativity/gravitational_lensing/gravitational_lensing.ipynb), where the pull of each mass on a ray of light is the inverse of the separation on the sky.
 

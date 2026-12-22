@@ -16,7 +16,7 @@ Any product of basis vectors reduces in the same way. Exchanging two different n
 
 $$y\, x\, z\, y = -x\, y\, z\, y = x\, y\, y\, z = x\, z$$
 
-What remains is a product of different basis vectors, each at most once, up to sign. In three dimensions there are eight such products, one for each choice of which basis vectors appear: the scalar $1$, the vectors $x$, $y$ and $z$, the bivectors $xy$, $xz$ and $yz$, and the trivector $xyz$. They are the basis elements of the algebra of three-dimensional space.
+What remains is a product of different basis vectors, each at most once, up to sign. In three dimensions there are eight such products, one for each choice of which basis vectors appear: the scalar $1$, the vectors $x$, $y$ and $z$, the bivectors $xy$, $xz$ and $yz$, and the trivector $xyz$. They are the basis elements, also called *basis blades*, of the algebra of three-dimensional space.
 
 The same in numga:
 
