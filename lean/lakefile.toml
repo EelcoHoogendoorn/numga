@@ -8,5 +8,5 @@ rev = "v4.19.0"
 
 [[lean_lib]]
 name = "Extensors"
-roots = ["VectorProducts", "Completeness", "MixedGrades", "Orientation", "Adjugate", "Simplex", "Transport", "Equivariance"]
+roots = ["VectorProducts", "Completeness", "MixedGrades", "Orientation", "Adjugate", "Simplex", "Transport", "Equivariance", "Propagation", "Models", "DeterminantPairing", "Cofactor", "Sandwich", "TensorOutputs", "Leapfrog", "Gauss"]
 leanOptions = { warningAsError = true }

@@ -1,0 +1,196 @@
+import Orientation
+import Mathlib.LinearAlgebra.CliffordAlgebra.Inversion
+import Mathlib.LinearAlgebra.Matrix.SchurComplement
+import Mathlib.LinearAlgebra.Matrix.ToLin
+
+namespace Extensors.Sandwich
+
+open CliffordAlgebra Module
+set_option autoImplicit false
+noncomputable section
+
+section Mirror
+
+variable {R M : Type} [CommRing R] [AddCommGroup M] [Module R M] (Q : QuadraticForm R M)
+
+def mirror (m : M) [Invertible (Q m)] : Q →qᵢ Q where
+  toFun v := v - (⅟(Q m) * QuadraticMap.polar Q m v) • m
+  map_add' v w := by
+    rw [QuadraticMap.polar_add_right, mul_add, add_smul]
+    abel
+  map_smul' r v := by
+    simp only [QuadraticMap.polar_smul_right, RingHom.id_apply, smul_sub, smul_smul, smul_eq_mul]
+    rw [mul_left_comm]
+  map_app' v := by
+    have hq : ⅟(Q m) * Q m = 1 := invOf_mul_self _
+    change Q (v - (⅟(Q m) * QuadraticMap.polar Q m v) • m) = Q v
+    rw [sub_eq_add_neg, ← neg_smul, QuadraticMap.map_add (⇑Q), QuadraticMap.map_smul,
+      QuadraticMap.polar_smul_right, QuadraticMap.polar_comm (⇑Q) v m]
+    simp only [smul_eq_mul]
+    linear_combination (QuadraticMap.polar Q m v) ^ 2 * ⅟(Q m) * hq
+
+theorem mirror_apply (m : M) [Invertible (Q m)] (v : M) :
+    mirror Q m v = v - (⅟(Q m) * QuadraticMap.polar Q m v) • m := rfl
+
+theorem mirror_self (m : M) [Invertible (Q m)] : mirror Q m m = -m := by
+  rw [mirror_apply, QuadraticMap.polar_self, two_smul, ← two_mul, mul_left_comm, invOf_mul_self,
+    mul_one, two_smul]
+  abel
+
+theorem map_involute (f : Q →qᵢ Q) (x : CliffordAlgebra Q) :
+    CliffordAlgebra.map f (involute x) = involute (CliffordAlgebra.map f x) := by
+  induction x using CliffordAlgebra.induction with
+  | algebraMap r => simp only [AlgHom.commutes]
+  | ι v => simp only [involute_ι, map_neg, map_apply_ι]
+  | mul a b ha hb => simp only [map_mul, ha, hb]
+  | add a b ha hb => simp only [map_add, ha, hb]
+
+theorem sandwich (m : M) [Invertible (Q m)] [Invertible (ι Q m)] (x : CliffordAlgebra Q) :
+    ι Q m * involute x * ⅟(ι Q m) = CliffordAlgebra.map (mirror Q m) x := by
+  induction x using CliffordAlgebra.induction with
+  | algebraMap r =>
+    rw [AlgHom.commutes, AlgHom.commutes, ← Algebra.commutes, mul_assoc, mul_invOf_self, mul_one]
+  | ι v =>
+    rw [involute_ι, mul_neg, neg_mul, ι_mul_ι_mul_invOf_ι, ← map_neg, neg_sub, map_apply_ι,
+      mirror_apply]
+  | mul a b ha hb =>
+    rw [map_mul, map_mul, ← ha, ← hb]
+    simp only [mul_assoc, invOf_mul_cancel_left']
+  | add a b ha hb => rw [map_add, mul_add, add_mul, map_add, ha, hb]
+
+theorem sandwich_sandwich (m₁ m₂ : M) [Invertible (Q m₁)] [Invertible (ι Q m₁)]
+    [Invertible (Q m₂)] [Invertible (ι Q m₂)] (x : CliffordAlgebra Q) :
+    ι Q m₁ * (ι Q m₂ * x * ⅟(ι Q m₂)) * ⅟(ι Q m₁) =
+      CliffordAlgebra.map (mirror Q m₁) (CliffordAlgebra.map (mirror Q m₂) x) := by
+  have h₂ := sandwich Q m₂ (involute x)
+  rw [involute_involute] at h₂
+  have h₁ := sandwich Q m₁ (involute (ι Q m₂ * x * ⅟(ι Q m₂)))
+  rw [involute_involute] at h₁
+  rw [h₁, h₂, map_involute, map_involute, map_involute, involute_involute]
+
+theorem contractLeft_map (g : M →ₗ[R] M) (d : Dual R M) (y : ExteriorAlgebra R M) :
+    contractLeft d (ExteriorAlgebra.map g y) =
+      ExteriorAlgebra.map g (contractLeft (d ∘ₗ g) y) := by
+  induction y using CliffordAlgebra.left_induction with
+  | algebraMap r => simp [contractLeft_algebraMap]
+  | add x y hx hy => simp only [map_add, hx, hy]
+  | ι_mul x v hx =>
+    change contractLeft d (ExteriorAlgebra.map g (ExteriorAlgebra.ι R v * x)) =
+      ExteriorAlgebra.map g (contractLeft (d ∘ₗ g) (ExteriorAlgebra.ι R v * x))
+    rw [map_mul, ExteriorAlgebra.map_apply_ι, contractLeft_ι_mul, contractLeft_ι_mul, hx, map_sub,
+      map_smul, map_mul, ExteriorAlgebra.map_apply_ι]
+    rfl
+
+section Exterior
+
+variable [Invertible (2 : R)]
+
+theorem associated_isometry (f : Q →qᵢ Q) (m : M) :
+    (QuadraticMap.associated (R := R) (M := M) (-Q) (f m)) ∘ₗ f.toLinearMap =
+      QuadraticMap.associated (R := R) (M := M) (-Q) m := by
+  refine LinearMap.ext fun v => ?_
+  simp only [LinearMap.comp_apply, QuadraticMap.associated_apply, QuadraticMap.neg_apply]
+  change _ • (-Q (f m + f v) - -Q (f m) - -Q (f v)) = _
+  rw [← map_add, f.map_app, f.map_app, f.map_app]
+
+theorem equivExterior_map (f : Q →qᵢ Q) (x : CliffordAlgebra Q) :
+    equivExterior Q (CliffordAlgebra.map f x) =
+      ExteriorAlgebra.map f.toLinearMap (equivExterior Q x) := by
+  induction x using CliffordAlgebra.left_induction with
+  | algebraMap r =>
+    simp only [AlgHom.commutes, equivExterior, changeFormEquiv_apply, changeForm_algebraMap]
+  | add x y hx hy => simp only [map_add, hx, hy]
+  | ι_mul x m hx =>
+    simp only [equivExterior, changeFormEquiv_apply] at hx ⊢
+    rw [map_mul, map_apply_ι, changeForm_ι_mul, changeForm_ι_mul, hx, map_sub, map_mul,
+      ExteriorAlgebra.map_apply_ι, contractLeft_map, associated_isometry]
+    rfl
+
+theorem sandwich_exterior (m : M) [Invertible (Q m)] [Invertible (ι Q m)]
+    (x : CliffordAlgebra Q) :
+    equivExterior Q (ι Q m * involute x * ⅟(ι Q m)) =
+      ExteriorAlgebra.map (mirror Q m).toLinearMap (equivExterior Q x) := by
+  rw [sandwich, equivExterior_map]
+
+end Exterior
+
+end Mirror
+
+section Determinant
+
+variable {K V : Type} [Field K] [AddCommGroup V] [Module K V] (Q : QuadraticForm K V)
+
+theorem det_mirror {ι : Type} [Fintype ι] [DecidableEq ι] (b : Basis ι K V) (m : V)
+    [Invertible (Q m)] : LinearMap.det (mirror Q m).toLinearMap = -1 := by
+  let φ : V →ₗ[K] K := ⅟(Q m) • QuadraticMap.polarBilin Q m
+  have hφ : ∀ v, φ v = ⅟(Q m) * QuadraticMap.polar Q m v := fun v => rfl
+  have hm : φ m = 2 := by
+    rw [hφ, QuadraticMap.polar_self, two_smul, ← two_mul, mul_left_comm, invOf_mul_self, mul_one]
+  have hmat : LinearMap.toMatrix b b (mirror Q m).toLinearMap =
+      1 + Matrix.replicateCol Unit (fun i => -b.repr m i) *
+        Matrix.replicateRow Unit (fun j => φ (b j)) := by
+    ext i j
+    rw [LinearMap.toMatrix_apply]
+    change b.repr (mirror Q m (b j)) i = _
+    rw [mirror_apply, ← hφ]
+    simp only [map_sub, map_smul, Finsupp.sub_apply, Finsupp.smul_apply, Basis.repr_self,
+      smul_eq_mul, Matrix.add_apply, Matrix.mul_apply, Matrix.replicateCol_apply,
+      Matrix.replicateRow_apply, Finset.univ_unique, Finset.sum_singleton, Matrix.one_apply,
+      Finsupp.single_apply]
+    by_cases hij : i = j
+    · simp [hij]
+      ring
+    · simp [hij, Ne.symm hij]
+      ring
+  have hsum : ∑ j, φ (b j) * b.repr m j = φ m := by
+    conv_rhs => rw [← b.sum_repr m]
+    simp only [map_sum, map_smul, smul_eq_mul, mul_comm]
+  rw [← LinearMap.det_toMatrix b, hmat, Matrix.det_one_add_replicateCol_mul_replicateRow]
+  simp only [dotProduct, mul_neg, Finset.sum_neg_distrib, hsum, hm]
+  norm_num
+
+variable {n : ℕ} [Invertible (2 : K)]
+
+open Extensors.Orientation in
+theorem sandwich_reflect (m : V) [Invertible (Q m)] [Invertible (ι Q m)]
+    (x : CliffordAlgebra Q) :
+    equivExterior Q (ι Q m * involute x * ⅟(ι Q m)) =
+      reflect (mirror Q m).toLinearMap .extrinsic (equivExterior Q x) :=
+  sandwich_exterior Q m x
+
+open Extensors.Orientation in
+theorem neg_sandwich_reflect (m : V) [Invertible (Q m)] [Invertible (ι Q m)]
+    (x : CliffordAlgebra Q) :
+    equivExterior Q (-(ι Q m * involute x * ⅟(ι Q m))) =
+      reflect (mirror Q m).toLinearMap .intrinsic (equivExterior Q x) := by
+  rw [map_neg, sandwich_exterior]
+  rfl
+
+end Determinant
+
+/-- info: 'Extensors.Sandwich.sandwich' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sandwich
+
+/-- info: 'Extensors.Sandwich.sandwich_sandwich' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sandwich_sandwich
+
+/-- info: 'Extensors.Sandwich.equivExterior_map' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms equivExterior_map
+
+/-- info: 'Extensors.Sandwich.sandwich_exterior' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms sandwich_exterior
+
+/-- info: 'Extensors.Sandwich.det_mirror' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms det_mirror
+
+/-- info: 'Extensors.Sandwich.neg_sandwich_reflect' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms neg_sandwich_reflect
+
+end
+end Extensors.Sandwich
