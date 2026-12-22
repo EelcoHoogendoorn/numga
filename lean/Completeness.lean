@@ -52,8 +52,8 @@ outputs may lie in any vector space over the same field.
 * This file works directly on coordinate blade functions `Finset (Fin n) → K`
   over an arbitrary field `K`, with no metric or inner product anywhere.
 * `Orientation.lean` and `Equivariance.lean` use Mathlib's coordinate-free
-  `ExteriorAlgebra`; the equivalence between the two models is noted in
-  `lean/README.md` as separate work.
+  `ExteriorAlgebra`. The equivalence between the two models is established in
+  `Models.lean` (`Extensors.Models.bladeEquiv`).
 -/
 
 namespace Extensors

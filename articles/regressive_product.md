@@ -24,7 +24,7 @@ Setting `q` equal to `p` recovers incidence directly, because `plane & p` equals
 
 For distinct points `p` and `q`, the pairing `axis & (p & q)` vanishes precisely when the two lines are coplanar, including when they are parallel. When the lines are skew, the pairing is nonzero and both associative groupings agree in magnitude and sign. If `p` already lies on `axis`, then `axis & p` vanishes identically because every line through `p` is coplanar with `axis`.
 
-Evaluating `plane` at an arbitrary point `q` gives `(u & p) * (v & q) - (v & p) * (u & q)`, the two-by-two determinant of the four plane readings. More generally, pairing the outer product of k hyperplanes with the join of k points gives the determinant of their pairwise readings, with no sign depending on k or the ambient dimension.
+Evaluating `plane` at an arbitrary point `q` gives `(u & p) * (v & q) - (v & p) * (u & q)`, the two-by-two determinant of the four plane readings. More generally, pairing the outer product of k hyperplanes with the join of k points gives the determinant of their pairwise readings, with no sign depending on k or the ambient dimension [[lean](../lean/DeterminantPairing.lean)].
 
 On a simplex, each corner gradient reads one at its own corner and zero at the others, so this determinant lets a pair of gradients select a single edge [[appendix](#edge-measurements)].
 
@@ -110,7 +110,7 @@ Here `x ^ y` has complement `z` and `y ^ z` has complement `x`. Their outer prod
 
 Because `I` serves only as a coefficient reference for defining complements, it stays distinct from the typed intrinsic unit volume `antiscalar` [[appendix](#complementary-grades-and-the-unit-volume)].
 
-In any dimension, taking the outer product of both right complements and applying the inverse complement defines the regressive product on blades, and linearity extends it to arbitrary sums. In any chain of products, each intermediate complement cancels its inverse, so associativity carries over from the outer product.
+In any dimension, taking the outer product of both right complements and applying the inverse complement defines the regressive product on blades, and linearity extends it to arbitrary sums. In any chain of products, each intermediate complement cancels its inverse, so associativity carries over from the outer product [[lean](../lean/Models.lean)].
 
 Unlike definitions that invert the unit pseudoscalar, the right complement requires no inverse and works in degenerate algebras. It sits alongside alternatives such as the shuffle product and Poincaré duality, which Gunn compares directly [[reference](#ref-4)].
 
@@ -273,7 +273,7 @@ The outer product of two corner simplex gradients selects a single edge of a sim
 (gradient_a ^ gradient_b) & (a & b) == 1    # [] Scalar+
 ```
 
-Every other edge omits at least one of the two corners, so one of the two gradients reads zero at both endpoints and the determinant vanishes. The same outer product of corner gradients selects subsimplices of any degree [[chapter](ddga.md#higher-degrees)], as in a Whitney forms example [[notebook](../examples/surfaces/whitney_forms/whitney_forms.ipynb)].
+Every other edge omits at least one of the two corners, so one of the two gradients reads zero at both endpoints and the determinant vanishes. The same outer product of corner gradients selects subsimplices of any degree [[chapter](ddga.md#higher-degrees)] [[lean](../lean/DeterminantPairing.lean)], as in a Whitney forms example [[notebook](../examples/surfaces/whitney_forms/whitney_forms.ipynb)].
 
 Finite element exterior calculus and discrete exterior calculus likewise separate the metric-free coboundary on a simplicial topology from the metric relating complementary degrees [references: [7](#ref-7), [8](#ref-8)]. Here selecting edges and higher-degree subsimplices needs only the corner readings, while a metric enters separately in applications such as the pullback of a material [[chapter](ddga.md#the-pullback-of-a-material)].
 

@@ -4,6 +4,72 @@ import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.ExteriorAlgebra.Grading
 import Mathlib.Tactic.Abel
 
+/-!
+# Equivalence of the exterior-algebra models
+
+Two models of the exterior algebra appear across this proof collection.
+`Completeness.lean` and `Adjugate.lean` represent a multivector by its scalar
+coefficients on subsets of basis vectors, whereas `Orientation.lean` and
+`Equivariance.lean` work in Mathlib's coordinate-free `ExteriorAlgebra K V`.
+This file constructs a basis-indexed equivalence between the two models and
+derives the structural laws of the regressive product from it.
+
+Given an ordered basis `b` of `V`, sending each subset `s` of basis indices to
+the ordered outer product `bladeOf b s` extends linearly to a bijection
+`bladeEquiv b : MV K n ≃ₗ[K] E K V`. Under that identification, coordinate
+outer multiplication `wedgeBlade` matches multiplication in `ExteriorAlgebra K V`,
+and coordinate regressive multiplication `meetBlade` matches the contraction
+definition `Orientation.meet b`.
+
+Taking the right complement into `E K (Dual K V)` turns `meet b` into the outer
+product of the complements (`complement_meet`). Associativity of `meet b`, its
+right unit `volume b`, the grade law (`j + k = n + g`, vanishing when
+`j + k < n`), and the agreement of `Adjugate.pairing` with both the scalar part
+of `meet b` and the volume coefficient of the outer product all follow from
+that single identity.
+
+## Main definitions
+
+* `Extensors.Models.bladeOf`: ordered outer product of `ι K (v i)` over `i ∈ s`
+  in increasing index order.
+* `Extensors.Models.ofBlades`, `Extensors.Models.bladeEquiv`: the linear map
+  and linear equivalence `MV K n ≃ₗ[K] E K V` sending each basis blade `s` to
+  `bladeOf b s`.
+* `Extensors.Models.pairingE`: the metric-free volume pairing
+  `E K V ≃ₗ[K] Dual K (E K V)` transported from `Adjugate.pairing` along
+  `bladeEquiv b`.
+
+## Main results
+
+* `Extensors.Models.bladeOf_eq_ιMulti`, `Extensors.Models.bladeOf_mul`:
+  `bladeOf` agrees with Mathlib's `ιMulti` on the increasing embedding of `s`,
+  and multiplies ordered basis blades by the inversion sign `sign K s t`.
+* `Extensors.Models.bladeEquiv_wedgeBlade`,
+  `Extensors.Models.bladeEquiv_meetBlade`: `bladeEquiv b` intertwines both
+  `wedgeBlade` and `meetBlade` with multiplication and `Orientation.meet b`.
+* `Extensors.Models.complement_meet`, `Extensors.Models.meet_assoc`,
+  `Extensors.Models.meet_volume`: the right complement sends `meet b` to the
+  dual outer product, making `meet b` associative with right unit `volume b`.
+* `Extensors.Models.meet_mem`, `Extensors.Models.meet_eq_zero_of_lt`: the
+  regressive product of grades `j` and `k` has grade `g` when `j + k = n + g`
+  and vanishes when `j + k < n`.
+* `Extensors.Models.pairing_eq_meet`, `Extensors.Models.pairingE_apply`,
+  `Extensors.Models.pairingE_eq_coeff`: `Adjugate.pairing` and `pairingE b`
+  agree with the scalar part of `meet b` and with the unit-volume coefficient
+  of the outer product.
+
+## Implementation notes
+
+* No metric or inner product appears anywhere in this file.
+* `meet_mem` states the grade law `j + k - n = g` without natural-number
+  subtraction as `j + k = n + g`. `meet_volume` supplies the right unit for
+  `meet b`, matching the left unit `Extensors.Orientation.unit_meet`.
+* `Mathlib.Data.Finset.Sort` orders blade subsets for `bladeOf`,
+  `Mathlib.LinearAlgebra.ExteriorAlgebra.Grading` supplies the graded subspaces
+  `⋀[K]^k V` and `GradedRing.proj`, and `Mathlib.Tactic.Abel` handles additive
+  cancellation in `complement_remove`.
+-/
+
 namespace Extensors.Models
 
 open Module Finset ExteriorAlgebra
@@ -16,16 +82,21 @@ variable {K V : Type} [Field K] [AddCommGroup V] [Module K V] {n : ℕ}
 
 /-! ### Ordered products of a family of vectors -/
 
+/-- Ordered outer product of `ι K (v i)` for `i ∈ s` in increasing index order. -/
 def bladeOf (v : Fin n → V) (s : Blade n) : E K V :=
   ((s.sort (· ≤ ·)).map fun i => ι K (v i)).prod
 
+/-- The empty subset produces the scalar unit `1`. -/
 @[simp] theorem bladeOf_empty (v : Fin n → V) : bladeOf (K := K) v ∅ = 1 := by
   simp [bladeOf]
 
+/-- A singleton subset `{i}` produces the vector `ι K (v i)`. -/
 @[simp] theorem bladeOf_singleton (v : Fin n → V) (i : Fin n) :
     bladeOf (K := K) v {i} = ι K (v i) := by
   simp [bladeOf]
 
+/-- Inserting an index `a` strictly below every element of `s` multiplies
+`bladeOf v s` on the left by `ι K (v a)`. -/
 theorem bladeOf_insert (v : Fin n → V) (a : Fin n) (s : Blade n) (h : ∀ x ∈ s, a < x) :
     bladeOf (K := K) v (insert a s) = ι K (v a) * bladeOf v s := by
   have ha : a ∉ s := fun h' => lt_irrefl a (h a h')
@@ -33,25 +104,32 @@ theorem bladeOf_insert (v : Fin n → V) (a : Fin n) (s : Blade n) (h : ∀ x �
   rw [Finset.sort_insert (r := (· ≤ ·)) (fun x hx => (h x hx).le) ha, List.map_cons,
     List.prod_cons]
 
+/-- The full subset `univ` yields the `n`-fold outer product `ιMulti K n v`. -/
 theorem bladeOf_univ (v : Fin n → V) : bladeOf (K := K) v univ = ιMulti K n v := by
   rw [bladeOf, Fin.sort_univ, ιMulti_apply, List.ofFn_eq_map]
 
+/-- `bladeOf v s` agrees with Mathlib's `ιMulti` evaluated along the increasing
+order embedding `s.orderEmbOfFin rfl`. -/
 theorem bladeOf_eq_ιMulti (v : Fin n → V) (s : Blade n) :
     bladeOf (K := K) v s = ιMulti K s.card fun i => v (s.orderEmbOfFin rfl i) := by
   rw [ιMulti_apply, List.ofFn_eq_map, bladeOf, ← Finset.listMap_orderEmbOfFin_finRange s rfl,
     List.map_map]
   rfl
 
+/-- `bladeOf v s` lies in the grade-`s.card` exterior power `⋀[K]^s.card V`. -/
 theorem bladeOf_mem (v : Fin n → V) (s : Blade n) : bladeOf (K := K) v s ∈ ⋀[K]^s.card V := by
   rw [bladeOf_eq_ιMulti]
   exact ExteriorAlgebra.ιMulti_range K s.card (Set.mem_range_self _)
 
+/-- `bladeOf v s` depends only on the values of `v` at indices in `s`. -/
 theorem bladeOf_congr (v w : Fin n → V) (s : Blade n) (h : ∀ i ∈ s, v i = w i) :
     bladeOf (K := K) v s = bladeOf w s := by
   unfold bladeOf
   congr 1
   exact List.map_congr_left fun i hi => by rw [h i ((Finset.mem_sort _).mp hi)]
 
+/-- An outermorphism `ExteriorAlgebra.map f` acts on `bladeOf v s` by applying
+`f` to each vector `v i`. -/
 theorem map_bladeOf {W : Type} [AddCommGroup W] [Module K W] (f : V →ₗ[K] W) (v : Fin n → V)
     (s : Blade n) : ExteriorAlgebra.map f (bladeOf v s) = bladeOf (fun i => f (v i)) s := by
   unfold bladeOf
@@ -59,9 +137,12 @@ theorem map_bladeOf {W : Type} [AddCommGroup W] [Module K W] (f : V →ₗ[K] W)
   congr 1
   exact List.map_congr_left fun i _ => map_apply_ι f (v i)
 
+/-- Every vector `ι K v` has zero scalar part under `algebraMapInv`. -/
 theorem algebraMapInv_ι (v : V) : algebraMapInv (ι K v) = 0 := by
   simp [algebraMapInv]
 
+/-- The scalar part of `bladeOf v s` is `1` for `s = ∅` and `0` for every
+nonempty blade. -/
 theorem algebraMapInv_bladeOf (v : Fin n → V) (s : Blade n) :
     algebraMapInv (bladeOf (K := K) v s) = if s = ∅ then 1 else 0 := by
   induction s using Finset.induction_on_min with
@@ -72,21 +153,28 @@ theorem algebraMapInv_bladeOf (v : Fin n → V) (s : Blade n) :
 
 /-! ### Signs of ordered products -/
 
+/-- The inversion sign `sign K s t` factors as a product over `i ∈ s`, each
+counting elements of `t` strictly below `i`. -/
 theorem sign_eq_prod (s t : Blade n) :
     sign K s t = ∏ i ∈ s, (-1 : K) ^ (t.filter (· < i)).card := by
   rw [sign, Finset.card_filter, Finset.sum_product, Finset.prod_pow_eq_pow_sum]
   congr 1
   exact Finset.sum_congr rfl fun i _ => (Finset.card_filter _ _).symm
 
+/-- Every inversion sign `sign K s t` is nonzero. -/
 theorem sign_ne_zero (s t : Blade n) : sign K s t ≠ 0 := fun h => by
   have h1 := sign_cancel (K := K) s t
   rw [h, zero_mul] at h1
   exact zero_ne_one h1
 
+/-- Inserting a fresh index `a ∉ s` multiplies `sign K s t` by the parity of
+elements of `t` strictly below `a`. -/
 theorem sign_insert (a : Fin n) (s t : Blade n) (ha : a ∉ s) :
     sign K (insert a s) t = (-1 : K) ^ (t.filter (· < a)).card * sign K s t := by
   rw [sign_eq_prod, sign_eq_prod, Finset.prod_insert ha]
 
+/-- Multiplying `bladeOf v t` on the left by `ι K (v i)` vanishes when `i ∈ t`
+and otherwise inserts `i` with the parity of elements of `t` below `i`. -/
 theorem ι_mul_bladeOf (v : Fin n → V) (i : Fin n) (t : Blade n) :
     ι K (v i) * bladeOf v t =
       if i ∈ t then 0 else (-1 : K) ^ (t.filter (· < i)).card • bladeOf v (insert i t) := by
@@ -133,6 +221,9 @@ theorem ι_mul_bladeOf (v : Fin n → V) (i : Fin n) (t : Blade n) :
           mul_smul_comm, ← bladeOf_insert v a _ hlow, Finset.insert_comm a i t, mul_neg_one,
           neg_smul]
 
+/-- Multiplying two ordered blades `bladeOf v s` and `bladeOf v t` gives
+`sign K s t • bladeOf v (s ∪ t)` when `s` and `t` are disjoint, and `0`
+otherwise. -/
 theorem bladeOf_mul (v : Fin n → V) (s t : Blade n) :
     bladeOf (K := K) v s * bladeOf v t =
       if s ∩ t = ∅ then sign K s t • bladeOf v (s ∪ t) else 0 := by
@@ -164,18 +255,24 @@ theorem bladeOf_mul (v : Fin n → V) (s t : Blade n) :
 
 /-! ### The equivalence of the blade-coordinate model with the exterior algebra -/
 
+/-- Linear map sending a coordinate multivector `x : MV K n` to the linear
+combination `∑ s, x s • bladeOf v s` in `E K V`. -/
 def ofBlades (v : Fin n → V) : MV K n →ₗ[K] E K V where
   toFun x := ∑ s, x s • bladeOf v s
   map_add' x y := by simp [add_smul, Finset.sum_add_distrib]
   map_smul' c x := by simp [mul_smul, Finset.smul_sum]
 
+/-- Explicit sum formula for `ofBlades v x`. -/
 theorem ofBlades_apply (v : Fin n → V) (x : MV K n) :
     ofBlades v x = ∑ s, x s • bladeOf v s := rfl
 
+/-- `ofBlades v` sends the coordinate basis blade `blade s` to `bladeOf v s`. -/
 @[simp] theorem ofBlades_blade (v : Fin n → V) (s : Blade n) :
     ofBlades (K := K) v (blade s) = bladeOf v s := by
   simp [ofBlades_apply, blade]
 
+/-- `ofBlades v` intertwines coordinate right outer multiplication `wedgeBlade`
+with multiplication by `bladeOf v t` in `E K V`. -/
 theorem ofBlades_wedgeBlade (v : Fin n → V) (x : MV K n) (t : Blade n) :
     ofBlades v (wedgeBlade x t) = ofBlades v x * bladeOf v t := by
   unfold wedgeBlade
@@ -186,6 +283,8 @@ theorem ofBlades_wedgeBlade (v : Fin n → V) (x : MV K n) (t : Blade n) :
   · rw [map_smul, ofBlades_blade, mul_smul]
   · rw [map_zero, smul_zero]
 
+/-- Two linear maps out of `MV K n` are equal if they agree on every basis blade
+`blade s`. -/
 theorem ext_blade {W : Type} [AddCommGroup W] [Module K W] {φ ψ : MV K n →ₗ[K] W}
     (h : ∀ s, φ (blade s) = ψ (blade s)) : φ = ψ := by
   refine LinearMap.ext fun x => ?_
@@ -195,6 +294,7 @@ theorem ext_blade {W : Type} [AddCommGroup W] [Module K W] {φ ψ : MV K n →�
   rw [hx, map_sum, map_sum]
   exact Finset.sum_congr rfl fun s _ => by rw [map_smul, map_smul, h]
 
+/-- The `n`-fold outer product `ιMulti K n w` equals `b.det w • volume b`. -/
 theorem ιMulti_eq_det_smul (b : Basis (Fin n) K V) (w : Fin n → V) :
     ιMulti K n w = b.det w • volume b := by
   have hc : ⇑(b.constr K w) ∘ ⇑b = w := funext fun i => b.constr_basis K w i
@@ -206,11 +306,13 @@ theorem ιMulti_eq_det_smul (b : Basis (Fin n) K V) (w : Fin n → V) :
   rw [volume, map_apply_ιMulti, hc, hd] at h
   exact h
 
+/-- The reference volume `volume b` of a basis `b` is nonzero in `E K V`. -/
 theorem volume_ne_zero (b : Basis (Fin n) K V) : volume b ≠ 0 := fun h => by
   have h1 := Orientation.unit_meet b (1 : E K V)
   rw [h, meet, map_zero, map_zero] at h1
   exact zero_ne_one h1
 
+/-- For any basis `b` of `V`, `ofBlades b` is injective. -/
 theorem ofBlades_injective (b : Basis (Fin n) K V) :
     Function.Injective (ofBlades (K := K) b) := by
   rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
@@ -240,6 +342,7 @@ theorem ofBlades_injective (b : Basis (Fin n) K V) :
       · exact absurd h (sign_ne_zero t tᶜ)
     · exact absurd h (volume_ne_zero b)
 
+/-- For any basis `b` of `V`, `ofBlades b` is surjective onto `E K V`. -/
 theorem ofBlades_surjective (b : Basis (Fin n) K V) :
     Function.Surjective (ofBlades (K := K) b) := by
   intro y
@@ -259,15 +362,21 @@ theorem ofBlades_surjective (b : Basis (Fin n) K V) :
     simp only [map_sum, map_smul, ofBlades_wedgeBlade, bladeOf_singleton, Finset.mul_sum,
       mul_smul_comm]
 
+/-- Linear equivalence `MV K n ≃ₗ[K] E K V` identifying the coordinate blade
+model with Mathlib's coordinate-free exterior algebra in basis `b`. -/
 def bladeEquiv (b : Basis (Fin n) K V) : MV K n ≃ₗ[K] E K V :=
   LinearEquiv.ofBijective (ofBlades b) ⟨ofBlades_injective b, ofBlades_surjective b⟩
 
+/-- Underlying map of `bladeEquiv b` is `ofBlades b`. -/
 theorem bladeEquiv_apply (b : Basis (Fin n) K V) (x : MV K n) :
     bladeEquiv b x = ofBlades b x := rfl
 
+/-- `bladeEquiv b` sends each coordinate basis blade `blade s` to `bladeOf b s`. -/
 theorem bladeEquiv_blade (b : Basis (Fin n) K V) (s : Blade n) :
     bladeEquiv b (blade s) = bladeOf b s := ofBlades_blade b s
 
+/-- `bladeEquiv b` transports coordinate outer multiplication `wedgeBlade` to
+exterior multiplication in `E K V`. -/
 theorem bladeEquiv_wedgeBlade (b : Basis (Fin n) K V) (x : MV K n) (t : Blade n) :
     bladeEquiv b (wedgeBlade x t) = bladeEquiv b x * bladeEquiv b (blade t) := by
   rw [bladeEquiv_blade]
@@ -275,6 +384,8 @@ theorem bladeEquiv_wedgeBlade (b : Basis (Fin n) K V) (x : MV K n) (t : Blade n)
 
 /-! ### Grades -/
 
+/-- If `ofBlades b x` lies in grade `k`, then every coordinate `x s` of
+cardinality `s.card ≠ k` vanishes. -/
 theorem coeff_eq_zero_of_mem (b : Basis (Fin n) K V) {k : ℕ} (x : MV K n)
     (hx : ofBlades b x ∈ ⋀[K]^k V) {s : Blade n} (hs : s.card ≠ k) : x s = 0 := by
   let P := GradedRing.proj (fun i : ℕ => ⋀[K]^i V) k
@@ -302,6 +413,8 @@ theorem coeff_eq_zero_of_mem (b : Basis (Fin n) K V) {k : ℕ} (x : MV K n)
 
 /-! ### The complement and the regressive product -/
 
+-- Left-contracting a vector `v` into a dual product vanishes when `v`
+-- annihilates every factor in the product and annihilates the trailing element.
 private theorem cut_bladeOf_mul (v : V) (d : Fin n → Dual K V) (u : Blade n) (a : E K (Dual K V))
     (hd : ∀ j ∈ u, d j v = 0) (ha : cut v a = 0) : cut v (bladeOf d u * a) = 0 := by
   induction u using Finset.induction_on_min with
@@ -313,6 +426,8 @@ private theorem cut_bladeOf_mul (v : V) (d : Fin n → Dual K V) (u : Blade n) (
     simp only [cut, LinearMap.comp_apply, CliffordAlgebra.contractLeft_ι_mul, ht,
       Dual.eval_apply, hd j (Finset.mem_insert_self j u), zero_smul, mul_zero, sub_zero]
 
+-- Iteratively contracting a primal blade `bladeOf w s` into `bladeOf d s * a`
+-- strips off the matching dual blade `bladeOf d s`, leaving `a`.
 private theorem complement_bladeOf_mul (w : Fin n → V) (d : Fin n → Dual K V) (s : Blade n)
     (a : E K (Dual K V))
     (hdual : ∀ i ∈ s, ∀ j ∈ s, d i (w j) = if j = i then 1 else 0)
@@ -338,6 +453,8 @@ private theorem complement_bladeOf_mul (w : Fin n → V) (d : Fin n → Dual K V
     exact ih (fun p hp q hq => hdual p (Finset.mem_insert_of_mem hp) q
       (Finset.mem_insert_of_mem hq)) (fun p hp => ha p (Finset.mem_insert_of_mem hp))
 
+/-- The right complement of `bladeOf b s` in `volume b.dualBasis` is the signed
+complementary dual blade `sign K s sᶜ • bladeOf b.dualBasis sᶜ`. -/
 theorem complement_bladeOf (b : Basis (Fin n) K V) (s : Blade n) :
     Orientation.complement (volume b.dualBasis) (bladeOf b s) =
       sign K s sᶜ • bladeOf b.dualBasis sᶜ := by
@@ -355,12 +472,15 @@ theorem complement_bladeOf (b : Basis (Fin n) K V) (s : Blade n) :
   rw [hv, map_smul, LinearMap.smul_apply,
     complement_bladeOf_mul b b.dualBasis s _ (fun i _ j _ => b.dualBasis_apply_self i j) ha]
 
+/-- The right complement of `volume b` in `volume b.dualBasis` is `1`. -/
 theorem complement_volume (b : Basis (Fin n) K V) :
     Orientation.complement (volume b.dualBasis) (volume b) = 1 := by
   have h := complement_bladeOf b univ
   rw [bladeOf_univ, compl_univ, bladeOf_empty] at h
   simpa [sign] using h
 
+/-- `ofBlades` intertwines the coordinate right complement `Extensors.complement`
+with `Orientation.complement (volume b.dualBasis)`. -/
 theorem complement_ofBlades (b : Basis (Fin n) K V) (x : MV K n) :
     Orientation.complement (volume b.dualBasis) (ofBlades b x) =
       ofBlades b.dualBasis (complement x) := by
@@ -370,6 +490,8 @@ theorem complement_ofBlades (b : Basis (Fin n) K V) (x : MV K n) :
   simp only [map_smul, complement_bladeOf, Function.Involutive.coe_toPerm, complement,
     compl_compl, smul_smul]
 
+/-- The right complement `Orientation.complement (volume b.dualBasis)` is
+injective on `E K V`. -/
 theorem complement_injective (b : Basis (Fin n) K V) :
     Function.Injective (Orientation.complement (volume b.dualBasis) : E K V → E K (Dual K V)) := by
   intro x y h
@@ -380,11 +502,16 @@ theorem complement_injective (b : Basis (Fin n) K V) :
     ofBlades_injective b.dualBasis h
   rw [(Adjugate.signedComplement K n).injective h']
 
+/-- Multiplying the top-grade volume `volume b` on the left by any vector
+`ι K v` gives `0`. -/
 theorem ι_mul_volume (b : Basis (Fin n) K V) (v : V) : ι K v * volume b = 0 := by
   rw [← b.sum_repr v, map_sum, Finset.sum_mul]
   refine Finset.sum_eq_zero fun i _ => ?_
   rw [map_smul, smul_mul_assoc, volume, ιMulti_apply, ι_mul_prod_list, smul_zero]
 
+/-- For any dual element `T` annihilated on the left by every dual vector,
+taking the complement of `remove d z` multiplies the complement of `z` on the
+left by `ι K d`. -/
 theorem complement_remove (T : E K (Dual K V)) (hT : ∀ d, ι K d * T = 0) (d : Dual K V)
     (z : E K V) :
     Orientation.complement T (remove d z) = ι K d * Orientation.complement T z := by
@@ -404,6 +531,8 @@ theorem complement_remove (T : E K (Dual K V)) (hT : ∀ d, ι K d * T = 0) (d :
     simp only [cut, LinearMap.comp_apply, CliffordAlgebra.contractLeft_ι_mul, Dual.eval_apply]
     abel
 
+/-- Taking the complement of `contract y a` multiplies `Orientation.complement T y`
+on the left by `a`, extending `complement_remove` by left induction. -/
 theorem complement_contract (T : E K (Dual K V)) (hT : ∀ d, ι K d * T = 0) (y : E K V)
     (a : E K (Dual K V)) :
     Orientation.complement T (contract y a) = a * Orientation.complement T y := by
@@ -421,19 +550,25 @@ theorem complement_contract (T : E K (Dual K V)) (hT : ∀ d, ι K d * T = 0) (y
       simp [contract]
     rw [h1, complement_remove T hT, ha, mul_assoc]
 
+/-- The right complement into `E K (Dual K V)` turns `meet b` into the outer
+product of the complements. -/
 theorem complement_meet (b : Basis (Fin n) K V) (x y : E K V) :
     Orientation.complement (volume b.dualBasis) (meet b x y) =
       Orientation.complement (volume b.dualBasis) x *
         Orientation.complement (volume b.dualBasis) y :=
   complement_contract _ (ι_mul_volume b.dualBasis) y _
 
+/-- The regressive product `meet b` is associative on `E K V`. -/
 theorem meet_assoc (b : Basis (Fin n) K V) (x y z : E K V) :
     meet b (meet b x y) z = meet b x (meet b y z) :=
   complement_injective b (by simp only [complement_meet, mul_assoc])
 
+/-- The reference volume `volume b` is the right unit for `meet b`. -/
 theorem meet_volume (b : Basis (Fin n) K V) (x : E K V) : meet b x (volume b) = x :=
   complement_injective b (by rw [complement_meet, complement_volume, mul_one])
 
+/-- `ofBlades b` intertwines coordinate regressive multiplication `meetBlade`
+with `Orientation.meet b`. -/
 theorem ofBlades_meetBlade (b : Basis (Fin n) K V) (x : MV K n) (t : Blade n) :
     ofBlades b (meetBlade x t) = meet b (ofBlades b x) (bladeOf b t) := by
   apply complement_injective b
@@ -442,11 +577,16 @@ theorem ofBlades_meetBlade (b : Basis (Fin n) K V) (x : MV K n) (t : Blade n) :
   rw [complement_ofBlades, hcu, map_smul, ofBlades_wedgeBlade, complement_meet,
     complement_ofBlades, complement_bladeOf, mul_smul_comm]
 
+/-- `bladeEquiv b` transports coordinate regressive multiplication `meetBlade` to
+`Orientation.meet b`. -/
 theorem bladeEquiv_meetBlade (b : Basis (Fin n) K V) (x : MV K n) (t : Blade n) :
     bladeEquiv b (meetBlade x t) = meet b (bladeEquiv b x) (bladeEquiv b (blade t)) := by
   rw [bladeEquiv_blade]
   exact ofBlades_meetBlade b x t
 
+/-- The regressive product of two basis blades `bladeOf b s` and `bladeOf b t`
+is a signed multiple of `bladeOf b (s ∩ t)` when `s ∪ t = univ`, and `0`
+otherwise. -/
 theorem meet_bladeOf (b : Basis (Fin n) K V) (s t : Blade n) :
     meet b (bladeOf b s) (bladeOf b t) =
       if s ∪ t = univ then
@@ -463,26 +603,34 @@ theorem meet_bladeOf (b : Basis (Fin n) K V) (s t : Blade n) :
       rw [← compl_compl (s ∪ t), Finset.compl_union, e, compl_empty])
     rw [if_neg h', if_neg h, smul_zero, map_zero]
 
+/-- When two subsets `s` and `t` of `Fin n` cover `univ`, their cardinalities
+satisfy `s.card + t.card = n + (s ∩ t).card`. -/
 theorem card_inter_of_union (s t : Blade n) (h : s ∪ t = univ) :
     s.card + t.card = n + (s ∩ t).card := by
   rw [← Finset.card_union_add_card_inter, h, Finset.card_univ, Fintype.card_fin]
 
+/-- `meet b` distributes over finite sums in its first argument. -/
 theorem meet_sum_left {ι : Type} (b : Basis (Fin n) K V) (s : Finset ι) (x : ι → E K V)
     (y : E K V) : meet b (∑ i ∈ s, x i) y = ∑ i ∈ s, meet b (x i) y := by
   simp [meet]
 
+/-- `meet b` distributes over finite sums in its second argument. -/
 theorem meet_sum_right {ι : Type} (b : Basis (Fin n) K V) (s : Finset ι) (x : E K V)
     (y : ι → E K V) : meet b x (∑ i ∈ s, y i) = ∑ i ∈ s, meet b x (y i) := by
   simp [meet]
 
+/-- `meet b` pulls scalar multiples out of its first argument. -/
 theorem meet_smul_left (b : Basis (Fin n) K V) (r : K) (x y : E K V) :
     meet b (r • x) y = r • meet b x y := by
   simp [meet]
 
+/-- `meet b` pulls scalar multiples out of its second argument. -/
 theorem meet_smul_right (b : Basis (Fin n) K V) (r : K) (x y : E K V) :
     meet b x (r • y) = r • meet b x y := by
   simp [meet]
 
+/-- The regressive product of elements of grades `j` and `k` lies in grade `g`
+whenever `j + k = n + g`. -/
 theorem meet_mem (b : Basis (Fin n) K V) {j k g : ℕ} (hg : j + k = n + g) {x y : E K V}
     (hx : x ∈ ⋀[K]^j V) (hy : y ∈ ⋀[K]^k V) : meet b x y ∈ ⋀[K]^g V := by
   obtain ⟨x', rfl⟩ := ofBlades_surjective b x
@@ -505,6 +653,8 @@ theorem meet_mem (b : Basis (Fin n) K V) {j k g : ℕ} (hg : j + k = n + g) {x y
   · rw [meet_smul_left, coeff_eq_zero_of_mem b x' hx hs, zero_smul]
     exact Submodule.zero_mem _
 
+/-- The regressive product of elements of grades `j` and `k` vanishes whenever
+`j + k < n`. -/
 theorem meet_eq_zero_of_lt (b : Basis (Fin n) K V) {j k : ℕ} (hjk : j + k < n) {x y : E K V}
     (hx : x ∈ ⋀[K]^j V) (hy : y ∈ ⋀[K]^k V) : meet b x y = 0 := by
   obtain ⟨x', rfl⟩ := ofBlades_surjective b x
@@ -524,11 +674,13 @@ theorem meet_eq_zero_of_lt (b : Basis (Fin n) K V) {j k : ℕ} (hjk : j + k < n)
 
 /-! ### The scalar pairing -/
 
+/-- The scalar part of `ofBlades v x` equals the empty-blade coordinate `x ∅`. -/
 theorem algebraMapInv_ofBlades (v : Fin n → V) (x : MV K n) :
     algebraMapInv (ofBlades v x) = x ∅ := by
   rw [ofBlades_apply, map_sum]
   simp [algebraMapInv_bladeOf]
 
+/-- The scalar coordinate of `meetBlade x s` equals `Adjugate.pairing K n x (blade s)`. -/
 theorem meetBlade_empty (x : MV K n) (s : Blade n) :
     meetBlade x s ∅ = Adjugate.pairing K n x (blade s) := by
   rw [Adjugate.right_blade]
@@ -538,6 +690,8 @@ theorem meetBlade_empty (x : MV K n) (s : Blade n) :
   rw [h]
   simp [complement, sign]
 
+/-- The coordinate pairing `Adjugate.pairing K n x y` equals the scalar part of
+`meet b (ofBlades b x) (ofBlades b y)`. -/
 theorem pairing_eq_meet (b : Basis (Fin n) K V) (x y : MV K n) :
     Adjugate.pairing K n x y = algebraMapInv (meet b (ofBlades b x) (ofBlades b y)) := by
   have hφ : Adjugate.pairing K n x =
@@ -554,9 +708,12 @@ theorem pairing_eq_meet (b : Basis (Fin n) K V) (x y : MV K n) :
 
 /-! ### The volume pairing on the exterior algebra -/
 
+/-- Metric-free volume pairing `E K V ≃ₗ[K] Dual K (E K V)` obtained by
+transporting `Adjugate.pairing K n` across `bladeEquiv b`. -/
 def pairingE (b : Basis (Fin n) K V) : E K V ≃ₗ[K] Dual K (E K V) :=
   (bladeEquiv b).symm.trans ((Adjugate.pairing K n).trans (bladeEquiv b).symm.dualMap)
 
+/-- Evaluating `pairingE b x y` returns the scalar part of `meet b x y`. -/
 theorem pairingE_apply (b : Basis (Fin n) K V) (x y : E K V) :
     pairingE b x y = algebraMapInv (meet b x y) := by
   have h := pairing_eq_meet b ((bladeEquiv b).symm x) ((bladeEquiv b).symm y)
@@ -564,6 +721,8 @@ theorem pairingE_apply (b : Basis (Fin n) K V) (x y : E K V) :
     LinearEquiv.apply_symm_apply] at h
   exact h
 
+/-- `Adjugate.pairing K n x y` equals the unit-volume coefficient of the outer
+product `bladeEquiv b x * bladeEquiv b y`. -/
 theorem pairing_eq_coeff (b : Basis (Fin n) K V) (x y : MV K n) :
     Adjugate.pairing K n x y = (bladeEquiv b).symm (bladeEquiv b x * bladeEquiv b y) univ := by
   have h : Adjugate.pairing K n x =
@@ -576,6 +735,8 @@ theorem pairing_eq_coeff (b : Basis (Fin n) K V) (x y : MV K n) :
   rw [h]
   rfl
 
+/-- `pairingE b x y` equals the unit-volume coefficient of the outer product
+`x * y` in basis `b`. -/
 theorem pairingE_eq_coeff (b : Basis (Fin n) K V) (x y : E K V) :
     pairingE b x y = (bladeEquiv b).symm (x * y) univ := by
   have h := pairing_eq_coeff b ((bladeEquiv b).symm x) ((bladeEquiv b).symm y)

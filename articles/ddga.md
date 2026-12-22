@@ -195,7 +195,7 @@ spans = reduce(and_, topology.on[3, m] * vertices)          # [...] intrinsic bl
 subsimplex_gradients = complements / (complements & spans)  # [...] extrinsic blade of grade m + 1
 ```
 
-Because the complementary corners appear in the same order in numerator and denominator, their ordering cancels. Each resulting gradient pairs to one on the join of its own subsimplex and to zero on every other subsimplex of the same degree. Pairing it with a point `p` evaluates the local subsimplex field `subsimplex_gradients & p` at `p`.
+Because the complementary corners appear in the same order in numerator and denominator, their ordering cancels. Each resulting gradient pairs to one on the join of its own subsimplex and to zero on every other subsimplex of the same degree [[lean](../lean/DeterminantPairing.lean)]. Pairing it with a point `p` evaluates the local subsimplex field `subsimplex_gradients & p` at `p`.
 
 In finite element exterior calculus [[reference](#ref-8)], these evaluations are called Whitney forms and are written as alternating combinations of barycentric coordinates and their differentials up to the normalization of the oriented element:
 

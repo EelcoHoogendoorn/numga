@@ -422,13 +422,13 @@ Keeping two output factors side by side solves the storage problem, yet applying
 
 Keeping one point on the output instead permits ordinary substitution. In `p * (Vector & q)` the argument is a plane and the result is a point, available to the next map on points. In `(Vector & p) * (Vector & q)` the two planes are independent arguments. Their order matters even though the two scalar readings commute, because exchanging the planes generally changes which reading is taken at each point.
 
-A finite-dimensional vector is determined by the values of all linear functions on it. Consequently an output can be represented by an extra argument ranging over those linear functions. Applying this construction to all output factors gives a scalar-valued map, and applying it to all but one gives a map into the remaining factor.
+A finite-dimensional vector is determined by the values of all linear functions on it. Consequently an output can be represented by an extra argument ranging over those linear functions [[lean](../lean/TensorOutputs.lean)]. Applying this construction to all output factors gives a scalar-valued map, and applying it to all but one gives a map into the remaining factor.
 
 Differential geometry uses the same identification when a tensor of type (p, q) is defined as a scalar-valued map of p linear functions on vectors and q vectors. The complementary spaces in an oriented geometric algebra realize those dual arguments through the regressive pairing [[chapter](regressive_product.md#complementary-grades-and-the-unit-volume)].
 
 In categorical language, a multilinear operation with one output is a morphism in a multicategory, whereas a polycategory allows several outputs as well. Over finite-dimensional vector spaces, duality lets any map returning a tensor product of output spaces be expressed with a single output.
 
-When linear maps `M` and `N` transform the two points in `pair` and `dyad` independently, each map acts directly on a point kept on the output. When that point is represented by a linear function on planes, the adjugate [[chapter](adjugate.md)] acts on its plane argument.
+When linear maps `M` and `N` transform the two points in `pair` and `dyad` independently, each map acts directly on a point kept on the output. When that point is represented by a linear function on planes, the adjugate [[chapter](adjugate.md)] acts on its plane argument [[lean](../lean/TensorOutputs.lean)].
 
 ```python
 # Linear maps act directly on the output factor and through their adjugate on complementary input factors.

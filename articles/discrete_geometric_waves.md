@@ -327,7 +327,7 @@ before = ((duality(u0) & u1) + (duality(v0) & v0)).select[0]   # [] Scalar+
 after  = ((duality(u1) & u1) + (duality(v0) & v1)).select[0]   # [] Scalar+
 ```
 
-Because `duality` is symmetric on the scalar part, `after - before` equals the scalar part of `(duality(u1) & (u1 - u0)) + (duality(v0) & (v1 - v0))`. Substituting the two updates yields `step` times `(duality(u1) & rate(v0)) + (duality(v0) & rate(u1))`, which vanishes identically by skew-adjointness of `rate`. Repeating with the two halves exchanged gives exact conservation over every full step.
+Because `duality` is symmetric on the scalar part, `after - before` equals the scalar part of `(duality(u1) & (u1 - u0)) + (duality(v0) & (v1 - v0))`. Substituting the two updates yields `step` times `(duality(u1) & rate(v0)) + (duality(v0) & rate(u1))`, which vanishes identically by skew-adjointness of `rate`. Repeating with the two halves exchanged gives exact conservation over every full step [[lean](../lean/Leapfrog.lean)].
 
 Substituting `u1 = u0 + step * rate(v0)` into `before` rewrites the same conserved quantity at a single step as the scalar part of `(duality(u0) & u0) + (duality(v0) & v0) + step * (duality(u0) & rate(v0))`.
 
@@ -339,11 +339,11 @@ Expanding `u1` in that straddling form puts `half_turns` into both squared terms
 
 The leapfrog with a fixed skew-adjoint `rate` also preserves an antisymmetric pairing between any two solutions `(u, v)` and `(u', v')`. Writing the spatial half first, the first term pairs `u` with `rate(v')` through `duality`, and the second subtracts the pairing of `u'` with `rate(v)`.
 
-During the spatial update, both terms gain the same symmetric contribution pairing `rate(v)` with `rate(v')`, which cancels on subtraction. During the temporal update, skew-adjointness of `rate` produces the matching cancellation between the two spatial rates. Because this antisymmetric pairing is nondegenerate on all oscillating modes, the leapfrog map is symplectic there.
+During the spatial update, both terms gain the same symmetric contribution pairing `rate(v)` with `rate(v')`, which cancels on subtraction. During the temporal update, skew-adjointness of `rate` produces the matching cancellation between the two spatial rates. Because this antisymmetric pairing is nondegenerate on all oscillating modes, the leapfrog map is symplectic there [[lean](../lean/Leapfrog.lean)].
 
 ## Appendix: stability
 
-Without temporal rotations, a mode oscillating at angular rate `omega` has a positive-definite conserved quadratic quantity whenever `omega * step < 2`. At `omega * step == 2` the invariant degenerates, and beyond that limit it turns indefinite, so it can stay constant while the wave grows without bound.
+Without temporal rotations, a mode oscillating at angular rate `omega` has a positive-definite conserved quadratic quantity whenever `omega * step < 2`. At `omega * step == 2` the invariant degenerates, and beyond that limit it turns indefinite [[lean](../lean/Leapfrog.lean)], so it can stay constant while the wave grows without bound.
 
 On a uniform grid, each spatial axis contributes at most `4 / spacing ** 2` to the squared rate of a free wave, attained by a mode alternating in sign from cell to cell along every axis. In `n_dim` spatial dimensions, this yields the Courant limit `spacing / sqrt(n_dim)` for a massless wave of unit speed. A uniform mass adds `mass ** 2` to the squared rate and tightens the maximum stable step accordingly.
 
@@ -371,7 +371,7 @@ current = (2.0 * charge / (spacing ** n_dim)) * edge_flux                       
 
 Because each cell takes its phase reference from its lower corner [[appendix](#appendix-spatial-and-temporal-gauge-transport)], summing the charge of all cells sharing a lower corner gives the vertex `charge_density`. Since `current` is the exact variation of the gauged Hamiltonian with respect to the edge potential, discrete continuity equates minus its vertex divergence, `+(d[0].adjugate() * current) / spacing`, to the time derivative of `charge_density` at every vertex.
 
-Applying the discrete divergence `-(d[0].adjugate() * ...) / spacing` to the Yee electric update [[appendix](#appendix-coupled-midpoint-and-yee-step)] annihilates the magnetic curl because `d[0].adjugate() * d[1].adjugate() == 0`, leaving `+(d[0].adjugate() * current) / spacing`. On a periodic grid, the discrete divergence of any edge field sums to zero across all vertices. Discrete Gauss's law therefore holds against the neutralizing mean background, `-(d[0].adjugate() * electric) / spacing == charge_density - mean(charge_density)`, at every step after a single initial Poisson solve [[notebook](../examples/standard_model/self_field/self_field.ipynb)].
+Applying the discrete divergence `-(d[0].adjugate() * ...) / spacing` to the Yee electric update [[appendix](#appendix-coupled-midpoint-and-yee-step)] annihilates the magnetic curl because `d[0].adjugate() * d[1].adjugate() == 0`, leaving `+(d[0].adjugate() * current) / spacing`. On a periodic grid, the discrete divergence of any edge field sums to zero across all vertices. Discrete Gauss's law therefore holds against the neutralizing mean background, `-(d[0].adjugate() * electric) / spacing == charge_density - mean(charge_density)`, at every step after a single initial Poisson solve [[notebook](../examples/standard_model/self_field/self_field.ipynb)] [[lean](../lean/Gauss.lean)].
 
 ## Appendix: coupled midpoint and Yee step
 

@@ -66,7 +66,7 @@ When the mirror stands perpendicular to the horizontal triangle [[section](#orie
 
 ### The unoriented sandwich
 
-Multiplying two reflected planes `p` and `q` gives `(-m * p * m) * (-m * q * m) == m * p * q * m`, because the signs cancel and `m * m == 1`. The bivector part of that product is the reflected meet `m * (p ^ q) * m`. Each further plane in an outer product contributes another minus sign, so reflecting an extrinsic element `x` negates only its odd grades, using the grade involution `x.involute()`.
+Multiplying two reflected planes `p` and `q` gives `(-m * p * m) * (-m * q * m) == m * p * q * m`, because the signs cancel and `m * m == 1`. The bivector part of that product is the reflected meet `m * (p ^ q) * m`. Each further plane in an outer product contributes another minus sign, so reflecting an extrinsic element `x` negates only its odd grades, using the grade involution `x.involute()` [[lean](../lean/Sandwich.lean)].
 
 Here `reflect` applies this grade-based sandwich to the two lines from the opening picture.
 
@@ -141,7 +141,7 @@ The turning rate is extrinsic and the momentum is intrinsic, so reflecting the m
 
 At other grades, the regressive product takes the outer product of both complements and undoes the complement on the result [[chapter](regressive_product.md#the-outer-and-regressive-products)]. Reversing the unit volume negates both complements and the inverse complement, so three sign flips again leave one overall minus sign.
 
-Requiring reflection to commute with products and sums fixes how orientation propagates [[appendix](#appendix-the-rules)]. For two factors of like orientation, the geometric product, outer product and commutator are extrinsic, whereas the regressive product is intrinsic. When the two factors carry opposite orientations, both rules reverse.
+Requiring reflection to commute with products and sums fixes how orientation propagates [[appendix](#appendix-the-rules)] [[lean](../lean/Propagation.lean)]. For two factors of like orientation, the geometric product, outer product and commutator are extrinsic, whereas the regressive product is intrinsic. When the two factors carry opposite orientations, both rules reverse.
 
 Joining two intrinsic points therefore produces an intrinsic line, and joining four ordered points in three-space gives an intrinsic scalar representing signed volume up to scale. Pairing an extrinsic plane with an intrinsic point instead gives an ordinary scalar, unchanged in a mirror.
 

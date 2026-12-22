@@ -130,7 +130,7 @@ Basis choice does determine how their coefficient arrays relate. In three dimens
 y & A(yz) == A.adjugate()(y) & yz       # [] Scalar+
 ```
 
-On the left, `y` reads the `zx` component of `A(yz)`, row two of column one. On the right, `yz` reads the `x` component of `A.adjugate()(y)`, row one of column two. Whenever matching complementary basis elements are ordered and signed to pair to plus one, the adjugate transposes the coefficient matrix across any signature, including degenerate ones.
+On the left, `y` reads the `zx` component of `A(yz)`, row two of column one. On the right, `yz` reads the `x` component of `A.adjugate()(y)`, row one of column two. Whenever matching complementary basis elements are ordered and signed to pair to plus one, the adjugate transposes the coefficient matrix across any signature, including degenerate ones [[lean](../lean/Cofactor.lean)].
 
 For a map on orthonormal Euclidean vectors, every basis vector squares to plus one, so the metric adjoint also exchanges rows and columns. In that setting, the adjugate and the metric adjoint share the exact same transposed coordinate matrix even though they act on different geometric objects.
 
@@ -209,4 +209,4 @@ The difference reflects the choice of complementary representations that preserv
 
 Of the 18 notebooks using the metric adjoint, two compare it directly with the adjugate, in examples of Fresnel optics [[notebook](../examples/electromagnetism/fresnel/fresnel.ipynb)] and area transport [[notebook](../examples/mechanics/area_transport/area_transport.ipynb)]. Twelve use it for metric operations such as orthogonal projection or building skew-adjoint generators. The remaining four use it to exchange site indices on scalar or rotor field maps without changing grade.
 
-[^cofactor]: In matrix algebra, "adjugate" also names the classical cofactor transpose, which equals $\det(A) A^{-1}$ for invertible $A$. In geometric algebra, extending a linear map to oriented facets by its outermorphism gives the cofactor map [[chapter](common_practice.md#area-elements-and-stress-measures)], and taking the adjugate of that extension gives the classical adjugate. This construction still works through a zero-volume collapse, as in an area transport example [[notebook](../examples/mechanics/area_transport/area_transport.ipynb)].
+[^cofactor]: In matrix algebra, "adjugate" also names the classical cofactor transpose, which equals $\det(A) A^{-1}$ for invertible $A$. In geometric algebra, extending a linear map to oriented facets by its outermorphism gives the cofactor map [[chapter](common_practice.md#area-elements-and-stress-measures)], and taking the adjugate of that extension gives the classical adjugate [[lean](../lean/Cofactor.lean)]. This construction still works through a zero-volume collapse, as in an area transport example [[notebook](../examples/mechanics/area_transport/area_transport.ipynb)].
