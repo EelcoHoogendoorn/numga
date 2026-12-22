@@ -1,6 +1,6 @@
 # Articles
 
-These articles explore the conceptual consequences of geometric algebra and extensors, the multilinear maps between multivector spaces, across geometry, calculus and physics. The technical articles assume basic geometric algebra. Runnable simulations paired with their code live in a [video gallery at numga.org](https://numga.org/), in [illustrated extensor examples](../docs/extensors.md) and across [example notebooks](../examples/README.md). Selected results have [formal proofs in Lean](../lean/README.md).
+These articles explore the conceptual consequences of geometric algebra and extensors, the multilinear maps between multivector spaces, across geometry, calculus and physics. The technical articles assume basic geometric algebra, including plane-based projective geometric algebra (see the [geometric algebra](../tutorial/geometric-algebra/00-introduction.md) and [extensor](../tutorial/extensors/00-introduction.md) tutorials). Runnable simulations paired with their code live in a [video gallery at numga.org](https://numga.org/), in [illustrated extensor examples](../docs/extensors.md) and across [example notebooks](../examples/README.md). Selected results have [formal proofs in Lean](../lean/README.md).
 
 ## Mathematics
 

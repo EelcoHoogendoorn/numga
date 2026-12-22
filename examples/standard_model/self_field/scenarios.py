@@ -717,9 +717,9 @@ def run_zeeman_dynamics() -> None:
 
 
 def run_larmor_scaling() -> None:
-    """Study C: Quantitative 3D QED scaling laws — verifies exact Larmor/Einstein `omega_0^3` decay-rate
-    scaling, linear `alpha` scaling, and Dirac `1s` spin magnetic moment `E_B(1s) / E_E(1s) ~ (v/c)^2`,
-    plus a side-by-side 3D animation across `v/c = [0.30, 0.50, 0.66]`."""
+    """Measure three-dimensional transverse self-field scaling laws across frequency (`omega_0^3` Larmor fit),
+    coupling strength (`alpha`), and relativistic speed (`1s` spin magnetic-to-electric energy ratio),
+    rendering a side-by-side animation across `v/c = [0.30, 0.50, 0.66]` and summary charts."""
     from examples.standard_model.self_field import render
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation, save_figure
 

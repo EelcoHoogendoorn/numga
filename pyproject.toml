@@ -53,6 +53,8 @@ Repository = "https://github.com/EelcoHoogendoorn/numga"
 Documentation = "https://github.com/EelcoHoogendoorn/numga/blob/main/docs/README.md"
 Issues = "https://github.com/EelcoHoogendoorn/numga/issues"
 
+# PyPI wheels and sdists are staged without `examples` via `.github/scripts/package.py`;
+# `examples*` stays here so Colab notebooks can install `numga[examples]` directly from a GitHub archive.
 [tool.setuptools.packages.find]
 include = ["numga*", "examples*"]
 

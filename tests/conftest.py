@@ -31,6 +31,9 @@ SWEEP_OCCASION = "push-to-main"
 MAX_TESTS = 200
 
 TEST_ROOT = Path(__file__).parent.resolve()
+# Multi-checkout workspace detection: enforce the whole-suite guard and local workstation pool inside
+# a multi-checkout workspace, while letting a standalone clone run standard pytest directly.
+IN_WORKSPACE = (TEST_ROOT.parents[1] / "AGENTS.md").exists()
 # The machine's pool for heavy runs, development tooling beside the package, which a checkout has and an installed
 # copy of the tests does not.
 POOL = TEST_ROOT.parent / ".github" / "scripts" / "pool.py"
@@ -83,9 +86,12 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
     here = config.invocation_params.dir
     targets = [(here / target.split("::")[0]).resolve() for target in config.args]
     sweeping = config.getoption("--full-sweep", None)
-    for target, path in zip(config.args, targets):
-        if not sweeping and TEST_ROOT.is_relative_to(path):
-            raise pytest.UsageError(f"'{target}' holds the whole suite, with or without -k or -m. {TARGETED}")
+    if IN_WORKSPACE and not sweeping:
+        for target, path in zip(config.args, targets):
+            if TEST_ROOT.is_relative_to(path):
+                raise pytest.UsageError(f"'{target}' holds the whole suite, with or without -k or -m. {TARGETED}")
+    if not (IN_WORKSPACE or sweeping):
+        return None
     if not POOL.exists():
         return None
     pool = _load_pool()
@@ -174,8 +180,8 @@ def sweep(files: list[Path]) -> int:
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Refuse a run of more tests than any change's own, counted after -k and -m have deselected."""
-    if not config.getoption("--full-sweep", None) and len(items) > MAX_TESTS:
+    """Refuse a run of more tests than any change's own inside the workspace, counted after -k and -m."""
+    if IN_WORKSPACE and not config.getoption("--full-sweep", None) and len(items) > MAX_TESTS:
         raise pytest.UsageError(f"{len(items)} tests collected, more than any change's own ({MAX_TESTS}). {TARGETED}")
 
 

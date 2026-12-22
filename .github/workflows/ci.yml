@@ -52,3 +52,19 @@ jobs:
       - run: python -m pip install -e ".[test]"
       # JAX and SciPy are optional: their tests skip, and the examples need matplotlib.
       - run: python -m pytest --full-sweep=push-to-main tests --ignore=tests/examples
+
+  lean:
+    name: Lean proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch Mathlib cache and build proofs
+        working-directory: lean
+        run: |
+          lake exe cache get
+          lake build

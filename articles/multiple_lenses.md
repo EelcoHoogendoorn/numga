@@ -6,7 +6,7 @@ From the perspective of computer science, extensors arise through partial applic
 
 ## 1. The computer science lens
 
-Defining a Python function and constructing an extensor can look very much alike. For example, a ray from a fixed light source through a point follows the projective join `light & point` [[chapter](regressive_product.md#joins-of-points-and-directions)].
+Defining a Python function and constructing an extensor can look very much alike. For example, in plane-based projective geometric algebra [[reference](#ref-2)], a ray from a fixed light source through a point follows the projective join `light & point` [[chapter](regressive_product.md#joins-of-points-and-directions)].
 
 ```python
 def ray_fn(point: Point) -> Line:
@@ -108,3 +108,4 @@ The products are linear in each argument, and the resulting maps are therefore m
 ## References
 
 1. <a id="ref-1"></a>[*Geometric Algebra for Computer Science: An Object-Oriented Approach to Geometry*](https://geometricalgebra.org/downloads/ga4cs_chapter1.pdf) (Leo Dorst, Daniel Fontijne and Stephen Mann, Morgan Kaufmann, 2007; open Chapter 1).
+2. <a id="ref-2"></a>[*May the Forque Be with You: Dynamics in PGA*](https://bivector.net/PGAdyn.pdf) (Leo Dorst and Steven De Keninck, version 2.6, 2023).
