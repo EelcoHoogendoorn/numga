@@ -16,9 +16,9 @@ sending an extrinsic unit to `1` and an intrinsic unit to `-1`. Requiring
 reflection to commute with the outer product on `1 * 1` therefore forces the
 output orientation for every pair of input orientations. Requiring a map of
 determinant `-1` to commute with the regressive product on `volume b` and `1`
-likewise fixes the regressive rule. Evaluating a sum on `(1, 0)` and `(0, 1)`
-forces like-oriented sums to keep their orientation and rules out any tag for a
-sum of an extrinsic and an intrinsic element.
+likewise fixes the regressive rule. Evaluating a sum on `(1, 0)` forces like-oriented sums to
+keep their orientation. Testing `(1, 0)` and `(0, 1)` rules out any single tag that makes
+reflection commute with adding an extrinsic `x` to an intrinsic `y` for all `x` and `y`.
 
 In positive dimension (`0 < n`), negating a single basis direction supplies a
 linear map of determinant `-1`, so the universally quantified product theorems
@@ -42,9 +42,9 @@ has determinant `-1`, and when `2 = 0`, the two reflection actions coincide.
   maps of determinant `-1` to commute with the products fixes both propagation
   rules uniquely.
 * `Extensors.Propagation.add_unique_of`, `Extensors.Propagation.no_mixed_add`:
-  when `2 ≠ 0`, for a single map `f`, a sum of elements carrying one
-  orientation can only carry that orientation, and no tag makes `reflect f`
-  commute with adding an `extrinsic` element to an `intrinsic` element.
+  when `2 ≠ 0`, for a single map `f`, any tag that makes `reflect f` commute with adding
+  elements of one orientation on all pairs equals that orientation, and no single tag makes
+  `reflect f` commute with adding an `extrinsic` `x` to an `intrinsic` `y` for all `x` and `y`.
 
 ## Implementation notes
 

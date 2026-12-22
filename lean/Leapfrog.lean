@@ -11,7 +11,7 @@ import Mathlib.Tactic.Linarith
 In a staggered wave equation, the spatial and temporal halves of a field sit
 half a time step apart. One leapfrog step advances the first half `u` from `v`,
 and then advances `v` from the updated first half. Although the plain sum of
-squared halves oscillates during a wave, pairing the old and updated spatial
+squared halves can oscillate during a wave, pairing the old and updated spatial
 halves and adding the squared temporal half remains constant at every step.
 
 For any bilinear pairing `B` and any linear generator `rate` that is
@@ -64,11 +64,11 @@ and `0 ≤ omega`, `invariant` is strictly positive on every nonzero state
 * `Extensors.Leapfrog.invariant_eq_squares`, `Extensors.Leapfrog.invariant_pos`,
   `Extensors.Leapfrog.invariant_nonneg_of_eq`,
   `Extensors.Leapfrog.invariant_eq_zero_iff_of_eq`,
-  `Extensors.Leapfrog.invariant_indefinite`: for symmetric `B` and skew-adjoint
-  `rate` over a strictly ordered field, completed-square decomposition on an
-  oscillating mode `v`, strict positivity on nonzero states for `0 ≤ omega` and
-  `|step| * omega < 2` with positive-definite `B`, nonnegativity and null set at
-  `(step * omega) ^ 2 = 4`, and indefiniteness for `4 < (step * omega) ^ 2`.
+  `Extensors.Leapfrog.invariant_indefinite`: for symmetric `B` and skew-adjoint `rate` over a
+  strictly ordered field, `invariant` has a completed-square form on a mode `v`. It is strictly
+  positive on nonzero states for positive-definite `B`, `0 ≤ omega`, and `|step| * omega < 2`.
+  At `(step * omega) ^ 2 = 4`, it is nonnegative for `∀ x, 0 ≤ B x x`, and positive-definite `B`
+  determines its null set. `invariant` is indefinite for `4 < (step * omega) ^ 2` when `0 < B v v`.
 * `Extensors.Leapfrog.presymplectic_nondegenerate`,
   `Extensors.Leapfrog.rate_ne_zero_of_mode`: over a strictly ordered field, for
   skew-adjoint `rate` and positive-definite `B`, `presymplectic` restricted to

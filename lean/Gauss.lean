@@ -11,9 +11,9 @@ import Mathlib.Tactic.LinearCombination
 
 When a charged wave on a discrete topology sources a dynamical electric field
 on the same edges, local charge conservation equates the change in vertex
-charge to the net edge current entering each vertex. Because the magnetic curl
-has zero vertex divergence, the coupled electric kick preserves the discrete
-Gauss residual at every vertex.
+charge to the step size times the net midpoint edge current entering each
+vertex. Because the magnetic curl has zero vertex divergence, the coupled
+electric kick preserves the discrete Gauss residual at every vertex.
 
 On an oriented graph with vertices `V` and edges `E`, `coboundary` subtracts
 the tail value from the head value on each edge, and its transpose `inflow`
