@@ -140,7 +140,7 @@ Changing the balance between uniform dust density and a positive cosmological co
 
 A moving source couples to the evolving geometry in both directions through one shared Hamiltonian. Because matter energy depends on local rulers and clock rates, changing the coframe steers the motion of the matter. Differentiating that same energy with respect to the coframe supplies the gravitational source driving the momenta of the geometry [[appendix](#appendix-coupling-a-scalar-field)].
 
-In a three-dimensional simulation of two gravitating baryons [[notebook](../examples/relativity/dynamical_gravity/dynamical_gravity.ipynb)], the pion field is a unit rotor in three internal directions `a+ d+ e+` orthogonal to spacetime. Each baryon is a topological winding of this field, a Skyrmion stabilized against collapse by the Skyrme energy [[chapter](standard_model.md#nuclei-and-atoms)]. Matter and geometry advance together under local midpoint passes, surrounded by an outer absorbing layer that carries outgoing radiation away. That open-boundary absorption separates these radiative binary scenes from the undamped conservative tests.
+In a three-dimensional simulation of two gravitating baryons [[notebook](../examples/relativity/dynamical_gravity/dynamical_gravity.ipynb)], the pion field is a unit rotor in three internal directions `a+ d+ e+` orthogonal to spacetime. Each baryon is a topological winding of this field, a Skyrmion stabilized against collapse by the Skyrme energy [[chapter](standard_model.md#nuclei-and-atoms)]. Matter and geometry advance together under local midpoint passes.
 
 <p align="center"><img src="https://media.numga.org/articles/dynamical_gravity_deuteron_wave-759de988.webp" alt="Side-by-side animation of two self-gravitating three-dimensional Skyrmions orbiting inside a curved coordinate grid and fusing into a toroidal baryon-two state on the left, beside the equatorial gravitational potential well and outgoing spiral quadrupole gravitational waves on the right" width="688" /></p>
 
@@ -252,6 +252,10 @@ kinetic_harmonic = -(lapse ** 3 / volume) * (
 ```
 
 Advection of the fields by the shift and the spatial divergence of `spacetime_volume * inverse_metric` driving the shift momentum complete the gravitational Hamiltonian alongside the spatial curvature density. Differentiating this single Hamiltonian couples the spatial coframe, lapse, shift and all three conjugate momenta.
+
+In canonical general relativity, initial data on a spatial slice must also satisfy the Hamiltonian and momentum constraints obtained by varying the gravitational Hamiltonian with respect to the lapse and shift. Under harmonic coordinates, the unconstrained Hamiltonian equations propagate those constraints along the light cones in the continuum, while discrete evolutions monitor the constraint residual directly [[code](../examples/relativity/dynamical_gravity/core.py#L554)].
+
+Because the negative kinetic energy of volume changes prevents total Hamiltonian conservation from bounding grid-scale checkerboard modes on a collocated cubical lattice, long strong-field three-dimensional mergers apply weak sixth-order Kreiss–Oliger grid filtering after each step [[code](../examples/relativity/dynamical_gravity/core.py#L351)]. That sixth-order operator damps Nyquist noise while leaving resolved wavelengths practically untouched, whereas all conservative wave and symplectic convergence tests run completely undamped.
 
 ## Appendix: coupling a scalar field
 

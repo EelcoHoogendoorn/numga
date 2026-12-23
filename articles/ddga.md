@@ -72,7 +72,7 @@ Mixed-grade elements bring rotations and rigid motions onto the same footing. In
 rotor_change = (corner_rotors * (gradients & Antivector)).sum(axis=0)  # [] Even+ <- Antivector-
 ```
 
-Along any edge, this map returns the difference between the endpoint rotors, just as the simplex gradient of a potential returned the voltage difference. Because a linear blend of rotors can change in both magnitude and orientation, normalizing it to unit length recovers a unit frame at each interior point.
+Along any edge, this map returns the difference between the endpoint rotors, just as the simplex gradient of a potential returned the voltage difference. Because a linear blend of rotors can change in magnitude as well as orientation, normalizing a nonvanishing blend of sign-aligned corner rotors in three dimensions recovers a unit frame at each interior point.
 
 Comparing tangent directions across curved triangles also relies on rotors. A connection [[notebook](../examples/surfaces/connections/connections.ipynb)] transports a tangent direction from one end of an edge into the tangent plane at the other. Between two non-opposite unit surface patches `tails` and `heads`, the rotor for the shortest turn carrying one tangent plane onto the other is the square root of their geometric product.
 

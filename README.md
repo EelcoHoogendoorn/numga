@@ -2,7 +2,7 @@
 
 Geometric algebra with extensors in NumPy, JAX, PyTorch and WebGPU.
 
-Extensors generalize matrices and tensors from vectors to multivectors, and from the inner and tensor products to every product of geometric algebra.
+Extensors extend geometric algebra from multivectors to multilinear maps, building operators directly from any product of geometric algebra.
 
 <table>
 <tr>
@@ -23,13 +23,14 @@ More simulations at [numga.org](https://numga.org/) · Live in WebGPU: [rotating
 
 ## Example
 
-Vibration modes of four point masses on springs ([notebook](examples/mechanics/modes/modes.ipynb), [Colab](https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/mechanics/modes/modes.ipynb)):
+Vibration modes of a rigid body suspended on four springs ([notebook](examples/mechanics/modes/modes.ipynb), [Colab](https://colab.research.google.com/github/EelcoHoogendoorn/numga/blob/main/examples/mechanics/modes/modes.ipynb)):
 
 ```python
-points = mv.point([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])  # four unit masses
+points = mv.point([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])    # four unit masses
+anchors = mv.point([[-1, -1, -1], [2, 0, 0], [0, 2, 0], [0, 0, 2]]) # fixed spring anchors
 inertia = (points & points.commutator(Bivector)).sum(axis=0)
-springs = points[:, None] & points[None, :]                     # a line through each pair
-stiffness = (springs * (springs & Bivector)).sum(axis=(0, 1)) / 2
+springs = (anchors & points).normalized()                          # unit line along each spring
+stiffness = (springs * (Bivector & springs)).sum(axis=0)
 values, modes = (Bivector & stiffness).eigh(Bivector & inertia)
 ```
 

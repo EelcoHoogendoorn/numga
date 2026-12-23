@@ -1,6 +1,6 @@
 # Extensors
 
-In mathematical terms, an extensor is a multilinear map from multivectors to a multivector ([ca-to-gc](#ref-ca-to-gc)). Tensors are a special case of extensors, restricted to inner products of 1-vectors.
+In mathematical terms, an extensor is a multilinear map between multivector subspaces ([ca-to-gc](#ref-ca-to-gc)). Extensors extend geometric algebra from multivectors to multilinear maps, building operators directly from any product of the algebra.
 
 In programming terms, maps are written directly as geometric expressions. On the blackboard one moves freely between a specific vector and the space of all vectors; in numga lowercase names denote values and capitalized names denote spaces in the same algebra, so `v ^ w` is one bivector and `v ^ Vector` is the map from vectors to bivectors.
 

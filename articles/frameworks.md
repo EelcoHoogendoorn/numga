@@ -99,7 +99,7 @@ How much of an advanced subject arrives for free depends on which distinctions a
 
 Those same two orientations govern how differential forms are integrated across surfaces. Magnetic flux through a triangle is the integral of an ordinary two-form and takes its sign from the winding of the corners. Electric current crossing the triangle is the integral of a twisted two-form and takes its sign from the chosen positive side [[appendix](#ordinary-and-twisted-forms)].
 
-Some of the apparent sophistication of advanced mathematics stems from an impoverished conception of elementary mathematics. When a common mathematical language is shaped across domains [[chapter](language.md)], the applications themselves reveal which distinctions belong at the outset. A distinction exposed by integrating electromagnetic fields then belongs right at the beginning, as part of the geometry of a triangle.
+When a common mathematical language is shaped across domains [[chapter](language.md)], the applications themselves reveal which distinctions belong at the outset. A distinction exposed by integrating electromagnetic fields then belongs right at the beginning, as part of the geometry of a triangle.
 
 ## Conclusion
 
