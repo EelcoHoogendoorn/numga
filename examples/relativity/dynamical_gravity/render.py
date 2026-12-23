@@ -564,7 +564,7 @@ def save_binary_diagnostics(
         hams.append(float(_arr(dg.hamiltonian)))
 
     angles_deg = np.degrees(np.unwrap(angles)) - np.degrees(angles[0])
-    fig, axes = charts.figure(2, 2, size=(760, 500))
+    fig, axes = charts.subplots(760, 500, nrows=2, ncols=2, constrained_layout=True)
     ax0, ax1, ax2, ax3 = axes.ravel()
 
     ax0.plot(ts, np.abs(angles_deg), color="#1f5a99")

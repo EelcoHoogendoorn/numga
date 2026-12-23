@@ -46,7 +46,7 @@ def packet_spread() -> None:
     prepare = jax.jit(jax.vmap(lambda shear: compact.initial_slice(lattice, lengths, shear, n_iterations)))
     read = jax.jit(jax.vmap(lambda state: compact.shear_profile(lattice, state, lengths)))
     measure = jax.jit(jax.vmap(lambda state: compact.constraints(lattice, state)))
-    advance = core.compiled_stepper(lattice, duration / n_steps, 1, n_passes, 0, 0, False, False, 0, 0)
+    advance = core.compiled_stepper(lattice, duration / n_steps, 1, n_passes, 0, 0, False, False, 0, 0, 0)
     step = jax.jit(jax.vmap(advance, in_axes=(0, None)))
     state = prepare(impulse)
     profiles, residuals = [], []
@@ -113,7 +113,7 @@ def collision() -> None:
     flat = core.flat_state(lattice)
     absorber = damping.field(), flat.coframe_steps, flat.lapse
     states = core.evolve(lattice, initial, time_step, stride, n_frames + n_warmup, n_passes,
-                         0, 0, core.zero_scalar, absorber, dissipation, 0)
+                         0, 0, core.zero_scalar, absorber, dissipation, 0, 0)
 
     read = jax.jit(lambda state: compact_collision.collision_fields(state, shape))
     readings = []

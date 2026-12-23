@@ -43,7 +43,7 @@ def test_coupled_scalar_step_and_skyrme_gpu_smoke() -> None:
         two_species=True, outer_sponge=True, r_in_frac=0.68, r_out_frac=0.98,
     )
     sponge = core3.spherical_sponge(lattice, 24.0, profiles, 0.68, 0.98, 0.25)
-    states = list(core3.evolve(lattice, state0, 0.04, 1, 2, 1, 1.0, 40.0, core3.zero_scalar, sponge, 0.0, 0.0))
+    states = list(core3.evolve(lattice, state0, 0.04, 1, 2, 1, 1.0, 40.0, core3.zero_scalar, sponge, 0.0, 0.0, 0.04))
     d1 = core3.diagnostics(lattice, states[1], 1.0, 40.0, core3.zero_scalar)
     assert np.isfinite(float(np.asarray(d1.hamiltonian.to_array())))
 
@@ -56,7 +56,7 @@ def test_coupled_scalar_step_and_skyrme_gpu_smoke() -> None:
     eng = skyrme_gpu.EinsteinSkyrmeGPU(n_grid=4, length=20.0, c2=0.02, c4=1.15, m_pi=0.24, kappa_gh=0.03, use_sponge=True)
     eng.upload_state(skyrme0)
     eng.upload_sponge(g_sponge)
-    eng.advance(1, 0.05, n_fixed_point=1, eps_ko=0.02, eps_ko_chiral=0.0)
+    eng.advance(1, 0.05, n_fixed_point=1, eps_ko=0.0, eps_ko_chiral=0.0)
     obs = eng.prepare_observables(b_thresh=0.0)
     assert np.isfinite(obs["n_min"]) and np.isfinite(obs["baryon"])
     view = skyrme_gpu.locked_view((10.0, 10.0, 10.0), 18.0, 0.4, 0.4, 0.4, 42.0, (24, 24))

@@ -298,7 +298,7 @@ def hamiltonian_density(
         div_flux = 0.5 * (div_fwd + div_bwd)                                    # [V] Antivector-
         adv_shift = state.shift_momentum.batch() & (shift_gradient(shift) - (lapse * inv_volume) * div_flux)
 
-        # Compact conservative `O(h^4)` De Donder Nyquist restoration.
+        # Conservative De Donder Nyquist pairing completing `0.5 * (H_GH(D_+) + H_GH(D_-))`.
         div_diff = div_fwd - div_bwd                                            # [V] Antivector-
         nyquist = (0.0625 / spacetime_volume) * (metric(div_diff) & div_diff)   # [V] Scalar+
         total = total + kinetic_harmonic + adv_lapse + adv_shift + nyquist
@@ -367,6 +367,7 @@ def compiled_stepper(
     use_sponge: bool,
     eps_ko: float,
     eps_ko_matter: float,
+    kappa_gh: float,
 ):
     """Compiles the local fixed-point implicit symplectic midpoint stepper under `jax.jit`."""
     cell_vol = lattice.cell_volume
@@ -416,6 +417,10 @@ def compiled_stepper(
         d_lapse_mom = (-grads[2].batch()(unit_scalar) / cell_vol).field()
         d_shift = ((grads[5].batch()[..., None](basis_planes) * basis_directions).sum(axis=-1) / cell_vol).field()
         d_shift_mom = (-(grads[4].batch()[..., None](basis_directions) * basis_planes).sum(axis=-1) / cell_vol).field()
+
+        if kappa_gh != 0.0:
+            d_lapse_mom = d_lapse_mom - kappa_gh * state.lapse_momentum
+            d_shift_mom = d_shift_mom - kappa_gh * state.shift_momentum
 
         if use_sponge and sponge_sigma is not None and coframe_ref is not None and lapse_ref is not None:
             d_coframe = d_coframe - sponge_sigma * (state.coframe_steps - coframe_ref)
@@ -467,16 +472,16 @@ def compiled_stepper(
             2.0 * mid.matter_field - state.matter_field if has_matter else None,
             2.0 * mid.matter_momentum - state.matter_momentum if has_matter else None,
         ))
-        if eps_ko > 0.0:
+        if eps_ko > 0.0 or (has_matter and eps_ko_matter > 0.0):
             coeff = time_step * eps_ko
             c_mat = time_step * eps_ko_matter
             nxt_state = carry_typed(GravityState(
-                nxt_state.coframe_steps - coeff * sixth_order_filter(lattice, nxt_state.coframe_steps),
-                nxt_state.coframe_momentum - coeff * sixth_order_filter(lattice, nxt_state.coframe_momentum),
-                nxt_state.lapse - coeff * sixth_order_filter(lattice, nxt_state.lapse),
-                nxt_state.lapse_momentum - coeff * sixth_order_filter(lattice, nxt_state.lapse_momentum),
-                nxt_state.shift - coeff * sixth_order_filter(lattice, nxt_state.shift),
-                nxt_state.shift_momentum - coeff * sixth_order_filter(lattice, nxt_state.shift_momentum),
+                nxt_state.coframe_steps - coeff * sixth_order_filter(lattice, nxt_state.coframe_steps) if eps_ko > 0.0 else nxt_state.coframe_steps,
+                nxt_state.coframe_momentum - coeff * sixth_order_filter(lattice, nxt_state.coframe_momentum) if eps_ko > 0.0 else nxt_state.coframe_momentum,
+                nxt_state.lapse - coeff * sixth_order_filter(lattice, nxt_state.lapse) if eps_ko > 0.0 else nxt_state.lapse,
+                nxt_state.lapse_momentum - coeff * sixth_order_filter(lattice, nxt_state.lapse_momentum) if eps_ko > 0.0 else nxt_state.lapse_momentum,
+                nxt_state.shift - coeff * sixth_order_filter(lattice, nxt_state.shift) if eps_ko > 0.0 else nxt_state.shift,
+                nxt_state.shift_momentum - coeff * sixth_order_filter(lattice, nxt_state.shift_momentum) if eps_ko > 0.0 else nxt_state.shift_momentum,
                 (
                     nxt_state.matter_field - c_mat * sixth_order_filter(lattice, nxt_state.matter_field)
                     if (has_matter and eps_ko_matter > 0.0) else nxt_state.matter_field
@@ -525,13 +530,14 @@ def evolve(
     sponge_data: tuple[Scalar, Antivector, Scalar] | None,
     eps_ko: float,
     eps_ko_matter: float,
+    kappa_gh: float,
 ) -> Iterator[GravityState]:
     """Yields `n_frames` states stepped by the local fixed-point implicit symplectic midpoint integrator."""
     has_matter = initial_state.matter_field is not None
     use_sponge = sponge_data is not None
     advance = compiled_stepper(
         lattice, time_step, stride, n_fixed_point, mass, quartic,
-        has_matter, use_sponge, eps_ko, eps_ko_matter,
+        has_matter, use_sponge, eps_ko, eps_ko_matter, kappa_gh,
     )
     state = carry_typed(initial_state)
     yield state

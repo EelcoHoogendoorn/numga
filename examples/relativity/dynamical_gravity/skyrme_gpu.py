@@ -2470,7 +2470,7 @@ class EinsteinSkyrmeGPU:
         n_steps: int,
         dt: float,
         n_fixed_point: int = 4,
-        eps_ko: float = 0.035,
+        eps_ko: float = 0.0,
         eps_ko_chiral: float = 0.0,
     ) -> None:
         """Encodes `n_steps` full implicit symplectic midpoint steps into one GPU submission with zero host copies."""
@@ -2493,7 +2493,7 @@ class EinsteinSkyrmeGPU:
         r_hand: float,
         relax: float = 0.65,
         n_fixed_point: int = 4,
-        eps_ko: float = 0.035,
+        eps_ko: float = 0.0,
         eps_ko_chiral: float = 0.0,
     ) -> int:
         """Encodes `n_steps` inner Einstein–Skyrme steps plus synchronized outer vacuum-wave handoffs

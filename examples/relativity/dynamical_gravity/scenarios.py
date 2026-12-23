@@ -74,7 +74,7 @@ def vacuum_waves_2d(
     states = list(
         core2.evolve(
             lattice, state0, time_step, stride, n_frames, 6,
-            0.0, 0.0, core2.zero_scalar, None, 0.0, 0.0,
+            0.0, 0.0, core2.zero_scalar, None, 0.0, 0.0, 0.0,
         )
     )
     diags = [core2.diagnostics(lattice, st, 0.0, 0.0, core2.zero_scalar) for st in states]
@@ -95,7 +95,7 @@ def vacuum_waves_3d(
     states = list(
         core3.evolve(
             lattice, state0, time_step, stride, n_frames, 6,
-            0.0, 0.0, core3.zero_scalar, None, 0.0, 0.0,
+            0.0, 0.0, core3.zero_scalar, None, 0.0, 0.0, 0.0,
         )
     )
     diags = [core3.diagnostics(lattice, st, 0.0, 0.0, core3.zero_scalar) for st in states]
@@ -118,7 +118,7 @@ def dispersion_4d(
     states = list(
         core4.evolve(
             lattice, state0, time_step, 1, n_steps + 1, 6,
-            0.0, 0.0, core4.zero_scalar, None, 0.0, 0.0,
+            0.0, 0.0, core4.zero_scalar, None, 0.0, 0.0, 0.0,
         )
     )
     center = (nx // 2) * nw + (nw // 2)
@@ -142,7 +142,7 @@ def binary_inspiral_3d(
     n_grid: int = 32,
     length: float = 78.0,
     separation: float = 27.0,
-    u0_pair: tuple[float, float] = (0.064, 0.064),
+    u0_pair: tuple[float, float] = (0.048, 0.048),
     mass: float = 1.0,
     quartic: float = 40.0,
     orbit_factor: float = 0.86,
@@ -153,8 +153,9 @@ def binary_inspiral_3d(
     r_in_frac: float = 0.68,
     r_out_frac: float = 0.98,
     sigma_max: float = 0.28,
-    eps_ko: float = 0.035,
-    eps_ko_matter: float = 0.008,
+    eps_ko: float = 0.0,
+    eps_ko_matter: float = 0.0,
+    kappa_gh: float = 0.04,
     pixels: int = 360,
     name: str = "symplectic_gravity_inspiral_3d",
 ):
@@ -182,20 +183,30 @@ def binary_inspiral_3d(
     )
     sponge_data = core3.spherical_sponge(lattice, length, profiles, r_in_frac, r_out_frac, sigma_max)
 
+    diag_fn = jax.jit(lambda st: core3.diagnostics(lattice, st, mass, quartic, core3.zero_scalar))
     diags = []
+    crashed = False
     t_sim = time.perf_counter()
     for idx, st in enumerate(
         core3.evolve(
             lattice, state0, time_step, stride, n_frames, 6,
-            mass, quartic, core3.zero_scalar, sponge_data, eps_ko, eps_ko_matter,
+            mass, quartic, core3.zero_scalar, sponge_data, eps_ko, eps_ko_matter, kappa_gh,
         )
     ):
-        dg = core3.diagnostics(lattice, st, mass, quartic, core3.zero_scalar)
+        dg = diag_fn(st)
         jax.block_until_ready(dg.lapse.kernel)
+        n_min = float(np.asarray(dg.lapse.batch().min().to_array()))
+        hc_rms = float(np.sqrt(np.mean(np.asarray(dg.hamiltonian_constraint.to_array()) ** 2)))
+        if not (np.isfinite(n_min) and np.isfinite(hc_rms) and n_min > 0.08):
+            print(
+                f"  [stopped early at frame {idx + 1}/{n_frames} (t={idx * time_step * stride:5.1f}): "
+                f"N_min={n_min:.3f}, H_rms={hc_rms:.2e}]",
+                flush=True,
+            )
+            crashed = True
+            break
         diags.append(dg)
         if idx > 0 and (idx % 20 == 0 or idx == n_frames - 1):
-            n_min = float(np.asarray(dg.lapse.batch().min().to_array()))
-            hc_rms = float(np.sqrt(np.mean(np.asarray(dg.hamiltonian_constraint.to_array()) ** 2)))
             print(
                 f"  frame {idx + 1:3d}/{n_frames} (t={idx * time_step * stride:5.1f}, "
                 f"{time.perf_counter() - t_sim:5.1f}s) | N_min={n_min:.3f} | H_rms={hc_rms:.2e}",
@@ -219,8 +230,9 @@ def binary_inspiral_3d(
     print(f"  rendered {len(frames)} frames ({pixels}x{pixels}, 2x2 SS + 2x cubic) in {time.perf_counter() - t_ren:.1f}s", flush=True)
 
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation
-    gif_path = save_animation(frames, name, duration_ms=SMOOTH_DURATION_MS, colors=128)
-    diag_path = render.save_binary_diagnostics(lattice.topology.shape, diags, length, time_step * stride, r_in_frac, f"{name}_diag")
+    out_name = f"{name}_crashed_f{len(diags)}of{n_frames}" if crashed else name
+    gif_path = save_animation(frames, out_name, duration_ms=SMOOTH_DURATION_MS, colors=128)
+    diag_path = render.save_binary_diagnostics(lattice.topology.shape, diags, length, time_step * stride, r_in_frac, f"{out_name}_diag")
     print(f"Saved {gif_path} and {diag_path} (total {time.perf_counter() - t0:.1f}s)", flush=True)
     del diags, frames
     gc.collect()
@@ -249,8 +261,8 @@ def skyrme_inspiral_3d(
     r_in_frac: float = 0.74,
     r_out_frac: float = 0.98,
     sigma_max: float = 0.16,
-    eps_ko: float = 0.035,
-    eps_ko_chiral: float = 0.012,
+    eps_ko: float = 0.0,
+    eps_ko_chiral: float = 0.0,
     kappa_gh: float = 0.04,
     gamma_chiral: float = 0.0,
     crop_frac: float = 0.66,
@@ -512,14 +524,15 @@ def skyrme_inspiral_3d(
         frames_3d, eq_slices, crop_frac=crop_frac, pixels=pixels, dt_frame=dt_frame,
         panel_mode=panel_mode, azimuth=azimuth, elevation=elevation,
     )
+    out_name = f"{name}_crashed_f{len(frames_3d)}of{n_frames}" if len(seps) < n_total_frames else name
     from examples.util.animation import SMOOTH_DURATION_MS, save_animation
-    gif_path = save_animation(frames, name, duration_ms=SMOOTH_DURATION_MS, colors=256)
-    compact_path = render.save_compact_gif(frames, f"{name}_compact", colors=28 if panel_mode == "3d" else 20, deadband=8)
+    gif_path = save_animation(frames, out_name, duration_ms=SMOOTH_DURATION_MS, colors=256)
+    compact_path = render.save_compact_gif(frames, f"{out_name}_compact", colors=28 if panel_mode == "3d" else 20, deadband=8)
     import shutil
     if shutil.which("ffmpeg") is not None:
-        render.save_mp4_animation(frames, name, crf=19)
+        render.save_mp4_animation(frames, out_name, crf=19)
     diag_path = render.save_skyrme_diagnostics(
-        times, np.asarray(seps), np.asarray(angs), np.asarray(baryons), np.asarray(n_mins), f"{name}_diag",
+        times, np.asarray(seps), np.asarray(angs), np.asarray(baryons), np.asarray(n_mins), f"{out_name}_diag",
         h_obs=np.asarray(h_obs), t_warmup=n_warmup_frames * dt_frame,
         baryons_abs=np.asarray(baryons_abs) if is_antimatter else None,
     )
@@ -731,7 +744,7 @@ def fixed_point_convergence(
     lattice_jac, st_jac = _curved_wave_all_fields(core2, n_jac, float(n_jac), amplitude)
     dt_jac = cfl * float(np.sqrt(lattice_jac.cell_volume))
     pack_jac, unpack_jac = make_codecs(lattice_jac.topology.n_vertices)
-    adv_one = core2.compiled_stepper(lattice_jac, dt_jac, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
+    adv_one = core2.compiled_stepper(lattice_jac, dt_jac, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0, 0.0)
 
     def rhs_z(z):
         # One fixed-point pass returns `z + dt * f(z)` because `m_1 = z + 0.5*dt*f(z)` and `z_1 = 2*m_1 - z`.
@@ -761,7 +774,7 @@ def fixed_point_convergence(
         lattice_n, st_n = _curved_wave_all_fields(core2, n_grid, float(n_grid), amplitude)
         dt_n = cfl * float(np.sqrt(lattice_n.cell_volume))
         pack_n, unpack_n = make_codecs(lattice_n.topology.n_vertices)
-        adv_n = core2.compiled_stepper(lattice_n, dt_n, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
+        adv_n = core2.compiled_stepper(lattice_n, dt_n, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0, 0.0)
         rhs_n = jax.jit(lambda z, adv=adv_n, pk=pack_n, up=unpack_n, dt=dt_n: (pk(adv(up(z), core2.zero_scalar)) - z) / dt)
         z_init = pack_n(st_n)
         errs = np.zeros(max_passes, dtype=np.float64)
@@ -790,7 +803,7 @@ def fixed_point_convergence(
     torus_bal = core2.torus_zero_mode(lattice_d, st_d0, 0.0, 0.0)
     dt_d = cfl * float(np.sqrt(lattice_d.cell_volume))
     pack_d, unpack_d = make_codecs(lattice_d.topology.n_vertices)
-    adv_d1 = core2.compiled_stepper(lattice_d, dt_d, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0)
+    adv_d1 = core2.compiled_stepper(lattice_d, dt_d, 1, 1, 0.0, 0.0, False, False, 0.0, 0.0, 0.0)
 
     def rhs_d(z):
         return (pack_d(adv_d1(unpack_d(z), torus_bal)) - z) / dt_d
@@ -872,7 +885,8 @@ def main() -> None:
     parser.add_argument("--relative-phase", type=float, default=None)
     parser.add_argument("--warmup-time", type=float, default=None)
     parser.add_argument("--n-fixed-point", type=int, default=4)
-    parser.add_argument("--eps-ko", type=float, default=0.035)
+    parser.add_argument("--eps-ko", type=float, default=0.0)
+    parser.add_argument("--eps-ko-matter", type=float, default=None)
     parser.add_argument("--separation", type=float, default=None)
     parser.add_argument("--length", type=float, default=None)
     parser.add_argument("--time-step", type=float, default=None)
@@ -949,7 +963,7 @@ def main() -> None:
             time_step=pick(args.time_step, 0.145), stride=pick(args.stride, 50),
             n_frames=pick(args.n_frames, 300), warmup_time=pick(args.warmup_time, 14.5),
             n_fixed_point=args.n_fixed_point, sigma_max=pick(args.sigma_max, 0.16),
-            eps_ko=args.eps_ko, eps_ko_chiral=pick(args.eps_ko_spin, 0.012),
+            eps_ko=args.eps_ko, eps_ko_chiral=pick(args.eps_ko_spin, 0.0),
             kappa_gh=pick(args.kappa_gh, 0.04), gamma_chiral=args.gamma_chiral,
             crop_frac=args.crop_frac,
             azimuth=args.azimuth, elevation=args.elevation, distance_frac=args.distance_frac,
@@ -964,10 +978,12 @@ def main() -> None:
         binary_inspiral_3d(
             n_grid=pick(args.n_grid, 32), length=pick(args.length, 78.0),
             separation=pick(args.separation, 27.0),
-            u0_pair=(pick(args.u0_primary, 0.064), pick(args.u0_secondary, 0.064)),
+            u0_pair=(pick(args.u0_primary, 0.048), pick(args.u0_secondary, 0.048)),
             quartic=pick(args.quartic, 40.0), orbit_factor=pick(args.orbit_factor, 0.86),
             infall_fraction=args.infall, time_step=pick(args.time_step, 0.16),
             stride=pick(args.stride, 24), n_frames=pick(args.n_frames, 128),
+            eps_ko=args.eps_ko, eps_ko_matter=pick(args.eps_ko_matter, 0.0),
+            kappa_gh=pick(args.kappa_gh, 0.04),
             name=pick(args.name, "symplectic_gravity_inspiral_3d"),
         )
         return
