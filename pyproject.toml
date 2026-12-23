@@ -45,6 +45,7 @@ examples = [
 ]
 test = [
     "pytest>=7",
+    "psutil; os_name == 'posix'",
 ]
 
 [project.urls]

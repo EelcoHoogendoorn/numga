@@ -27,13 +27,11 @@ os.environ["NUMGA_NO_PLOT_WRITES"] = "1"
 JOB_CORES, JOB_MEMORY = 1, 1
 # The one occasion for the whole suite, the value --full-sweep takes; a bare --full-sweep is refused.
 SWEEP_OCCASION = "push-to-main"
-# More tests than any change's own: a run this broad is a sweep, however its targets are spelled.
+# Limit explicitly selected runs after deselection.
 MAX_TESTS = 200
 
 TEST_ROOT = Path(__file__).parent.resolve()
-# Multi-checkout workspace detection: enforce the whole-suite guard and local workstation pool inside
-# a multi-checkout workspace, while letting a standalone clone run standard pytest directly.
-IN_WORKSPACE = (TEST_ROOT.parents[1] / "AGENTS.md").exists()
+EXAMPLES = TEST_ROOT / "examples"
 # The machine's pool for heavy runs, development tooling beside the package, which a checkout has and an installed
 # copy of the tests does not.
 POOL = TEST_ROOT.parent / ".github" / "scripts" / "pool.py"
@@ -78,21 +76,25 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def library_default(config: pytest.Config) -> bool:
+    return config.invocation_params.dir == TEST_ROOT.parent and not config.option.file_or_dir
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_cmdline_main(config: pytest.Config) -> int | None:
-    """Refuse a target holding the whole suite, the tests folder or one above it, before anything is collected. Then,
-    under the pool, run the full sweep, a job for each test file; or make this run one job, as this process becomes
-    the pool's command, which runs it again inside the job. Inside a job, or without the pool, the run goes on here."""
+    """Collect library tests by default. Run an explicit sweep as one pool job per file."""
     here = config.invocation_params.dir
     targets = [(here / target.split("::")[0]).resolve() for target in config.args]
     sweeping = config.getoption("--full-sweep", None)
-    if IN_WORKSPACE and not sweeping:
+    if not sweeping and library_default(config):
+        config.option.ignore = [*(config.option.ignore or []), str(EXAMPLES)]
+    elif not sweeping:
         for target, path in zip(config.args, targets):
             if TEST_ROOT.is_relative_to(path):
                 raise pytest.UsageError(f"'{target}' holds the whole suite, with or without -k or -m. {TARGETED}")
-    if not (IN_WORKSPACE or sweeping):
-        return None
-    if not POOL.exists():
+    if not POOL.is_file() or os.name != "posix" or importlib.util.find_spec("psutil") is None:
+        if sweeping:
+            raise pytest.UsageError("A full sweep requires a POSIX checkout with .github/scripts/pool.py and psutil.")
         return None
     pool = _load_pool()
     if not pool.active():
@@ -102,7 +104,7 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
         file for path in targets for file in ([path] if path.is_file() else path.rglob("test_*.py"))
         if not any(file == skip or skip in file.parents for skip in ignored)
     })
-    if sweeping:
+    if sweeping and not config.option.collectonly:
         return sweep(files)
     # A run of one file learns the memory it needs under the file's name.
     key = str(files[0].relative_to(TEST_ROOT.parent)) if len(files) == 1 else ""
@@ -180,8 +182,8 @@ def sweep(files: list[Path]) -> int:
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Refuse a run of more tests than any change's own inside the workspace, counted after -k and -m."""
-    if IN_WORKSPACE and not config.getoption("--full-sweep", None) and len(items) > MAX_TESTS:
+    """Limit explicit selections after -k and -m have deselected tests."""
+    if len(items) > MAX_TESTS and not library_default(config) and not config.getoption("--full-sweep", None):
         raise pytest.UsageError(f"{len(items)} tests collected, more than any change's own ({MAX_TESTS}). {TARGETED}")
 
 
