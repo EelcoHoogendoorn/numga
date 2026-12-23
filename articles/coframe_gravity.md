@@ -203,7 +203,7 @@ curvature = -0.5 * spacetime_volume * (
 )                                                                             # [] Scalar+
 ```
 
-On a cubical grid, the calculation evaluates this curvature density once with forward differences and once with backward differences and averages the two. On a three-sphere, the simplicial exterior derivative includes the background curl of the reference frame, yielding scalar curvature six in every tetrahedron for the unit round sphere.
+On a cubical grid, the calculation evaluates this curvature density once with forward differences and once with backward differences and averages the two [[appendix](#appendix-checkerboard-modes-on-a-cubical-grid)]. On a three-sphere, the simplicial exterior derivative includes the background curl of the reference frame, yielding scalar curvature six in every tetrahedron for the unit round sphere.
 
 Factoring the spacetime metric through a coframe parallels factoring the Klein–Gordon wave operator into the first-order Dirac equation. Both factorizations make local Lorentz rotations explicit, and in a curved-spacetime Dirac equation [[chapter](phase_and_rotation.md#a-spacetime-phase-plane)] the local spacetime rotations commute with internal gauge rotations [[chapter](standard_model.md#the-joined-fourteen-dimensional-algebra)].
 
@@ -251,11 +251,32 @@ kinetic_harmonic = -(lapse ** 3 / volume) * (
 )                                                                               # [] Scalar+
 ```
 
-Advection of the fields by the shift and the spatial divergence of `spacetime_volume * inverse_metric` driving the shift momentum complete the gravitational Hamiltonian alongside the spatial curvature density. Differentiating this single Hamiltonian couples the spatial coframe, lapse, shift and all three conjugate momenta.
+Advection of the fields by the shift and the spatial divergence of `spacetime_volume * inverse_metric` paired with the shift momentum complete the gravitational Hamiltonian alongside the spatial curvature density. Differentiating this single Hamiltonian couples the spatial coframe, lapse, shift and all three conjugate momenta.
 
-In canonical general relativity, initial data on a spatial slice must also satisfy the Hamiltonian and momentum constraints obtained by varying the gravitational Hamiltonian with respect to the lapse and shift. Under harmonic coordinates, the unconstrained Hamiltonian equations propagate those constraints along the light cones in the continuum, while discrete evolutions monitor the constraint residual directly [[code](../examples/relativity/dynamical_gravity/core.py#L554)].
+In canonical general relativity, initial data on a spatial slice must also satisfy the Hamiltonian and momentum constraints obtained by varying the gravitational Hamiltonian with respect to the lapse and shift. Under harmonic coordinates, the unconstrained Hamiltonian equations propagate those constraints along the light cones in the continuum, while discrete evolutions monitor the constraint residual directly [[code](../examples/relativity/dynamical_gravity/core.py#L553)].
 
-Because the negative kinetic energy of volume changes prevents total Hamiltonian conservation from bounding grid-scale checkerboard modes on a collocated cubical lattice, long strong-field three-dimensional mergers apply weak sixth-order Kreiss–Oliger grid filtering after each step [[code](../examples/relativity/dynamical_gravity/core.py#L351)]. That sixth-order operator damps Nyquist noise while leaving resolved wavelengths practically untouched, whereas all conservative wave and symplectic convergence tests run completely undamped.
+On a cubical grid with all fields at vertices, matching forward and backward differences across the curvature and harmonic gauge terms gives alternating neighbour values a conservative response [[appendix](#appendix-checkerboard-modes-on-a-cubical-grid)].
+
+## Appendix: checkerboard modes on a cubical grid
+
+On a cubical grid where every field sits at the vertices, the shortest variation alternates in sign from each vertex to its neighbours. At any site in such a checkerboard (or Nyquist) pattern, the two opposite neighbours along an axis have identical values. A centred difference subtracts those two equal values and returns zero, so an energy built from centred differences alone assigns this pattern zero energy.
+
+Evaluating the quadratic curvature density once with forward one-cell differences and once with backward one-cell differences gives a nonzero result on alternating transverse variations while treating both directions symmetrically. At each vertex, the curvature density is quadratic in the first differences of the coframe, so averaging the two evaluations cancels the cross term between their centred mean and their half-difference. The average therefore keeps the curvature energy of the centred difference alongside that of the half-difference. Purely longitudinal alternations of ruler length still give zero curvature density. When longitudinal rulers alternate in length along one axis while transverse rulers and the clock rate stay uniform, for example, the coframe varies solely along that axis. Wedging that direction with the axis itself gives zero, so the spatial exterior difference of the coframe vanishes.
+
+Harmonic coordinates remain sensitive to that longitudinal alternation through the spatial divergence of `spacetime_volume * inverse_metric`. Stretching a ruler along one axis scales the volume by that factor and divides the inverse metric along that axis by its square. Their product therefore varies inversely with the stretch.
+
+In the gravitational Hamiltonian, the harmonic kinetic term is negative and quadratic in the shift momentum, while the flux term pairs it linearly with `div_flux` [[code](../examples/relativity/dynamical_gravity/core.py#L282-L304)]. Here `div_flux` averages the forward and backward spatial divergences `div_fwd` and `div_bwd` of `spacetime_volume * inverse_metric`. At zero shift, completing the square in the shift momentum combines the linear factor `lapse / volume` with the negative quadratic factor `lapse ** 3 / volume`. That yields a positive potential equal to one quarter of `metric(div_flux) & div_flux` divided by `spacetime_volume`. On an alternating pattern, however, `div_fwd` and `div_bwd` are equal and opposite, so their average `div_flux` vanishes just as a centred difference does.
+
+Matching the completed-square harmonic potential to the averaged curvature uses the mean of the squared magnitudes of `div_fwd` and `div_bwd` rather than the square of their mean. By the parallelogram identity, the mean of two squares equals the square of their mean plus one quarter of the square of their difference. Combining that quarter with the quarter from completing the square fixes the coefficient on the squared difference of `div_fwd` and `div_bwd` at one sixteenth (`0.0625`).
+
+```python
+div_diff = div_fwd - div_bwd                                            # [V] Antivector-
+nyquist = (0.0625 / spacetime_volume) * (metric(div_diff) & div_diff)   # [V] Scalar+
+```
+
+Adding `nyquist` directly to the Hamiltonian restores the mean of the forward and backward squared divergences and contributes a positive conservative energy to alternating flux variations without dissipation. In numerical tests of resolved non-collapsing mergers, including three-dimensional baryon binaries, evolutions with this matched Hamiltonian remain stable with gravitational grid filtering set to zero.
+
+Separate dissipative terms serve distinct roles in stronger fields or sharper bursts. Damping applied to the lapse and shift momenta [[code](../examples/relativity/dynamical_gravity/skyrme_gpu.py#L1180-L1182)] suppresses late-time harmonic gauge drift while acting exclusively on the gauge sector. Optional sixth-order filtering [[code](../examples/relativity/dynamical_gravity/core.py#L351)] acts separately to attenuate residual short-wavelength ripples after violent matter bursts.
 
 ## Appendix: coupling a scalar field
 
@@ -284,7 +305,7 @@ Whenever `0.5 * time_step * L` stays strictly below one across the iteration, th
 
 On the first pass, starting from the original state gives a forward Euler step. A second pass evaluates rates at that predicted midpoint and gives the explicit midpoint rule. Only at convergence does the midpoint used for the rates coincide with the midpoint of the full step, where exact time reversibility and exact preservation of the symplectic pairing hold. Stopping after a finite number of passes leaves a measurable defect in both.
 
-A cubical test [[notebook](../examples/relativity/dynamical_gravity/dynamical_gravity.ipynb)] uses two spatial dimensions so the full Jacobian of one time step fits on a small grid. Three undamped measurements [[code](../examples/relativity/dynamical_gravity/scenarios.py#L666)] run at a time step of `0.08` times the grid spacing in units where the speed of light is one.
+A cubical test [[notebook](../examples/relativity/dynamical_gravity/dynamical_gravity.ipynb)] uses two spatial dimensions so the full Jacobian of one time step fits on a small grid. Three undamped measurements [[code](../examples/relativity/dynamical_gravity/scenarios.py#L679)] run at a time step of `0.08` times the grid spacing in units where the speed of light is one.
 
 | Measurement | Procedure | Domain |
 | --- | --- | --- |
