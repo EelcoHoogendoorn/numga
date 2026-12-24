@@ -1,8 +1,8 @@
 # Extensors and tensors
 
-Tensors and extensors [[chapter](multiple_lenses.md)] organize the language of multilinear algebra differently. Extensors let the same geometric-algebra products act on geometric objects and construct multilinear maps between them. For specified finite-dimensional real spaces, the corresponding spaces of tensors and multilinear maps are isomorphic. Even so, how each language organizes its operations shapes how physical laws are formulated, taught and implemented.
+This document examines where tensors and extensors [[chapter](multiple_lenses.md)] correspond and where that correspondence ends. Tensors and extensors share an isomorphism as vector spaces, yet the product structures native to each algebra differ. A tensor product keeps its factors independent and leaves geometric operations to be supplied separately. Extensors instead place multilinear maps inside geometric algebra, so the same products that act on geometric objects also construct maps between them.
 
-A coordinate-free tensor equation often leaves the programmer to work out a coordinate representation before it can be evaluated. With extensors the geometric expression that defines a map can also serve as its numerical implementation. A student learns the products of geometric algebra once and uses them both to calculate with geometric objects and to construct maps between them.
+That difference carries directly into the practicalities of working with both systems. In a tensor formulation, the mathematician supplies geometric operations and transformation rules alongside the tensor product. A coordinate-free tensor equation often still leaves the programmer to work out a coordinate representation before it can be evaluated. With extensors, the geometric expression that defines a map also carries its transformation rules and serves as its numerical implementation. A student learns the products of geometric algebra once and uses them both to calculate a single result and to construct the map across all inputs.
 
 ## From momentum to inertia
 
@@ -34,13 +34,15 @@ In an articulated robot [[notebook](../examples/mechanics/articulated/articulate
 
 Four implementations of inertia agree on the result [[appendix](#appendix-rigid-body-implementations)]. Comparing them separates the operations that a mathematical language supplies from the conventions and coordinate bookkeeping a programmer must define specifically for rigid bodies.
 
+The next three sections separate the roles of geometric algebra and extensors by varying this calculation one piece at a time. The first removes geometric algebra to show what must be supplied by hand when only tensor products and indexed arrays remain. The second keeps geometric algebra without extensors to see how far values and ordinary functions go before linear solving requires an explicit map. The third keeps geometric algebra and builds maps with ordinary tensor products to test what changes once a map's output enters further geometric operations.
+
 ## Products that stay inside the algebra
 
 Geometric algebra already supplies much of the mechanics for a given motion. The commutator of a point with a rate returns a velocity in the same space as the difference of two points, so that velocity enters the join with the mass-weighted point directly.
 
 The tensor product of two vectors retains all pairs of components, and each further factor adds another index. Forming a tensor product of a point and a rate still leaves the contraction that gives the velocity to be specified. A matrix can act directly on a point once the programmer has worked out how to represent the rate as a linear map.
 
-The tensor algebra is the most general associative way to multiply and add an arbitrary number of vectors when the product space does not need to close back on itself. The geometric product is the most general associative way to multiply vectors when squares are scalars so that products close back inside a finite-dimensional algebra.
+The tensor algebra on a finite-dimensional vector space is the free associative algebra, where products obey no further relations and the degree grows without bound. Geometric algebra is the most general associative algebra on that space in which every vector has a specified scalar square, so its products close inside a finite-dimensional algebra.
 
 The geometric product combines two vectors into a scalar and a bivector. Multiplying by another vector can bring the grade back down, since each repeated direction in an orthogonal basis contributes its metric square. Products of any length stay within the same finite-dimensional algebra. The same multiplication rules also allow a product of reflecting planes to act on points, rates and momenta alike [[appendix](#exterior-structure-in-arrays)].
 
@@ -91,11 +93,11 @@ Pairing the output of `dyad` with a first plane recovers `pair`. Conversely, the
 
 The same choice arises for any number of factors. Keeping several factors on the output requires specifying which one enters the next operation. If all maps are written as scalar-valued functions, passing a point from one map to another requires a contraction over their arguments.
 
-An extensor can take any number of arguments and returns a single element of the algebra. A point returned by one map can therefore enter a product or another map wherever a point is expected. Keeping one geometric output available for the next operation costs nothing in finite-dimensional expressiveness.
+An extensor can take any number of arguments and returns a single element of the algebra. A point returned by one map can therefore enter a product or another map wherever a point is expected. Keeping one geometric output available for the next operation loses no expressiveness for multilinear maps between chosen finite-dimensional spaces.
 
-For specified finite-dimensional real input and output spaces, duality makes the corresponding spaces of tensors and multilinear maps isomorphic [[appendix](#appendix-single-output-maps-and-finite-dimensional-duality)]. That vector-space isomorphism alone supplies neither the products of geometric algebra nor the distinction between intrinsic and extrinsic orientation under reflection.
+For specified finite-dimensional real input and output spaces, duality makes the corresponding spaces of tensors and multilinear maps isomorphic [[appendix](#appendix-single-output-maps-and-finite-dimensional-duality)]. That vector-space isomorphism alone supplies neither the products of geometric algebra nor the distinction between intrinsic and extrinsic orientation under reflection. It also leaves out rotation laws such as those of spinors, which reverse sign under a full turn [[appendix](#appendix-spinors-and-the-limits-of-vector-space-isomorphism)].
 
-On the mechanical hinge, the directed line along the pin and the turning rate around it occupy the same blades yet reflect oppositely in a mirror containing the line [[chapter](orientation.md#a-line-in-a-mirror)]. A tensor formulation can track that distinction once reflection laws are specified for each quantity, whereas the isomorphism of the spaces carries no such rule.
+On the mechanical hinge, the directed line along the pin and the turning rate around it occupy the same blades yet reflect oppositely in a mirror containing the line [[chapter](orientation.md#a-line-in-a-mirror)]. A tensor formulation can track both behaviours once reflection laws are specified. Distinguishing vectors from linear functions alone still gives both spaces the same law under an orthogonal reflection [[appendix](#appendix-vectors-covectors-and-orientation)].
 
 ## The two roles of an index
 
@@ -132,7 +134,7 @@ General multilinear maps on multivectors have long appeared in advanced treatmen
 
 ## Conclusion
 
-Tensors and extensors organize the language of multilinear algebra differently even where finite-dimensional duality identifies the corresponding spaces of maps. Giving multilinear maps a place alongside geometric values lets one expression define a physical law, determine how it transforms, and serve as its numerical implementation.
+Tensors and extensors share an isomorphism as vector spaces, yet that linear correspondence leaves the products and transformation laws of geometry undetermined. Because an oriented geometric algebra supplies those operations directly, building maps inside the same algebra changes how physical laws are formulated, taught and computed. A geometric formulation can then serve directly as its numerical implementation and close the divide between coordinate-free mathematics and executable calculation.
 
 The implementation comparisons isolate the mechanism behind that divide. The tensor product retains every pair of components and leaves the geometric operation on them to be supplied separately. Geometric algebra provides those operations, and extensors make them available on maps of any number of arguments. Array frameworks compute on indexed components, and finite-element languages stay scoped to variational weak forms. On that structural basis, it is no accident that more than a century of tensor calculus has produced no general numerical library acting directly on coordinate-free tensors across geometry and physics.
 
@@ -378,7 +380,7 @@ The two ellipses select the first and third inputs to contract against each othe
 
 ## Appendix: rewriting between extensors and tensors
 
-Finite-dimensional equivalence concerns multilinear maps on real spaces. A tensor on a vector space can be viewed as a scalar-valued multilinear map of vectors and linear functions on vectors. An extensor takes elements of specified multivector spaces and returns an element of one specified multivector space, including a scalar as one case.
+The vector-space correspondence between extensors and tensors concerns multilinear maps on finite-dimensional real spaces. A tensor on a vector space can be viewed as a scalar-valued multilinear map of vectors and linear functions on vectors. An extensor takes elements of specified multivector spaces and returns an element of one specified multivector space, including a scalar as one case.
 
 A point in plane-based projective geometry determines a linear function on planes. The value at each plane is its regressive pairing with the point. In the expressions that follow, `Vector` stands for the space of planes and `p`, `q` and `r` are points.
 
@@ -398,7 +400,7 @@ Reading out coefficients when grades are mixed requires combining the outer and 
 
 A crystal's elastic stiffness [[notebook](../examples/mechanics/crystal_waves/crystal_waves.ipynb)], for instance, takes a face, a displacement and a wavevector to the traction on that face. In the dilation term `Vector * (Antivector & Vector)` the pairing of the displacement and wavevector gives a scalar that multiplies the face plane.
 
-In the other direction, a multivector of grade k has a representation as an antisymmetric tensor of order k. The products used to build extensors can be expressed using tensor products, permutations and contractions with the metric or the volume element and its dual. A choice of basis then gives a tensor representation of the whole map. Preserving intrinsic and extrinsic orientation under reflection also requires specifying how each tensor transforms under improper transformations, since the vector-space identification alone fixes only the coefficients.
+In the other direction, a multivector of grade k shares its component space with an antisymmetric tensor of order k. The products used to build extensors can be expressed using tensor products, permutations and contractions with the metric or the volume element and its dual [[appendix](#appendix-symmetry-antisymmetry-and-metric-maps)]. A choice of basis then gives a tensor representation of the whole map. Whenever that rewriting collapses higher-grade components to single indices through a volume or Levi-Civita convention, mirror signs and volume scaling still require separate rules [[appendix](#appendix-vectors-covectors-and-orientation)].
 
 In algebraic notation, this reverse rewriting uses $\Lambda^k V \subset V^{\otimes k}$ together with the Clifford quotient $\mathrm{Cl}(V, Q) = T(V) / \langle v \otimes v - Q(v) \rangle$.
 
@@ -416,7 +418,7 @@ Combining the outer and regressive products reads each coefficient directly in a
 
 ## Appendix: single-output maps and finite-dimensional duality
 
-The tensor product of two three-dimensional vector spaces has dimension nine. In the geometric algebra of Euclidean three-space the geometric product of two vectors has just four possible components, one scalar and three bivector components. Even the entire geometric algebra has only eight basis blades. An unrestricted tensor product of two vectors therefore cannot be stored linearly as a single multivector in that algebra.
+The tensor product of two three-dimensional vector spaces has dimension nine. In the geometric algebra of Euclidean three-space the geometric product of two vectors has just four possible components, one scalar and three bivector components. Even the entire geometric algebra has only eight basis blades. An unrestricted tensor product of two vectors therefore cannot be stored linearly as a single multivector in that algebra. In any Euclidean space of two or more dimensions, two perpendicular unit vectors have identical geometric squares yet distinct tensor squares, so the geometric product collapses the symmetric traceless part.
 
 Keeping two output factors side by side solves the storage problem, yet applying a plane or a linear map to just one of the factors requires naming which factor it acts on. Moving every output to a complementary input gives a scalar-valued map that handles any number of tensor factors. Feeding the output of one point transformation into another, however, then requires contracting the two maps over the intermediate point and its dual.
 
@@ -448,6 +450,35 @@ $$
 
 In particular, the identification sends $p \otimes q$ to $(\alpha, \beta) \mapsto \alpha(p)\beta(q)$ (written `(Vector & p) * (Vector & q)`) or to $\beta \mapsto p\,\beta(q)$ (written `p * (Vector & q)`).
 
+## Appendix: vectors, covectors and orientation
+
+Tensor calculus separates vectors from covectors, and tracks mirror signs and volume scaling through pseudotensors and tensor densities. In an oriented plane-based algebra, grade and intrinsic or extrinsic orientation are separate distinctions that give four transformation laws. The table lists them in matrix notation for an invertible linear map M with determinant d. Its grade columns stay distinct for dimension n at least three, and opposite corners pair invariantly.
+
+| Orientation | Grade n − 1 | Grade 1 |
+| --- | --- | --- |
+| Intrinsic | displacement or point (vector), $M$ | oriented facet, $dM^{-\mathsf T}$ |
+| Extrinsic | meet of n − 1 planes, $M/d$ | cutting plane (covector), $M^{-\mathsf T}$ |
+
+A volume-preserving shear separates the two columns, while an orthogonal reflection separates the two rows. Parallel to a cutting plane, that shear tilts every crossing displacement while keeping its height across the plane unchanged. The cutting plane stays fixed, whereas carrying its normal forward like a displacement tilts that normal and alters the height readings. An orthogonal reflection across that plane fixes an in-plane triangle's corners and intrinsic winding, yet swaps its two sides and reverses its extrinsic orientation [[chapter](orientation.md#orientation)]. Because displacements and cutting planes share one reflection law under the metric, separating vectors from covectors cannot distinguish those mirror behaviours.
+
+Doubling every length in three dimensions quadruples the triangle's area. To keep its original reading on a doubled displacement, the cutting plane must halve its reading per unit step. Those scalings differ by a factor of eight, matching the volume change d. Dividing an intrinsic facet by a signed volume removes both that volume factor and the mirror sign, leaving a cutting plane at the same grade [[chapter](ddga.md#appendix-simplex-gradients-by-linear-solve-and-projective-quotient)]. One oriented algebra thus supplies all four laws without separate dual spaces or single-index pseudotensor and density rules.
+
+## Appendix: symmetry, antisymmetry and metric maps
+
+In tensor calculus, symmetry and antisymmetry appear as parallel index-exchange rules, the Levi-Civita symbol encodes alternating contractions, and a metric raises or lowers indices. In an oriented geometric algebra, those roles belong to separate mechanisms. Antisymmetry among the factors of a single element is built into the algebra as grade, so swapping two vectors reverses the bivector they span. The alternating permutation signs recorded by the Levi-Civita symbol are supplied directly by the outer and regressive products [[chapter](regressive_product.md#the-outer-and-regressive-products)].
+
+Symmetry across separate inputs belongs instead to the map itself. Exchanging the two rate arguments in a rigid body's inertia pairing gives the same scalar reading, so `inertia` equals its own adjugate (`inertia.adjugate() == inertia`) [[chapter](adjugate.md#pullbacks-symmetry-and-congruences)]. A metric is likewise a symmetric duality map from displacements to linear measurements. Lowering an index applies that metric map explicitly, and raising an index applies its inverse whenever the metric is nondegenerate [[chapter](complementarity.md#metric-independence)].
+
+Riemann curvature shows both mechanisms working together. In tensor notation it carries four indices, antisymmetric within each pair and symmetric under exchanging the two pairs. In geometric algebra, each antisymmetric pair of displacements is already a single oriented area patch rather than two vector indices. Curvature is then a self-adjugate linear map from oriented area patches to complementary bivector measurements. Composing it with the inverse metric induced on bivectors yields a metric-self-adjoint map from bivectors to bivectors [[chapter](adjugate.md#other-map-reversals)].
+
+## Appendix: spinors and the limits of vector-space isomorphism
+
+The vector-space correspondence between tensors and extensors can seem to contradict the familiar rule that spinors are not tensors. Finite-dimensional duality identifies spaces of tensors and multilinear maps as real vector spaces once the underlying spaces are chosen, preserving addition and real scaling. The real plane and the complex numbers match in the same way, yet that linear match carries no multiplication and leaves complex multiplication to be supplied separately.
+
+Tensor powers built from displacements and linear measurements inherit their rotation law from how rotations act on displacements. A full turn fixes every displacement and every linear measurement, so by multilinearity it leaves every tensor built from them unchanged. A spinor instead reverses sign after a full turn, so those tensor powers cannot generate a spinor representation. A tensor formulation must therefore supply a separate spin representation alongside its tensors before multilinear duality can describe maps on spinors.
+
+In geometric algebra, multiplying two unit reflecting planes builds a rotor inside the same algebra. Continuously turning one plane through a half-turn generates a full spatial rotation while negating that rotor. In Euclidean three-space, a displacement or plane `x` rotates two-sidedly as `rotor >> x`, so negating the rotor leaves `x` fixed. An even-grade spinor `psi` instead transforms one-sidedly as `rotor * psi` [[chapter](phase_and_rotation.md)] and reverses sign after the same full turn. Because rotors and spinors share the algebra with vectors and bivectors, extensors on spinors are built directly from the same products.
+
 ## Appendix: tensor views and extensor lenses
 
 Expositions of tensors commonly distinguish three approaches: starting from coordinate arrays and transformation rules, from multilinear maps, or from tensor products, as laid out by Lim [[reference](#ref-1)] and sudgylacmoe [[reference](#ref-4)]. Modern algebra and geometry textbooks tend to favour the coordinate-free definitions, and several standard references for the abstract treatments are aimed at specialists, as Lim notes [[reference](#ref-1)]. The three extensor perspectives [[chapter](multiple_lenses.md)] start instead with partial application, geometric transformations and multilinear maps.
@@ -460,7 +491,7 @@ The two accounts overlap in their treatment of multilinear maps. The table compa
 | Multilinear maps | functional | mathematical | the same finite-dimensional maps |
 | Partial application | none | computer science | expression-level map building, beside the functional view |
 | Free algebras and quotients | abstract | optional | categorical account exists, omitted in practice |
-| Elements, grades and versors | none | geometric | absent from a bare vector space |
+| Elements, grades and versors | none | geometric | metric products and versors absent from a bare vector space |
 
 In the computational view of tensors, an array of coordinates is the starting point for the calculation. The examples of spatial inertia [[appendix](#appendix-rigid-body-implementations)] show how indices enter both the expression for a physical law and its transformation. The computer science perspective on extensors concerns how a program constructs a map by partial application. The numerical arrays still exist, but their layout is internal to the library.
 
